@@ -2,7 +2,9 @@ pragma Singleton
 
 import qs.modules.common
 import qs.modules.common.functions
+import QtQuick
 import Quickshell
+import Quickshell.Io
 
 /**
  * - Eases fuzzy searching for applications by name
@@ -78,6 +80,44 @@ Singleton {
         });
     }
 
+    // The source of the theme's icon of that name, "" with none. A binding on it follows the apps installed later: the icon
+    // theme remembers an icon it didn't find, so it's told to look again (KIconLoader's own signal, which every KDE app hears)
+    property int iconsRead: 0
+    function iconPath(name) {
+        root.iconsRead;
+        return Quickshell.iconPath(name, true);
+    }
+    property string entriesRead
+    function entryIds() {
+        return root.list.map(entry => entry.id).sort().join();
+    }
+    Component.onCompleted: root.entriesRead = root.entryIds() // None as the shell starts; all of them after a reload
+    Connections {
+        target: DesktopEntries
+        function onApplicationsChanged() { // Once they're all read: the list changes with each one
+            const ids = root.entryIds();
+            if (root.entriesRead.length > 0 && ids !== root.entriesRead)
+                iconsInstalled.restart();
+            root.entriesRead = ids;
+        }
+    }
+    Timer { // An app's entry comes before its icons
+        id: iconsInstalled
+        interval: 3000
+        onTriggered: iconsForget.running = true
+    }
+    Process { // Once pacman is done, however long it takes, but for a lock left behind
+        id: iconsForget
+        command: ["sh", "-c", `for _ in $(seq 600); do [ -e /var/lib/pacman/db.lck ] || break; sleep 1; done
+            exec dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0`]
+        onExited: iconsForgotten.restart()
+    }
+    Timer {
+        id: iconsForgotten
+        interval: 1000
+        onTriggered: root.iconsRead++
+    }
+
     // What no desktop entry can say: the session's own processes, which are no app, by the symbol each shows
     readonly property var processSymbols: ({
         "hyprland": "select_window",
@@ -137,7 +177,7 @@ Singleton {
         const entry = known ? null : root.entryOf(given); // The session's own is no entry's
         return {
             name: entry?.name ?? "",
-            icon: entry?.icon ? Quickshell.iconPath(entry.icon, true) : "",
+            icon: entry?.icon ? root.iconPath(entry.icon) : "",
             symbol: known ?? (entry ? "apps" : "terminal"),
         };
     }
@@ -155,7 +195,7 @@ Singleton {
         return {
             entry: entry,
             name: entry?.name ?? "",
-            icon: themed.map(name => name ? Quickshell.iconPath(name, true) : "").find(path => path.length > 0) ?? "",
+            icon: themed.map(name => name ? root.iconPath(name) : "").find(path => path.length > 0) ?? "",
             symbol: "web_asset",
         };
     }
@@ -167,12 +207,12 @@ Singleton {
         const app = root.forProcess(names);
         const called = names.map(name => String(name ?? "").toLowerCase()).filter(name => name.length > 0);
         const entry = app.name ? null : called.map(name => root.list.find(entry => entry.name.toLowerCase() === name)).find(entry => entry);
-        return entry ? { name: entry.name, icon: entry.icon ? Quickshell.iconPath(entry.icon, true) : "" } : { name: app.name, icon: app.icon };
+        return entry ? { name: entry.name, icon: entry.icon ? root.iconPath(entry.icon) : "" } : { name: app.name, icon: app.icon };
     }
 
     function iconExists(iconName) {
         if (!iconName || iconName.length == 0) return false;
-        return (Quickshell.iconPath(iconName, true).length > 0) 
+        return (root.iconPath(iconName).length > 0) 
             && !iconName.includes("image-missing");
     }
 
