@@ -296,15 +296,16 @@ PanelWindow {
         }
     }
 
-    // Only clickable in Selection phase
+    // Only clickable in Selection phase, once it shows
     mask: Region {
         item: switch(root.phase) {
-            case RegionSelection.Phase.Select: return mouseArea;
+            case RegionSelection.Phase.Select: return mouseArea.visible ? mouseArea : null;
             case RegionSelection.Phase.Post: return null;
         }
     }
 
     ScreencopyView { // For freezing
+        id: frozen
         anchors.fill: parent
         live: false
         captureSource: root.screen
@@ -320,6 +321,9 @@ PanelWindow {
 
     MouseArea {
         id: mouseArea
+        // Quickshell's first copy of a screen waits for a window to draw, which may be this one: it draws nothing until
+        // it has the copy, or the copy would have the selector in it
+        visible: frozen.hasContent
         anchors.fill: parent
         cursorShape: Qt.CrossCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
