@@ -2,7 +2,8 @@
 """A view with nothing to show because its source failed or isn't set up (docs/design/data-states.md), in isolated,
 offscreen Quickshell (tests/shell_harness.py): the left sidebar's tabs and the right sidebar's calendar and tasks on the
 shell's real services and scripts, against a server that fails every request and counts them. Each one that failed whole
-offers Try again, which asks its server again; one not set up offers none and says the command to run, whose name the
+offers Try again, which asks its server again, once however many times it's pressed meanwhile; Today's asks only what failed
+of what it shows; one not set up offers none and says the command to run, whose name the
 modules (modules/*.toml) have.
 Run with: python3 tests/run.py try_again
 """
@@ -78,6 +79,9 @@ ShellRoot {
     property int at: 0
     property string phase: "open"
     property int before: -1
+    property int counted: -1
+    property int once: 0 // The requests of one press
+    property bool working: false
     property int ticks: 0
     function next(found) {
         harness.seen[harness.views[harness.at].name] = found;
@@ -109,8 +113,21 @@ ShellRoot {
             } else {
                 harness.before = count;
             }
-        } else if (harness.asked(name) > harness.before || late) {
-            harness.next({ texts: harness.texts(view()), retry: true, askedAgain: harness.asked(name) > harness.before });
+        } else {
+            const retry = harness.button(view());
+            const count = harness.asked(name);
+            if (!late && (retry?.busy !== false || count === harness.before || count !== harness.counted)) { // Its answer is on its way
+                harness.counted = count;
+            } else if (harness.phase === "asked") {
+                harness.once = count - harness.before;
+                pointer.mouseClick(retry);
+                const working = retry.busy;
+                pointer.mouseClick(retry);
+                pointer.mouseClick(retry);
+                [harness.phase, harness.ticks, harness.before, harness.working] = ["pressed", 0, count, working];
+            } else {
+                harness.next({ texts: harness.texts(view()), retry: true, once: harness.once, pressed: count - harness.before, working: harness.working });
+            }
         }
     }
     StepTimer {
@@ -144,11 +161,15 @@ class TryAgainTest(ShellHarnessTest):
             'todo': {'vikunja': {'enable': True, 'baseUrl': url + '/tasks', 'tokenPath': str(self.home / 'token'), 'pollInterval': 600}},
         }
 
+    def answer(self, path):
+        return 500, {}
+
     def run_once(self):
         def answer(method, path, headers, body):
             if path.startswith('/counts/'):
-                return 200, sum(asked.startswith(f'/{path[8:]}/') for _, asked, _, _ in server.requests)
-            return 500, {}
+                return 200, sum(asked.startswith(f'/{path[8:]}/') and not asked.endswith('/websocket')  # Home Assistant's stream comes back by itself
+                                for _, asked, _, _ in server.requests)
+            return self.answer(path)
         server = JsonServer(answer)
         self.addCleanup(server.close)
         install_secret_tool(self.home / 'bin', self.home / 'secrets')
@@ -164,7 +185,13 @@ class TryAgainTest(ShellHarnessTest):
     def test_try_again_asks_again_wherever_a_whole_view_failed(self):
         for name in NAMES:
             with self.subTest(name):
-                self.assertTrue(self.seen[name].get('askedAgain'), self.seen[name])
+                self.assertGreater(self.seen[name].get('once', 0), 0, self.seen[name])
+
+    def test_more_presses_while_it_works_ask_nothing_more(self):
+        for name in NAMES:
+            with self.subTest(name):
+                self.assertTrue(self.seen[name].get('working'), self.seen[name])
+                self.assertEqual(self.seen[name]['pressed'], self.seen[name]['once'], self.seen[name])
 
 
 class NotSetUpTest(TryAgainTest):
@@ -173,6 +200,9 @@ class NotSetUpTest(TryAgainTest):
 
     def test_try_again_asks_again_wherever_a_whole_view_failed(self):
         self.assertEqual({name: self.seen[name]['retry'] for name in NAMES}, dict.fromkeys(NAMES, False), 'trying again sets nothing up')
+
+    def test_more_presses_while_it_works_ask_nothing_more(self):
+        self.skipTest('no button to press')
 
     def test_each_view_says_the_command_to_run(self):
         for name, command in self.COMMANDS.items():
@@ -198,6 +228,63 @@ class NoAddressTest(NotSetUpTest):
         for name, command in self.COMMANDS.items():
             with self.subTest(name):
                 self.assertTrue([text for text in self.seen[name]['texts'] if f'bin/dots config set {command} <address>' in text], self.seen[name])
+
+
+TODAY = HARNESS[:HARNESS.index('    TestCase {')].replace('import QtTest\n', 'import qs.modules.ii.bar.today\n') + '''
+    FloatingWindow {
+        implicitWidth: 600
+        implicitHeight: 900
+        TodayPopup { id: popup; hoverTarget: null; maxContentHeight: 800 }
+    }
+    property var before: null
+    property string last: ""
+    property bool working: false
+    function counts() {
+        return { calendar: harness.asked("calendar"), tasks: harness.asked("tasks"), home: harness.asked("home") };
+    }
+    StepTimer {
+        interval: 400
+        running: Config.ready && ForkConfig.ready
+        onFired: {
+            const retry = harness.button(popup.contentItem);
+            const now = harness.counts();
+            const steady = JSON.stringify(now) === harness.last && now.calendar > 0 && now.tasks > 0 && now.home > 0;
+            harness.last = JSON.stringify(now);
+            if (!steady || !retry || retry.busy || !Vikunja.load.has || HomeAssistant.load.status !== "error")
+                return;
+            if (!harness.before) {
+                harness.before = now;
+                harness.last = "";
+                retry.clicked();
+                harness.working = retry.busy && !retry.enabled;
+                return;
+            }
+            console.log("TEST seen: " + JSON.stringify({ working: harness.working,
+                asked: Object.keys(now).filter(name => now[name] > harness.before[name]) }));
+            console.log("TEST load ok: true");
+            Qt.quit();
+        }
+    }
+}
+'''
+
+
+class TodayTryAgainTest(TryAgainTest):
+    """The calendar and Home Assistant fail, the tasks answer, and Today shows nothing of Home Assistant's."""
+    SHELL = TODAY
+
+    def install_services(self):
+        super().install_services()
+        self.stub_bar_popups()
+
+    def answer(self, path):
+        return (200, []) if path.startswith('/tasks/') else super().answer(path)
+
+    def test_try_again_asks_again_wherever_a_whole_view_failed(self):
+        self.assertEqual(self.seen['asked'], ['calendar'])
+
+    def test_more_presses_while_it_works_ask_nothing_more(self):
+        self.assertTrue(self.seen['working'])
 
 
 if __name__ == '__main__':

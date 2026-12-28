@@ -174,11 +174,8 @@ Item {
                 error: notice.held.icon !== "key" // Not set up is setup, not a failure
                 materialIcon: notice.held.icon ?? ""
                 text: notice.held.text ?? ""
-                PopupButton {
-                    objectName: "tryAgain"
-                    visible: notice.down && !Vikunja.load.has && !notice.unset
-                    symbol: "refresh"
-                    label: Translation.tr("Try again")
+                TryAgainButton {
+                    visible: notice.down && !Vikunja.load.has && !notice.unset && Vikunja.writeError.length === 0
                     busy: Vikunja.load.retrying
                     onClicked: Vikunja.refresh()
                 }

@@ -69,14 +69,20 @@ Singleton {
     // answers, and the day is only stale if each that failed still holds what it read before; one still on its first answer is loading;
     // with every answer in, the entries are the day, as old as the oldest answer, and none is an empty day.
     readonly property LoadState load: LoadState {}
-    readonly property var sources: [
-        { name: Translation.tr("Calendar"), on: GoogleCalendar.enabled, load: GoogleCalendar.load },
-        { name: Translation.tr("Home Assistant"), load: HomeAssistant.load, // For the feeder's meals or food only
+    readonly property var asked: [
+        { name: Translation.tr("Calendar"), on: GoogleCalendar.enabled, service: GoogleCalendar },
+        { name: Translation.tr("Home Assistant"), service: HomeAssistant, // For the feeder's meals or food only
             on: HomeAssistant.enabled && (HomeAssistant.settings.nextMeal + HomeAssistant.settings.foodDispensed).length > 0 },
         // Tasks with no address are not set up, which their own card says: the day doesn't wait for them
-        { name: Translation.tr("Tasks"), on: Vikunja.enabled && (Vikunja.baseUrl.length > 0 || Fixture.active), load: Vikunja.load }
-    ].filter(source => source.on).map(source => ({ name: source.name, error: source.load.error, kind: source.load.errorKind,
-        held: source.load.has, at: source.load.updatedAt }))
+        { name: Translation.tr("Tasks"), on: Vikunja.enabled && (Vikunja.baseUrl.length > 0 || Fixture.active), service: Vikunja }
+    ].filter(source => source.on)
+    readonly property var sources: root.asked.map(({name, service}) => ({ name, error: service.load.error, kind: service.load.errorKind,
+        held: service.load.has, at: service.load.updatedAt }))
+    readonly property var failing: root.asked.map(source => source.service).filter(service => service.load.status === "error" && service.load.errorKind !== "not_configured")
+    readonly property bool retrying: root.failing.some(service => service.load.retrying || service.load.refreshing)
+    function retry() {
+        root.failing.forEach(service => service.refresh());
+    }
     function settle() {
         const failed = root.sources.filter(source => source.error.length > 0);
         if (failed.length > 0) {

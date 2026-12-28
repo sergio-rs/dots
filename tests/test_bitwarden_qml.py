@@ -1265,7 +1265,7 @@ ShellRoot {
             harnessRoot.say("offered", content.noteToDelete);
             const question = harnessRoot.find(content, item => item.objectName === "deleteNote");
             harnessRoot.say("question", [question.visible, question.text.includes("Beszel"),
-                question.children.filter(item => item.label !== undefined).map(item => [item.label, item.variant === "filled"])]);
+                Array.from(question.answers).filter(item => item.label !== undefined).map(item => [item.label, item.variant === "filled"])]);
             Bitwarden.deleteItem(content.noteToDelete.id);
         }],
         [() => content.noteToDelete === null && Bitwarden.busy === "" && !Bitwarden.items.some(item => item.id === "note-b"), () => {

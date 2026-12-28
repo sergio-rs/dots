@@ -201,11 +201,8 @@ Item {
                         state: Immich.load.errorKind || (Immich.load.has ? "ok" : "")
                         reason: Immich.load.error
                         emptyText: Translation.tr("Nothing in Immich yet")
-                        PopupButton {
-                            objectName: "tryAgain"
+                        TryAgainButton {
                             visible: Immich.load.error.length > 0 && Immich.load.errorKind !== "not_configured"
-                            symbol: "refresh"
-                            label: Translation.tr("Try again")
                             busy: Immich.load.retrying
                             onClicked: Immich.refresh()
                         }

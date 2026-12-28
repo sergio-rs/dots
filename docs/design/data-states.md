@@ -31,7 +31,7 @@ What a reading looks like, what red and amber mean, and how loading, empty and f
   command is the whole fix, so nobody has to look up the keyring's label and account names.
   *checked: tests/test_homeserver_pill_qml.py, tests/test_try_again_qml.py (each view's command, and that the modules
   have it)*
-- **A view that failed whole has Try again, beside what it says: a `PopupButton` with `refresh`, which asks the source
+- **A view that failed whole has Try again, beside what it says, or under it in a narrow place: a `TryAgainButton`, which takes no clicks while it works and asks the source
   again and shows the loading indicator until it answers (`LoadState.retrying`), the reason staying meanwhile. A section gives
   `PopupStateRows` its `retry`; a row (a book's page, the Documents card) has it below, as `PopupRowActions`. One that isn't set up has
   none, as only its command helps, and neither has a view that still shows what it held, which its own timer reads again.**

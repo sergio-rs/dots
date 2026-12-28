@@ -88,7 +88,7 @@ the section's rows after it. **Parts:** `source` (a `LoadState`), `room` (the ro
 their number isn't known), `count` (what is held to show, the length of the source's `value` by default), `twoLine` (the
 rows to come have a subtitle), `loadingText`, `emptyIcon` and `emptyText`, `errorIcon` and `errorText` (the source's
 `error` by default; a caller words it from `errorKind` and says what to do), `retry` (a function that asks the source again:
-with it, a failure with nothing held has Try again beside it, but where the source isn't set up) and `retrying` (it is on its way, the
+with it, a failure with nothing held has Try again, a `TryAgainButton`, beside it, or under it in a narrow place, but where the source isn't set up) and `retrying` (it is on its way, the
 source's own by default). **Tokens:** `PopupRow`'s and
 `PopupCallout`'s; rows `Tokens.space.connectedGap` apart, as the section's. **States:** loading with nothing held
 (`room` muted rows, the first `busy` with `loadingText`, the rest plain), ready with nothing in it (one muted row),

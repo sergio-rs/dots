@@ -78,7 +78,7 @@ on a test this file names that doesn't exist.
 - **Button:** `PopupButton`, its `variant` and `size` from `ButtonVariants` (the button rule):
   `tonal` by default, `variant: "filled"` for at most one per card; `scheme` on a card tinted from cover art. *the pattern tests, tests/test_music_player_qml.py*
 - **States:** `PopupCallout` (`icon`, `text`, `error`, `busy`; a question's answers as its `PopupButton`
-  children, on its right) where a part is missing or loading, or a question to answer, a muted
+  children, on its right, or under the text where they would squeeze it) where a part is missing or loading, or a question to answer, a muted
   `PopupRow` inside a list. *tests/test_bar_popup_window_qml.py, tests/test_homeserver_pill_qml.py* A section whose
   rows come from a service draws that service's `LoadState` with `PopupStateRows` instead of rows of its own for
   loading, empty and failed (the one-state-model rule). *tests/test_load_state_qml.py*

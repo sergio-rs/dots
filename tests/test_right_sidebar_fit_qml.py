@@ -471,6 +471,58 @@ class DemoFitTest(FitHarness):
         self.assertGreater(len(look['events']), 1, look)
 
 
+# The calendar failed with a command to run, then with three calendars' errors, beside the notifications and without them
+FAILED_CALENDAR = HARNESS[:HARNESS.index('    property Item watched')] + '''
+    function fail(kind, error) {
+        GoogleCalendar.load.clear();
+        GoogleCalendar.load.fail(kind, error);
+    }
+    function scroll() {
+        const page = harness.all("CalendarWidget")[0];
+        pointer.mouseWheel(page, page.width / 2, page.height / 2, 0, -2400);
+    }
+    function said(key) {
+        const error = harness.all("StyledText", harness.all("CalendarWidget")[0]).find(text => text.text === GoogleCalendar.load.error);
+        const button = harness.all("tryAgain")[0];
+        console.log("TEST " + key + ": " + JSON.stringify({ text: harness.span(error), width: Math.round(error.width),
+            button: button ? harness.span(button) : null, label: button?.label }));
+    }
+    readonly property string three: Array(3).fill(Translation.tr("Couldn't reach Google. Check your internet connection - it will try again in a minute.")).join("\\n")
+    readonly property var steps: [
+        () => GlobalStates.sidebarRightOpen = true,
+        () => harness.fail("rejected", GoogleCalendar.caldavError("rejected")),
+        () => harness.scroll(),
+        () => { harness.said("a command, scrolled"); harness.fail("unreachable", harness.three); },
+        () => harness.scroll(),
+        () => { harness.said("three calendars, scrolled"); Notifications.discardAllNotifications(); },
+        () => { harness.said("three calendars, none waiting"); harness.fail("rejected", GoogleCalendar.caldavError("rejected")); },
+        () => { harness.said("a command, none waiting"); harness.fail("not_configured", GoogleCalendar.caldavError("not_configured")); },
+        () => harness.said("not set up")
+    ]
+''' + HARNESS[HARNESS.index('    property int at: 0'):]
+
+
+class FailedCalendarTest(FitHarness):
+    SHELL = FAILED_CALENDAR
+    CONFIG = DemoFitTest.CONFIG
+    LANGUAGE = 'es_ES'
+
+    def test_a_long_error_shows_whole_with_its_button_under_it(self):
+        for error in ('a command', 'three calendars'):
+            for look in ('scrolled', 'none waiting'):
+                with self.subTest(error, look=look):
+                    said = self.values[f'{error}, {look}']
+                    self.assertEqual(said['label'], 'Reintentar')
+                    for part in ('text', 'button'):
+                        top, foot, height = said[part]
+                        self.assertGreaterEqual(foot - top, height - 1, said)
+                    self.assertGreaterEqual(said['button'][0], said['text'][1], said)
+
+    def test_with_no_button_the_text_has_all_the_width(self):
+        said = self.values['not set up']
+        self.assertEqual((said['button'], said['width']), (None, self.values['a command, none waiting']['width']))
+
+
 class ComeAndGoTest(FitHarness):
     """Notifications that come and go with the sidebar up."""
     SHELL = MOTION.replace('STEPS', COME_AND_GO)

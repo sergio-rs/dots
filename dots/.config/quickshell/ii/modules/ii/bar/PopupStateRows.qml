@@ -69,12 +69,8 @@ ColumnLayout {
         error: root.source.errorKind !== "not_configured" // Not set up is setup, not a failure: no colour
         icon: root.errorIcon
         text: root.errorText
-        PopupButton {
-            objectName: "tryAgain"
+        TryAgainButton {
             visible: root.retry !== null && root.source.errorKind !== "not_configured"
-            symbol: "refresh"
-            label: Translation.tr("Try again")
-            opens: false
             busy: root.retrying
             onClicked: root.retry()
         }

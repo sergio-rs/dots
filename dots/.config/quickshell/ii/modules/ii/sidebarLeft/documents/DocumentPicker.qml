@@ -114,11 +114,10 @@ Item {
                 errorText: Documents.trouble(DocumentDraft.choices.errorKind, DocumentDraft.choices.error).text
             }
         }
-        PopupButton {
+        TryAgainButton {
             objectName: "pickerRetry"
             visible: names.failed
-            symbol: "refresh"
-            label: Translation.tr("Try again")
+            busy: names.retrying
             onClicked: {
                 search.focusField(); // It goes as they are asked for
                 DocumentDraft.ask(true);
