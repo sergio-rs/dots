@@ -43,12 +43,28 @@ Singleton {
         const from = at - 99 * 60000;
         const letters = {down: "d", pending: "p", maintenance: "m", old: "-", none: "-", up: "u"};
         const monitors = checks.map((check, i) => {
-            const made = Object.assign({state: "up", since: check.lastDown?.to ?? from, checked: at, message: "200 - OK", uptime: 1, ping: 20 + i * 37 % 90, lastDown: null, stopped: check.state === "old"}, check);
+            const made = Object.assign({
+                state: "up",
+                since: check.lastDown?.to ?? from,
+                checked: at,
+                message: "200 - OK",
+                uptime: 1,
+                ping: 20 + i * 37 % 90,
+                lastDown: null,
+                stopped: check.state === "old"
+            }, check);
             const strip = Array.from({length: 50}, (_, slot) => {
                 const moment = from + (slot + 0.5) * (at - from) / 50;
                 return moment >= made.since ? letters[made.state] : made.lastDown && moment >= made.lastDown.from && moment < made.lastDown.to ? "d" : "u";
             }).join("");
-            return Object.assign(made, {id: i + 1, from, since: made.state === "old" ? made.since : Math.max(made.since, from), whole: made.state !== "old" && made.since <= from, strip, own: strip});
+            return Object.assign(made, {
+                id: i + 1,
+                from,
+                since: made.state === "old" ? made.since : Math.max(made.since, from),
+                whole: made.state !== "old" && made.since <= from,
+                strip,
+                own: strip
+            });
         });
         return {monitors, from, to: at, strip: Array.from({length: monitors.length > 0 ? 50 : 0}, (_, slot) =>
             ["d", "p", "m", "u"].find(letter => monitors.some(check => check.strip[slot] === letter)) ?? "-").join("")};
@@ -64,7 +80,9 @@ Singleton {
 
     // The demo's music: invented artists, albums and songs, their covers made from their titles. The last three are
     // singles with no album tag, which Navidrome lists as an "[Unknown Album]" per artist (Music.isAlbum)
-    readonly property var albums: root.library?.music?.albums?.length ? root.library.music.albums.map(album => [album.name, album.artist, album.songs]) : [["Low Tide Signals", "Harbour Lights", ["Harbour Mouth", "Salt on the Wires", "Buoy Lights", "Slack Water"]],
+    readonly property var albums: root.library?.music?.albums?.length
+        ? root.library.music.albums.map(album => [album.name, album.artist, album.songs])
+        : [["Low Tide Signals", "Harbour Lights", ["Harbour Mouth", "Salt on the Wires", "Buoy Lights", "Slack Water"]],
         ["Glasshouse", "Artist", ["Morning Panes", "Greenhouse Weather", "Condensation", "Open the Roof"]],
         ["Night Shift Machines", "The Quiet Engines", ["Conveyor", "Third Shift", "Pressure Valve", "Lights Out at Six"]],
         ["Slow Orbit", "Lumen Drift", ["Perigee", "Long Exposure", "Dust Belt", "Return Window"]],
@@ -117,14 +135,21 @@ Singleton {
     function album(a) { // As the helper answers it, with its first song's date, a year and its songs' genre
         const [name, artist, titles] = root.albums[a];
         return {id: `album-${a}`, name, artist, songCount: titles.length, cover: `album-${a}`, created: new Date(Date.UTC(2026, 10, 1 + a * 4)).toISOString(),
-            year: root.library?.music?.albums?.[a]?.year ?? 2016 + (a * 3) % 10, genre: root.library?.music?.albums?.[a]?.genre ?? root.genres[a % root.genres.length]};
+            year: root.library?.music?.albums?.[a]?.year ?? 2016 + (a * 3) % 10,
+            genre: root.library?.music?.albums?.[a]?.genre ?? root.genres[a % root.genres.length]};
     }
     function song(id) {
         return root.songs.find(s => s.id === id);
     }
     function playlist(id) {
         const found = root.playlists.find(p => p.id === id);
-        return found ? {id: found.id, name: found.name, readonly: false, cover: root.song(found.songs[0])?.cover ?? "", songs: found.songs.map(root.song)} : null;
+        return found ? {
+            id: found.id,
+            name: found.name,
+            readonly: false,
+            cover: root.song(found.songs[0])?.cover ?? "",
+            songs: found.songs.map(root.song)
+        } : null;
     }
     function changePlaylist(id, songs, name) {
         root.playlists = root.playlists.map(p => p.id === id ? Object.assign({}, p, {name: name || p.name, songs, changed: new Date().toISOString()}) : p);
@@ -147,7 +172,12 @@ Singleton {
                 artists: [...new Set(root.albums.map(([, artist]) => artist))].map(artist => ({id: artist, name: artist,
                 songCount: root.songs.filter(s => s.artistId === artist).length}))});
         case "playlists":
-            return ok({playlists: root.playlists.map(p => ({id: p.id, name: p.name, songCount: p.songs.length, cover: root.song(p.songs[0])?.cover ?? "", changed: p.changed ?? "",
+            return ok({playlists: root.playlists.map(p => ({
+                id: p.id,
+                name: p.name,
+                songCount: p.songs.length,
+                cover: root.song(p.songs[0])?.cover ?? "",
+                changed: p.changed ?? "",
                 duration: p.songs.reduce((sum, id) => sum + root.song(id).duration, 0), readonly: false}))});
         case "playlist":
             return root.playlist(args.playlistId) ? ok({playlist: root.playlist(args.playlistId)}) : {state: "rejected", error: "No such playlist"};
@@ -213,7 +243,11 @@ Singleton {
             return {state: "unreachable", item: null, seasons: [], season: "", episodes: []};
         const worst = root.sample === "worst";
         const title = shown.name ?? shown.title;
-        const item = {itemId, kind: worst ? "series" : "film", title, next: worst ? "S12E103 · The signal that crossed the Pacific during the winter eclipse" : "",
+        const item = {
+            itemId,
+            kind: worst ? "series" : "film",
+            title,
+            next: worst ? "S12E103 · The signal that crossed the Pacific during the winter eclipse" : "",
             year: "2012", genres: worst ? ["Science fiction", "Drama", "Mystery", "Thriller"] : ["Science fiction"], minutes: worst ? 58 : 12,
             left: Math.round((1 - (shown.progress ?? 0)) * (worst ? 58 : 12)), progress: shown.progress ?? 0, played: false,
             overview: "Invented for the demo: a story told in a few lines, long enough to wrap and short enough to read at a glance.",
@@ -232,7 +266,12 @@ Singleton {
         const worst = root.sample === "worst";
         const volumes = worst ? 104 : 3; // The demo's are novels, in parts; the worst a long manga
         const at = worst ? 87 : 2; // The volume being read
-        const parts = Array.from({length: volumes}, (_, i) => ({id: "volume-" + (i + 1), kind: "volume", number: String(i + 1), title: "", chapters: worst ? 11 : 8,
+        const parts = Array.from({length: volumes}, (_, i) => ({
+            id: "volume-" + (i + 1),
+            kind: "volume",
+            number: String(i + 1),
+            title: "",
+            chapters: worst ? 11 : 8,
             pages: 200, pagesRead: i + 1 < at ? 200 : i + 1 === at ? 60 : 0, progress: i + 1 < at ? 1 : i + 1 === at ? 0.3 : 0, read: i + 1 < at,
             url: shown.url}));
         const pages = volumes * 200, read = (at - 1) * 200 + 60;
@@ -273,9 +312,11 @@ Singleton {
         const more = (names, count, of) => names.concat(worst ? Array.from({length: count - names.length}, (_, i) => `${of} ${i + 1}`) : [])
             .sort((a, b) => a.localeCompare(b)).map(name => ({id: 1 + names.indexOf(name) || 1000 + Number(name.split(" ").pop()), name}));
         return {type: more(["Certificado", "Contrato", "Extracto", "Factura", "Garantía", "Informe", "Nómina", "Póliza", "Recibo"], 30, "Tipo de documento"),
-            correspondent: more(["Adventure Works", "Alpine Ski House", "Contoso Insurance", "Fabrikam Telecom", "Fourth Coffee", "Litware Health", "Northwind Energy",
+            correspondent: more(["Adventure Works", "Alpine Ski House", "Contoso Insurance", "Fabrikam Telecom",
+                "Fourth Coffee", "Litware Health", "Northwind Energy",
                 "Proseware Rentals", "Tailspin Bank", "Trey Research", "Wide World Importers"], 200, "Compañía de servicios domésticos"),
-            tags: more(["Inbox", "Hogar", "Coche", "Banco", "Trabajo", "Salud", "Garantías", "Impuestos", "Impuestos del ejercicio anterior", "Pendiente de pagar",
+            tags: more(["Inbox", "Hogar", "Coche", "Banco", "Trabajo", "Salud",
+                "Garantías", "Impuestos", "Impuestos del ejercicio anterior", "Pendiente de pagar",
                 "Revisado por la gestoría"], 100, "Etiqueta")};
     }
     // An edit's answer, as library.py document-edit's: refused as Paperless does a title past its 128 characters
@@ -354,7 +395,8 @@ Singleton {
             "1\tMeet at the climbing gym at 18:30"];
         Music.state = empty ? "unreachable" : "ok";
         Music.error = "";
-        root.playlists = root.playlists.map(p => p.ago === undefined ? p : Object.assign({}, p, {changed: new Date(measuredAt - p.ago * 86400000).toISOString()}));
+        root.playlists = root.playlists.map(p => p.ago === undefined ? p
+            : Object.assign({}, p, {changed: new Date(measuredAt - p.ago * 86400000).toISOString()}));
         root.seePlaylists();
         // The Music tab's DJ sets: invented recordings, their tracklists made of the demo's invented artists
         Music.setsState = "ok";
@@ -382,10 +424,19 @@ Singleton {
             name: worst ? "Aleksandra Wiśniewska-Kowalczyk · Infrastructure Platform Operations" : one ? "J" : "User",
             orgs: worst ? [{login: owner, avatarUrl: "", url: profile}] : []});
         Github.own.succeed(empty ? [] : Array.from({length: worst ? 20 : one ? 1 : 2}, (_, i) =>
-            ownPr(i, i === 0 && worst ? longTitle : i === 1 && worst ? "Keep <b>release candidates</b> out of production alerts" : "Check the backup restore schedule", !one && i !== 1)));
-        Github.review.succeed(empty || one ? [] : [ownPr(104, worst ? "Déployer le service de sauvegarde chiffrée sur les points de présence européens" : "Document the restore plan", false)]);
+            ownPr(i, i === 0 && worst ? longTitle
+                : i === 1 && worst ? "Keep <b>release candidates</b> out of production alerts"
+                : "Check the backup restore schedule", !one && i !== 1)));
+        Github.review.succeed(empty || one ? [] : [ownPr(104,
+            worst ? "Déployer le service de sauvegarde chiffrée sur les points de présence européens" : "Document the restore plan",
+            false)]);
         if (root.library?.pulls) { // { own, review }: each { number, title, repo, author, checks, hours (since its last change) }
-            const pull = pr => ({number: pr.number, title: pr.title, repo: pr.repo, author: pr.author ?? Github.login, url: `https://example.com/${pr.repo}/pull/${pr.number}`,
+            const pull = pr => ({
+                number: pr.number,
+                title: pr.title,
+                repo: pr.repo,
+                author: pr.author ?? Github.login,
+                url: `https://example.com/${pr.repo}/pull/${pr.number}`,
                 updatedAt: new Date(measuredAt - (pr.hours ?? 1) * 3600000).toISOString(), checkStatus: pr.checks ?? "SUCCESS", isDraft: false});
             Github.own.succeed((root.library.pulls.own ?? []).map(pull));
             Github.review.succeed((root.library.pulls.review ?? []).map(pull));
@@ -394,7 +445,9 @@ Singleton {
 
         const checks = empty || mode === "demo" ? [] : [
             {name: worst ? "Off-site encrypted object storage replication and periodic recovery verification" : "Backup",
-                state: "down", since: measuredAt - 3 * 3600000, message: worst ? "Timed out waiting for a new recovery snapshot from the second availability zone" : "Timeout"},
+                state: "down",
+                since: measuredAt - 3 * 3600000,
+                message: worst ? "Timed out waiting for a new recovery snapshot from the second availability zone" : "Timeout"},
             ...(worst ? Array.from({length: 89}, (_, i) => ({
                 name: "Off-site backup worker · storage cluster " + (i + 1), state: "down",
                 since: measuredAt - 3 * 3600000, message: "Storage zone unavailable"
@@ -413,7 +466,9 @@ Singleton {
             temperature: 88, load: [64.12, 56.75, 47.25], uptime: 46556400}, measuredAt);
         if (Homeserver.machine)
             Homeserver.historyLoad.succeed(root.machineDay(Homeserver.machine, measuredAt), measuredAt);
-        Homeserver.alerts = empty || one ? [] : [{id: "example-alert", title: worst ? "Überprüfung der verschlüsselten Sicherungen im externen Rechenzentrum fehlgeschlagen" : "Backup finished",
+        Homeserver.alerts = empty || one ? [] : [{
+            id: "example-alert",
+            title: worst ? "Überprüfung der verschlüsselten Sicherungen im externen Rechenzentrum fehlgeschlagen" : "Backup finished",
             topic: "homeserver", time: measuredAt / 1000 - 60, priority: worst ? 5 : 2}];
 
         if (root.library?.alert)
@@ -434,7 +489,14 @@ Singleton {
         // What to watch next: a long series' episodes, as many as its rows, in worst; a film in one. No posters
         // (nothing to fetch offscreen), so the icon stands in.
         const watching = root.library?.films?.length >= 2 ? root.library.films.map(f => f.title) : ["Tears of Steel", "Spring"];
-        Jellyfin.continuing = empty ? [] : one ? [{itemId: "night", name: "Night Train", episode: "", progress: 0.42, image: "", url: "https://jellyfin.example/web/#/details?id=night"}]
+        Jellyfin.continuing = empty ? [] : one ? [{
+            itemId: "night",
+            name: "Night Train",
+            episode: "",
+            progress: 0.42,
+            image: "",
+            url: "https://jellyfin.example/web/#/details?id=night"
+        }]
             : Array.from({length: worst ? 12 : 2}, (_, i) => ({itemId: "watch-" + i, name: worst ? series : watching[i],
                 episode: worst ? "S12E103" : "", progress: [0.84, 0, 0.15, 0][i % 4], image: worst ? "" : root.cover(watching[i]),
                 url: "https://jellyfin.example/web/#/details?id=" + i}));
@@ -474,18 +536,26 @@ Singleton {
         // Demo: one given, the next to give, one later. Worst: every status and grams past the hundreds,
         // more meals than Today's rows. One: a single meal to give. Empty: none, as Home Assistant is unreachable.
         if (home.nextMeal.length > 0 && !empty) {
-            const meal = (minutes, grams, status) => ({ time: new Date(Math.min(end - 60000, Math.max(end - 86400000, measuredAt + minutes * 60000))).toISOString(),
+            const meal = (minutes, grams, status) => ({
+                time: new Date(Math.min(end - 60000, Math.max(end - 86400000, measuredAt + minutes * 60000))).toISOString(),
                 grams, dispensed: status === "dispensed", status });
             // The library's own, at their times of day: { at ("HH:MM"), grams }, given once their time is past
             const timed = root.library?.meals?.map(m => {
                 const time = new Date(`${day}T${m.at}:00`);
-                return {time: time.toISOString(), grams: m.grams, dispensed: time.getTime() <= measuredAt, status: time.getTime() <= measuredAt ? "dispensed" : "pending"};
+                return {
+                    time: time.toISOString(),
+                    grams: m.grams,
+                    dispensed: time.getTime() <= measuredAt,
+                    status: time.getTime() <= measuredAt ? "dispensed" : "pending"
+                };
             });
             const meals = timed ? timed : one ? [meal(45, 20, "pending")]
                 : worst ? [meal(-200, 1250, "dispensed"), meal(-150, 999, "error"), meal(-100, 20, "skipped"), meal(-50, 20, "unknown"),
                     meal(20, 1250, "pending"), meal(60, 20, "cancelled"), meal(100, 999, "pending"), meal(140, 20, "pending")]
                 : [meal(-120, 20, "dispensed"), meal(45, 20, "pending"), meal(300, 16, "pending")];
-            HomeAssistant.load.succeed(Object.assign({}, HomeAssistant.entities, {[home.nextMeal]: {state: meals.find(m => m.status === "pending")?.time ?? "unavailable", meals}}), measuredAt);
+            HomeAssistant.load.succeed(Object.assign({}, HomeAssistant.entities, {
+                [home.nextMeal]: {state: meals.find(m => m.status === "pending")?.time ?? "unavailable", meals}
+            }), measuredAt);
         }
 
         // ---- Capture: worst records, two minutes in ----
@@ -496,7 +566,10 @@ Singleton {
         Vikunja.projects = empty ? [] : [{id: -1, title: worst ? "International Infrastructure Disaster Recovery and Compliance Programme" : "Personal"}];
         const tasks = ["Repot the basil", "Book the bike service", "Draft the README screenshots", "Renew passport photos"];
         Vikunja.list = empty ? [] : Array.from({length: worst ? 1001 : one ? 1 : tasks.length}, (_, i) => ({
-            id: -1001 - i, content: worst && i === 0 ? "🧯 Review evacuation and overnight maintenance plans with the building’s emergency response coordinators" : worst ? "Review the backup checklist · " + (i + 1) : tasks[i],
+            id: -1001 - i,
+            content: worst && i === 0
+                ? "🧯 Review evacuation and overnight maintenance plans with the building’s emergency response coordinators"
+                : worst ? "Review the backup checklist · " + (i + 1) : tasks[i],
             description: "", projectId: -1, dueAt: i < 2 ? measuredAt - 3600000 + i * 60000 : null, createdAt: measuredAt,
             nextReminderAt: null, repeatAfter: 0, repeatMonthly: false, done: false, status: "todo", images: []
         }));
@@ -516,17 +589,27 @@ Singleton {
             lastRefresh: empty ? 0 : "23:59 • Wednesday, 30 September 2026", uv: 0, wind: worst ? "128.4 km/h" : "12 km/h",
             windDir: "WNW", precip: worst ? "125.6 mm" : "0 mm", humidity: "100%",
             visib: worst ? "0 km" : "10 km", press: worst ? "1045.75 hPa" : "1016 hPa", sunrise: "08:35", sunset: "15:40",
-            condition: worst ? Translation.tr("Thunderstorm with hail") : Translation.tr("Partly cloudy"), high: worst ? "−12°" : "6°", low: worst ? "−24°" : "1°"};
+            condition: worst ? Translation.tr("Thunderstorm with hail") : Translation.tr("Partly cloudy"),
+            high: worst ? "−12°" : "6°",
+            low: worst ? "−24°" : "1°"};
         // The forecast from this hour, as the service makes it: a day's hours on the hour, its low and high
         const hour = new Date(measuredAt);
         hour.setMinutes(0, 0, 0);
-        const hours = empty ? [] : Array.from({length: 7 * 24}, (_, i) => ({iso: String(i), at: hour.getTime() + i * 3600000, code: [2, 3, 61, 0][Math.floor(i / 5) % 4],
+        const hours = empty ? [] : Array.from({length: 7 * 24}, (_, i) => ({
+            iso: String(i),
+            at: hour.getTime() + i * 3600000,
+            code: [2, 3, 61, 0][Math.floor(i / 5) % 4],
             temp: (worst ? -20 - i % 9 : 1 + i % 6) + "°", rain: [0, 0, 40, 0][Math.floor(i / 5) % 4] + (worst ? 60 : 0)}));
         const midnight = new Date(hour);
         midnight.setHours(0);
         const days = empty ? [] : Array.from({length: 7}, (_, d) => {
             const at = midnight.getTime() + d * 86400000;
-            return {date: String(d), weekday: new Date(at).getDay(), code: [2, 61, 3, 0, 0, 2, 63][d], rain: worst ? 100 : [0, 70, 20, 0, 0, 0, 80][d], low: (worst ? -24 : 1 + d % 3) + "°",
+            return {
+                date: String(d),
+                weekday: new Date(at).getDay(),
+                code: [2, 61, 3, 0, 0, 2, 63][d],
+                rain: worst ? 100 : [0, 70, 20, 0, 0, 0, 80][d],
+                low: (worst ? -24 : 1 + d % 3) + "°",
                 high: (worst ? -12 : 6 + d % 4) + "°", hours: hours.filter(h => h.at >= at && h.at < at + 86400000)};
         });
         Weather.data = Object.assign({}, Weather.data, {hours: hours.slice(0, 24), days});
@@ -535,7 +618,12 @@ Singleton {
         DjMusic.shuffled = worst;
         DjMusic.folders = empty ? [] : [{name: worst ? "Ambient, field recordings and longer warehouse transitions — archival collection" : "House",
             path: "/nonexistent/worst-case-demo", count: worst ? 1284 : 1}];
-        DjMusic.sets = empty || one ? [] : [{name: "Warehouse closing set", path: "/nonexistent/worst-case-demo.wav", recorded: measuredAt / 1000, seconds: null}];
+        DjMusic.sets = empty || one ? [] : [{
+            name: "Warehouse closing set",
+            path: "/nonexistent/worst-case-demo.wav",
+            recorded: measuredAt / 1000,
+            seconds: null
+        }];
         DjMusic.mprisMissing = worst;
 
         {
@@ -615,7 +703,13 @@ Singleton {
                 message: "Timed out after 48 s waiting for the upstream reverse proxy in the private network"}));
         else if (mode === "demo")
             checks.push(...homeserverChecks.map(name => root.library !== null ? {name}
-                : name === "Immich" ? {name, state: "down", since: measuredAt - 47 * 60000, message: "Timeout", uptime: 0.967} // One down in the free set, so the pill shows a figure
+                : name === "Immich" ? { // One down in the free set, so the pill shows a figure
+                    name,
+                    state: "down",
+                    since: measuredAt - 47 * 60000,
+                    message: "Timeout",
+                    uptime: 0.967
+                }
                 : name === "Navidrome" ? {name, uptime: 0.994, lastDown: {from: measuredAt - 80 * 60000, to: measuredAt - 72 * 60000}} : {name}));
         Homeserver.statusLoad.clear();
         if (empty)
@@ -635,12 +729,16 @@ Singleton {
         Library.shelves.succeed(true, measuredAt);
         Library.libraries = empty ? [] : worst ? [{id: 1, name: "Manga"}, {id: 2, name: "Libros, cómics y novelas gráficas de la biblioteca"}]
             : root.library?.libraries?.length ? root.library.libraries.map((name, i) => ({id: i + 1, name})) : [{id: 1, name: "Books"}];
-        const books = root.library?.books?.length ? root.library.books.map(b => [b.title, b.author, (b.library ?? 0) + 1]) : [["Frankenstein", "Mary Shelley"], ["The Time Machine", "H. G. Wells"], ["Moby-Dick", "Herman Melville"],
+        const books = root.library?.books?.length
+            ? root.library.books.map(b => [b.title, b.author, (b.library ?? 0) + 1])
+            : [["Frankenstein", "Mary Shelley"], ["The Time Machine", "H. G. Wells"], ["Moby-Dick", "Herman Melville"],
             ["Pride and Prejudice", "Jane Austen"], ["Dracula", "Bram Stoker"], ["The War of the Worlds", "H. G. Wells"],
             ["Alice's Adventures in Wonderland", "Lewis Carroll"], ["Treasure Island", "Robert Louis Stevenson"], ["Little Women", "Louisa May Alcott"],
             ["The Call of the Wild", "Jack London"], ["Twenty Thousand Leagues Under the Seas", "Jules Verne"], ["The Odyssey", "Homer"]];
         const book = (i, title, author, libraryId = 1) => ({seriesId: i, libraryId, title, subtitle: worst ? "Vol. 1023 — " + series : author,
-            cover: worst || one ? "" : root.cover(title), progress: worst ? (i % 10) / 9 : [0.42, 0.75, 0.1][i] ?? 0, url: "https://kavita.example/library/1/series/" + i});
+            cover: worst || one ? "" : root.cover(title),
+            progress: worst ? (i % 10) / 9 : [0.42, 0.75, 0.1][i] ?? 0,
+            url: "https://kavita.example/library/1/series/" + i});
         Library.series = empty ? [] : Array.from({length: worst ? 500 : one ? 1 : books.length}, (_, i) =>
             worst ? book(i, i % 2 ? series : "Die unendliche Geschichte der nordatlantischen Infrastrukturmigration, Band " + (i + 1))
                 : one ? book(i, "Night Train 1", "Manga") : book(i, ...books[i]));
@@ -652,12 +750,22 @@ Singleton {
         }
         // Watch: rows of a dozen, the calendar and requests too long for their column, or one of each.
         Library.watch.succeed(true, measuredAt);
-        const films = root.library?.films?.length ? root.library.films.map(f => [f.title, f.year, f.kind]) : [["Big Buck Bunny", 2008], ["Sintel", 2010], ["Tears of Steel", 2012], ["Elephants Dream", 2006], ["Spring", 2019],
+        const films = root.library?.films?.length
+            ? root.library.films.map(f => [f.title, f.year, f.kind])
+            : [["Big Buck Bunny", 2008], ["Sintel", 2010], ["Tears of Steel", 2012], ["Elephants Dream", 2006], ["Spring", 2019],
             ["Cosmos Laundromat", 2015]];
         const show = (i, kind) => mode === "demo" ? {itemId: "film-" + kind + i, url: "https://jellyfin.example/web/#/details?id=film-" + kind + i,
-                title: films[i % films.length][0], kind: films[i % films.length][2] ?? "Movie", cover: root.cover(films[i % films.length][0]), subtitle: String(films[i % films.length][1]),
+                title: films[i % films.length][0],
+                kind: films[i % films.length][2] ?? "Movie",
+                cover: root.cover(films[i % films.length][0]),
+                subtitle: String(films[i % films.length][1]),
                 progress: kind === "Episode" ? [0.3, 0.65, 0.1][i] ?? 0 : 0}
-            : {itemId: "worst-" + kind + i, url: "https://jellyfin.example/web/#/details?id=worst-" + kind + i, title: worst ? series : "Night Train", kind, cover: "",
+            : {
+                itemId: "worst-" + kind + i,
+                url: "https://jellyfin.example/web/#/details?id=worst-" + kind + i,
+                title: worst ? series : "Night Train",
+                kind,
+                cover: "",
                 subtitle: worst ? "S12E103 · Die unendliche Geschichte der nordatlantischen Infrastrukturmigration" : "S1E" + (i + 1),
                 progress: kind === "Episode" && worst ? (i % 10) / 9 : 0};
         const count = worst ? 12 : one ? 1 : 3;
@@ -666,7 +774,10 @@ Singleton {
         Library.nextUp = empty ? [] : Array.from({length: count}, (_, i) => show(mode === "demo" ? i + more : i, "Episode"));
         Library.latest = empty ? [] : Array.from({length: count}, (_, i) => show(mode === "demo" ? i + 3 + more : i, i % 2 ? "Movie" : "Series"));
         if (root.library?.films?.some(f => f.row)) { // Each in the row it names: "resume", "nextUp" or "latest"
-            const shown = root.library.films.map((f, i) => ({row: f.row, item: Object.assign(show(i, f.kind), {subtitle: f.episode || String(f.year), progress: f.progress ?? 0})}));
+            const shown = root.library.films.map((f, i) => ({
+                row: f.row,
+                item: Object.assign(show(i, f.kind), {subtitle: f.episode || String(f.year), progress: f.progress ?? 0})
+            }));
             for (const row of ["resume", "nextUp", "latest"])
                 Library[row] = shown.filter(s => s.row === row).map(s => s.item);
             Jellyfin.continuing = shown.filter(s => s.row === "resume").map(({item}) => ({itemId: item.itemId, name: item.title, episode: item.subtitle,
@@ -678,7 +789,13 @@ Singleton {
             title: worst ? series : "Night Train", subtitle: worst ? "S12E103 · " + eventTitle : "S01E02",
             date: new Date(measuredAt + i * 3600000).toISOString(), source: "sonarr"}))};
         Library.requests = worst ? {state: "unreachable", error: "no answer from requests.example: the reverse proxy timed out after 48 s", items: []}
-            : {state: "ok", error: "", items: empty || mode === "demo" ? [] : [{title: "Night Train", subtitle: "Requested", status: "requested", year: "1977", kind: "movie"}]
+            : {state: "ok", error: "", items: empty || mode === "demo" ? [] : [{
+                title: "Night Train",
+                subtitle: "Requested",
+                status: "requested",
+                year: "1977",
+                kind: "movie"
+            }]
                 .concat(one ? [] : [{id: 2, title: "Severance", subtitle: "Pending", status: "pending", year: "2022", kind: "tv"}])};
 
         // ---- Photos (the left sidebar's Photos tab): Immich's On this day, its latest photos and its albums ----
@@ -707,7 +824,9 @@ Singleton {
             const albums = ["Weekend hikes", "Lisbon trip", "Garden", "Winter", "Family dinners", "Road trip"];
             Immich.albums = empty ? [] : Array.from({length: worst ? 40 : one ? 1 : albums.length}, (_, i) => ({
                 id: `album-${i}`, title: worst ? "Die unendliche Geschichte der nordatlantischen Fotowanderung, Teil " + (i + 1) : albums[i],
-                subtitle: items(worst ? 2147483 - i : [48, 212, 17, 1, 96, 330][i]), cover: own.length ? picture(i, 15) : picture(i * 2 + 1), url: `${base}/albums/album-${i}`}));
+                subtitle: items(worst ? 2147483 - i : [48, 212, 17, 1, 96, 330][i]),
+                cover: own.length ? picture(i, 15) : picture(i * 2 + 1),
+                url: `${base}/albums/album-${i}`}));
         }
 
         // ---- Documents: Paperless-ngx's inbox and its latest documents ----
