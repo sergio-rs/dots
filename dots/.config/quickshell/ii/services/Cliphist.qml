@@ -1,7 +1,6 @@
 pragma Singleton
 pragma ComponentBehavior: Bound
 
-import qs
 import qs.modules.common
 import qs.modules.common.functions
 import QtQuick
@@ -17,17 +16,27 @@ Singleton {
     property bool sloppySearch: Config.options?.search.sloppy ?? false
     property real scoreThreshold: 0.2
     // All at once, so what shows never has an entry twice, or not at all, between two of them
+    // `pins` in the order pinned
     property var found: ({"entries": [], "pins": [], "held": {}})
     readonly property list<string> entries: root.found.entries // The history, newest first
-    readonly property list<string> pins: root.found.pins // In the order pinned
-    // The pins, then the rest of the history
-    readonly property list<string> shown: [...root.pins, ...root.entries.filter(entry => !(root.idOf(entry) in root.found.held))]
-    readonly property var preparedEntries: shown.map(a => ({
-        name: Fuzzy.prepare(`${a.replace(/^\s*\S+\s+/, "")}`),
-        entry: a
-    }))
-    // The window the launcher was opened over, which a paste goes to ("" for none)
+    // What the launcher's results read, made in one go: from a property each they would be made again as each one changed,
+    // the first time with some of them still the old ones
+    readonly property var view: {
+        const found = root.found;
+        const shown = [...found.pins, ...found.entries.filter(entry => !(root.idOf(entry) in found.held))];
+        const numbers = {}; // A pin's number in the history, by its ID
+        for (const number in found.held)
+            numbers[found.held[number]] = number;
+        return {
+            "shown": shown, // The pins, then the rest of the history
+            "pinned": new Set(found.pins),
+            "numbers": numbers,
+            "prepared": shown.map(entry => ({ "name": Fuzzy.prepare(StringUtils.cleanCliphistEntry(entry)), "entry": entry }))
+        };
+    }
+    // The window the launcher was opened over, which a paste goes to: "" for none, or if a panel of the shell had the keyboard
     property string target: ""
+    readonly property bool pastes: root.target !== "" // What the results read, so another window doesn't make them again
     // Read from the start, as the list is empty until then. Hyprland.activeToplevel is null until the focus first changes
     readonly property string focused: ToplevelManager.activeToplevel?.HyprlandToplevel?.address ?? ""
     readonly property string terminals: DesktopEntries.applications.values.filter(app => app.categories.includes("TerminalEmulator"))
@@ -41,19 +50,19 @@ Singleton {
 
     function matching(search: string): var {
         if (search.trim() === "") {
-            return shown;
+            return root.view.shown;
         }
         if (root.sloppySearch) {
-            const results = shown.slice(0, 100).map(str => ({
+            const results = root.view.shown.slice(0, 100).map(str => ({
                 entry: str,
-                score: Levendist.computeTextMatchScore(str.toLowerCase(), search.toLowerCase())
+                score: Levendist.computeTextMatchScore(StringUtils.cleanCliphistEntry(str).toLowerCase(), search.toLowerCase())
             })).filter(item => item.score > root.scoreThreshold)
                 .sort((a, b) => b.score - a.score)
             return results
                 .map(item => item.entry)
         }
 
-        return Fuzzy.go(search, preparedEntries, {
+        return Fuzzy.go(search, root.view.prepared, {
             all: true,
             key: "name"
         }).map(r => {
@@ -70,13 +79,13 @@ Singleton {
     }
 
     function isPinned(entry: string): bool {
-        return root.pins.includes(entry);
+        return root.view.pinned.has(entry);
     }
 
     // The same before and after it is pinned, while the history has it, so the launcher's selection stays on it
     function keyOf(entry: string): string {
         const id = root.idOf(entry);
-        return Object.keys(root.found.held).find(number => root.found.held[number] === id) ?? id;
+        return root.view.numbers[id] ?? id;
     }
 
     function pinFile(entry: string): string {
@@ -99,6 +108,11 @@ Singleton {
         root.call("copy", root.idOf(entry));
     }
 
+    // As the launcher opens, before it is one of the panels that can have the keyboard
+    function noteTarget() {
+        root.target = root.focused && !GlobalFocusGrab.hasKeyboard() ? `0x${root.focused}` : "";
+    }
+
     // Copies them and pastes them, in that order, into the window the launcher was opened over. The launcher has to close
     function paste(entries) {
         root.call("paste", root.target, root.terminals, ...entries.map(root.idOf));
@@ -119,15 +133,7 @@ Singleton {
 
     // The history alone: the pins stay
     function wipe() {
-        wipeProc.running = !Fixture.active;
-    }
-
-    Connections {
-        target: GlobalStates
-        function onOverviewOpenChanged() {
-            if (GlobalStates.overviewOpen)
-                root.target = root.focused ? `0x${root.focused}` : "";
-        }
+        root.call("wipe");
     }
 
     component Script: Process {
@@ -153,14 +159,6 @@ Singleton {
         }
     }
 
-    Process {
-        id: wipeProc
-        command: ["cliphist", "wipe"]
-        onExited: (exitCode, exitStatus) => {
-            root.refresh();
-        }
-    }
-
     Connections {
         target: Quickshell
         function onClipboardTextChanged() {
@@ -180,15 +178,16 @@ Singleton {
     Script {
         id: readProc
         property bool again: false
+        property string last: ""
         words: ["list"]
         stdout: StdioCollector {
             id: readOut
         }
         onExited: (exitCode, exitStatus) => {
-            if (exitCode === 0)
-                root.found = JSON.parse(readOut.text);
-            else
+            if (exitCode !== 0)
                 console.error("[Cliphist] Failed to refresh with code", exitCode, "and status", exitStatus)
+            else if (readOut.text !== readProc.last) // It's read each time the launcher gets the keyboard, mostly the same
+                root.found = JSON.parse(readProc.last = readOut.text);
             if (readProc.again)
                 root.refresh();
         }

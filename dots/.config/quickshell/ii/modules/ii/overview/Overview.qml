@@ -51,6 +51,7 @@ Scope {
                             ShellPicker.dismiss();
                     });
                 } else {
+                    Cliphist.noteTarget();
                     if (!overviewScope.dontAutoCancelSearch) {
                         searchWidget.cancelSearch();
                     }
@@ -147,8 +148,8 @@ Scope {
             return;
         }
         overviewScope.dontAutoCancelSearch = true;
+        GlobalStates.overviewOpen = true; // First, as what a row does depends on the window under it (Cliphist.target)
         panelWindow.setSearchingText(Config.options.search.prefix.clipboard);
-        GlobalStates.overviewOpen = true;
     }
 
     function toggleEmojis() {

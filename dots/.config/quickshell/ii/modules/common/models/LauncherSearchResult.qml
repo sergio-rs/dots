@@ -26,6 +26,7 @@ QtObject {
     property string genericName: ""
     property list<string> keywords: []
 
+    property bool startsSelected: false // The one selected as the results come, instead of the first
     property bool isApp: false // An app, which goes in the grid
     property string does: "" // What an action does to its result, for the key that does it: "remove", "copy" or "pin"
 

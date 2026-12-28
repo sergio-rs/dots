@@ -17,8 +17,30 @@ from test_clipboard import ODD, picture
 SHELL = nested_hyprland.ROOT / 'dots/.config/quickshell/ii'
 OVERVIEW = '''//@ pragma UseQApplication
 import qs.modules.ii.overview
+import qs.services
+import QtQuick
 import Quickshell
-ShellRoot { Overview {} }
+import Quickshell.Io
+import Quickshell.Wayland
+ShellRoot {
+    Component.onCompleted: Cliphist.refresh() // From the start, as in shell.qml
+    Overview {}
+    PanelWindow { // One that stays up whoever has the keyboard, as the overlay's Notes
+        id: notes
+        visible: false
+        anchors.right: true
+        implicitWidth: 300
+        implicitHeight: 300
+        exclusiveZone: 300
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+        Component.onCompleted: GlobalFocusGrab.addUngrabbed(notes)
+        TextInput { anchors.fill: parent; focus: true }
+    }
+    IpcHandler {
+        target: "notes"
+        function up(on: bool): void { notes.visible = on; }
+    }
+}
 '''
 LOCK = '''import Quickshell
 import Quickshell.Wayland
@@ -57,6 +79,9 @@ def start(title, *command):
     h.until(lambda: title in h.windows())
     time.sleep(1)
 
+def ipc(*words):
+    subprocess.run(['qs', '-p', str(shell), 'ipc', 'call', *words])
+
 def got(name):
     time.sleep(1)
     path = home / name
@@ -68,7 +93,7 @@ def store(*contents):
     """Copied somewhere: what the desktop's own `wl-paste --watch` does with it (hypr/hyprland/execs.lua)."""
     for content in contents:
         subprocess.run(['cliphist', 'store'], input=content)
-    subprocess.run(['qs', '-p', str(shell), 'ipc', 'call', 'cliphistService', 'update'])
+    ipc('cliphistService', 'update')
     time.sleep(0.5)
 
 def launcher():
@@ -91,6 +116,19 @@ launcher()
 h.press('key return')
 said['picture'] = [got('editor.txt'), subprocess.run(['wl-paste', '--list-types'], capture_output=True, text=True).stdout.split()]
 store(ODD) # The newest again
+
+ipc('notes', 'up', 'true')
+time.sleep(0.5)
+box = h.boxes()['editor']
+window, panel = f'move {box[0] + box[2] // 2} {box[1] + box[3] // 2}', 'move 1130 360'
+said['panel'] = []
+for at in (panel, window, panel, window): # A click gives each the keyboard; the panel stays up
+    h.press(at, 'click left')
+    launcher()
+    h.press('key return')
+    said['panel'].append(got('editor.txt').count('odd'))
+ipc('notes', 'up', 'false')
+h.press(window, 'click left')
 
 start('terminal', 'kitty', '--title', 'terminal', '--class', 'notes', 'python3', str(home / 'terminal.py'), str(home / 'terminal.txt'))
 box = h.boxes()['editor']
@@ -145,6 +183,9 @@ class ClipboardPasteTest(unittest.TestCase):
 
     def test_a_picture_is_offered_as_one(self):
         self.assertEqual(self.said['picture'], ['', ['image/png']], 'which a text box has no use for')
+
+    def test_with_the_keyboard_in_a_panel_of_the_shell_the_window_behind_gets_nothing(self):
+        self.assertEqual([bool(pasted) for pasted in self.said['panel']], [False, True, False, True], 'in the panel, then in the window')
 
     def test_a_terminal_gets_a_paste_not_a_raw_key(self):
         self.assertEqual(self.said['terminal'].replace('\r', '\n'), '\x1b[200~' + ODD.decode() + '\x1b[201~')

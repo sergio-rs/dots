@@ -55,7 +55,7 @@ Rectangle {
 
     Process {
         id: decodeImageProcess
-        command: ["bash", "-c", '[ -f "$1" ] || cliphist decode "$2" > "$1"', "bash", root.imageDecodeFilePath, `${root.entryNumber}`]
+        command: ["bash", "-c", '[ -f "$1" ] || printf %s "$2" | cliphist decode > "$1"', "bash", root.imageDecodeFilePath, `${root.entryNumber}`]
         onExited: (exitCode, exitStatus) => {
             if (exitCode === 0) {
                 root.source = imageDecodeFilePath;

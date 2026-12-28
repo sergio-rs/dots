@@ -159,7 +159,6 @@ modules/ii/library/SidebarItemPage.qml	import qs.modules.common.widgets
 modules/ii/lock/PasswordChars.qml	import qs
 modules/ii/lock/PasswordChars.qml	import qs.services
 modules/ii/overlay/Overlay.qml	import qs.modules.common.widgets
-modules/ii/overlay/Overlay.qml	import qs.services
 modules/ii/overlay/OverlayContent.qml	import qs.modules.common.widgets
 modules/ii/overlay/OverlayWidgetDelegateChooser.qml	import qs.modules.common
 modules/ii/overlay/OverlayWidgetDelegateChooser.qml	import qs.modules.common.widgets

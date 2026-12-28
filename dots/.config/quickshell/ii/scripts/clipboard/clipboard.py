@@ -3,6 +3,7 @@
 
     clipboard.py PINS list                     what there is, as JSON: {entries, pins, held}
     clipboard.py PINS pin|unpin|delete|copy ID
+    clipboard.py PINS wipe                     the history, not the pins
     clipboard.py PINS paste WINDOW TERMINALS ID...
 
 An entry is named by its ID alone, so what was copied is never an argument, which any user of the computer can read:
@@ -31,6 +32,7 @@ LAUNCHER = 'quickshell:overview'
 WAIT = 1  # Seconds for the window to have the focus back; it took 0.06 (28 Dec 2026)
 READ = 0.1  # Seconds for a window to read an entry before the next one is copied
 NOT_PASTED = 3
+WRAPPERS = {'env', 'sh', 'bash', 'python', 'python3', 'electron', 'flatpak'}  # What a terminal can be started with, as any app can
 
 
 class Failed(Exception):
@@ -92,6 +94,10 @@ def history():
         raise
 
 
+def decode(number):
+    return run('cliphist', 'decode', given=number.encode())
+
+
 def held(entries, previews):
     """The entries that hold what a pin does. Only one with a pin's preview is read, as a preview is cut short."""
     found = {}
@@ -99,7 +105,7 @@ def held(entries, previews):
         if preview not in previews.values():
             continue
         try:
-            pin = name_of(run('cliphist', 'decode', number))
+            pin = name_of(decode(number))
         except Failed:  # cliphist dropped it since
             continue
         if pin in previews:
@@ -108,7 +114,7 @@ def held(entries, previews):
 
 
 def content_of(pins, entry):
-    return pins.content(entry) if entry in pins.previews() else run('cliphist', 'decode', entry)
+    return pins.content(entry) if entry in pins.previews() else decode(entry)
 
 
 def forget(number):
@@ -119,7 +125,7 @@ def pin(pins, number):
     preview = next((line.split('\t', 1)[1] for line in history() if line.startswith(f'{number}\t')), None)
     if preview is None:
         raise Failed('that entry is gone')
-    pins.add(run('cliphist', 'decode', number), preview)
+    pins.add(decode(number), preview)
 
 
 def unpin(pins, entry):
@@ -193,7 +199,7 @@ def press_paste(window, terminals):
 
 
 def paste(pins, address, terminals, *entries):
-    known = set(terminals.lower().split(',')) - {''}
+    known = set(terminals.lower().split(',')) - {'', *WRAPPERS}
     for at, entry in enumerate(entries):
         if at:
             time.sleep(READ)
@@ -223,6 +229,8 @@ def main(folder, action, *rest):
             entries, previews = history(), pins.previews()
             print(json.dumps({'entries': entries, 'pins': [f'{pin}\t{preview}' for pin, preview in previews.items()],
                               'held': held(entries, previews)}))
+        elif action == 'wipe':
+            run('cliphist', 'wipe')
         else:
             {'pin': pin, 'unpin': unpin, 'delete': delete}[action](pins, *rest)
 

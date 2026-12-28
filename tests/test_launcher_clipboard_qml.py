@@ -7,13 +7,14 @@ Run with: python3 tests/run.py launcher_clipboard
 """
 import json
 import os
+import re
 import shutil
 import unittest
 from unittest import mock
 
 from clipboard_fakes import WINDOW, Fakes, key
 from shell_harness import SOURCE
-from test_clipboard import picture
+from test_clipboard import SCRIPT, picture
 from test_launcher_rows_qml import LauncherHarness
 
 HARNESS = '''//@ pragma UseQApplication
@@ -126,11 +127,53 @@ PASTE = '''[
 ]'''
 
 
+# How many results are made as the clipboard opens, over one window and then another
+OPENED = '''//@ pragma UseQApplication
+//@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
+import qs
+import qs.modules.ii.overview
+import qs.services
+import QtQuick
+import Quickshell
+ShellRoot {
+    id: harnessRoot
+    property int made: 0
+    Overview { id: overview }
+    Connections {
+        target: LauncherSearch
+        function onResultsChanged() { harnessRoot.made += LauncherSearch.results.length; }
+    }
+    property var script: [["over a window", "1"], ["over another", "2"], ["over none", ""]]
+    property int at: -1
+    Component.onCompleted: Cliphist.refresh()
+    StepTimer {
+        running: true
+        interval: 1200
+        onFired: {
+            if (harnessRoot.at >= 0)
+                console.log("TEST " + harnessRoot.script[harnessRoot.at][0] + ": " + harnessRoot.made);
+            GlobalStates.overviewOpen = false;
+            harnessRoot.at += 1;
+            if (harnessRoot.at === harnessRoot.script.length) {
+                console.log("TEST load ok: true");
+                return Qt.quit();
+            }
+            harnessRoot.made = 0;
+            Cliphist.focused = harnessRoot.script[harnessRoot.at][1];
+            overview.toggleClipboard();
+            Cliphist.refresh(); // As Hyprland tells the launcher of the clipboard once it has the keyboard
+        }
+    }
+}
+'''
+
+
 @unittest.skipUnless(shutil.which('cliphist'), 'cliphist is required')
 class LauncherClipboardTest(LauncherHarness):
     def setUp(self):
         super().setUp()
-        (self.config / 'services/Cliphist.qml').write_text((SOURCE / 'services/Cliphist.qml').read_text())
+        for name in ('Cliphist.qml', 'GlobalFocusGrab.qml'):
+            shutil.copy(SOURCE / 'services' / name, self.config / 'services')
         self.fakes = Fakes(self.home)
         patcher = mock.patch.dict(os.environ, {name: self.fakes.env[name] for name in ('PATH', 'FAKES')})
         patcher.start()
@@ -141,7 +184,7 @@ class LauncherClipboardTest(LauncherHarness):
         return {name: json.loads(value) for name, value in self.run_harness().items() if name != 'load ok'}
 
     def test_pins(self):
-        picture_line = '[[ binary data {} B png 20x10 ]]'.format(len(picture(1)))
+        picture_line = 'Image · 20 × 10'
         for content in (b'Climbing at 18:30', picture(1), b'two', b'three'):
             self.fakes.cliphist('store', given=content)
         said = self.steps(PIN)
@@ -160,6 +203,7 @@ class LauncherClipboardTest(LauncherHarness):
 
         said = self.steps(RESTARTED)
         self.assertEqual(said['restarted']['rows'], ['[Pinned] ' + picture_line, 'Climbing at 18:30'])
+        self.assertEqual(said['restarted']['current'], picture_line, 'with nothing else to select, the first pin')
         self.assertEqual(said['first unpinned']['rows'], ['[Pinned] Climbing at 18:30', '[Clipboard] ' + picture_line])
         self.assertEqual(said['pin deleted']['rows'], ['[Clipboard] ' + picture_line])
 
@@ -170,6 +214,55 @@ class LauncherClipboardTest(LauncherHarness):
         self.assertEqual([said[name]['open'] for name in ('entered', 'clicked', 'copied')], [False] * 3, 'each closes it')
         self.assertEqual([said[name]['verb'] for name in ('over a window', 'over none')], ['Paste', 'Copy'], 'the row says which')
         self.assertEqual(self.fakes.asked(), ["copy --type text/plain b'two'", key('CTRL')] * 2 + ["copy --type text/plain b'three'"])
+
+    # Past the rows shown while typing (SearchWidget's typingResultLimit), so the latest copy is far under the pins
+    def test_the_latest_copy_is_selected_as_it_opens_and_the_first_match_in_a_search(self):
+        contents = [f'entry {number}' for number in range(40)]
+        for content in contents:
+            self.fakes.cliphist('store', given=content.encode())
+        for number in range(1, 21):
+            self.fakes.script(SCRIPT, str(self.home / 'state/quickshell/user/clipboard'), 'pin', str(number))
+        said = self.steps('''[
+            () => { Cliphist.refresh(); harnessRoot.open(";"); },
+            () => { harnessRoot.log("opened"); harnessRoot.press(Qt.Key_Up); harnessRoot.log("up"); searchWidget.setSearchingText(";entry 1"); },
+            () => { harnessRoot.log("searched"); harnessRoot.open(";"); harnessRoot.log("opened again, at once"); },
+        ]''')
+        self.assertEqual([said[name]['current'] for name in ('opened', 'up', 'opened again, at once')], ['entry 39', 'entry 19', 'entry 39'])
+        self.assertEqual(said['searched']['rows'][0], '[Pinned] ' + said['searched']['current'])
+
+    # What `OPENED` said of each opening, for 60 entries
+    def openings(self):
+        for number in range(60):
+            self.fakes.cliphist('store', given=f'entry {number}'.encode())
+        overview = (self.config / 'modules/ii/overview/Overview.qml').read_text()
+        # Offscreen there is no layer to put it in, so in a window
+        for layer, window in ((r'\bPanelWindow \{', 'FloatingWindow {'), (r'(?m)^ +WlrLayershell\..*\n', ''), (r'\n        mask: Region \{.*?\n        \}', ''),
+                              (r'\n        anchors \{.*?\n        \}', '')):
+            overview, found = re.subn(layer, window, overview, count=0 if 'Wlr' in layer else 1, flags=re.S if 'mask' in layer or 'anchors' in layer else 0)
+            self.assertTrue(found, layer)
+        (self.config / 'modules/ii/overview/Overview.qml').write_text(overview)
+        (self.config / 'modules/ii/overview/OverviewWidget.qml').write_text('import QtQuick\nItem { property var screen }\n')  # The workspaces, Hyprland's
+        service = self.config / 'services/Cliphist.qml'  # The window with the focus, which offscreen no compositor says
+        service.write_text(re.sub(r'readonly (property string focused): .*', r'\1', service.read_text()))
+        (self.config / 'shell.qml').write_text(OPENED)
+        return {name: json.loads(value) for name, value in self.run_harness().items() if name != 'load ok'}
+
+    def test_opening_makes_no_result_twice(self):
+        said = self.openings()
+        self.assertEqual(said['over a window'], 60, 'each entry once')
+        self.assertEqual(said['over another'], 0, 'and none again, as they say the same over any window')
+        self.assertEqual(said['over none'], 60, 'where they say Copy')
+
+    # Each row takes some 25 ms to make, so one for each pin above the latest copy would hold the launcher for seconds
+    def test_opening_makes_only_the_rows_near_the_latest_copy(self):
+        row = self.config / 'modules/ii/overview/SearchItem.qml'
+        row.write_text(row.read_text().rstrip().removesuffix('}') + '    property var made: QtObject { Component.onCompleted: console.log("A row made") }\n}\n')
+        store = self.home / 'state/quickshell/user/clipboard'
+        store.mkdir(parents=True)
+        (store / 'index').write_text(''.join(f'{number:064x}\tpin {number}\n' for number in range(50)))
+        self.assertEqual(self.openings()['over a window'], 110)
+        made = self.last_output.partition('TEST over a window')[0].count('A row made')
+        self.assertTrue(0 < made < 50, f'{made} rows')
 
     def test_a_paste_that_fails_says_so(self):
         self.fakes.cliphist('store', given=b'one')

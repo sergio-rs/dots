@@ -4,10 +4,10 @@ the focus. The real cliphist on a history of the test's own, and a fake wl-copy 
 Run with: python3 tests/run.py clipboard
 """
 import json
-import os
 import shutil
 import stat
 import struct
+import subprocess
 import tempfile
 import unittest
 import zlib
@@ -94,7 +94,7 @@ class PinTest(ClipboardTest):
     def test_a_pin_outlives_a_wipe_and_what_cliphist_drops(self):
         self.store(ODD, picture(200), b'other')
         odd, image = self.pin("it's"), self.pin('png')
-        self.fakes.cliphist('wipe')
+        self.done('wipe')
         self.assertEqual([len(part) for part in self.shown()], [2, 0])
         for pin, content in ((odd, ODD), (image, picture(200))):
             self.done('copy', pin)
@@ -158,10 +158,18 @@ class PasteTest(ClipboardTest):
     def test_a_terminal_by_its_class_or_its_program_takes_shift_too(self):
         self.fakes.desktop({'window': WINDOW, 'class': 'org.wezfurlong.wezterm'})
         self.assertEqual(self.paste(self.number('plain'))[1][1:], [key('CTRL SHIFT')])
-        program = Path(f'/proc/{os.getpid()}/comm').read_text().strip()  # A window of a class of its own, run by this test
-        self.fakes.desktop({'window': WINDOW, 'class': 'notes', 'pid': os.getpid()})
-        self.script('paste', WINDOW, program, self.number('plain'))
+        with subprocess.Popen(['sleep', '20']) as app:  # A window of a class of its own, whose program is a terminal's
+            self.fakes.desktop({'window': WINDOW, 'class': 'notes', 'pid': app.pid})
+            self.script('paste', WINDOW, 'kitty,sleep', self.number('plain'))
+            app.kill()
         self.assertEqual(self.fakes.asked()[1:], [key('CTRL SHIFT')])
+
+    def test_a_terminal_started_through_a_wrapper_makes_no_terminal_of_what_else_uses_it(self):
+        with subprocess.Popen(['bash', '-c', 'read'], stdin=subprocess.PIPE) as app:  # Its program's name is bash
+            self.fakes.desktop({'window': WINDOW, 'class': 'electron', 'pid': app.pid})
+            said = self.script('paste', WINDOW, 'env,bash,electron,kitty', self.number('plain'))
+            app.stdin.close()
+        self.assertEqual((said.returncode, self.fakes.asked()[1:]), (0, [key('CTRL')]))
 
     def test_it_waits_for_the_launcher_to_go_and_the_focus_to_return(self):
         up = {'window': WINDOW, 'launcher': True}
