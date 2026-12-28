@@ -48,9 +48,9 @@ Every duration, curve and transition. A change to motion is also reviewed with t
   Watch's search results and shelves, Read's grid under its chips, the right
   sidebar's tools: calendar, to-do and timer) fades through (`FadeThrough`): the last fades out in 100 ms (`Tokens.motion.fadeThroughOut`), then the next fades in over
   180 ms rising 8 px to its place (`fadeThroughIn`, `fadeThroughRise`), 280 ms in all, the offset on it only while that runs; what typing changes (the search's results coming
-  or going) swaps at once and only fades in (`FadeThrough.cut`, `Tokens.motion.standard.fastEffects`), and a tool
-  picked with Ctrl+PageUp or Ctrl+PageDown is there at once, with no fade, as an action from the keyboard
-  doesn't wait on motion. The chip or day picked answers at once; none of the last list's rows slides away, which says
+  or going) swaps at once and only fades in (`FadeThrough.cut`, `Tokens.motion.standard.fastEffects`), and what
+  is picked from the keys (a chip the arrows move to, a section or a day with Enter, a tool with Ctrl+PageUp) is there at
+  once, with no fade, as an action from the keyboard doesn't wait on motion (`FadeThrough.change`, which asks `KeyNav.drives`). The chip or day picked answers at once; none of the last list's rows slides away, which says
   dismissed (`StyledListView`'s `remove`, null there). A card's "See all" (every capped list's end, `PopupSeeAll`) opens a page of its own in the card (`PopupPages`), as Android's Settings does, and so does a right-sidebar tile's
   setting, in the sidebar, the Read tab's "See all" collections, in the tab (`SidebarDetailPage`), an item's page in
   Read or Watch (`SidebarItemPage`), and a left-sidebar
@@ -83,9 +83,20 @@ Every duration, curve and transition. A change to motion is also reviewed with t
   tests/test_press_feedback_qml.py, the fade through's order and its rest, and a cut's swap at once and its fade kept with Reduce motion, in tests/test_fade_through_qml.py, a new title in place at once, the time on the second and from 0 on a new track, and the next cover over the
   last with its colours kept meanwhile, in tests/test_music_player_qml.py, the Read tab's rest after a chip and the
   search in tests/test_sidebar_read_watch_qml.py, a calendar's day and Music's albums swapped whole in
-  tests/test_clock_card_qml.py and tests/test_music_albums_qml.py; no duration or curve of its own, no animation left without its
+  tests/test_clock_card_qml.py and tests/test_music_albums_qml.py, the same four at once from the keys in
+  tests/test_right_sidebar_tools_qml.py, tests/test_music_albums_qml.py, tests/test_music_tab_qml.py and
+  tests/test_sidebar_read_watch_qml.py; no duration or curve of its own, no animation left without its
   curve (Qt runs it linear), no fade or colour on a travel token (Reduce motion would drop it), no scale from nothing
   and no exit longer than its entry, in tests/test_token_lint.py*
+
+- **Reduce motion follows the system until it is chosen here: Settings → General → Accessibility has System, On and Off
+  (ForkConfig, fork.json `appearance.motionFromSystem` and `appearance.reducedMotion`), and On or Off wins whatever the
+  system says. The system's is GNOME's "Reduce animation", which GTK apps follow too, in either of its keys
+  (`SystemMotion`, which reads it again when it changes). `Tokens.motion.reduced` is what a component reads, never the settings.**
+  Why: someone who needs less motion has often said so once already, and looks for the choice under Accessibility, not
+  under colours. Qt 6.12 has the same preference (`Application.styleHints.accessibility`), but KDE's platform theme, which
+  the shell runs on, doesn't fill it in. KDE's own animation speed isn't read. *checked: tests/test_reduce_motion_qml.py (followed in
+  either key and as it changes, overridden both ways, and an older fork.json with it on keeps it on)*
 
 - **A note that arrives above other content eases it down, and eases it back (`ArrivingNote`). An action that didn't go
   through, a playlist changed and its Undo, a download, a server out of reach over what was kept: the note's room, with

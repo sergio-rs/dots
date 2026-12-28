@@ -145,7 +145,7 @@ These are the defaults; the file each group names has the exceptions, so read it
 - Hover changes colour or opacity only. A label or icon never scales.
 - A card or menu opening from nothing grows from 95% out of what opened it; a dialog fades in place, a tooltip grows
   from 96%. Asked for again mid-way, each turns round from where it is.
-- Reduce motion drops travel and keeps fades and colour.
+- Reduce motion drops travel and keeps fades and colour. It follows the system until it is chosen in Settings, General.
 - Any other change to motion is a matter of taste: put it in your report as an option, not into code.
 
 ## Components

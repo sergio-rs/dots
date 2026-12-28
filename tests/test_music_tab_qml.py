@@ -303,6 +303,10 @@ ShellRoot {
                 console.log("TEST many found: " + harnessRoot.shown("page-search").join("|"));
                 harnessRoot.named(page.item, "section-songs")[0].clicked();
                 console.log("TEST section from a search: " + JSON.stringify([Music.section, harnessRoot.named(page.item, "musicSearch")[0].text, harnessRoot.pickedSection()]));
+                const albums = harnessRoot.named(page.item, "page-albums")[0];
+                harnessRoot.named(page.item, "section-albums")[0].forceActiveFocus(Qt.TabFocusReason);
+                pointer.keyClick(Qt.Key_Return);
+                console.log("TEST section from the keys: " + JSON.stringify([albums.visible, albums.parent.opacity]));
                 console.log("TEST load ok: true");
                 Qt.quit();
             }
@@ -467,6 +471,9 @@ class MusicTabTest(ShellHarnessTest):
     def test_a_search_keeps_the_section_switch_and_a_tap_on_it_leaves_the_search(self):
         self.assertEqual(json.loads(self.values['sections in a search']), [True, []])
         self.assertEqual(json.loads(self.values['section from a search']), ['songs', '', [True, ['section-songs']]])
+
+    def test_a_section_picked_from_the_keys_shows_at_once(self):
+        self.assertEqual(json.loads(self.values['section from the keys']), [True, 1])
 
     def menu(self, key):  # Its title, then each entry's icon, text and note
         return [text for text in self.values[key].split('|') if text]

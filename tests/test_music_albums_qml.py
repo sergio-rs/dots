@@ -24,6 +24,8 @@ SHELL = '''//@ pragma UseQApplication
 import qs
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
+import qs.modules.common.widgets
 import qs.modules.ii.sidebarLeft.music
 import QtQuick
 import QtTest
@@ -143,6 +145,7 @@ ShellRoot {
     FloatingWindow {
         implicitWidth: 640
         implicitHeight: 1000
+        PointerWatch {} // As the sidebar has: a press says the pointer drives again
         Loader {
             id: page
             anchors.fill: parent
@@ -176,6 +179,10 @@ ShellRoot {
             h.settle(page.item);
             const loose = h.in_("page-albums", "albumsLoose");
             h.say("loose", [h.shows(loose), loose.muted, loose.label, loose.showChevron]);
+            KeyNav.focus(h.in_("page-albums", "albumsAll"));
+            pointer.keyClick(Qt.Key_Right);
+            h.say("keyed", [h.chips().map(chip => chip[2]), h.taken(), h.in_("page-albums", "albumGrid").opacity]);
+            pointer.keyClick(Qt.Key_Left);
             h.click(h.in_("page-albums", "albumsGenre"));
         },
         () => {
@@ -361,6 +368,9 @@ class MusicAlbumsTest(ShellHarnessTest):
         on, heading, covers = self.seen('all picked')
         self.assertEqual(on, [True, False, False])
         self.assertEqual([heading, sorted(covers)], ['Liked albums', sorted(self.seen('opened on')[2])])
+
+    def test_a_chip_the_arrows_pick_changes_the_grid_at_once(self):
+        self.assertEqual(self.seen('keyed'), [[False, True, False], True, 1])
 
     def test_all_shows_every_album(self):
         self.assertEqual(self.seen('all'), [[['All', '4', True], ['Liked', '2', False], ['Genre', '', False]],

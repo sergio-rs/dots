@@ -98,7 +98,8 @@ Singleton {
             property string keyboardLayout: "us:altgr-intl"
 
             property JsonObject appearance: JsonObject {
-                property bool reducedMotion: false // Things appear at once, and pulses hold still
+                property bool reducedMotion: false // Things appear at once, and pulses hold still, whatever the system says
+                property bool motionFromSystem: true // Without reducedMotion, the system's own preference says (SystemMotion)
                 property bool shrinkOnPress: false // A button's shape pulls in a little while held, besides darkening; its label stays
                 // How Hyprland moves windows and the shell's panels (hypr/custom/general.lua, which reads it straight
                 // off this file): "expressive" (what comes in or moves passes its place by 2.5% and settles),

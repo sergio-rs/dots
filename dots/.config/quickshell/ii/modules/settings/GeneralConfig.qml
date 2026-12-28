@@ -10,6 +10,41 @@ ContentPage {
     forceWidth: true
 
     ContentSection {
+        title: Translation.tr("Accessibility")
+
+        ContentSubsection {
+            title: Translation.tr("Reduce motion")
+            tooltip: Translation.tr("Things appear and go at once, and pulsing marks hold still.\n\"System\" follows your desktop's own preference, the one GTK apps use.")
+
+            ConfigSelectionArray {
+                about: Translation.tr("Reduce motion")
+                currentValue: ForkConfig.options.appearance.reducedMotion ? "on" : ForkConfig.options.appearance.motionFromSystem ? "system" : "off"
+                onSelected: newValue => {
+                    ForkConfig.options.appearance.motionFromSystem = newValue === "system";
+                    ForkConfig.options.appearance.reducedMotion = newValue === "on";
+                }
+                options: [
+                    {
+                        displayName: Translation.tr("System"),
+                        icon: "computer",
+                        value: "system"
+                    },
+                    {
+                        displayName: Translation.tr("On"),
+                        icon: "motion_photos_off",
+                        value: "on"
+                    },
+                    {
+                        displayName: Translation.tr("Off"),
+                        icon: "animation",
+                        value: "off"
+                    }
+                ]
+            }
+        }
+    }
+
+    ContentSection {
         title: Translation.tr("Audio")
 
         ConfigSwitch {

@@ -282,7 +282,7 @@ Item {
                 // The page asked for, and the one shown: it changes once the last has faded out (FadeThrough)
                 readonly property int wanted: root.upNextOpen ? upNext.StackLayout.index : search.text.length > 0 && !root.filtering ? 4
                     : ["playlists", "albums", "songs", "sets"].indexOf(Music.section)
-                onWantedChanged: pages.wanted === 4 || pages.currentIndex === 4 ? pageChange.cut() : pageChange.restart() // Typing swaps at once
+                onWantedChanged: pages.wanted === 4 || pages.currentIndex === 4 ? pageChange.cut() : pageChange.change() // Typing swaps at once
                 Component.onCompleted: pages.currentIndex = pages.wanted
                 FadeThrough {
                     id: pageChange

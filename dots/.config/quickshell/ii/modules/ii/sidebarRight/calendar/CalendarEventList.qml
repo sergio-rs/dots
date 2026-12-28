@@ -23,7 +23,7 @@ ColumnLayout {
     readonly property var events: GoogleCalendar.eventsForIso(root.shownIso)
     spacing: Appearance.sizes.sectionSpacing
 
-    onSelectedIsoChanged: root.shownIso.length > 0 ? dayChange.restart() : root.shownIso = root.selectedIso
+    onSelectedIsoChanged: root.shownIso.length > 0 ? dayChange.change() : root.shownIso = root.selectedIso
     FadeThrough {
         id: dayChange
         target: root

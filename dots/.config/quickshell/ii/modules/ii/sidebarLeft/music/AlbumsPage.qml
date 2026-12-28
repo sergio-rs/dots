@@ -48,7 +48,7 @@ Item {
     // What the grid shows is what's picked, taken once the last albums have faded out
     readonly property var picks: ({ show: root.show, genre: root.genre, order: root.order })
     property var view: ({ show: "all", genre: "", order: "added" })
-    onPicksChanged: state.ready ? viewChange.restart() : viewChange.swap()
+    onPicksChanged: state.ready ? viewChange.change() : viewChange.swap()
     FadeThrough {
         id: viewChange
         target: grid

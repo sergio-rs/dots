@@ -22,6 +22,11 @@ Singleton {
     // The focus is being given to what took a gone row's place: the list stays where it is (FocusRing).
     property bool still: false
 
+    // Whether what just changed in `item`'s window came from the keys: Qt's own Tab too, which only the ring tells
+    function drives(item) {
+        return root.shown || !!item.Window.activeFocusItem?.focusRing?.shown;
+    }
+
     // `quiet` moves it without showing the ring: a menu the pointer opened takes the focus so its
     // arrows work, but nothing was done with the keyboard yet.
     function focus(item, quiet) {

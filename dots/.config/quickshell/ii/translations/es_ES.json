@@ -1720,7 +1720,6 @@
   "Their numbers on the bar, while held": "Sus números en la barra, al mantener pulsado",
   "There is a layout called %1 already": "Ya hay una distribución llamada %1",
   "There might be a download in progress. Check your Downloads folder.": "Puede que haya una descarga en curso. Mira la carpeta Descargas.",
-  "Things appear and go at once, and pulsing marks hold still": "Todo aparece y se va al momento, y las marcas que laten se quedan quietas",
   "this folder": "esta carpeta",
   "This is the set's last track": "Es la última pista del set",
   "This is usually safe and needed for your browser anyway\nMostly useful for those who use lock on startup instead of a display manager that does it (GDM, SDDM, etc.)": "Suele ser seguro y el navegador lo necesita de todas formas\nÚtil sobre todo si bloqueas al iniciar sesión en lugar de usar un gestor de sesiones que ya lo haga (GDM, SDDM, etc.)",
@@ -2060,11 +2059,13 @@
   "Drag a song to move it, or press Ctrl+arrow": "Arrastra una canción para moverla o pulsa Ctrl+flecha",
   "Enter resizes, Ctrl+arrow moves, Delete removes": "Intro cambia el tamaño, Ctrl+flecha mueve, Supr quita",
   "In the grid": "En la cuadrícula",
+  "Things appear and go at once, and pulsing marks hold still.\n\"System\" follows your desktop's own preference, the one GTK apps use.": "Todo aparece y se va al momento, y las marcas que laten se quedan quietas.\n«Sistema» sigue la preferencia de tu escritorio, la que usan las apps GTK.",
   "Wide": "Ancho",
   "Small": "Pequeño",
   "Previous page": "Página anterior",
   "Next page": "Página siguiente",
   "Show or hide the controls": "Mostrar u ocultar los controles",
   "A mistake in %1": "Hay un error en %1",
+  "Accessibility": "Accesibilidad",
   "Its settings aren't read, and none you change is saved until it's mended. dots doctor says where it is.": "Sus ajustes no se leen, y los que cambies no se guardan hasta que lo corrijas. dots doctor dice dónde está."
 }

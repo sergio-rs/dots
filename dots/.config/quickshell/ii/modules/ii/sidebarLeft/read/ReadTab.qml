@@ -291,7 +291,7 @@ Item {
         root.leaveReader();
     }
     onSearchWantedChanged: searchChange.cut()
-    onFilterChanged: gridChange.restart()
+    onFilterChanged: gridChange.change()
     Shortcut {
         sequences: ["Escape"]
         enabled: root.shown && root.collectionsOpen && !root.bookOpen && !root.reading && !menu.shown // An open menu takes Escape first

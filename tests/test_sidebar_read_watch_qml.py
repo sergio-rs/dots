@@ -21,8 +21,10 @@ HARNESS = '''//@ pragma UseQApplication
 import qs
 import qs.modules.common
 import qs.services
+import qs.modules.common.functions
 import qs.modules.ii.sidebarLeft
 import QtQuick
+import QtTest
 import Quickshell
 
 ShellRoot {
@@ -56,6 +58,7 @@ ShellRoot {
         return null;
     }
 
+    TestCase { id: keys; when: false }
     // A window, as the sidebar has: a layout lays a change out again only in a frame's polish pass, which a bare Item
     // never gets. At the narrow sidebar's width, the least room a row has.
     FloatingWindow {
@@ -104,6 +107,11 @@ ShellRoot {
         () => {
             const read = harnessRoot.find(content, "readTab");
             harnessRoot.log("manga", read.filteredSeries.map(item => item.title));
+            KeyNav.focus(harnessRoot.find(read, "filterAll"));
+            keys.keyClick(Qt.Key_Right);
+            keys.keyClick(Qt.Key_Right);
+            harnessRoot.log("keyed", [read.shownFilter?.title, harnessRoot.find(read, "seriesGrid").opacity]);
+            KeyNav.shown = false;
             harnessRoot.find(read, "collectionRow").tapped();
         },
         () => {
@@ -368,6 +376,9 @@ class SidebarReadWatchTest(ShellHarnessTest):
     def test_read_filters_by_library_and_collection(self):
         self.assertEqual(self.values['manga'], ['Bleach', 'Berserk'])
         self.assertEqual(self.values['collection'], ['Cosmere', ['Dune']])
+
+    def test_a_library_the_arrows_pick_shows_at_once(self):
+        self.assertEqual(self.values['keyed'], ['Libros', 1])
 
     def test_read_search_lists_the_matching_series_alone(self):
         search = self.values['search']
