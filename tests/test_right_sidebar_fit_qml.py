@@ -235,15 +235,59 @@ MOTION = HARNESS[:HARNESS.index('    property Item watched')] + '''
         harness.watch("key " + symbol, () => pointer.keyClick(Qt.Key_Return));
     }
 
+    // One of the panel's parts, looked for once in each panel made: a search reads every item of it
+    property var parts: ({})
+    function part(name) {
+        if (harness.parts.of !== content)
+            harness.parts = { of: content };
+        harness.parts[name] = harness.parts[name] ?? harness.all(name)[0];
+        return harness.parts[name];
+    }
+    // The page the tools show, as its tab's index, or -1
+    function page() {
+        return ["CalendarWidget", "VikunjaBoard", "PomodoroWidget"].findIndex(page => harness.all(page, harness.part("BottomWidgetGroup")).length > 0);
+    }
+    // What the last step set going has ended: the sidebar's slide, the notifications' way in or out, the room they leave
+    // and one page giving way to the next. A step waits for it, as on loaded cores a set time ended first
+    function settled() {
+        const slide = GlobalStates.sidebarRightSlide;
+        if (!GlobalStates.sidebarRightOpen)
+            return slide.progress === 0;
+        if (slide.progress < 1 || !content)
+            return false;
+        const shade = harness.part("tiles");
+        return shade.notificationsRoom === shade.leastForNotifications
+            && harness.all("NotificationGroup", harness.part("CenterWidgetGroup")).length === Notifications.list.length
+            && (harness.part("BottomWidgetGroup").collapsed || harness.page() === Persistent.states.sidebar.bottomGroup.tab);
+    }
+    property int calm: -1 // Frames begun since it was seen so: the second has what it changed laid out. -1 until then
+    FrameAnimation {
+        running: harness.calm >= 0
+        onTriggered: harness.calm++
+    }
+
     property var steps: STEPS
     property int at: 0
+    property real since: Date.now()
     StepTimer {
-        interval: 450
+        interval: 50
         running: Config.ready && ForkConfig.ready && Persistent.ready
         onFired: {
+            const waited = Date.now() - harness.since;
+            harness.calm = harness.settled() ? Math.max(0, harness.calm) : -1;
+            if (harness.calm < 0 && waited > 15000) {
+                console.log(`step ${harness.at} never settled`);
+                return Qt.exit(1);
+            }
+            if (harness.calm < 2 || waited < 450)
+                return;
             harness.told();
-            if (harness.at < harness.steps.length)
-                return harness.steps[harness.at++]();
+            if (harness.at < harness.steps.length) {
+                harness.steps[harness.at++]();
+                harness.calm = -1;
+                harness.since = Date.now();
+                return;
+            }
             console.log("TEST load ok: true");
             Qt.quit();
         }
@@ -252,8 +296,10 @@ MOTION = HARNESS[:HARNESS.index('    property Item watched')] + '''
 '''.replace('OVER_THE_PANEL', str(OVER_THE_PANEL))
 
 # 960: between where the box fits with none waiting and where it fits with two
+# Slower, as on loaded cores the box's 120 ms were over between two frames. The rows gone fade from the frame after they
+# go, which the box's wait for them doesn't know: ten times slower, that frame is little of it however late it comes
 COME_AND_GO = '''[
-        () => harness.clear(),
+        () => { Tokens.motion.exit.settle *= 10; Tokens.motion.resize.settle *= 4; harness.clear(); },
         ...harness.reopen(960),
         () => harness.watch("960 arrive", harness.arrive),
         ...harness.reopen(960),
@@ -302,7 +348,7 @@ MIXES = '''(() => {
         };
         const clicks = () => [2, 1, 0].map(index => [
             () => { const button = rail()[index]; if (button) pointer.mouseClick(button); },
-            () => told.pages.push(["CalendarWidget", "VikunjaBoard", "PomodoroWidget"].findIndex(page => harness.all(page).length > 0))
+            () => told.pages.push(harness.page())
         ]).reduce((all, pair) => all.concat(pair));
         for (const sliders of [SLIDERS]) {
             for (const rows of [1, 2, 3, 4]) {
@@ -495,7 +541,7 @@ class MixesFitTest(FitHarness):
     @classmethod
     def setUpClass(cls):
         steps = MIXES.replace('SCREEN', str(cls.SCREEN)).replace('SLIDERS', cls.SLIDERS)
-        cls.SHELL = MOTION.replace('STEPS', steps).replace('interval: 450', 'interval: 150')
+        cls.SHELL = MOTION.replace('STEPS', steps).replace('waited < 450', 'waited < 100')
         super().setUpClass()
 
     def test_an_open_box_keeps_its_buttons_whole_and_apart(self):
