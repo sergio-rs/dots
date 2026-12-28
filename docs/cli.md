@@ -424,9 +424,14 @@ It needs `kwin` (for `kwin_wayland`), `hyprland`, `quickshell`, `grim` and `tess
 refuses with less than 2 GB, as there may be no swap to fall back on.
 
 It first waits for its turn in the queue this PC's heavy jobs share, whatever repo they come from, and says so; Ctrl+C
-gives up. The queue is two files any job can lock (`flock`), made when missing: a job locks `/tmp/heavy-job.gate`
-exclusively, then `/tmp/heavy-job.lock`, shared if it can run beside others or exclusively if it needs the PC to itself,
-then lets the gate go and starts. A turn ends with the job, killed or not. `dots demo`, `dots demo capture`, a session
+gives up. The queue is files in `/tmp` any job can lock (`flock`), made when missing: a job locks `heavy-job.gate`
+exclusively, then `heavy-job.lock`, shared if it can run beside others or exclusively if it needs the PC to itself, then
+lets the gate go and starts. One project's jobs can go before those that wait: write its folder's name in
+`~/.config/heavy-job/first`. Then a job started in a folder under one of that name first locks `heavy-job.first`, shared,
+until it has its turn, and any other locks `heavy-job.line`, exclusively, until it has its own. Each time one that isn't
+of that project tries the lock, it also tries `heavy-job.first`, exclusively: if it can have it, it lets go of it at once;
+if not, it lets the lock and the gate go until it can. A job that knows only the gate and the lock still takes turns, but
+passes those that hold or wait for the line. Nothing that runs is stopped. A turn ends with the job, killed or not. `dots demo`, `dots demo capture`, a session
 of `tests/break_cards.py` and `scripts/wallpaper.py` take a shared one, and each take of `demo/tour/record.py` the PC to
 itself, or the film would jump (`turn` in `cli/demo.py`); the tests take none.
 

@@ -32,9 +32,12 @@ OURS = JOB + '''
 held = demo.turn()
 runs()
 '''
+ALONE = OURS.replace('turn()', 'turn(alone=True)')
 # A shell job of another repo's: the gate, then the lock, then the gate goes
 THEIRS = '''exec 8>>"$1/heavy-job.gate" 7>>"$1/heavy-job.lock"
 echo asks; flock -x 8; echo gate; flock "$2" 7; exec 8>&-; echo runs; read -r _'''
+# One of the project that goes first: it holds this one too until it has its turn
+THEIRS_FIRST = 'exec 9>>"$1/heavy-job.first"; flock -s 9\n' + THEIRS.replace('exec 8>&-', 'exec 8>&- 9>&-')
 
 
 class Queue(unittest.TestCase):
@@ -43,11 +46,17 @@ class Queue(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 
+    def goes_first(self, project):
+        name = self.folder / '.config/heavy-job/first'
+        name.parent.mkdir(parents=True)
+        name.write_text(project + '\n')
+
     def start(self, *command, **options):
         log = self.folder / f'log-{len(list(self.folder.glob("log-*")))}'
         errors = self.folder / f'errors-{log.name}'
         with open(log, 'w') as out, open(errors, 'w') as err:
-            job = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=out, stderr=err, text=True, **options)
+            job = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=out, stderr=err, text=True,
+                                   env=dict(os.environ, HOME=str(self.folder)), **options)  # Whose jobs go first is read there
         job.said = lambda: log.read_text() + errors.read_text()
         job.errors = errors.read_text
         self.addCleanup(job.wait)
@@ -58,8 +67,8 @@ class Queue(unittest.TestCase):
     def ours(self, code=OURS, **options):
         return self.start(sys.executable, '-c', code, str(self.folder), **options)
 
-    def theirs(self, kind):
-        return self.start('bash', '-c', THEIRS, 'theirs', str(self.folder), kind)
+    def theirs(self, kind, script=THEIRS):
+        return self.start('bash', '-c', script, 'theirs', str(self.folder), kind)
 
     def until(self, job, words, count=1):
         end = time.monotonic() + 15
@@ -117,6 +126,45 @@ class TurnTest(Queue):
         self.end(bake)
         self.until(late, 'runs')
 
+    def test_the_project_that_goes_first_passes_those_that_wait_and_they_keep_their_order(self):
+        self.goes_first('shop')
+        bake = self.theirs('-x')
+        self.until(bake, 'runs')
+        ours = self.ours(ALONE)
+        self.waits(ours)
+        behind = self.ours(ALONE)
+        self.waits(behind)
+        shop = self.theirs('-x', THEIRS_FIRST)
+        self.until(shop, 'gate')  # Ours let it go
+        self.end(bake)
+        self.until(shop, 'runs')
+        time.sleep(0.5)
+        self.assertNotIn('runs', ours.said() + behind.said())
+        self.end(shop)
+        self.until(ours, 'runs')
+        time.sleep(0.5)
+        self.assertNotIn('runs', behind.said())
+        self.end(ours)
+        self.until(behind, 'runs')
+
+    def test_ours_passes_those_that_wait_when_its_project_goes_first(self):
+        self.goes_first('shop')
+        inside = self.folder / 'shop/web'
+        inside.mkdir(parents=True)
+        bake = self.theirs('-x')
+        self.until(bake, 'runs')
+        waiting = self.ours(ALONE)
+        self.waits(waiting)
+        shop = self.ours(ALONE, cwd=inside)
+        self.waits(shop)
+        self.end(bake)
+        self.until(shop, 'runs')
+        time.sleep(0.5)
+        self.assertNotIn('runs', waiting.said())
+        # It let go of its place at the front as it started: the one that waits takes that for a moment at a time only
+        self.assertEqual(subprocess.run(['flock', '-x', '-w', '3', self.folder / 'heavy-job.first', 'true']).returncode, 0)
+        self.end(shop)
+
     def test_the_files_are_open_to_every_user_and_stay(self):
         mask = os.umask(0o077)
         self.addCleanup(os.umask, mask)
@@ -124,7 +172,7 @@ class TurnTest(Queue):
         self.until(ours, 'runs')
         self.end(ours)
         self.assertEqual({path.name: oct(path.stat().st_mode & 0o777) for path in self.folder.glob('heavy-job.*')},
-                         {'heavy-job.gate': '0o666', 'heavy-job.lock': '0o666'})
+                         {f'heavy-job.{name}': '0o666' for name in ('gate', 'lock', 'first', 'line')})
 
     def test_a_file_it_cannot_open_is_refused_by_name(self):
         (self.folder / 'heavy-job.lock').mkdir()  # As another user's closed file, but for root too

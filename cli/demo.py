@@ -13,6 +13,7 @@ import unicodedata
 import shutil
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -323,30 +324,67 @@ def ready():
 
 
 def turn(alone=False):
-    """Waits for a turn in the queue all of this PC's heavy jobs share, then refuses if memory is low. The gate keeps the
-    order; the lock is shared, as a run takes 1 to 2 GB and fits beside others, unless it needs the PC to itself (alone). The turn lasts while the file this returns stays open, so it ends with this process however that goes:
-    no child gets the file. Only a command takes one, and one at a time: with a job waiting at the gate, a second would
-    wait for the first."""
+    """Waits for a turn in the queue all of this PC's heavy jobs share (docs/cli.md has its steps), then refuses if memory
+    is low. The gate keeps the order; the lock is shared, as a run takes 1 to 2 GB and fits beside others, unless it needs
+    the PC to itself (alone). The turn lasts while the file this returns stays open, so it ends with this process however
+    that goes: no child gets the file. Only a command takes one, and one at a time: with a job waiting at the gate, a
+    second would wait for the first."""
     kind = fcntl.LOCK_EX if alone else fcntl.LOCK_SH
+    try:
+        project = (Path.home() / ".config/heavy-job/first").read_text().strip()
+    except OSError:
+        project = ""
+    ahead = project in Path.cwd().parts  # This run is of the project whose jobs go before those that wait
+    said = False
 
     def opened(path, flags):  # Any user's jobs share them; Linux refuses O_CREAT on another user's file in /tmp
         return os.open(path, flags & ~os.O_CREAT if os.path.exists(path) else flags, 0o666)
+
+    def can(file, how):
+        nonlocal said
+        try:
+            fcntl.flock(file, how | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            if not said:
+                print("Waiting for this PC's other heavy jobs to end (Ctrl+C to give up)", file=sys.stderr, flush=True)
+            said = True
+            return False
+
+    def take(file, how):
+        if not can(file, how):
+            fcntl.flock(file, how)
     mask = os.umask(0)
     try:
-        gate, lock = (open(QUEUE / f"heavy-job.{name}", "a", opener=opened) for name in ("gate", "lock"))
+        lock, gate, first, line = (open(QUEUE / f"heavy-job.{name}", "a", opener=opened) for name in ("lock", "gate", "first", "line"))
     except OSError as why:
         raise Refusal(f"can't open {why.filename}, which this PC's heavy jobs take turns with: {why.strerror}",
                       "whoever owns it: make it a file everyone can write, chmod 666")
     finally:
         os.umask(mask)
-    with gate:
-        try:
-            fcntl.flock(gate, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            fcntl.flock(lock, kind | fcntl.LOCK_NB)
-        except BlockingIOError:
-            print("Waiting for this PC's other heavy jobs to end (Ctrl+C to give up)", file=sys.stderr, flush=True)
-            fcntl.flock(gate, fcntl.LOCK_EX)
-            fcntl.flock(lock, kind)
+    with gate, first, line:  # Closed, each lets go
+        if ahead:
+            take(first, fcntl.LOCK_SH)
+            take(gate, fcntl.LOCK_EX)
+            take(lock, kind)
+        elif project:  # So that those that wait keep their order as they let one pass
+            take(line, fcntl.LOCK_EX)
+        mine = ahead
+        while not mine:
+            take(gate, fcntl.LOCK_EX)
+            while True:  # Only who has the gate tries the lock, so trying again loses no place
+                mine = can(lock, kind)
+                if not can(first, fcntl.LOCK_EX):  # One that goes first waits: it gets the gate and the lock
+                    mine = False
+                    fcntl.flock(lock, fcntl.LOCK_UN)
+                    fcntl.flock(gate, fcntl.LOCK_UN)
+                    fcntl.flock(first, fcntl.LOCK_EX)
+                    fcntl.flock(first, fcntl.LOCK_UN)
+                    break
+                fcntl.flock(first, fcntl.LOCK_UN)
+                if mine:
+                    break
+                time.sleep(0.2)
     if available() < FREE_NEEDED:
         raise Refusal(f"only {available() / 1024 ** 3:.1f} GB of memory is free, and this takes 1 to 2 GB",
                       "close something heavy, then run it again")
