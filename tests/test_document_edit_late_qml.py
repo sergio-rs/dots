@@ -3,8 +3,9 @@
 isolated, offscreen Quickshell with its clock held still, against test_document_edit_qml.py's stand-in for library.py: a
 page, a list and a search from before an edit show it, and from after it what Paperless says; a new tag whose save was
 written but not read back has Paperless's number once its page is read again, so taking it off takes it off; a list from
-before two edits shows the first, whether the second is on its way or was refused; and one from before an edit leaves the
-counts that changed.
+before two edits shows the first, whether the second is on its way or was refused; one from before an edit leaves the
+counts that changed; and a page from before Reviewed is out of the inbox once that is written, and in it if it was refused,
+in the demo too, where it was edited first.
 
 Run with: python3 tests/run.py document_edit_late
 """
@@ -43,6 +44,7 @@ ShellRoot {
         function onValueChanged() { harness.note(); }
     }
     function shown() { return {page: Documents.page.value.title, list: harness.titles, search: Documents.found.map(doc => doc.title)}; }
+    function inbox() { return [Documents.page.value.inbox, Documents.page.value.tags, Documents.waitingCount]; }
     function counts() { return [Documents.all.value.length, Documents.allCount, Documents.correspondents.find(kind => kind.id === 9)?.count]; }
     readonly property bool quiet: Library.pendingActions.length === 0 && !Documents.listing && !Documents.editing && Documents.page.status === "ready"
     property var log: []
@@ -107,6 +109,64 @@ ShellRoot {
         [() => harness.waited > 5 && !Documents.listing, () => { harness.log.push(harness.counts()); harness.run("rm hold-document-edit"); }],
         [() => harness.waited > 5 && harness.quiet, () => {
             harness.say("counts", [...harness.log, harness.counts()]);
+            harness.run("touch hold-document-page no-reviewed");
+        }],
+
+        // A page asked for before Reviewed, answered once that is refused
+        [() => harness.waited > 3, () => Documents.openPage(12)],
+        [() => harness.waited > 5, () => Documents.reviewed(12)],
+        [() => harness.waited > 5 && Documents.reviewing.length === 0, () => harness.run("rm hold-document-page")],
+        [() => harness.waited > 5 && harness.quiet, () => {
+            harness.say("reviewed refused", harness.inbox());
+            harness.run("touch hold-document-page hold-document-edit");
+        }],
+
+        // The same, an edit written while Reviewed waited for its turn
+        [() => harness.waited > 3, () => {
+            const doc = Documents.page.value;
+            Documents.openPage(12);
+            DocumentDraft.toggle(doc, {id: 3, name: "Coche"});
+            DocumentDraft.save(doc);
+            Documents.reviewed(12);
+        }],
+        [() => harness.waited > 5, () => harness.run("rm hold-document-edit")],
+        [() => harness.waited > 5 && !Documents.editing && Documents.reviewing.length === 0, () => harness.run("rm hold-document-page")],
+        [() => harness.waited > 5 && harness.quiet, () => {
+            harness.say("edited, reviewed refused", harness.inbox());
+            harness.run("rm no-reviewed; touch hold-document-page");
+        }],
+
+        // And once it is written
+        [() => harness.waited > 3, () => Documents.openPage(12)],
+        [() => harness.waited > 5, () => Documents.reviewed(12)],
+        [() => harness.waited > 5 && Documents.reviewing.length === 0, () => harness.run("rm hold-document-page")],
+        [() => harness.waited > 5 && harness.quiet, () => {
+            harness.say("reviewed", harness.inbox());
+            // The demo's, edited, reviewed and opened again
+            Fixture.active = true;
+            const row = {id: 300, title: "Factura", correspondent: "", type: "", created: "2026-12-01", added: "2026-12-02T10:00:00Z", cover: "", url: ""};
+            Documents.apply({inboxTags: [1], waiting: [row], waitingCount: 1, latest: [row], count: 1});
+            Documents.openPage(300);
+            harness.log = [harness.inbox()];
+            harness.tag("Banco");
+        }],
+        [() => harness.waited > 2 && !Documents.editing, () => {
+            harness.log.push(harness.inbox());
+            Documents.reviewed(300);
+        }],
+        [() => Documents.reviewing.length === 0, () => {
+            Documents.openPage(300);
+            harness.say("demo reviewed", [...harness.log, harness.inbox()]);
+            const row = Object.assign({}, Documents.latest[0], {id: 301});
+            Documents.apply({inboxTags: [1], waiting: [row], waitingCount: 1, latest: [row], count: 1});
+            Documents.openPage(301);
+            harness.tag("Banco");
+            Documents.reviewed(301); // Before the save's own end
+        }],
+        [() => !Documents.editing && Documents.reviewing.length === 0, () => {
+            harness.log = [harness.inbox()];
+            Documents.openPage(301);
+            harness.say("demo reviewed at once", [...harness.log, harness.inbox()]);
             harness.say("load ok", true);
             Qt.quit();
         }]
@@ -144,7 +204,9 @@ class DocumentEditLateTest(ShellHarnessTest):
         bin_dir = self.home / 'bin'
         bin_dir.mkdir()
         (bin_dir / 'python3').write_text(edit.STAND_IN.replace('PYTHON', sys.executable).replace('HOME', str(self.home)))
-        (bin_dir / 'python3').chmod(0o755)
+        (bin_dir / 'notify-send').write_text('#!/bin/sh\n')  # A refusal's, never the desktop's
+        for name in ('python3', 'notify-send'):
+            (bin_dir / name).chmod(0o755)
         for name in ('Documents.qml', 'DocumentDraft.qml'):  # A clock held still: what came first isn't its to say
             service = self.config / 'services' / name
             service.write_text(service.read_text().replace('Date.now()', '1e12'))
@@ -181,6 +243,23 @@ class DocumentEditLateTest(ShellHarnessTest):
 
     def test_a_list_from_before_an_edit_leaves_the_counts_it_changed(self):
         self.assertEqual(self.values['counts'], [[1, 1, 1], [0, 0, 0], [0, 0, 0], [0, 0, 0]], 'before, at once, as the list comes, and counted again')
+
+    def test_a_page_from_before_reviewed_is_out_of_the_inbox(self):
+        self.assertEqual(self.values['reviewed'], [False, ['Hogar', 'Coche'], 0])
+
+    def test_a_page_from_before_a_refused_reviewed_is_still_in_the_inbox(self):
+        self.assertEqual(self.values['reviewed refused'], [True, ['Inbox', 'Hogar'], 1])
+
+    def test_an_edit_written_before_a_refused_reviewed_leaves_the_page_in_the_inbox(self):
+        self.assertEqual(self.values['edited, reviewed refused'], [True, ['Inbox', 'Hogar', 'Coche'], 1])
+
+    def test_the_demos_document_edited_then_reviewed_opens_again_out_of_the_inbox(self):
+        before, edited, reviewed = self.values['demo reviewed']
+        self.assertEqual((before, edited), ([True, ['Inbox', 'Hogar'], 1], [True, ['Inbox', 'Hogar', 'Banco'], 1]))
+        self.assertEqual(reviewed, [False, ['Hogar', 'Banco'], 0])
+
+    def test_the_demos_document_reviewed_as_its_save_ends_stays_out_of_the_inbox(self):
+        self.assertEqual(self.values['demo reviewed at once'], [[False, ['Hogar', 'Banco'], 0]] * 2, 'as both end, and opened again')
 
 
 if __name__ == '__main__':
