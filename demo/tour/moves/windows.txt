@@ -1,0 +1,39 @@
+windows
+warm search toggle
+to 1900 900 200
+wait 900
+mark super
+combo super
+wait 1000
+say kitty
+wait 1900
+mark first
+key return
+wait 450
+say fastfetch
+key return
+wait 750
+mark second
+combo super+return
+wait 650
+say cava
+key return
+wait 1700
+mark swap
+combo super+shift+left
+wait 1900
+mark send
+combo super+shift+2
+wait 1500
+mark overview
+combo super+tab
+wait 2000
+mark close
+combo super+tab
+wait 900
+mark sheet
+combo super+slash
+wait 2600
+mark sheetclose
+combo super+slash
+wait 900

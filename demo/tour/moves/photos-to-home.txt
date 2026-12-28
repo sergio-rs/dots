@@ -1,0 +1,73 @@
+warm sidebarTab open photos
+warm sidebarTab open documents
+warm sidebarTab open home
+
+to 256 25 300
+wait 900
+mark open
+click
+wait 1200
+to 108 521 500
+mark full
+click
+wait 1300
+mark next1
+key Right
+wait 800
+mark next2
+key Right
+wait 800
+mark next3
+key Right
+wait 900
+mark unfull
+key Escape
+wait 900
+to 135 1177 500
+mark album
+click
+wait 1200
+to 475 80 650
+mark docs
+click
+wait 1100
+to 300 262 450
+mark doc
+click
+wait 1400
+to 578 80 600
+mark home
+click
+wait 1000
+to 480 226 500
+mark light
+click
+wait 500
+to 680 306 350
+mark heat
+click
+wait 350
+to 400 760 450
+mark cam
+wait 1800
+to 206 1095 450
+mark start
+click
+wait 700
+mark map
+scroll 1
+wait 200
+scroll 1
+wait 200
+scroll 1
+wait 200
+scroll 1
+wait 200
+scroll 1
+wait 1900
+to 1300 600 700
+mark close
+click
+wait 900
+mark end
+wait 300

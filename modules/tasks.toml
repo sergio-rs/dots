@@ -1,0 +1,29 @@
+title = "To-do lists"
+icon = "✅"
+tagline = "Your tasks in the bar, and a board in the sidebar"
+summary = "The bar's Tasks pill and the board: add, tick and move tasks. Uses Vikunja."
+uses = "Vikunja"
+group = "Your own server"
+on = "fork:todo.vikunja.enable"
+
+[[ask]]
+name = "url"
+to = "fork:todo.vikunja.baseUrl"
+label = "Your Vikunja's API address"
+help = "Vikunja's address with /api/v1 at the end."
+example = "https://tasks.example.com/api/v1"
+pattern = "^https?://.*/api/v1/?$"
+
+[[ask]]
+name = "token"
+to = "file:todo.vikunja.tokenPath"
+label = "A Vikunja API token"
+help = "In Vikunja: Settings, API Tokens, Create a token, with access to tasks and projects. It's kept in a file only you can read."
+
+[[check]]
+kind = "auth"
+label = "Vikunja"
+url = "url"
+token = "token"
+scheme = "bearer"
+path = "/projects?per_page=1"

@@ -1,0 +1,138 @@
+# The README's tour. The `readme-video` skill (agent-setup) builds it: its STORYBOARD.md has the format.
+# `material` stays outside git, as the covers and footage aren't ours to publish. It holds:
+#   takes/          record.py's
+#   library/        the demo's library (scripts/demo/library.py), with film.mp4, and the invented papers and stills
+#                   (its make-pictures.py draws them)
+#   terminal/       kitty-theme.conf and sequences.txt, as the shell generates them for the wallpaper
+#   installer.json  the installer's states (the skill's menu.py)
+#   wallpaper.png, wall-soft.webp (it blurred), desktop.webp, desktop-day.webp (another wallpaper), agents.webp
+name = "dots"
+logo = "icon.svg"
+material = "~/readme-video/dots"
+wall = "wall-soft.webp"
+slow = 6        # record.py's: the shell and the pointer run six times slower
+lead = 0.25
+
+[start]
+line = "A desktop for Arch Linux, with the look of a Pixel phone."
+screen = { take = "bar-left", mark = "lstart", from = -0.27 }
+
+[end]
+line = "Built with Quickshell, on end-4’s dots-hyprland."
+small = "Open source, GPL-3.0 license"
+screen = { take = "photos-to-home", mark = "map", from = 1.9 }
+
+[installer]
+title = "Take only what you use"
+line = "Every extra is a module. The installer asks, then sets it up."
+command = "bin/dots init"
+states = "installer.json"
+
+# Where each sidebar is in the 2560x1440 recording: left, top, width, height
+[pane]
+left = [5, 53, 735, 1382]
+right = [2052, 53, 502, 1380]
+
+[[section]]
+title = "One glance"
+line = "Every icon in the bar opens its own card."
+shots = [
+  { card = true, size = [1440, 1000], view = [0, 0, 1.25], take = "bar-left", mark = "pread", from = -0.4, until = "pserver", to = 0.85, pace = 2.1 },
+]
+
+[[section]]
+title = "Read"
+line = "Books and manga, on the page you left."
+shots = [
+  { pane = "left", take = "read-music-watch", mark = "book", from = -0.45, to = 0.9, pace = 1.3 },
+  { pane = "left", take = "read-music-watch", mark = "reader", from = -0.3, to = 0.9, pace = 1.3 },
+  { pane = "left", take = "read-music-watch", mark = "turn", from = -0.15, to = 1.1, pace = 1.3 },
+]
+
+[[section]]
+title = "Films and series"
+line = "What you left halfway, one click away."
+shots = [
+  { pane = "left", take = "bar-left", mark = "film", from = -1.1, to = 1.3, pace = 1.3 },
+  { grow = "video", over = "left", clip = "library/film.mp4", from = 1.2, seconds = 2.0, place = [196, 274, 120] },
+]
+
+[[section]]
+title = "Music"
+line = "Your playlists, your albums, your DJ sets."
+shots = [
+  { pane = "left", take = "read-music-watch", mark = "albums", from = -0.4, to = 2.1, pace = 1.3 },
+  { pane = "left", take = "read-music-watch", mark = "sets", from = -0.4, to = 1.05, pace = 1.3 },
+]
+
+[[section]]
+title = "Photos"
+line = "Memories and albums, full screen in a click."
+shots = [
+  { pane = "left", take = "photos-to-home", mark = "full", from = -0.8, to = -0.02, pace = 1.2 },
+  { grow = "video", over = "left", take = "photos-to-home", mark = "next1", from = -0.45, to = 2.12, pace = 1.2, place = [108, 521, 166], back = [638, 521, 166] },
+]
+
+[[section]]
+title = "Documents"
+line = "Your papers, scanned, sorted and easy to find."
+shots = [
+  { pane = "left", take = "photos-to-home", mark = "docs", from = 0.12, to = 0.95, pace = 1.2 },
+  { pane = "left", take = "photos-to-home", mark = "doc", from = -0.4, to = 0.8, pace = 1.2 },
+  { grow = "image", over = "left", image = "library/papers/paper-0.png", seconds = 1.55, width = 919, ratio = 1.414, place = [379, 892, 686] },
+]
+
+[[section]]
+title = "Home"
+line = "The lights, the cat, and the robot at work."
+shots = [
+  { pane = "left", take = "photos-to-home", mark = "light", from = -0.4, to = 0.55, pace = 1.2 },
+  { pane = "left", take = "photos-to-home", mark = "cam", from = -0.4, to = 0.3, pace = 1.2 },
+  { grow = "video", over = "left", stills = "library/stills/cam-*.jpg", skip = 57, every = 0.0667, seconds = 2.2, place = [372, 752, 655] },
+  { pane = "left", take = "photos-to-home", mark = "start", from = -0.4, until = "map", to = 1.7, pace = 1.45 },
+  { grow = "stills", over = "left", stills = "library/stills/map-*.png", skip = 6, seconds = 1.6, width = 1240, ratio = 1.0, place = [370, 1190, 490] },
+]
+
+[[section]]
+title = "Your day"
+line = "The song, passwords, calendar and updates."
+shots = [
+  { card = true, size = [1440, 1000], view = [664, 0, 1.25], take = "bar-right", mark = "song", from = -0.35, to = 0.85, pace = 1.5 },
+  { card = true, size = [1440, 1000], view = [1408, 0, 1.25], take = "bar-right", mark = "capture", from = 0.55, until = "updates", to = 0.8, pace = 2.0 },
+]
+
+[[section]]
+title = "Quick settings"
+line = "Switches, messages, to-dos and a timer."
+shots = [
+  { pane = "right", take = "bar-right", mark = "right", from = 0.3, to = 1.35, pace = 1.3 },
+  { pane = "right", take = "bar-right", mark = "notice", from = -0.4, to = 0.95, pace = 1.3 },
+  { pane = "right", take = "bar-right", mark = "todo", from = -0.4, to = 0.85, pace = 1.3 },
+  { pane = "right", take = "bar-right", mark = "go", from = -0.45, to = 1.3, pace = 1.3 },
+]
+
+[[section]]
+title = "Hands on the keyboard"
+line = "Hyprland, one shortcut at a time."
+shots = [
+  { card = true, take = "windows", mark = "super", from = -0.38, to = 0.9, pace = 1.82, keys = [{ mark = "super", press = ["Super"], does = "Open anything" }] },
+  { card = true, take = "windows", mark = "super", from = 0.9, until = "first", to = -1.0, pace = 1.82, view = [310, 0, 0.763] },
+  { card = true, take = "windows", mark = "first", from = -1.0, until = "super", to = 9.14, pace = 1.82, keys = [
+    { mark = "second", press = ["Super", "Enter"], does = "A window beside it" },
+    { mark = "swap", press = ["Super", "Shift", "←"], does = "Trade places" },
+  ] },
+]
+
+[[section]]
+title = "One wallpaper, every colour"
+line = "Change it, and everything follows."
+shots = [
+  { card = true, image = "desktop.webp", becomes = "desktop-day.webp", origin = [2300, 720], seconds = 2.05 },
+]
+
+[[section]]
+title = "Your coding agents"
+line = "The screen stays awake while they work."
+shots = [
+  { card = true, image = "agents.webp", closer = 1.18, seconds = 2.6 },
+]

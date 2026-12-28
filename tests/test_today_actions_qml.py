@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Today's actions, in isolated, offscreen Quickshell against a fake Vikunja: a due task's check marks
+it done in Vikunja (through the real Vikunja service) and offers an Undo in the task's own place, so no other
+row moves and a double click's second press does nothing, that puts it back; an event row
+carries its calendar link (its Calendar button's, tests/test_today_events_qml.py); and every row keeps the popup's one text column, with the check on the
+right edge.
+Run with: python3 tests/run.py today_actions
+"""
+import json
+import shutil
+import unittest
+
+from shell_harness import ShellHarnessTest, SOURCE
+from test_todo_vikunja import FakeVikunja, TOKEN
+
+HARNESS = '''//@ pragma UseQApplication
+//@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
+import qs
+import qs.services
+import qs.modules.common
+import qs.modules.ii.bar.today
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+
+ShellRoot {
+    id: harnessRoot
+    FloatingWindow {
+        implicitWidth: 600
+        implicitHeight: 700
+        TodayPopup {
+            id: popup
+            hoverTarget: null
+        }
+    }
+    property var opened: []
+    function say(key, value) {
+        console.log("TEST " + key + ": " + JSON.stringify(value));
+    }
+    function find(item, name) {
+        for (const child of item.children) {
+            if (child.objectName === name && child.visible)
+                return child;
+            const inner = harnessRoot.find(child, name);
+            if (inner)
+                return inner;
+        }
+        return null;
+    }
+    function rows() {
+        const found = [];
+        const walk = item => {
+            for (const child of item.children) {
+                if (child.visible && child.tappable !== undefined && child.label !== undefined)
+                    found.push(child);
+                walk(child);
+            }
+        };
+        walk(popup.contentItem);
+        return found;
+    }
+    // The card's rows, each its label, place and height
+    function places() {
+        return harnessRoot.rows().map(row => [row.label, Math.round(row.mapToItem(popup.contentItem, 0, 0).y), row.height]);
+    }
+    function tick(label) {
+        harnessRoot.find(harnessRoot.rows().find(row => row.label === label), "tick").clicked();
+    }
+    function undoOf(label) {
+        return harnessRoot.find(harnessRoot.rows().find(row => row.label === "Done: " + label), "undo");
+    }
+    property int step: 0
+    readonly property var steps: [
+        [() => Vikunja.load.has && Vikunja.list.length > 0 && !Vikunja.refreshing, () => {
+            const entry = popup.entries.find(entry => entry.taskId === 1);
+            harnessRoot.say("before", popup.entries.map(entry => [entry.title, entry.taskId ?? null]));
+            const row = harnessRoot.rows().find(row => row.label === "Pay the rent");
+            const tick = harnessRoot.find(row, "tick");
+            const rowRight = row.mapToItem(popup.contentItem, row.width, 0).x;
+            const tickRight = tick.mapToItem(popup.contentItem, tick.width, 0).x;
+            const icons = harnessRoot.rows().filter(row => row.icon.length > 0).map(row => row.icon);
+            harnessRoot.say("geometry", [rowRight - tickRight, tick.width, icons.length > 0]);
+            harnessRoot.say("places", harnessRoot.places());
+            tick.clicked();
+            harnessRoot.undoOf("Pay the rent").clicked(); // The rest of a double click: the Undo is where the tick was
+            harnessRoot.say("after tick", popup.entries.map(entry => entry.title));
+        }],
+        [() => true, () => {
+            harnessRoot.say("places after tick", harnessRoot.places());
+            harnessRoot.tick("Feed the cat");
+        }],
+        [() => !Vikunja.refreshing && Vikunja.writesInFlight === 0 && Date.now() - popup.pressed.at > Qt.styleHints.mouseDoubleClickInterval, () => {
+            harnessRoot.say("places after both", harnessRoot.places());
+            const undo = harnessRoot.undoOf("Pay the rent");
+            harnessRoot.say("undo size", [undo.implicitHeight, (undo.implicitWidth - undo.contentItem.implicitWidth) / 2]);
+            undo.clicked();
+            undo.clicked(); // The rest of a double click
+        }],
+        [() => popup.entries.some(entry => entry.taskId === 1), () => harnessRoot.say("ticked after undo", popup.ticked.map(task => task.row.title))],
+        [() => true, () => harnessRoot.say("places after undo", harnessRoot.places())],
+        [() => !Vikunja.refreshing && Vikunja.writesInFlight === 0 && Vikunja.list.find(task => task.id === 1)?.done === false && popup.entries.some(entry => entry.taskId === 1), () => {
+            harnessRoot.say("event", popup.entries.filter(entry => entry.taskId === undefined).map(entry => [entry.title, entry.url]));
+            console.log("TEST load ok: true");
+            Qt.quit();
+        }],
+    ]
+    StepTimer {
+        interval: 50
+        running: Config.ready
+        onFired: {
+            const [until, then] = harnessRoot.steps[harnessRoot.step];
+            if (!until())
+                return;
+            harnessRoot.step += 1;
+            then();
+        }
+    }
+    Timer {
+        interval: 30000
+        running: true
+        onTriggered: {
+            harnessRoot.say("stuck at step " + harnessRoot.step, Vikunja.list.length);
+            console.log("TEST load ok: true");
+            Qt.quit();
+        }
+    }
+    Component.onCompleted: {
+        const day = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+        const events = {};
+        events[GoogleCalendar.dateKey(day)] = [{ "id": "e1", "title": "Dentist", "location": "", "url": "https://calendar.example/event/e1", "allDay": true,
+            "start": day, "end": new Date(day.getTime() + 86400000), "firstDay": true, "lastDay": true }];
+        GoogleCalendar.load.succeed(events);
+        Vikunja.refresh();
+    }
+}
+'''
+
+
+class TodayActionsTest(ShellHarnessTest):
+    SHELL = HARNESS
+
+    def install_services(self):
+        super().install_services()
+        shutil.copytree(SOURCE / 'services', self.config / 'services', dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns('IdleInhibit.qml', 'KeyringStorage.qml', 'Translation.qml'))
+
+    def setUp(self):
+        super().setUp()
+        self.stub_bar_popups()
+        self.vikunja = FakeVikunja()
+        self.addCleanup(self.vikunja.server.shutdown)
+        token = self.home / 'vikunja-token'
+        token.write_text(TOKEN + '\n')
+        (self.home / 'config/illogical-impulse/fork.json').write_text(json.dumps(
+            {'todo': {'vikunja': {'baseUrl': self.vikunja.url, 'tokenPath': str(token), 'pollInterval': 600}}}))
+
+    def test_a_due_task_is_ticked_off_in_vikunja_and_undone(self):
+        values = {key: json.loads(value) for key, value in self.run_harness().items() if key != 'load ok'}
+        self.assertNotIn('stuck', ' '.join(values), values)
+        self.assertIn(['Pay the rent', 1], values['before'])
+        # Ticked: no longer due at once, and still so after the second press, on the Undo that took the tick's place.
+        self.assertNotIn('Pay the rent', values['after tick'])
+        # Each Undo row stands in its task's place, as tall, so every other row stays where it was.
+        places = values['places']
+        self.assertIn('Dentist', [label for label, _, _ in places])
+        self.assertGreater(len({y for _, y, _ in places}), 3)  # Laid out, each at its own height
+
+        def done(*titles):
+            return [[f'Done: {label}' if label in titles else label, y, height] for label, y, height in places]
+        self.assertEqual(values['places after tick'], done('Pay the rent'))
+        self.assertEqual(values['places after both'], done('Pay the rent', 'Feed the cat'))
+        self.assertEqual(values['places after undo'], done('Feed the cat'))
+        # Vikunja had it done, then undone: one update each way, the task as it was.
+        self.assertEqual(self.vikunja.writes.count(('POST', '/tasks/1')), 2)
+        # Undone: back in the list, Vikunja not done.
+        self.assertEqual(values['undo size'], [36, 14])
+        self.assertEqual(values['ticked after undo'], ['Done: Feed the cat'])
+        self.assertFalse(self.vikunja.tasks[1]['done'])
+        self.assertEqual(self.vikunja.tasks[1]['due_date'], '2026-11-20T10:00:00+01:00')
+        # An event row carries the link it opens.
+        self.assertIn(['Dentist', 'https://calendar.example/event/e1'], values['event'])
+        # The check uses the settings' 28 px button size.
+        _edge, size, has_icons = values['geometry']
+        self.assertEqual(size, 28)
+        self.assertTrue(has_icons)
+
+
+if __name__ == '__main__':
+    unittest.main()

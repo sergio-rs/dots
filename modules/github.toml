@@ -1,0 +1,33 @@
+title = "GitHub"
+icon = "🐙"
+tagline = "Your pull requests in the bar and the left sidebar: their checks, comments and changes"
+summary = "A GitHub pill in the bar and a tab in the left sidebar: your open pull requests and the ones waiting on your review, each with its checks, comments and changed files, to merge or approve from there. Also this month's Actions minutes. Uses the gh CLI; sign in once with gh auth login."
+uses = "GitHub (sign in with `gh auth login`)"
+group = "For developers"
+on = "fork:bar.github.enable"
+packages = ["github-cli"]
+
+[[ask]]
+name = "excluded-owners"
+to = "fork:bar.github.excludedOwners"
+label = "Organisations to leave out"
+help = "A work organisation, say, with commas between. Leave it empty to show them all."
+example = "my-employer"
+optional = true
+list = true
+
+[[ask]]
+name = "excluded-repos"
+to = "fork:bar.github.excludedRepos"
+label = "Repositories to leave out"
+help = "As owner/name, with commas between."
+example = "you/work-repo"
+pattern = "^[^/ ]+/[^/ ]+"
+optional = true
+list = true
+
+[[check]]
+kind = "command"
+label = "Signed in to GitHub"
+run = ["gh", "auth", "status"]
+fix = "gh auth login"

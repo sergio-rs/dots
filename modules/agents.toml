@@ -1,0 +1,7 @@
+title = "Coding agents"
+icon = "🤖"
+tagline = "Keep the machine awake while T3 Code's agents work"
+summary = "Counts the coding agents T3 Code runs on this PC (Claude, Codex and OpenCode; not one started in a terminal), so Keep awake can hold the screen on until five minutes after the last one."
+group = "For developers"
+on = "fork:bar.agents.enable"
+requires = ["keep-awake"]

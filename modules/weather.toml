@@ -1,0 +1,14 @@
+title = "Weather"
+icon = "⛅"
+tagline = "The temperature in the bar, and the forecast in its card"
+summary = "The temperature in the bar and the forecast in its card, for where you are or a city you name."
+group = "Your desktop"
+on = "end4:bar.weather.enable"
+
+[[ask]]
+name = "city"
+to = "end4:bar.weather.city"
+label = "Your city"
+help = "Only used when your location isn't found on its own. Leave it empty to use your location."
+example = "Lisbon"
+optional = true

@@ -1,0 +1,39 @@
+# Starting points for bin/dots init. The cursor starts on the recommended one, which -y and --json take on a first
+# run. "all" is every module; "custom" opens the checklist with nothing ticked.
+
+[[preset]]
+name = "desktop"
+icon = "🖥️"
+title = "Just the desktop"
+tagline = "The desktop, its shortcuts and apps, and nothing that needs a server"
+recommended = true
+modules = ["terminal", "apps-look", "video", "keep-awake", "memory", "weather"]
+
+[[preset]]
+name = "media"
+icon = "🎬"
+title = "Desktop and media"
+tagline = "Add your films, books and music, from your own servers"
+modules = ["terminal", "apps-look", "video", "keep-awake", "memory", "weather", "watch", "read", "music"]
+
+[[preset]]
+name = "homeserver"
+icon = "🏠"
+title = "Desktop and self-hosted apps"
+tagline = "Add your server's status, Home Assistant, Vikunja tasks and Bitwarden, besides your media"
+modules = ["terminal", "apps-look", "video", "keep-awake", "memory", "weather", "watch", "read", "music", "server",
+           "home", "tasks", "passwords"]
+
+[[preset]]
+name = "everything"
+icon = "🌟"
+title = "Everything"
+tagline = "Every module, the developer ones too"
+modules = ["all"]
+
+[[preset]]
+name = "custom"
+icon = "✏️"
+title = "Pick my own"
+tagline = "Tick what you want, one by one"
+modules = []

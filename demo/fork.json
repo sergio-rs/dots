@@ -1,0 +1,53 @@
+{
+    "appearance": {"shrinkOnPress": true},
+    "bar": {
+        "agents": {"enable": true},
+        "downloads": {"enable": true, "sonarrUrl": "https://series.example.com", "radarrUrl": "https://films.example.com",
+                      "decypharrUrl": "https://debrid.example.com"},
+        "dj": {"enable": true},
+        "bitwarden": {"enable": true},
+        "github": {"enable": true},
+        "googleCalendar": {"enable": true, "calendarId": "user@example.com"},
+        "jellyfin": {"enable": true, "url": "https://watch.example.com"},
+        "homeserver": {
+            "enable": true,
+            "statusUrl": "https://status.example.com",
+            "beszelUrl": "https://stats.example.com",
+            "backrestUrl": "https://backup.example.com",
+            "areas": [
+                {"key": "media", "label": "Media", "rows": [
+                    {"icon": "movie", "label": "Films and series", "checks": ["Jellyfin"]},
+                    {"icon": "music_note", "label": "Music", "checks": ["Navidrome"]},
+                    {"icon": "book", "label": "Books", "checks": ["Kavita"]},
+                    {"icon": "photo_library", "label": "Photos", "checks": ["Immich"]}
+                ]},
+                {"key": "infra", "label": "Server", "rows": [
+                    {"icon": "backup", "label": "Backup", "checks": ["Backrest"]},
+                    {"icon": "apps", "label": "Apps", "checks": [], "rest": true}
+                ]}
+            ]
+        },
+        "homeAssistant": {"enable": true, "url": "https://home.example.com", "co2": "sensor.office_co2"}
+    },
+    "homeAssistant": {
+        "sections": [
+            {"title": "Living room", "entities": [
+                {"entity": "light.desk", "label": "Desk light"},
+                {"entity": "light.strip", "label": "Light strip"},
+                {"entity": "sensor.living_temperature", "label": "Temperature", "icon": "thermostat"},
+                {"entity": "climate.living", "label": "Heating"}
+            ]},
+            {"title": "Office", "entities": [
+                {"entity": "sensor.office_co2", "label": "CO₂", "unit": "ppm", "high": 1200},
+                {"entity": "binary_sensor.office_window", "label": "Window"}
+            ]},
+            {"title": "Cleaning", "entities": [
+                {"entity": "vacuum.robot", "label": "Robot vacuum"}
+            ]}
+        ]
+    },
+    "library": {"read": true, "music": true, "photos": true, "documents": true, "kavitaUrl": "https://read.example.com",
+                "navidromeUrl": "https://music.example.com", "immichUrl": "https://photos.example.com",
+                "paperlessUrl": "https://docs.example.com"},
+    "todo": {"vikunja": {"enable": true, "baseUrl": "https://tasks.example.com"}}
+}

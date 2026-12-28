@@ -1,0 +1,37 @@
+title = "DJ"
+icon = "🎧"
+tagline = "Your playlists on a drive for rekordbox, and your recorded sets"
+summary = "While nothing plays, the media pill opens your DJ folders, and the Music tab copies a playlist to them."
+uses = "The Music module"
+group = "Your media"
+on = "fork:bar.dj.enable"
+requires = ["music"]
+# The DJ folders and sets play in mpv, and show in the media pill through mpv-mpris.
+packages = ["mpv", "mpv-mpris"]
+
+[[ask]]
+name = "folder"
+to = "fork:bar.dj.folder"
+label = "Your DJ music folder"
+help = "One folder per playlist inside, as rekordbox reads them."
+example = "/run/media/you/DJ/Music"
+pattern = "^[/~]"
+
+[[ask]]
+name = "sets-folder"
+to = "fork:bar.dj.setsFolder"
+label = "Your recorded sets' folder"
+help = "Where your sets' recordings (.wav) are. Leave it empty if you don't record."
+example = "/home/you/Music/Sets"
+pattern = "^[/~]"
+optional = true
+
+[[check]]
+kind = "file"
+label = "The DJ music folder"
+path = "folder"
+
+[[check]]
+kind = "file"
+label = "The recorded sets' folder"
+path = "sets-folder"

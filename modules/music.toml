@@ -1,0 +1,47 @@
+title = "Music"
+icon = "🎵"
+tagline = "Your own music library, played from the sidebar"
+summary = "The left sidebar's Music tab (Super+M): search, play and keep favourites. Uses Navidrome, and Soulbeet to ask for more."
+uses = "Navidrome; Soulbeet to ask for more"
+group = "Your media"
+on = "fork:library.music"
+# The player is mpv; mpv-mpris puts it in the bar's media pill.
+packages = ["mpv", "mpv-mpris"]
+
+[[ask]]
+name = "url"
+to = "fork:library.navidromeUrl"
+label = "Your Navidrome's address"
+help = "The address you open Navidrome at in a browser."
+example = "https://music.example.com"
+pattern = "^https?://"
+
+[[ask]]
+name = "login"
+to = "keyring:navidrome"
+label = "Your Navidrome login"
+help = "Your user name and password, as user:password. It's kept in your keyring."
+example = "you:your-password"
+pattern = "^[^:]+:.+"
+
+[[ask]]
+name = "soulbeet-url"
+to = "fork:library.soulbeetUrl"
+label = "Your Soulbeet's address"
+help = "Where music is asked for when a search finds little. Leave it empty if you don't use it."
+example = "https://soulbeet.example.com"
+pattern = "^https?://"
+optional = true
+
+[[check]]
+kind = "auth"
+label = "Navidrome"
+url = "url"
+token = "login"
+scheme = "subsonic"
+path = "/rest/ping"
+
+[[check]]
+kind = "http"
+label = "Soulbeet"
+url = "soulbeet-url"

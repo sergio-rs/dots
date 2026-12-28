@@ -1,0 +1,21 @@
+title = "Terminal and shell"
+icon = "🐚"
+tagline = "A terminal and a friendly shell, themed like the desktop"
+summary = "kitty with fish and the starship prompt, in the desktop's colours, and btop as the task manager. The shell's own actions open in it."
+group = "Your desktop"
+on = "fork:modules.terminal"
+packages = ["kitty", "fish", "starship", "btop"]
+
+[[files]]
+# Other tools write to fish's folders (completions, functions), so it removes nothing there.
+path = ".config/fish"
+mode = "update"
+except = ["conf.d"]
+
+[[files]]
+path = ".config/kitty"
+mode = "sync"
+
+[[files]]
+path = ".config/starship.toml"
+mode = "soft-backup"

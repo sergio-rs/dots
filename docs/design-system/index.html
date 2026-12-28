@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>ii shell design system: the ten UI patterns</title>
+<style>
+:root{
+  --bg:#141313; --bar:#1a1919; --card:#1c1b1c; --high:#2b2a2a; --highest:#363435;
+  --sel:#4d4b4d; --onsel:#ece6e9;
+  /* M3's state layers (Tokens.state): the content colour at .08 hovered and .10 pressed, over the fill */
+  --hover:color-mix(in srgb,var(--onvar) 8%,transparent); --press:color-mix(in srgb,var(--onvar) 10%,transparent);
+  --selhover:color-mix(in srgb,var(--onsel) 8%,var(--sel)); --selpress:color-mix(in srgb,var(--onsel) 10%,var(--sel));
+  --on:#e6e1e1; --onvar:#cbc5ca; --sub:#948f94; --outlinev:#49464a;
+  --primary:#cbc4cb; --onprimary:#322f34; --primaryhover:#d6d0d6; --onerror:#690005;
+  --error:#ffb4ab; --tertiary:#e3c48c; --warning:#f7b960;
+  --calm:cubic-bezier(.23,1,.32,1); --fast:150ms; --press:155ms; --release:100ms;
+  --popupMargin:16px; --rowInset:8px; --rowPad:10px; --icon:20px; --btn:28px; --ctl:36px;
+  --block:24px; --titleGap:12px; --iconText:8px; --iconTextC:4px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--on);font:15px/1.3 "Google Sans Flex","Google Sans",Rubik,system-ui,sans-serif;padding:28px 32px 48px}
+.ms{font-family:"Material Symbols Rounded";font-weight:normal;font-style:normal;font-size:20px;line-height:1;letter-spacing:normal;display:inline-block;white-space:nowrap;font-variation-settings:"FILL" 0,"wght" 400,"opsz" 20;-webkit-font-feature-settings:"liga";user-select:none}
+.ms.fill{font-variation-settings:"FILL" 1,"wght" 400,"opsz" 20}
+h1{font-size:22px;font-weight:500;margin:0 0 4px} .lede{color:var(--sub);font-size:13px;margin:0 0 24px;max-width:900px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:24px;align-items:start}
+.panel{background:#100f0f;border-radius:18px;padding:18px 20px 20px}
+.panel h2{font-size:17px;font-weight:500;margin:0 0 2px}
+.panel .src{color:var(--sub);font-size:13px;margin:0 0 14px}
+.note{color:var(--sub);font-size:13px;margin-top:12px;line-height:1.45}
+.note code{color:var(--onvar);font:12px ui-monospace,monospace}
+.layer{transition:background-color var(--fast) var(--calm),opacity var(--fast) var(--calm)}
+/* bar */
+.bar{display:flex;align-items:center;gap:4px;background:var(--bar);height:40px;border-radius:20px;padding:0 6px;width:max-content}
+.pill{display:flex;align-items:center;gap:var(--iconTextC);height:30px;padding:0 var(--rowPad);border-radius:999px;position:relative;cursor:pointer;color:var(--on)}
+.pill.round{width:30px;padding:0;justify-content:center}
+.pill:hover{background:var(--hover)} .pill:active{background:var(--press)} .pill.open{background:var(--sel);color:var(--onsel)} .pill.open:hover{background:var(--selhover)} .pill.open:active{background:var(--selpress)}
+.pill .dot{position:absolute;width:8px;height:8px;border-radius:50%;background:var(--error);top:5px;left:22px}
+.pill.round .dot{left:auto;right:4px}
+.pill .fig{font-size:15px}
+.legend{display:flex;gap:16px;color:var(--sub);font-size:13px;margin-top:10px}
+/* card */
+.card{background:var(--card);border-radius:23px;padding:var(--popupMargin);width:372px;display:flex;flex-direction:column;gap:var(--block)}
+.hdr{display:flex;align-items:center;gap:6px;height:var(--ctl)}
+.hdr .t{flex:1;min-width:0} .hdr .t b{display:block;font-size:17px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .hdr .t span{display:block;font-size:13px;color:var(--sub)}
+.sec{display:flex;flex-direction:column;gap:var(--titleGap)}
+.heading{display:flex;justify-content:space-between;font-size:15px;font-weight:500;color:var(--onvar)} .heading span{font-size:13px;font-weight:400;color:var(--sub)}
+.rows{display:flex;flex-direction:column;margin:0 calc(-1*var(--rowInset))}
+.row{display:flex;align-items:center;gap:var(--iconText);min-height:36px;padding:6px var(--rowInset);border-radius:12px;color:var(--on)}
+.row.tap:hover{background:var(--hover)} .row.tap:active{background:var(--press)} .row.sel{background:var(--sel);color:var(--onsel)}
+.row .lead{width:var(--icon);display:flex;justify-content:center;color:var(--onvar)}
+.row .poster{width:27px;height:40px;border-radius:6px;background:linear-gradient(160deg,#5a4a52,#2c2a35)}
+.row .txt{flex:1;min-width:0} .row .txt b{display:block;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .row .txt span{display:block;font-size:13px;color:var(--sub)}
+.row .val{color:var(--onvar);font-variant-numeric:tabular-nums}
+.row.muted b{color:var(--sub)}
+.sdot{width:8px;height:8px;border-radius:50%}
+.footer{display:flex;gap:8px;justify-content:flex-end}
+/* buttons */
+.b{height:var(--ctl);padding:0 14px;border-radius:999px;border:0;font:inherit;display:inline-flex;align-items:center;gap:6px;cursor:pointer;position:relative;color:var(--onsel);background:var(--sel)}
+.b::after{content:"";position:absolute;inset:0;border-radius:inherit;background:currentColor;opacity:0;transition:opacity var(--fast) var(--calm)}
+.b:hover::after{opacity:.08} .b:active::after{opacity:.10}
+.b.primary{background:var(--primary);color:var(--onprimary);font-weight:600} .b.ghost{background:transparent;color:var(--onvar)} .b.ghost:hover{background:var(--hover)} .b.ghost:active{background:var(--press)} .b.ghost::after{display:none}
+.b[disabled]{opacity:.4} .b[disabled]::after{display:none}
+.ib{width:var(--btn);height:var(--btn);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--onvar);position:relative}
+.ib:hover{background:var(--hover)} .ib:active{background:var(--press)}
+.ib.guide{outline:1px dashed #6d8cff55} .ib.guide::before,.ib.guide::after{content:"";position:absolute;background:#6d8cff88}
+.ib.guide::before{width:1px;height:100%;left:50%} .ib.guide::after{height:1px;width:100%;top:50%}
+.ib.bad{width:40px;justify-content:flex-start;padding-left:4px;border-radius:14px}
+.b,.ib,.pill,.chip,.tab,.qt,.v{--r:18px;clip-path:inset(0 round var(--r));transition:clip-path var(--release) var(--calm),background-color var(--fast) var(--calm)}
+.ib,.v.xs{--r:14px} .chip{--r:8px} .pill{--r:15px} .tab,.qt{--r:20px}
+.b:active,.ib:active,.pill:active,.chip:active,.tab:active,.qt:active,.v:active{transition:clip-path var(--press) var(--calm),background-color var(--fast) var(--calm)}
+.b:active:not([disabled]),.ib:active,.pill:active,.chip:active,.v:active:not([disabled]){clip-path:inset(0 round 8px)}
+.shrink .b:active:not([disabled]),.shrink .ib:active,.shrink .pill:active,.shrink .chip:active,.shrink .v:active:not([disabled]){clip-path:inset(1.5% round 8px)}
+.shrink .tab:active,.shrink .qt:active{clip-path:inset(1.5% round var(--r))}
+.press{display:inline-flex;gap:2px;padding:2px;border-radius:999px;background:var(--high)}
+.press button{border:0;font:inherit;font-size:13px;color:var(--on);background:transparent;border-radius:999px;padding:4px 12px;cursor:pointer}
+.press button.sel{background:var(--sel);color:var(--onsel)}
+@media (prefers-reduced-motion:reduce){.b,.ib,.pill,.chip,.tab,.qt,.v{transition:background-color var(--fast) var(--calm)}}
+/* button variants (ButtonVariants.qml) */
+.v{border:0;font:inherit;font-size:15px;display:inline-flex;align-items:center;justify-content:center;position:relative;cursor:pointer;background:transparent;color:var(--onvar);border-radius:999px}
+.v .ms{font-size:16px} .v.icon .ms{font-size:19px}
+.v.xs{height:28px;padding:0 10px;gap:4px} .v.s{height:36px;padding:0 14px;gap:6px} .v.xs.io{width:28px;padding:0} .v.s.io{width:36px;padding:0}
+.v.filled{background:var(--primary);color:var(--onprimary);font-weight:600} .v.tonal{background:var(--sel);color:var(--onsel)}
+.v.outlined{box-shadow:inset 0 0 0 1px var(--outlinev)} .v.text{color:var(--primary);font-weight:600} .v.destructive{background:var(--error);color:var(--onerror);font-weight:600}
+.v.filled::after,.v.tonal::after,.v.destructive::after{content:"";position:absolute;inset:0;border-radius:inherit;background:currentColor;opacity:0;transition:opacity var(--fast) var(--calm)}
+.v.filled:hover::after,.v.tonal:hover::after,.v.destructive:hover::after{opacity:.08} .v.filled:active::after,.v.tonal:active::after,.v.destructive:active::after{opacity:.10}
+.v.outlined:hover,.v.text:hover,.v.icon:hover{background:var(--hover)} .v.outlined:active,.v.text:active,.v.icon:active{background:var(--press)}
+.v.on{background:var(--sel);color:var(--onsel)} .v[disabled]{opacity:.4}
+.vt{border-collapse:collapse;font-size:13px} .vt th{color:var(--sub);font-weight:400;text-align:left;padding:0 14px 8px 0} .vt td{padding:6px 14px 6px 0;vertical-align:middle} .vt td:first-child code{color:var(--onvar);font:12px ui-monospace,monospace}
+.tab{height:40px;padding:0 10px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;color:var(--onvar)} .tab:hover{background:var(--hover)} .tab:active{background:var(--press)} .tab.sel{color:var(--on)}
+.qt{width:40px;height:40px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--onvar)} .qt:hover{background:var(--hover)} .qt:active{background:var(--press)} .qt.on{background:var(--primary);color:var(--onprimary);border-radius:12px}
+.uses{margin:10px 0 0;padding-left:18px;color:var(--onvar);font-size:13px;line-height:1.5} .uses li{margin:2px 0} .uses code,.src code{color:var(--onvar);font:12px ui-monospace,monospace}
+.btnrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.cap{color:var(--sub);font-size:12px;text-align:center;margin-top:4px}
+/* chips */
+.chipwrap{position:relative;overflow:hidden;width:340px}
+.chips{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;scroll-behavior:auto}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:var(--btn);padding:0 var(--rowPad);border-radius:8px;box-shadow:inset 0 0 0 1px var(--outlinev);display:inline-flex;align-items:center;gap:var(--iconTextC);color:var(--onvar);font-size:15px}
+.chip .ms{font-size:16px} .chip:hover{background:var(--hover)} .chip.sel{background:var(--sel);color:var(--onsel);box-shadow:none} .chip.sel:hover{background:var(--selhover)} .chip .n{color:var(--sub);font-size:13px} .chip.sel .n{color:var(--onsel)}
+.fade{position:absolute;top:0;bottom:0;width:40px;pointer-events:none;transition:opacity var(--fast) var(--calm)}
+.fade.l{left:0;background:linear-gradient(90deg,#100f0f,transparent)} .fade.r{right:0;background:linear-gradient(270deg,#100f0f,transparent)}
+/* search */
+.search{position:relative;width:340px;height:var(--ctl);border-radius:999px;background:var(--high);display:flex;align-items:center}
+.search .ms{position:absolute;left:var(--rowPad);color:var(--sub)}
+.search input{all:unset;flex:1;height:100%;padding-left:calc(var(--rowPad) + var(--icon) + var(--iconText));font-size:15px;color:var(--on)}
+.search input::placeholder{color:var(--sub)}
+.search input{padding-right:var(--ctl)}
+.search .ib.clear{position:absolute;right:calc((var(--ctl) - var(--btn))/2)} .search .ib.clear .ms{position:static;color:var(--onvar)}
+.search input:placeholder-shown + .ib.clear{display:none}
+/* states */
+.state{display:flex;gap:var(--iconText);align-items:flex-start;color:var(--onvar)}
+.state .ms{color:var(--onvar);margin-top:-1px} .state.err,.state.err .ms{color:var(--error)}
+.state code{display:block;margin-top:4px;font:12px ui-monospace,monospace;color:var(--sub)}
+.state.ask>div{flex:1} .state.ask .b{flex:none;align-self:center} .state.ask .b .ms{color:inherit;margin:0;font-size:18px}
+.spin{width:15px;height:15px;background:var(--primary);margin:2px;animation:lm 4.55s infinite,lt 4.666s linear infinite}
+/* An approximation of LoadingIndicator's morph in corners: the shell draws M3's seven shapes */
+@keyframes lm{0%,100%{border-radius:50%}14%{border-radius:35%}28%{border-radius:20% 50%}43%{border-radius:50%/30%}57%{border-radius:40% 10%}71%{border-radius:25%}86%{border-radius:50%/40%}}
+@keyframes lt{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+/* control row */
+.sw{width:52px;height:32px;border-radius:16px;background:var(--sel);position:relative;flex:none;cursor:pointer;transition:background-color var(--fast) var(--calm)}
+.sw::after{content:"";position:absolute;top:8px;left:8px;width:16px;height:16px;border-radius:50%;background:var(--sub);transition:all 200ms var(--calm)}
+.sw.on{background:var(--primary)} .sw.on::after{left:24px;top:4px;width:24px;height:24px;background:var(--onprimary)}
+.slider{height:16px;position:relative;margin-top:8px;display:flex;align-items:center;gap:4px}
+.slider i{height:100%;width:62%;background:var(--primary);border-radius:8px 2px 2px 8px}
+.slider b{width:3px;height:33px;border-radius:2px;background:var(--primary);flex:none}
+.slider s{height:100%;flex:1;background:var(--high);border-radius:2px 8px 8px 2px}
+/* covers */
+.shelf{display:flex;gap:16px}
+.cover{width:76px} .cover .pic{width:76px;height:114px;border-radius:10px;background:linear-gradient(160deg,#6b5862,#25232d);position:relative;overflow:hidden}
+.cover .pic i{position:absolute;left:0;bottom:0;height:4px;background:var(--primary)}
+.cover b{display:block;font-weight:400;font-size:13px;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .cover span{display:block;font-size:13px;color:var(--sub);margin-top:4px}
+.cover .plate{padding:6px;margin:-6px;border-radius:20px;transition:background-color var(--fast) var(--calm)} .cover .plate:hover{background:var(--sel)} .cover .plate:hover b,.cover .plate:hover span{color:var(--onsel)}
+.tok{display:inline-block;background:#232122;color:var(--onvar);border-radius:6px;padding:1px 6px;font:12px ui-monospace,monospace;margin:2px 2px 0 0}
+.island{gap:var(--iconTextC);max-width:520px;background:var(--high)}
+.island .cov{width:20px;height:20px;border-radius:4px;background:linear-gradient(160deg,#6a5a7a,#2a2333);flex:none}
+.island b{font-weight:400;font-size:13px;white-space:nowrap} .island span.d{font-size:13px;color:var(--sub);white-space:nowrap}
+.island.warn .ms,.island.warn span.d{color:var(--warning)}
+.island .prog{display:flex;align-items:center;gap:4px;width:40px} .island .prog i{height:4px;border-radius:2px;background:var(--primary);width:40%} .island .prog u{flex:1;height:4px;border-radius:2px;background:var(--outlinev)} .island .prog s{width:4px;height:4px;border-radius:50%;background:var(--primary)}
+.island .pager{display:flex;gap:4px;margin-left:4px} .island .pager em{width:6px;height:6px;border-radius:50%;background:var(--outlinev)} .island .pager em.on{background:var(--onvar)}
+.pill.updates .ms,.pill.updates .fig{color:var(--error)} .pill.updates.warn .ms,.pill.updates.warn .fig{color:var(--warning)}
+</style></head><body class="shrink">
+<h1>The ii shell's design system</h1>
+<p class="lede">The ten UI patterns every bar pill, popup and sidebar page is built from, with the component that is each one, in end-4's default dark colours and the real <code>Appearance</code> token values. This page is their sketch: <code>docs/design-system/index.html</code> in the repo, opened straight from disk. A pull request that adds or changes a shared component updates it in the same pull request, and a new widget uses a pattern here before it invents one. Hover and press work; the chip rows scroll with the mouse wheel. Fonts and colour layers are close to the shell, not exact: it's HTML, not a QML render. The live source of truth is the shell's own component gallery, every shared component in each of its states: run <code>qs ipc call gallery open</code> (its code is <code>modules/ii/gallery</code>, and each component's section is in DESIGN.md's Components chapter).</p>
+<div class="btnrow" style="margin:-8px 0 24px"><span class="cap" style="margin:0">Shrink on press (fork.json <code>appearance.shrinkOnPress</code>):</span><span class="press" id="press"><button class="sel" data-p="shrink">On</button><button data-p="">Off</button></span></div>
+<div class="grid">
+
+<section class="panel"><h2>Tokens</h2><p class="src"><code>Tokens</code> (modules/common/Tokens.qml): Material 3's names over end-4's values · shadcn theming</p>
+<div><span class="tok">color.surfaceContainer</span><span class="tok">color.onSurface</span><span class="tok">color.onSurfaceVariant</span><span class="tok">color.primary</span><span class="tok">color.onPrimary</span><span class="tok">color.secondaryContainer</span><span class="tok">color.subtext</span></div>
+<div><span class="tok">seeThrough.surfaceContainer</span><span class="tok">state.hover 0.08</span><span class="tok">state.press 0.10</span><span class="tok">stateLayer(on, opacity)</span></div>
+<div><span class="tok">shape.extraSmall 4</span><span class="tok">small 8</span><span class="tok">medium 12</span><span class="tok">large 16</span><span class="tok">largeIncreased 20</span><span class="tok">extraLarge 28</span><span class="tok">full</span></div>
+<div><span class="tok">space.connectedGap 2</span><span class="tok">space.groupGap 12</span><span class="tok">shape.screen 23</span><span class="tok">shape.panel</span></div>
+<p class="note">The fork's shared components (the popup pieces, rows, chips, buttons, pills and covers) read their colours, corners and connected gaps from <code>Tokens</code>, and so does every other file of the shell, end-4's too. <code>Tokens.color</code> is solid, each surface with the <code>on</code> colour painted on it; <code>Tokens.seeThrough</code> carries the shell's content transparency, for a surface that lets the card under it show. A menu, a toast or a fade uses the solid one. <code>shape.screen</code> (23) and <code>shape.panel</code> are the fork's own corners, the screen's and a sidebar panel's concentric with it. Type steps stay in <code>Appearance.font</code>, other spacing in <code>Appearance.sizes</code>. DESIGN.md's Tokens rule lists every member.</p></section>
+
+<section class="panel" style="grid-column:1/-1"><h2>Motion tokens</h2><p class="src"><code>Tokens.motion</code> (modules/common/Tokens.qml): Material 3's springs as Qt beziers · Emil Kowalski's timings</p>
+<img src="motion-springs.png" alt="Each Material 3 spring beside the bezier fitted to it, Standard on the left and Expressive on the right" style="width:100%;max-width:1320px;border-radius:12px">
+<div><span class="tok">standard.fastSpatial 155</span><span class="tok">defaultSpatial 219</span><span class="tok">slowSpatial 335</span><span class="tok">fastEffects 137</span><span class="tok">defaultEffects 212</span><span class="tok">slowEffects 299</span></div>
+<div><span class="tok">expressive.fastSpatial 348</span><span class="tok">defaultSpatial 412</span><span class="tok">slowSpatial 567</span><span class="tok">effects: Standard's</span></div>
+<div><span class="tok">press 155</span><span class="tok">release 100</span><span class="tok">enter 219</span><span class="tok">exit 137</span><span class="tok">sheet 412</span><span class="tok">easeOut (calm)</span></div>
+<p class="note">Qt has no spring with Material's damping and stiffness, so each spring is a <code>BezierSpline</code> and a duration: the time the spring takes to settle within 0.2% of its target (as Hyprland's Standard speeds), and the bezier nearest its curve by least squares (the thin lines above, over the wide faint springs). The stiffness only scales time, so springs of one damping share a curve: Standard's spatial (0.25, 0.14, 0.21, 1; damping 0.9, kept from passing its target), Expressive's fast spatial (0.46, 1.57, 0.06, 0.96; damping 0.6, which passes by 8% and leaves out the spring's dip after), its default and slow (0.32, 0.53, 0.09, 1.16; damping 0.8, Hyprland's spatialBounce) and the effects (0.31, 0.56, 0.12, 1; damping 1). <code>docs/design-system/motion-springs.py</code> fits and plots them again (<code>uv run</code> it). A token is <code>duration</code>, <code>type</code> and <code>bezierCurve</code>, and a Behavior takes its <code>numberAnimation</code> or <code>colorAnimation</code>. Reduce motion sets only the spatial ones to 0, so fades and colour stay. The roles put Emil's timings on the spring that fits them: a press answers in 155 ms (on the ease-out rather than the fitted spring, whose slow start is all a 155 ms press would see) and lets go in 100, what comes in (a menu, a card) in 219, a sheet in 412, and leaving fades in 137, quicker than coming. Every motion in the shell reads a token: a press <code>press</code>, travel <code>move</code> (219) or <code>moveSmall</code> (155), a size change <code>resize</code> (120), a fade or a colour <code>standard.fastEffects</code> (137).</p></section>
+
+<section class="panel"><h2>0 · Press: one shared button</h2><p class="src">RippleButton (end-4's) + <code>PressShrink</code> · Emil Kowalski: feedback on press, shape only</p>
+<div class="btnrow">
+  <div><span class="pill round" style="display:inline-flex"><span class="ms">home</span></span><div class="cap">pill</div></div>
+  <div><span class="ib"><span class="ms">more_vert</span></span><div class="cap">icon button</div></div>
+  <div><button class="b">Copy</button><div class="cap">button</div></div>
+  <div><span class="chip"><span class="ms fill">folder</span>dev</span><div class="cap">chip</div></div>
+  <div><span class="tab sel"><span class="ms fill">book_2</span>Read</span><div class="cap">tab</div></div>
+  <div><span class="qt"><span class="ms">wifi</span></span><div class="cap">quick toggle</div></div>
+  <div><span class="qt on"><span class="ms fill">bedtime</span></span><div class="cap">toggled</div></div>
+</div>
+<p class="note">Every button answers the pointer the same way: hover fades a layer in over 150 ms, a press darkens it, and with <code>appearance.shrinkOnPress</code> on (Settings → Quick → "Shrink buttons when pressed"; off by default) the <b>shape only</b> pulls in to 0.97 about its centre on <code>Tokens.motion.press</code> (155 ms) while held and comes back on <code>release</code> (100 ms). A pill and a card's button also square off to the 8 px corner while held (a chip is at 8 already), on the same token. The label and icon never scale, so they stay sharp. Reduce motion makes it instant. A press that starts on a button and lets go off it doesn't click. At rest nothing carries a transform. Hold one above to try it.</p>
+<ul class="uses">
+  <li><code>RippleButton</code>: the base; its <code>PressShrink</code> reaches every button built on it.</li>
+  <li><code>BarPill</code> (bar/): a RippleButton whose shape is <code>PillState</code>; every fork pill, the clock and the tray's count.</li>
+  <li><code>PopupButton</code>: every variant and size of <code>ButtonVariants</code> (section 6b), <code>variant: "icon"</code> the icon button.</li>
+  <li><code>PopupChip</code> in a <code>PopupChipRow</code>; <code>ToolbarTabButton</code>, the sidebar's tabs.</li>
+  <li><code>QuickToggleButton</code>: the right sidebar's edit, reload, settings and power buttons, now RippleButtons (end-4's press bounce is gone).</li>
+  <li><code>SecondaryTabButton</code>, <code>NavigationRailButton</code>: a TabBar only tracks its own TabButtons, so these stay TabButtons and add a <code>PressShrink</code> of their own.</li>
+  <li><code>scheme</code>: on a card tinted from cover art (the player), <code>PopupButton</code> and <code>PopupChip</code> take that card's <code>AdaptedMaterialScheme</code>, so the glyph, hover, press and selected fill come from the cover, as end-4's player buttons do. One input, no second component: the player's shuffle, previous, next and repeat, and its player chips.</li>
+  <li><b>Not yet:</b> the player's play button (end-4's own, round while paused and square while playing; it acts on release as the shared buttons do), end-4's ButtonGroup family, the Android-style quick toggles and the weather pill.</li>
+</ul></section>
+
+<section class="panel"><h2>1 · Bar pill</h2><p class="src"><code>BarPill</code> (RippleButton + PillState) + PillRow · shadcn Hover Card trigger</p>
+<div class="bar">
+  <div class="pill"><span class="ms">dns</span><span class="fig">2 down</span><span class="dot"></span></div>
+  <div class="pill round"><span class="ms">book_2</span></div>
+  <div class="pill round open"><span class="ms fill">live_tv</span></div>
+  <div class="pill round"><span class="ms">home</span></div>
+  <div class="pill"><span class="ms">event</span><span class="fig">Dentist 17:30</span></div>
+</div>
+<div class="legend">Rest, hover in its content colour at .08 (try it), open in colSecondaryContainer with onSecondaryContainer at .08 and .10 over it, only once a click opened its popup (the TV pill; click to move it).</div>
+<p class="note">Readings only, no buttons. <code>rowPadding</code> 10 each side, icon and text 4 apart, an icon-only pill is round. One fill eases from the colour it shows to its state's, premultiplied, so a click never passes through a mix of hover and open: 137 ms, 155 into a press and 137 out of it, on the calm curve; a press also squares the plate off (section 0); a width change eases 120 ms with the icon still. A click is <code>onClicked</code>, a right click <code>altAction</code>; the pointer is the hand.</p></section>
+
+<section class="panel"><h2>1b · Live island</h2><p class="src"><code>LiveIsland</code> (bar/island/): a <code>BarPill</code> of pages <code>{ key, kind, icon, title, detail, tone }</code> · a phone's live activity</p>
+<div class="bar" style="flex-direction:column;align-items:flex-start;gap:6px;height:auto;padding:6px">
+  <div class="pill island"><span class="cov"></span><b>Glasswing</b><span class="d">Tessel</span><span class="prog"><i></i><u></u><s></s></span><span class="pager"><em class="on"></em><em></em><em></em></span></div>
+  <div class="pill island"><span class="cov" style="display:grid;place-items:center;background:var(--sel)"><span class="ms fill" style="font-size:16px;color:var(--onsel)">pause</span></span><b>Glasswing</b><span class="d">Tessel</span><span class="prog"><i></i><u></u><s></s></span><span class="pager"><em class="on"></em><em></em><em></em></span></div>
+  <div class="pill island warn"><span class="ms">co2</span><b>Office CO₂ high</b><span class="d">1777 ppm</span><span class="pager"><em></em><em class="on"></em><em></em></span></div>
+  <div class="pill island"><span class="ms">pets</span><b>Cats' meal</b><span class="d">20 g · 18:00</span><span class="pager"><em></em><em></em><em class="on"></em></span></div>
+</div>
+<div class="legend">One live thing at a time, in this order: the song playing, Home Assistant's attention items that apply, the day's next item.</div>
+<p class="note">The song shows its cover in the icon's place, 4 px corners, fading in over the note once it's fetched (<code>CoverArt</code>, the Music card's file), its title, its artist unless the title already holds it, and a <code>islandProgressWidth</code> progress line on the playback clock. An attention item is in amber (<code>Tokens.color.warning</code>) with what it reads (<code>HomeAssistant.attentionText</code>): a condition's reading, the figure its entry's <code>reading</code> names for an alert raised on one, the device class's word ("Open"), never a plain "On". A dot per page (<code>pagerDotSize</code>, the shown one in onSurfaceVariant, one that warns in amber, shown or not) while there is more than one, set a step apart from the page. A click steps, a hover opens that page's own card, a right click pins it. Its width eases on <code>Tokens.motion.resize</code>; a new page fades in (<code>FadeIn</code>), and a click during that fade carries it on rather than starting it over. With nothing live it fades out as a group does.</p></section>
+
+<section class="panel"><h2>1c · Updates</h2><p class="src"><code>UpdatesBar</code> + <code>UpdatesPopup</code> (bar/updates/) · an icon and a count</p>
+<div class="bar">
+  <div class="pill"><span class="ms">deployed_code_update</span><span class="fig">5</span></div>
+  <div class="pill updates warn"><span class="ms">deployed_code_update</span><span class="fig">82</span></div>
+  <div class="pill updates"><span class="ms">deployed_code_update</span><span class="fig">3</span></div>
+</div>
+<div class="legend">How many updates wait: neutral, amber (Tokens.color.warning) for a long queue or any from the AUR, red (colError) for a critical package or a very long queue.</div>
+<p class="note">At the left end of the system's group, there only while updates wait or are being applied: its width and the group's room for it ease together as it fades, and the status icons after it stay where they are. A hover opens the Updates card, a click pins it, a right click checks again. A count that gains a digit eases the pill's width.</p></section>
+
+<section class="panel"><h2>2 · Popup card</h2><p class="src">PopupFrame → PopupHeader → PopupSection… → footer · shadcn Card</p>
+<div class="card">
+  <div class="hdr"><span class="ms">live_tv</span><div class="t"><b>Watching</b><span>Jellyfin · 2 streams</span></div></div>
+  <div class="sec">
+    <div class="rows">
+      <div class="row"><div class="lead"><span class="ms">movie_filter</span></div><div class="txt"><b>Severance</b></div><span class="val">2022 · Series</span><button class="b" style="height:28px">Decline</button><button class="b" style="height:28px">Approve</button></div>
+      <div class="row"><div class="lead"><span class="ms">movie_filter</span></div><div class="txt"><b>Dune: Part Two</b></div><span class="val">2024 · Film</span><span class="val" style="min-width:150px;text-align:right">Approved</span></div>
+      <div class="row"><div class="lead"><span class="ms">person</span></div><div class="txt"><b>Ana</b><span>Severance · S2E3</span></div><span class="val">12 min left</span></div>
+      <div class="slider" style="height:4px;margin:0 var(--rowInset) 0 calc(var(--rowInset) + var(--icon) + var(--iconText))"><i style="width:60%;border-radius:2px"></i></div>
+    </div></div>
+  <div class="sec"><div class="heading">Downloads<span>3</span></div>
+    <div class="rows">
+      <div class="row tap"><div class="lead"><span class="ms">download</span></div><div class="txt"><b>Dune: Part Two</b></div><span class="val">74%</span></div>
+      <div class="row tap"><div class="lead"><span class="sdot" style="background:var(--warning)"></span></div><div class="txt"><b>The Bear S03E04</b></div><span class="val" style="color:var(--warning)">Needs a look</span><span class="ib"><span class="ms">delete</span></span></div>
+      <div class="row tap"><div class="lead"><span class="ms">download</span></div><div class="txt"><b>Shōgun S01E09 — a long title that elides at the column's end</b></div><span class="val">12%</span></div>
+    </div></div>
+  <div class="footer"><button class="b ghost">Open Jellyfin</button></div>
+</div>
+<p class="note">Corner 23 (<code>rounding.large</code>), the step nearest concentric with its rows' 17 corners 8 in (25). Header 36, content edge 16, blocks 24 apart, heading 12 above its rows. A card of more than one part has a header (the clock's: the date, and the week under it); Today is the exception, with its weather line on top. Opens with the 97% popin; moving to the next pill crossfades in place, 120 ms in and 100 ms out.</p></section>
+
+<section class="panel"><h2>3 · List row</h2><p class="src"><code>PopupRow</code>: <code>icon</code> / <code>dotColor</code> / <code>poster</code> or any <code>leading</code> item, <code>label</code> + <code>subtitle</code>, <code>value</code>, <code>trailing</code>; <code>selected</code>; right click → <code>menuRequested</code> · shadcn Item</p>
+<div class="rows" style="margin:0">
+  <div class="row tap"><div class="lead"><span class="ms">dns</span></div><div class="txt"><b>Uptime Kuma</b></div><span class="val">all up</span><span class="ms" style="color:var(--sub)">chevron_right</span></div>
+  <div class="row tap sel"><div class="lead"><div class="poster" style="width:20px;height:20px;border-radius:4px"></div></div><div class="txt"><b>Windowlicker</b><span style="color:inherit;opacity:.8">Aphex Twin · playing</span></div><span class="val" style="color:inherit">6:07</span></div>
+  <div class="row tap"><div class="lead"><div class="poster" style="width:20px;height:20px;border-radius:4px"></div></div><div class="txt"><b>Avril 14th</b><span>Aphex Twin</span></div><span class="val">2:05</span><span class="ib"><span class="ms">more_vert</span></span></div>
+  <div class="row muted"><div class="lead"><span class="ms" style="color:var(--sub)">key</span></div><div class="txt"><b>Backrest isn't set up</b></div></div>
+</div>
+<p class="note">Leading slot (icon 20, dot or poster), title 15, meta 13 in colSubtext, trailing action. The plate reaches 8 past the edge with equal insets. No stagger or entrance motion: lists are seen all day. The playing row is <code>selected</code> (the pills' open layer, colSecondaryContainer, its text in colOnSecondaryContainer); the plate is the pills' layers (PillState). A song's cover or a track's time goes in <code>leading</code> (several items sit iconTextSpacing apart; a time column takes the width of "00:00" so the titles line up). A row that opens something shows the chevron; one that plays doesn't (<code>showChevron: false</code>). A sidebar page's list of containers sits on the content edge and sets <code>sidePadding: groupRowSidePadding</code>, as a card's group does. Every row of the Music tab and the music card is a PopupRow: songs (<code>SongRow</code>), sets and their tracks, albums, artists, playlists, search results, up next. So are the vault's list (the item open beside it is <code>selected</code>) and a Reading or Watching result whose menu is open (<code>selected</code> too). A row that isn't one, such as the vault item's fields (label above value), keeps the same plate: a RippleButton with <code>PillState</code>. In a segmented group (every <code>PopupSection</code>, in a bar card or a sidebar tab, and each of the Music tab's lists, whose rows set <code>first</code> and <code>last</code> from their index) each row is a filled container instead (m3surfaceContainerHigh, 2 apart, the group's outer corners 20 and 4 between rows; its text 16 in from the container's sides and 12 from its top and bottom, 12 from icon to text, the heading 8 in and 8 above, Pixel's insets), tappable or not, and a tappable one answers the pointer with a state layer over the fill (m3onSurface at 8% hovered, 12% pressed); a card's actions are rows of a group there, not buttons under it. A row's menu (<code>ItemMenu</code>) is the Pixel's: one solid m3surfaceContainerLow container with no border, dividers or gaps, corners 17, whatever separators its entries have; its entries sit 4 in, 12 corners, 15 px text, and answer with the same state layer. It grows in on <code>Tokens.motion.enter</code> and fades out on <code>Tokens.motion.exit</code>. A row that arrives in an open card fades in (<code>FadeIn</code>) as the card grows; a list that gives way to another in the same place (Music's pages, Read's and Watch's search results and shelves, Read's grid under its chips) fades through (<code>FadeThrough</code>: out, then in rising 8 px). The right sidebar's notifications are a segmented list too, on the panel itself like its sliders and tiles. GitHub's pull requests are PopupRows too, their state icon in <code>leading</code> and "Open on GitHub" in <code>trailing</code>, with a <code>⋮</code> beside it on a row that can be merged or have its failed checks rerun (its <code>ItemMenu</code>; the merge question takes the row's place). <code>tests/test_left_group_patterns_qml.py</code> checks the bar's left group and the Music card for this: equal plate insets, icon buttons square and centred, nothing that hovers through a MouseArea of its own, at most one primary button in a card, and a crowded chip row that moves on the wheel. <code>tests/test_middle_right_patterns_qml.py</code> runs the same checks over the middle and right cards (Today, the clock, GitHub, Updates, CPU and RAM, Capture, Actions, Weather, Battery); the clock, end-4's calendar alone, has no rows of its own, so it's checked for bare MouseAreas and primaries only. It leaves out the Tasks board (the to-do the right sidebar shows too).</p></section>
+
+<section class="panel"><h2>4 · Chip row</h2><p class="src"><code>PopupChipRow</code> of <code>PopupChip</code>s (bar/) · shadcn Toggle Group + Scroll Area</p>
+<div class="chipwrap" id="cw"><div class="chips" id="chips">
+  <span class="chip sel"><span class="ms fill">folder</span>All<span class="n">214</span></span>
+  <span class="chip"><span class="ms fill">folder</span>dev<span class="n">38</span></span>
+  <span class="chip"><span class="ms fill">folder</span>homeserver<span class="n">51</span></span>
+  <span class="chip"><span class="ms fill">folder</span>banking<span class="n">9</span></span>
+  <span class="chip"><span class="ms fill">folder</span>streaming<span class="n">12</span></span>
+  <span class="chip"><span class="ms fill">folder</span>work — Northwind<span class="n">27</span></span>
+  <span class="chip"><span class="ms fill">folder</span>family<span class="n">6</span></span>
+  <span class="chip"><span class="ms fill">folder</span>games<span class="n">14</span></span>
+</div><div class="fade l" id="fl" style="opacity:0"></div><div class="fade r" id="fr"></div></div>
+<div class="bgroup" style="display:flex;gap:2px;margin-top:12px;max-width:360px">
+  <span style="flex:1;height:36px;display:flex;align-items:center;justify-content:center;gap:4px;border-radius:18px;background:var(--sel);color:var(--onsel)"><span class="ms fill">queue_music</span>Playlists</span>
+  <span style="flex:1;height:36px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--high)">Library</span>
+  <span style="flex:1;height:36px;display:flex;align-items:center;justify-content:center;border-radius:8px 18px 18px 8px;background:var(--high)">DJ sets</span>
+</div>
+<div style="display:flex;gap:2px;margin-top:12px">
+  <span style="width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:14px 4px 4px 14px;background:var(--sel);color:var(--onsel)"><span class="ms fill">play_arrow</span></span>
+  <span style="width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:4px 14px 14px 4px;background:var(--sel);color:var(--onsel)"><span class="ms">keyboard_arrow_down</span></span>
+</div>
+<p class="note">One line, never wrapped. Too many to fit: the row scrolls sideways. A vertical wheel notch moves it at once (try it), a drag follows the pointer, clipped at the content edge, no scrollbar. <code>EdgeFade</code>, a 40 px mask on the row, fades the chips out only on a side that has more past it, its strength following how far is left to scroll; chips that fit have no fade. Chips 28 high, 4 apart, 8 px corners, outlined at rest; selected in colSecondaryContainer. M3's three kinds (<code>kind</code>, from <code>ButtonVariants.chips</code>): <code>filter</code>, the default, puts a check before its label while on, its room opening as the check fades in so the row slides rather than jumps; <code>assist</code> acts, its symbol in the accent; <code>input</code> is removed by a click, a close glyph after its label (Read's open collection). A choice that swaps the whole page (the Music tab's sections) is <code>PopupButtonGroup</code> instead, M3's connected button group: segments 2 apart, outer corners round, inner ones 8 (4 while held, the held one 15% wider), the picked one fully round in the tonal selected fill with its own icon, the others label only. <code>SplitButton</code> pairs an action with its menu the same way (inner corners 4, 8 while held; the menu half round while its menu is open): a DJ set's Play. A chip is a choice, or as an assist chip a light action on one (play a set); Edit and Delete are buttons. It hovers and presses with the pills' layers, no ripple; on the player its colours come from the cover (<code>scheme</code>). The sidebar's top tabs stay end-4's ToolbarTabBar. Used by the vault, the music card, Read's filters, the Music tab's Library and playlist list, and the player's chips.</p></section>
+
+<section class="panel"><h2>5 · Search field</h2><p class="src">MediaSearchField · shadcn Input Group / Command</p>
+<div class="search"><span class="ms">search</span><input placeholder="Search books and manga" value="fri"><span class="ib clear" title="Clear"><span class="ms">close</span></span></div>
+<div class="sec" style="margin-top:16px"><div class="heading">Series<span>2</span></div>
+<div class="rows"><div class="row tap"><div class="lead"><div class="poster"></div></div><div class="txt"><b>Frieren</b><span>Vol. 12 of 13</span></div></div>
+<div class="row muted"><div class="lead"><div class="spin"></div></div><div class="txt"><b>Searching…</b></div></div></div></div>
+<p class="note">36 high, like the header's button and the sidebar's tabs. Results replace in place with no fade, because typing is a keyboard action; only a slow source's section fades in. With text in it, a ghost icon button on its right clears it (gone while empty, its room kept so the text never moves), and Escape clears it too, then a second Escape closes. A page that wants Escape for itself takes it first (<code>keyPressed</code>): the vault's search runs its own keys.</p>
+<div class="search" style="margin-top:16px"><span class="ms">search</span><input placeholder="Search shows and films" value="arrival"><span class="ib clear" title="Clear"><span class="ms">close</span></span></div>
+<div class="sec" style="margin-top:16px"><div class="rows">
+<div class="row muted"><div class="lead"><span class="ms" style="color:var(--sub)">search_off</span></div><div class="txt"><b>Nothing matches</b></div></div>
+<div class="row tap"><div class="lead"><span class="ms">movie_filter</span></div><div class="txt"><b>Ask for “arrival” in Seerr</b></div><span class="ms" style="color:var(--sub)">chevron_right</span></div></div></div>
+<div class="sec" style="margin-top:16px"><div class="rows">
+<div class="row muted"><div class="lead"><span class="ms" style="color:var(--sub)">search_off</span></div><div class="txt"><b>Nothing matches</b></div></div>
+<div class="row"><div class="lead"><span class="ms">movie</span></div><div class="txt"><b>Arrival</b></div><span class="val">2016 · Film</span><button class="b" style="height:28px">Request</button></div>
+<div class="row"><div class="lead"><span class="ms">tv</span></div><div class="txt"><b>Arrival Day</b></div><span class="val">2022 · Series</span><span class="val" style="min-width:80px;text-align:right">Requested</span></div></div></div>
+<p class="note">A Watching search that finds nothing in Jellyfin (the card's and the Watch tab's) ends with <code>SeerrAsk</code>: one tappable row that searches Seerr in place, then Seerr's one match (the only title that is the words) or its first three, each a <code>PopupRow</code> with Request in <code>trailing</code>. Once asked, the answer takes the button's room (Requested), or the row says Failed with a red dot and the button back. Its states are muted rows in the list (Searching Seerr…, nothing in Seerr, can't reach it), as the search's own.</p></section>
+
+<section class="panel"><h2>6 · Icon button &amp; 7 · Button</h2><p class="src"><code>PopupButton</code>: <code>tonal</code> by default, <code>variant: "filled"</code>, <code>variant: "icon"</code> for the icon button · shadcn Button</p>
+<div class="btnrow">
+  <div><span class="ib guide"><span class="ms">content_copy</span></span><div class="cap">centred</div></div>
+  <div><span class="ib guide"><span class="ms fill" style="color:var(--tertiary)">star</span></span><div class="cap">filled, tinted</div></div>
+  <div style="width:12px"></div>
+  <button class="b primary">Unlock</button><button class="b">Copy</button><button class="b ghost">Open in Kavita</button>
+</div>
+<div class="btnrow" style="margin-top:12px"><button class="b" disabled><span class="spin" style="width:14px;height:14px"></span>Requesting…</button><button class="b" disabled>Disabled</button></div>
+<p class="note">Icon button: <code>PopupButton { variant: "icon"; symbol; tip }</code>, 28 square (<code>xsmall</code>), round, clear at rest, the pills' hover and press layers, what it does as its tooltip. Its glyph is a size up (<code>pixelSize.larger</code>), centred on its ink rather than its box (guides in blue), in <code>tint</code> (<code>onSurfaceVariant</code>; <code>colOnLayer1</code> in the sidebar), filled while <code>symbolFilled</code>, <code>colSubtext</code> when disabled; a mode that's on (shuffle, repeat) is <code>toggled</code>, the selected layer under its glyph. On the player, <code>scheme</code> gives it the cover's colours (section 0). It replaced BitwardenAction, Today's tick and Undo (end-4's DialogButton; the label in onSurfaceVariant now, not colPrimary), GitHub's "Open on GitHub" button and the Music tab's Sets and Playlists buttons. Button: 36 high, 14 padding (<code>small</code>); one <code>filled</code> per card at most; working = spinner + disabled. Press: section 0. Every variant and size: section 6b.</p></section>
+
+<section class="panel" style="grid-column:1/-1"><h2>6b · Button variants</h2><p class="src"><code>ButtonVariants</code> (common/widgets/ButtonVariants.qml): <code>variant</code> × <code>size</code> → colours, shape, padding, press · shadcn <code>buttonVariants</code>, Material 3's button tokens</p>
+<table class="vt"><tr><th>variant</th><th>xsmall · icon</th><th>xsmall · label</th><th>small · icon</th><th>small · label</th><th>selected</th><th>disabled</th><th>roles</th></tr>
+<tr><td><code>filled</code></td><td><button class="v filled xs io"><span class="ms">lock_open</span></button></td><td><button class="v filled xs"><span class="ms">lock_open</span>Unlock</button></td><td><button class="v filled s io"><span class="ms">lock_open</span></button></td><td><button class="v filled s"><span class="ms">lock_open</span>Unlock</button></td><td><button class="v filled xs io on"><span class="ms">lock_open</span></button></td><td><button class="v filled s" disabled><span class="ms">lock_open</span>Unlock</button></td><td style="color:var(--sub)">primary / onPrimary, state layer</td></tr>
+<tr><td><code>tonal</code></td><td><button class="v tonal xs io"><span class="ms">content_copy</span></button></td><td><button class="v tonal xs"><span class="ms">content_copy</span>Copy</button></td><td><button class="v tonal s io"><span class="ms">content_copy</span></button></td><td><button class="v tonal s"><span class="ms">content_copy</span>Copy</button></td><td><button class="v tonal xs io on"><span class="ms">content_copy</span></button></td><td><button class="v tonal s" disabled><span class="ms">content_copy</span>Copy</button></td><td style="color:var(--sub)">secondaryContainer / onSecondaryContainer, state layer (default)</td></tr>
+<tr><td><code>outlined</code></td><td><button class="v outlined xs io"><span class="ms">open_in_new</span></button></td><td><button class="v outlined xs"><span class="ms">open_in_new</span>Open</button></td><td><button class="v outlined s io"><span class="ms">open_in_new</span></button></td><td><button class="v outlined s"><span class="ms">open_in_new</span>Open</button></td><td><button class="v outlined xs io on"><span class="ms">open_in_new</span></button></td><td><button class="v outlined s" disabled><span class="ms">open_in_new</span>Open</button></td><td style="color:var(--sub)">outlineVariant border / onSurfaceVariant</td></tr>
+<tr><td><code>text</code></td><td><button class="v text xs io"><span class="ms">merge</span></button></td><td><button class="v text xs"><span class="ms">merge</span>Merge</button></td><td><button class="v text s io"><span class="ms">merge</span></button></td><td><button class="v text s"><span class="ms">merge</span>Merge</button></td><td><button class="v text xs io on"><span class="ms">merge</span></button></td><td><button class="v text s" disabled><span class="ms">merge</span>Merge</button></td><td style="color:var(--sub)">primary label (a Compact popup's links)</td></tr>
+<tr><td><code>icon</code></td><td><button class="v icon xs io"><span class="ms">more_vert</span></button></td><td><button class="v icon xs"><span class="ms">more_vert</span>Undo</button></td><td><button class="v icon s io"><span class="ms">more_vert</span></button></td><td><button class="v icon s"><span class="ms">more_vert</span>Undo</button></td><td><button class="v icon xs io on"><span class="ms">more_vert</span></button></td><td><button class="v icon s" disabled><span class="ms">more_vert</span>Undo</button></td><td style="color:var(--sub)">onSurfaceVariant, glyph a size up (icon button, bar pill)</td></tr>
+<tr><td><code>destructive</code></td><td><button class="v destructive xs io"><span class="ms">delete</span></button></td><td><button class="v destructive xs"><span class="ms">delete</span>Delete</button></td><td><button class="v destructive s io"><span class="ms">delete</span></button></td><td><button class="v destructive s"><span class="ms">delete</span>Delete</button></td><td><button class="v destructive xs io on"><span class="ms">delete</span></button></td><td><button class="v destructive s" disabled><span class="ms">delete</span>Delete</button></td><td style="color:var(--sub)">error / onError (shadcn's; unused, Delete has no red fill)</td></tr>
+</table>
+<p class="note">Every button is a row of this table and a size, never a condition in a component. Sizes are M3's XSmall and Small a density step (4 px) under the phone's 32 and 40 high, with the shell's own padding, gap and icons (androidx's are 12 and 4, 16 and 8, icons 20): <code>xsmall</code> 28 high, 10 padding, 4 between icon and label, the default without a label; <code>small</code> 36, 14 and 6, the default with one. A labelled button's icon is 16, an icon button's glyph a size up (19), whatever its variant. <code>xlarge</code> is M3's extra-large icon button at the phone's size, 136 with a 40 glyph, pressing to the 16 px corner, and <code>square</code> rests it at the 28 px one: the session screen's actions. <code>xxsmall</code>, under M3's smallest, is a text line's 20 with a 15 glyph, pressing to the 4 px corner: a picture's remove on its thumbnail. <code>medium</code> is M3's medium icon button, 56 with a 24 glyph, pressing to the 12 px corner: a playlist's Play. Only icon buttons and pills toggle today, so the selected column is one look for all. Every button answers the pointer with M3's state layer, its content colour at 8% hovered and 10% pressed (<code>Tokens.state</code>, androidx's StateLayerTokens), over its container or over clear. Selected (<code>toggled</code>, a pill whose popup a click opened) lays secondaryContainer over any of them, with onSecondaryContainer's layers. Every press squares the pill off to the 8 px corner on <code>Tokens.motion.press</code> (155 ms on the ease-out, back in 100 on <code>release</code>; instant with Reduce motion), and with the shrink on also pulls the shape in to 0.97. In a Compact popup a labelled button shows as <code>text</code>; in a Glance one the <code>filled</code> button fills its row. <code>BarPill</code> is the <code>icon</code> variant around whatever it shows.</p></section>
+
+<section class="panel"><h2>8 · States</h2><p class="src"><code>PopupCallout</code> (<code>icon</code>, <code>text</code>, <code>error</code>, <code>busy</code>) · shadcn Empty / Alert / Spinner</p>
+<div style="display:flex;flex-direction:column;gap:16px">
+  <div class="state"><span class="ms">auto_stories</span><div>Nothing to read next</div></div>
+  <div class="state"><div class="spin"></div><div style="color:var(--sub)">Loading…</div></div>
+  <div class="state err"><span class="ms">error</span><div>Can't reach Kavita</div></div>
+  <div class="state"><span class="ms">key</span><div>Kavita isn't set up<code>secret-tool store --label="Kavita" service illogical-impulse-bar account kavita</code></div></div>
+  <div class="state ask"><span class="ms">delete</span><div>Saved as a login. Delete the note “Beszel”? It goes to the vault's trash.</div><button class="b">Keep it</button><button class="b primary"><span class="ms">delete</span>Delete the note</button></div>
+</div>
+<p class="note">One quiet line in the section's place. Colour only for "failing now"; not set up is setup, so no colour. Loading keeps the last data on screen; with nothing yet, one loading row (<code>busy: true</code>, the <code>LoadingIndicator</code> in the icon's place, section 9b), never a pulsing skeleton. In a list it sits at the top, on the content edge, not centred in the empty space. A question it asks (the vault's "Delete the note?" once a note became a login) takes its answers as <code>PopupButton</code> children, which sit on its right after the text, at most one primary; a callout that only says what's wrong has none, and a button that fixes it is the card's own. Music's states (Navidrome not set up, can't reach it, loading, no sets, nothing found, searching, an empty playlist, not saved) are all PopupCallouts. A section whose rows a service fetches draws that service's <code>LoadState</code> (<code>status</code>, <code>errorKind</code>, <code>error</code>, <code>stale</code>, <code>updatedAt</code>, <code>refreshing</code>, and the answer itself) with <code>PopupStateRows</code>, first among its rows: on a first load the room of the rows to come (plain muted rows at a real row's height, the first busy), one muted row when the answer holds nothing, a callout when it failed with nothing held, and with an answer held the rows stay through a refresh and a failed one, the heading's note then saying "Couldn't refresh · from 14:02" ("As of 14:02" where that has no room beside the whole label, and on a line of its own where even that has none: the label is never cut). The Updates card is the first on it.</p></section>
+
+<section class="panel"><h2>9 · Control row</h2><p class="src">PopupRow + StyledSwitch / StyledSlider · shadcn Field</p>
+<div class="rows" style="margin:0">
+  <div class="row"><div class="lead"><span class="ms">lightbulb</span></div><div class="txt"><b>Living room</b><span>2 lights</span></div><span class="sw on" onclick="this.classList.toggle('on')"></span></div>
+  <div class="row"><div class="lead"><span class="ms">bed</span></div><div class="txt"><b>Bedroom</b></div><span class="sw" onclick="this.classList.toggle('on')"></span></div>
+  <div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><b style="font-weight:400">Brightness</b><span class="val">62%</span></div><div class="slider"><i></i><b></b><s></s></div></div>
+</div>
+<p class="note">Label on the content edge, control on the right edge; a slider sits under its label at full width. No settings-app indent. No hover plate unless clicking the row toggles it. A switch row that a click anywhere toggles is <code>PopupRow { id: row; tappable: true; showChevron: false; onTapped: …; trailing: StyledSwitch { checkable: false; hoverEnabled: false; checked: …; onClicked: row.tapped() } }</code>: the row's tap and the switch's click do the same thing, the row stays hovered over its switch, and the switch shows the state that changes, never its own guess. Home's lights and plugs, and the vault generator's options. end-4's <code>ConfigSwitch</code> is the settings app's.</p></section>
+
+<section class="panel"><h2>9b · Slider, progress and loading</h2><p class="src"><code>StyledSlider</code> / <code>StyledProgressBar</code> / <code>LoadingIndicator</code> / <code>SpinnerRing</code> · androidx SliderTokens, LinearProgressIndicatorTokens, LoadingIndicator</p>
+<p class="note">Material 3 Expressive's, at end-4's 3/4 of the phone's sizes. A slider is a 3 px bar for a handle (M3's 4 dp; 1.5 while held, on <code>Tokens.motion.press</code> and back on <code>release</code>), a 4 px gap each side of it (M3's 6 dp), the track's inner corners 2 and its ends round, and a stop dot at the end. The music player's is the wavy one: the part played is a wave of M3's 40 dp wavelength (30 px) travelling a wavelength a second while it plays, flat while paused. A progress bar is 4 thick with a 4 gap and a 4 stop dot, wavy the same way. Its value eases to a new one, or follows at once where a key moves it (the OSD's, <code>animatesValue: false</code>). Both waves are drawn on the <code>SpinnerClock</code>'s ticks, never every frame. For a short wait in place of what's coming (a callout's <code>busy</code>, a cover row's last cell) the loading indicator: M3's seven shapes morphing into each other every 650 ms on a bouncy spring and turning (above, section 8, an approximation in CSS corners); a long wait running in the background (a pill's checks running, a sync) keeps the <code>SpinnerRing</code>. Both share the clock, so they cost one redraw between them.</p>
+<div class="rows" style="margin:0"><div class="row" style="display:block"><div class="slider"><i style="width:40%"></i><b></b><s></s></div></div></div></section>
+
+<section class="panel"><h2>9c · Dialogs, tabs, toolbars and notices</h2><p class="src"><code>WindowDialog</code> / <code>SecondaryTabBar</code> / <code>ToolbarTabBar</code> / <code>NavigationRail</code> / <code>Toolbar</code> / <code>NoticeBox</code> / <code>CircularProgress</code> / <code>MaterialLoadingIndicator</code> · androidx DialogTokens, SecondaryNavigationTabTokens, NavigationRailTokens, FloatingToolbarTokens, CircularProgressIndicatorTokens, LoadingIndicatorTokens</p>
+<p class="note">end-4's, restyled in his files. A window dialog (the right sidebar's Wi-Fi, Bluetooth, volume and night light, the polkit prompt) is M3's basic dialog: surfaceContainerHigh, the 28 px extra-large corner, the Pixel's 24 inset, 16 between its parts, on M3's 32% scrim; its divider is outlineVariant; its title 19 px and its buttons <code>PopupButton</code>s at the end, 8 apart, the way out outlined and the action filled. It appears where it is, as the Pixel's: a fade in place on <code>standard.fastEffects</code>, no growth, and the same fade out, turning round if asked back on its way; opened from a key (<code>instant</code>), it is there at once. A dialog that waits on a scan (Wi-Fi, Bluetooth) shows the indeterminate bar (9b) in its divider's place. Secondary tabs (the to-do's projects, the pomodoro's, the overlay's) are M3's: the chosen label in onSurface and the rest in onSurfaceVariant, a 2 px square indicator in primary over an outlineVariant line, and a state layer over the whole tab, no ripple. The sidebar's top tabs (<code>ToolbarTabBar</code> in a <code>Toolbar</code>, surfaceContainer) slide a secondaryContainer indicator, its leading edge on <code>release</code> and its trailing one on <code>enter</code>. The settings app's rail is M3's: a secondaryContainer indicator, the chosen icon in onSecondaryContainer and its label in secondary, the rest onSurfaceVariant. Its indicator slides to a page picked on it and moves at once to one picked from the keys (<code>instant</code>), and the page fades through on a click and is there at once from the keys. A notice is a primaryContainer card with the 12 px medium corner, an error one errorContainer with its text in onErrorContainer. The circular progress is primary on secondaryContainer; over a screenshot, the loading indicator is M3's contained one, onPrimaryContainer on a primaryContainer circle.</p></section>
+
+<section class="panel"><h2>9d · Inputs</h2><p class="src"><code>StyledSwitch</code> / <code>ConfigSwitch</code> / <code>ConfigSlider</code> / <code>StyledSpinBox</code> / <code>StyledComboBox</code> / <code>MaterialTextField</code> / <code>MaterialTextArea</code> / <code>ToolbarTextField</code> · end-4's, on <code>Tokens</code></p>
+<p class="note">The settings app's inputs, and the search fields' <code>ToolbarTextField</code>, read only tokens. The switch is M3's: a <code>primary</code> track with an <code>onPrimary</code> thumb when on, a solid <code>surfaceContainerHighest</code> track with an <code>outline</code> border and thumb when off, at 3/4 of the phone's size; the thumb slides and grows on the press token and lets go quicker. The combo box is a tonal pill (<code>secondaryContainer</code>) whose menu is a solid <code>surfaceContainerHigh</code> card at the 16 px corner, its entries 12 px and 2 apart, the chosen one in <code>secondaryContainer</code>; its arrow points up while the menu is open, swapped rather than turned, and the menu grows from the pill from 95% as it fades in and leaves on a quicker fade; disabled, the combo box is M3's (<code>onSurface</code> at 12% and 38%). The spin box sits on <code>seeThrough.surfaceContainer</code> at the 12 px corner. The combo box's and the spin box's hover and press are M3's state layer (8% and 10%). A setting's label is <code>onSecondaryContainer</code>, as the settings app's other rows.</p></section>
+
+<section class="panel"><h2>9e · Markdown</h2><p class="src"><code>MarkdownView</code> (common/widgets), read by <code>Markdown</code> (common/functions) · GitHub's flavour, at a sidebar's sizes</p>
+<p class="note">What other people and programs write: a pull request's description and comments, a Markdown notification, a task's notes. Headings are 17, 16 and then the text's 15, DemiBold; lists hang 20 in, a box to tick is a symbol; code is monospace 13 on <code>surfaceContainerHighest</code> at the 8 px corner; a quote has a 2 px <code>outline</code> line at its side; a table is a grid over <code>outlineVariant</code> lines, or a list of each row where its words don't fit. A link has a short name ("#532", its site) and its address in a tooltip; a picture is a link, never fetched. It shows its first lines, fading out over "Show more". Above a heading 24 (16 from the third level), under it 8, 12 between blocks, 4 between a list's items, and lines at 110 %; compact, in a notification, 12, 8, 8, 4 and 100 %.</p></section>
+
+<section class="panel"><h2>10 · Media cover</h2><p class="src">CoverItem / CoverRow / CoverMetrics · shadcn Item image + Scroll Area</p>
+<div class="sec"><div class="heading">Continue reading<span>4</span></div>
+<div class="shelf">
+  <div class="cover"><div class="plate"><div class="pic"><i style="width:40%"></i></div><b>Frieren</b><span>Ch. 118</span></div></div>
+  <div class="cover"><div class="plate"><div class="pic" style="background:linear-gradient(160deg,#4f6070,#232a35)"><i style="width:75%"></i></div><b>Vinland Saga</b><span>Vol. 13</span></div></div>
+  <div class="cover"><div class="plate"><div class="pic" style="background:linear-gradient(160deg,#70604f,#352b23)"><i style="width:10%"></i></div><b>The Way of Kings, a long title</b><span>Ch. 4</span></div></div>
+  <div class="cover"><div class="plate"><div class="pic" style="background:linear-gradient(160deg,#3a3a3a,#1e1e1e)"></div><b>Dungeon Meshi</b><span>New</span></div></div>
+</div></div>
+<p class="note">Caption 8 below the picture, meta 4 below that, covers at least 16 apart, first and last on the content edges, title on one line. Hovered or current, the whole cover takes M3's selected fill (secondaryContainer, its text in onSecondaryContainer) on a 20 px plate, as the wallpaper selector's current cell does; the pattern tests still skip covers. Nothing scales. A picture fades in over 150 ms when it arrives. Right click or ⋮ opens ItemMenu. A row that pages (Watch's Recently added) asks for more as its own end comes near sideways (<code>EndlessScroll</code>, <code>horizontal</code>), the shared spinner in the next cover's place while a page is on its way (<code>loading</code>). A photo's tile (the Photos tab's grids) is a cover with no caption (<code>captioned: false</code>), square, 8 round its picture; a video's has a play mark on its corner.</p></section>
+
+</div>
+<script>
+const chips=document.getElementById('chips'),fl=document.getElementById('fl'),fr=document.getElementById('fr');
+function edges(){fl.style.opacity=chips.scrollLeft>1?1:0;fr.style.opacity=chips.scrollLeft+chips.clientWidth<chips.scrollWidth-1?1:0}
+chips.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){chips.scrollLeft+=e.deltaY;e.preventDefault()}},{passive:false});
+chips.addEventListener('scroll',edges);edges();
+let drag=null;chips.addEventListener('pointerdown',e=>{drag={x:e.clientX,s:chips.scrollLeft};chips.setPointerCapture(e.pointerId)});
+chips.addEventListener('pointermove',e=>{if(drag)chips.scrollLeft=drag.s-(e.clientX-drag.x)});
+chips.addEventListener('pointerup',()=>drag=null);
+document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>{c.parentElement.querySelectorAll('.chip').forEach(x=>x.classList.remove('sel'));c.classList.add('sel')}));
+document.querySelectorAll('.pill').forEach(p=>p.addEventListener('click',()=>{const o=p.classList.contains('open');document.querySelectorAll('.pill').forEach(x=>x.classList.remove('open'));if(!o)p.classList.add('open')}));
+document.querySelectorAll('#press button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('#press button').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');document.body.className=b.dataset.p}));
+</script>
+</body></html>

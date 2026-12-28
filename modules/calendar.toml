@@ -1,0 +1,32 @@
+title = "Calendar"
+icon = "📅"
+tagline = "Your day's events beside the clock, to add and change there with a CalDAV server"
+summary = "Your calendar's events in the clock's card and the right sidebar, where you can add, change and delete them with a CalDAV server (Radicale, Nextcloud). Or read only from Google Calendar, whose helper account's key is pasted in Settings, Bar, Calendar."
+uses = "A CalDAV server (Radicale, Nextcloud), or Google Calendar and a Google Cloud key"
+group = "Your own server"
+on = "fork:bar.googleCalendar.enable"
+
+[[ask]]
+name = "caldav-url"
+to = "fork:bar.googleCalendar.caldavUrl"
+label = "Your calendar server's address (CalDAV)"
+help = "Radicale, Nextcloud and the like: a calendar's address, or the one all of yours are under. Leave it empty to use Google Calendar."
+example = "https://calendar.example.com/you/"
+pattern = "^https?://"
+optional = true
+
+[[ask]]
+name = "caldav-login"
+to = "keyring:caldav"
+label = "Your login there"
+help = "user:password, as you sign in to the calendar server. It's kept in your keyring."
+with = "caldav-url"
+
+[[ask]]
+name = "id"
+to = "fork:bar.googleCalendar.calendarId"
+label = "Your calendar's ID"
+help = "Your Google account's email for your main calendar. Share it with the helper account's email, with See all event details."
+example = "you@gmail.com"
+pattern = "@"
+unless = "caldav-url"

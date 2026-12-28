@@ -1,0 +1,37 @@
+import QtQuick
+import Quickshell
+
+QtObject {
+    enum IconType { Material, Text, System, None }
+    enum FontType { Normal, Monospace }
+
+    // General stuff
+    property string type: ""
+    property var fontType: LauncherSearchResult.FontType.Normal
+    property string name: ""
+    property string rawValue: ""
+    property string iconName: ""
+    property var iconType: LauncherSearchResult.IconType.None
+    property string verb: ""
+    property var execute: () => {
+        print("Not implemented");
+    }
+    property var actions: []
+    
+    // Stuff needed for DesktopEntry 
+    property string id: ""
+    property bool shown: true
+    property string comment: ""
+    property bool runInTerminal: false
+    property string genericName: ""
+    property list<string> keywords: []
+
+    property bool isApp: false // An app, which goes in the grid
+    property bool removes: false // An action that deletes its result, as Shift+Delete does
+
+    // The heading over the group of results it is in, as the Pixel's search has its sections ("" for none)
+    property string section: ""
+
+    // Which result it is, the same each time the results are made again, so the list keeps its row and the selection
+    property string key: `${section}\n${type}\n${name}`
+}

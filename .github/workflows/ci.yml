@@ -1,0 +1,123 @@
+# The tests in tests/ and a scan of the history for secrets (gitleaks), on every pull request that
+# isn't a draft and every push to main (but the one a pull request merged on GitHub
+# makes). A change only to Markdown files gets just the `docs` job (the next run's gitleaks scans the
+# whole history). Most tests start an offscreen Quickshell, so they run in Arch, where Quickshell and
+# the Qt modules the shell imports are packaged, in one job: GitHub bills each by the minute, rounded
+# up. Nothing here installs or deploys anything.
+#
+# Merging needs the `tests` check. A skipped job counts as passed, one that never starts doesn't, so
+# this workflow has no paths filter.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+  workflow_call:   # release.yml, before it publishes
+
+permissions:
+  contents: read
+  pull-requests: read   # the description, for tests/pr_body.py
+
+# A newer push to the same pull request cancels the run it makes stale; a run on main is
+# never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # tests/test_private_terms.py in seconds, on a plain runner: a doc is where the owner's name or a
+  # hostname is likeliest to slip in. `tests` is skipped only when this passed and nothing but
+  # Markdown changed.
+  docs:
+    # A pull request merged on GitHub pushes what its own run already checked (its merge commit, or
+    # its squash, titled "… (#N)"), so that push is skipped, as is a draft until it's marked ready:
+    # Actions minutes are limited.
+    if: >-
+      (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
+      (github.event_name != 'push' ||
+       !(startsWith(github.event.head_commit.message, 'Merge pull request #') ||
+         contains(github.event.head_commit.message, ' (#')))
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      only: ${{ steps.changed.outputs.only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2   # the merge commit's first parent, to list what changed
+      - name: No tracked file names the owner (tests/test_private_terms.py)
+        # When it's required: see the same step below.
+        env:
+          DOTS_PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
+          DOTS_PRIVATE_TERMS_REQUIRED: ${{ !github.event.repository.fork && vars.PRIVATE_TERMS_REQUIRED != 'false' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        run: python3 -m unittest -v tests/test_private_terms.py
+      - name: The architecture's map and the README's module tables are true
+        # Here too, as a change to Markdown alone skips `tests`
+        run: python3 -m unittest -v tests/test_architecture.py tests/test_readme_modules.py
+      - name: Only Markdown files changed?
+        id: changed
+        if: github.event_name == 'pull_request'
+        run: |
+          files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+          echo "$files"
+          if [ -n "$files" ] && ! grep -qv '\.md$' <<<"$files"; then echo "only=true" >> "$GITHUB_OUTPUT"; fi
+
+  tests:
+    needs: docs
+    # Runs when `docs` failed too, so that its failure can't pass as a skip.
+    if: ${{ !cancelled() && needs.docs.result != 'skipped' && needs.docs.outputs.only != 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    container: archlinux:latest
+    steps:
+      - name: Quickshell, the Qt modules the shell imports, and the tools the tests call
+        run: |
+          pacman -Syu --noconfirm --needed git gitleaks openssh python quickshell dbus systemd ripgrep jq lua ttf-dejavu ttf-material-symbols-variable ffmpeg mpv imagemagick poppler which fakeroot \
+            qt6-5compat qt6-base qt6-declarative qt6-imageformats qt6-multimedia qt6-multimedia-ffmpeg qt6-positioning \
+            qt6-quicktimeline qt6-sensors qt6-shadertools qt6-svg qt6-translations \
+            qt6-virtualkeyboard qt6-wayland syntax-highlighting kirigami
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # the history, for gitleaks
+      - name: Submodules (the shapes, public)
+        run: |
+          git config --system --add safe.directory '*'
+          git submodule update --init --recursive
+      - name: No secrets in the history (gitleaks)
+        # A key pasted into a script or a doc. A false positive goes in .gitleaksignore (its
+        # fingerprint is in this step's log).
+        run: |
+          gitleaks git . --redact --no-banner --verbose
+      - name: No tracked file names the owner (tests/test_private_terms.py)
+        # PRIVATE_TERMS, a repository secret, lists what no tracked file may name (the owner's name,
+        # handles, hostnames). Without it the test fails, so that a lost secret is seen. It skips
+        # instead on a pull request from another repo, which gets no secrets, in a GitHub fork, and
+        # in a copy whose repository variable PRIVATE_TERMS_REQUIRED is false. Its run
+        # inside tests/run.py below has no terms, and skips.
+        env:
+          DOTS_PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
+          DOTS_PRIVATE_TERMS_REQUIRED: ${{ !github.event.repository.fork && vars.PRIVATE_TERMS_REQUIRED != 'false' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        run: python3 -m unittest -v tests/test_private_terms.py
+      - name: Tests (python3 tests/run.py)
+        # As a plain user: a few tests take a folder's write permission away, which root ignores.
+        run: |
+          useradd -m -u 1000 ci
+          chown -R ci "$PWD"
+          git config --system user.name CI
+          git config --system user.email ci@example.invalid
+          install -d -m 700 -o ci /run/user/1000
+          su ci -c 'XDG_RUNTIME_DIR=/run/user/1000 python3 tests/run.py'
+      - name: The description has what its change needs (tests/pr_body.py)
+        # Read now, not from the event: a run started again sees the description as edited since.
+        # Last, so a description that lacks it hides no test's result.
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        shell: bash   # with pipefail: a failed fetch fails the step
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL: ${{ github.event.pull_request.url }}
+        run: |
+          curl -sSf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$PULL" | jq -r '.body // ""' > /tmp/pr-body.md
+          git diff --name-only HEAD^1 HEAD | python3 tests/pr_body.py /tmp/pr-body.md

@@ -1,0 +1,12 @@
+pillow
+kde-material-you-colors
+materialyoucolor
+click
+loguru
+pycairo
+pygobject
+tqdm
+numpy
+opencv-contrib-python
+google-auth
+requests

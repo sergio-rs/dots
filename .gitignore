@@ -1,0 +1,10 @@
+/cache
+
+# Ignore Python cache files
+__pycache__/
+*.py[cod]
+
+/dots/.config/quickshell/ii/.qmlls.ini
+
+# Emacs auto backup file
+*~

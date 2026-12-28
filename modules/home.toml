@@ -1,0 +1,44 @@
+title = "Home"
+icon = "💡"
+tagline = "Your Home Assistant in the bar and the left sidebar"
+summary = "The bar's Home pill and card, and the left sidebar's Home tab (Super+H): the entities you list in homeAssistant.sections, in fork.json. Uses Home Assistant."
+uses = "Home Assistant, and [the list of what to show](#home)"
+group = "Your own server"
+on = "fork:bar.homeAssistant.enable"
+
+[[ask]]
+name = "url"
+to = "fork:bar.homeAssistant.url"
+label = "Your Home Assistant's address"
+example = "https://ha.example.com"
+pattern = "^https?://"
+
+[[ask]]
+name = "token"
+to = "keyring:home-assistant"
+label = "A Home Assistant token"
+help = "In Home Assistant: your profile, Security, Long-lived access tokens, Create token. It's kept in your keyring."
+
+[[ask]]
+name = "co2"
+to = "fork:bar.homeAssistant.co2"
+label = "A CO₂ sensor, which the pill warns from"
+example = "sensor.air_carbon_dioxide"
+pattern = "^sensor\\."
+optional = true
+
+[[ask]]
+name = "next-meal"
+to = "fork:bar.homeAssistant.nextMeal"
+label = "A pet feeder's next meal, for Today"
+example = "sensor.feeder_next_meal"
+pattern = "^sensor\\."
+optional = true
+
+[[check]]
+kind = "auth"
+label = "Home Assistant"
+url = "url"
+token = "token"
+scheme = "bearer"
+path = "/api/"

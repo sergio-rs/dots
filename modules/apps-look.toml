@@ -1,0 +1,44 @@
+title = "Apps' look"
+icon = "🎨"
+tagline = "Apps in the desktop's colours, and previews in the file manager"
+summary = "KDE and Qt apps follow the wallpaper's colours, and Dolphin shows video thumbnails."
+group = "Your desktop"
+on = "fork:modules.appsLook"
+packages = ["dolphin", "ffmpegthumbs"]
+
+[[files]]
+path = ".config/kde-material-you-colors"
+mode = "sync"
+
+[[files]]
+path = ".config/kdeglobals"
+mode = "soft-backup"
+
+[[files]]
+path = ".config/darklyrc"
+mode = "soft-backup"
+
+[[files]]
+path = ".config/dolphinrc"
+mode = "soft-backup"
+
+[[files]]
+path = ".config/konsolerc"
+mode = "soft-backup"
+
+[[files]]
+path = ".local/share/konsole/Profile 1.profile"
+mode = "skip-if-exists"
+
+[[files]]
+path = ".local/share/kxmlgui5/konsole"
+mode = "skip-if-exists"
+
+[[setup]]
+when = "install"
+run = "kconfig"
+does = "KDE apps' look (Darkly)"
+file = "kdeglobals"
+group = "KDE"
+key = "widgetStyle"
+value = "Darkly"

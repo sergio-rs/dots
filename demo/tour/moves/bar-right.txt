@@ -1,0 +1,87 @@
+warm sidebarRight open
+
+to 1000 480 300
+mark cstart
+to 1240 25 800
+mark song
+wait 1300
+mark next
+click
+wait 1200
+mark cpu
+click
+wait 1300
+to 1955 25 800
+mark github
+wait 1000
+to 2020 25 380
+mark capture
+wait 750
+to 2061 25 380
+mark vault
+wait 1100
+to 2160 25 380
+mark clock
+wait 950
+to 2280 25 380
+mark today
+wait 950
+to 2353 25 380
+mark updates
+wait 900
+to 2510 25 380
+mark battery
+wait 800
+to 2425 25 450
+mark wait
+wait 900
+mark right
+click
+wait 1500
+to 2190 240 600
+mark wifi
+click
+wait 1300
+to 2085 92 500
+click
+wait 700
+to 2420 240 600
+mark bluetooth
+click
+wait 1300
+to 2085 92 500
+click
+wait 700
+to 2190 322 600
+mark night
+click
+wait 1300
+to 2085 92 500
+click
+wait 700
+to 2510 475 700
+mark notice
+click
+wait 1200
+to 2104 1190 800
+mark todo
+click
+wait 1000
+to 2167 1021 500
+mark tick
+click
+wait 1100
+to 2104 1270 600
+mark timer
+click
+wait 700
+to 2288 1342 500
+mark go
+click
+wait 2200
+to 1500 520 800
+mark rclose
+click
+wait 900
+mark rend
+wait 300

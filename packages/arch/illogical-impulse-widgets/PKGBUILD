@@ -1,0 +1,20 @@
+groups=(illogical-impulse)
+pkgname=illogical-impulse-widgets
+pkgver=1.0
+pkgrel=9
+pkgdesc='Illogical Impulse Widget Dependencies'
+arch=(any)
+license=(None)
+depends=(
+  fuzzel
+  glib2
+  imagemagick
+  hypridle
+  hyprlock
+  hyprpicker
+  songrec
+  wlogout
+  libqalculate
+  ffmpeg # Decodes a camera's video for the Home tab (homeserver.py ha-live)
+  qt6-multimedia-ffmpeg # Plays it. Not tried on Qt's other backend, GStreamer
+)

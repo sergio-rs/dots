@@ -1,0 +1,25 @@
+groups=(illogical-impulse)
+pkgname=illogical-impulse-memory
+pkgver=1.0
+pkgrel=1
+pkgdesc='Illogical Impulse: compressed swap in RAM (zram) and an early out-of-memory killer (earlyoom)'
+arch=(any)
+options=(!strip !debug) # nothing to strip or debug, so building it needs neither binutils nor debugedit
+license=(GPL-3.0-only)
+depends=(
+  zram-generator
+  earlyoom
+  systembus-notify # shows earlyoom's notifications in the session (hypr/custom/execs.lua starts it)
+)
+install=$pkgname.install
+source=(zram-generator.conf sysctl.conf tmpfiles.conf earlyoom.conf)
+sha256sums=(SKIP SKIP SKIP SKIP)
+
+# Each goes where its tool reads a package's settings, so a file of the same name under /etc overrides it. The
+# zram one sorts first among the drop-ins, the last of which wins, so any numbered one of yours does.
+package() {
+  install -Dm644 zram-generator.conf "$pkgdir/usr/lib/systemd/zram-generator.conf.d/10-$pkgname.conf"
+  install -Dm644 sysctl.conf "$pkgdir/usr/lib/sysctl.d/70-$pkgname.conf"
+  install -Dm644 tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/$pkgname.conf"
+  install -Dm644 earlyoom.conf "$pkgdir/usr/lib/systemd/system/earlyoom.service.d/$pkgname.conf"
+}

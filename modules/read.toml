@@ -1,0 +1,46 @@
+title = "Read"
+icon = "📚"
+tagline = "Your books and manga, where you left off"
+summary = "The left sidebar's Read tab (Super+Y) and the bar's Reading pill: what you're reading and what's new. Manga opens in the shell, books in KOReader. Uses Kavita."
+uses = "Kavita"
+group = "Your media"
+on = "fork:library.read"
+# What a book opens in (koreader.py); from the AUR
+packages = ["koreader-bin"]
+
+[[ask]]
+name = "url"
+to = "fork:library.kavitaUrl"
+label = "Your Kavita's address"
+help = "The address you open Kavita at in a browser."
+example = "https://kavita.example.com"
+pattern = "^https?://"
+
+[[ask]]
+name = "token"
+to = "keyring:kavita"
+label = "A Kavita API key"
+help = "In Kavita: your profile, Settings, API Key. It's kept in your keyring."
+
+[[ask]]
+name = "koreader-token"
+to = "keyring:kavita-koreader"
+label = "A second Kavita API key, for KOReader"
+help = "In Kavita: Settings, Auth Keys / OPDS, New; call it KOReader. It opens your books in KOReader, which keeps this key in a file, so it's one you can take back alone. Leave it empty to read books in Kavita's web page."
+optional = true
+
+[[check]]
+kind = "auth"
+label = "Kavita"
+url = "url"
+token = "token"
+scheme = "kavita"
+path = "/api/Plugin/authenticate"
+
+[[check]]
+kind = "auth"
+label = "Kavita, KOReader's key"
+url = "url"
+token = "koreader-token"
+scheme = "kavita"
+path = "/api/Plugin/authenticate"

@@ -1,0 +1,144 @@
+title = "Server status"
+icon = "🏠"
+tagline = "Your homeserver at a glance, and a ping when something's wrong"
+summary = "The bar's Homeserver pill: what's up, the machine's load, the last backup, and its alerts as notifications. Uses Uptime Kuma, ntfy, Beszel and Backrest."
+uses = "Uptime Kuma, with a public status page whose name `init` asks for; ntfy, Beszel and Backrest optional"
+group = "Your own server"
+on = "fork:bar.homeserver.enable"
+
+[[ask]]
+name = "status-url"
+to = "fork:bar.homeserver.statusUrl"
+label = "Your status page's address"
+help = "Uptime Kuma's address. Its public status page is read without a login."
+example = "https://uptime.example.com"
+pattern = "^https?://"
+
+[[ask]]
+name = "status-page"
+to = "fork:bar.homeserver.statusSlug"
+label = "Your status page's name"
+help = "The last part of its address in Uptime Kuma, after /status/. Leave it empty if it's site."
+example = "home"
+pattern = "^[A-Za-z0-9-]+$"
+optional = true
+
+[[ask]]
+name = "homepage-url"
+to = "fork:bar.homeserver.homepageUrl"
+label = "Your server's home page"
+help = "Opened when you click the pill. Leave it empty if you don't have one."
+example = "https://home.example.com"
+pattern = "^https?://"
+optional = true
+
+[[ask]]
+name = "ntfy-url"
+to = "fork:bar.homeserver.ntfyUrl"
+label = "Your ntfy's address"
+help = "Where the server sends its alerts. Leave it empty to skip them."
+example = "https://ntfy.example.com"
+pattern = "^https?://"
+optional = true
+
+[[ask]]
+name = "ntfy-topics"
+to = "fork:bar.homeserver.ntfyTopics"
+label = "The ntfy topics to follow"
+help = "Their names, with commas between."
+example = "alerts, backups"
+optional = true
+list = true
+
+[[ask]]
+name = "needs-you-topics"
+to = "fork:bar.homeserver.needsYouTopics"
+label = "The ntfy topics that need you"
+help = "Their latest messages show in the card under Needs you until ntfy clears them. Their names, with commas between."
+example = "todo, pet"
+optional = true
+list = true
+
+[[ask]]
+name = "site-status-url"
+to = "fork:bar.homeserver.siteStatusUrl"
+label = "Your server's public status file"
+help = "A status.json with its deploys, CI and agents, shown as one line in the card. Leave it empty to skip it."
+example = "https://status.example.com/status.json"
+pattern = "^https?://"
+optional = true
+
+[[ask]]
+name = "beszel-url"
+to = "fork:bar.homeserver.beszelUrl"
+label = "Your Beszel's address"
+help = "For the machine's load. Leave it empty if you don't use it."
+example = "https://beszel.example.com"
+pattern = "^https?://"
+optional = true
+
+[[ask]]
+name = "beszel-email"
+to = "fork:bar.homeserver.beszel.identity"
+label = "Your Beszel login's email"
+example = "you@example.com"
+pattern = "@"
+optional = true
+
+[[ask]]
+name = "beszel-password"
+to = "keyring:beszel"
+label = "Your Beszel password"
+help = "It's kept in your keyring."
+optional = true
+
+[[ask]]
+name = "backrest-url"
+to = "fork:bar.homeserver.backrestUrl"
+label = "Your Backrest's address"
+help = "For the last backup. Leave it empty if you don't use it."
+example = "https://backup.example.com"
+pattern = "^https?://"
+optional = true
+
+[[ask]]
+name = "backrest-login"
+to = "keyring:backrest"
+label = "Your Backrest login"
+help = "As user:password. It's kept in your keyring."
+example = "you:your-password"
+pattern = "^[^:]+:.+"
+optional = true
+
+[[check]]
+kind = "status-page"
+label = "Uptime Kuma"
+url = "status-url"
+page = "status-page"
+
+[[check]]
+kind = "http"
+label = "Your server's home page"
+url = "homepage-url"
+
+[[check]]
+kind = "http"
+label = "ntfy"
+url = "ntfy-url"
+
+[[check]]
+kind = "auth"
+label = "Beszel"
+url = "beszel-url"
+token = "beszel-password"
+user = "beszel-email"
+scheme = "pocketbase"
+path = "/api/collections/users/auth-with-password"
+
+[[check]]
+kind = "auth"
+label = "Backrest"
+url = "backrest-url"
+token = "backrest-login"
+scheme = "basic"
+path = "/v1.Backrest/GetOperations"

@@ -1,0 +1,31 @@
+title = "Documents"
+icon = "📄"
+tagline = "Your paperwork: what waits in the inbox and what came in lately"
+summary = "The documents waiting in your Paperless-ngx inbox and the latest added. Uses Paperless-ngx."
+uses = "Paperless-ngx"
+group = "Your media"
+on = "fork:library.documents"
+# What draws a document's pages (paperless_reader.py)
+packages = ["poppler"]
+
+[[ask]]
+name = "url"
+to = "fork:library.paperlessUrl"
+label = "Your Paperless-ngx's address"
+help = "The address you open Paperless-ngx at in a browser."
+example = "https://docs.example.com"
+pattern = "^https?://"
+
+[[ask]]
+name = "token"
+to = "keyring:paperless"
+label = "A Paperless-ngx API token"
+help = "In Paperless-ngx, signed in as yourself: My Profile, API Auth Token. It's kept in your keyring."
+
+[[check]]
+kind = "auth"
+label = "Paperless-ngx"
+url = "url"
+token = "token"
+scheme = "paperless"
+path = "/api/tags/?page_size=1"

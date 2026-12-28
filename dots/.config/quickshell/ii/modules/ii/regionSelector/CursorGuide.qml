@@ -1,0 +1,108 @@
+import qs.services
+import qs.modules.common
+import qs.modules.common.widgets
+import QtQuick
+
+Item {
+    id: root
+    property var action
+    property var selectionMode
+
+    property string description: switch (root.action) {
+    case RegionSelection.SnipAction.Copy:
+    case RegionSelection.SnipAction.Edit:
+        return Translation.tr("Copy region (LMB) or annotate (RMB)");
+    case RegionSelection.SnipAction.Search:
+        return Translation.tr("Search with Google Lens");
+    case RegionSelection.SnipAction.CharRecognition:
+        return Translation.tr("Recognize text");
+    case RegionSelection.SnipAction.Record:
+    case RegionSelection.SnipAction.RecordWithSound:
+        return Translation.tr("Record region");
+    }
+    property string materialSymbol: switch (root.action) {
+    case RegionSelection.SnipAction.Copy:
+    case RegionSelection.SnipAction.Edit:
+        return "content_cut";
+    case RegionSelection.SnipAction.Search:
+        return "image_search";
+    case RegionSelection.SnipAction.CharRecognition:
+        return "document_scanner";
+    case RegionSelection.SnipAction.Record:
+    case RegionSelection.SnipAction.RecordWithSound:
+        return "videocam";
+    default:
+        return "";
+    }
+
+    property bool showDescription: true
+    function hideDescription() {
+        root.showDescription = false
+    }
+    Timer {
+        id: descTimeout
+        interval: 1000
+        running: true
+        onTriggered: {
+            root.hideDescription()
+        }
+    }
+    onActionChanged: {
+        root.showDescription = true
+        descTimeout.restart()
+    }
+
+    property int margins: Appearance.sizes.cursorGuideMargin
+    implicitWidth: content.implicitWidth + margins * 2
+    implicitHeight: content.implicitHeight + margins * 2
+
+    Rectangle {
+        id: content
+        anchors.centerIn: parent
+
+        property real padding: Appearance.sizes.cursorGuidePadding
+        implicitHeight: 38
+        implicitWidth: root.showDescription ? contentRow.implicitWidth + padding * 2 : implicitHeight
+        clip: true
+
+        // Round, but for the corner at the pointer
+        radius: height / 2
+        topLeftRadius: Tokens.shape.extraSmall
+
+        color: Tokens.color.primary
+
+        Behavior on implicitWidth {
+            animation: Tokens.motion.resize.numberAnimation.createObject(this)
+        }
+
+        Row {
+            id: contentRow
+            anchors {
+                verticalCenter: parent.verticalCenter
+                left: parent.left
+                leftMargin: content.padding
+            }
+            spacing: Appearance.sizes.iconTextSpacing
+
+            MaterialSymbol {
+                anchors.verticalCenter: parent.verticalCenter
+                iconSize: 22
+                color: Tokens.color.onPrimary
+                animateChange: true
+                text: root.materialSymbol
+            }
+
+            FadeLoader {
+                id: descriptionLoader
+                anchors.verticalCenter: parent.verticalCenter
+                shown: root.showDescription
+                sourceComponent: StyledText {
+                    color: Tokens.color.onPrimary
+                    text: root.description
+                    anchors.right: parent.right
+                    anchors.rightMargin: Appearance.sizes.sectionSpacing
+                }
+            }
+        }
+    }
+}

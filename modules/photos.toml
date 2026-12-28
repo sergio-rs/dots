@@ -1,0 +1,29 @@
+title = "Photos"
+icon = "🖼️"
+tagline = "Your photo library's memories, latest photos and albums"
+summary = "The left sidebar's Photos tab and the bar's Photos pill: On this day, your latest photos and your albums, opened in the shell, where you can copy one, save it or mark it a favourite. Uses Immich."
+uses = "Immich"
+group = "Your media"
+on = "fork:library.photos"
+
+[[ask]]
+name = "url"
+to = "fork:library.immichUrl"
+label = "Your Immich's address"
+help = "The address you open Immich at in a browser."
+example = "https://photos.example.com"
+pattern = "^https?://"
+
+[[ask]]
+name = "token"
+to = "keyring:immich"
+label = "An Immich API key"
+help = "In Immich: Account Settings, API Keys, New API Key, with memory.read, asset.read, asset.view, album.read, asset.download and asset.update (the Photos card's Save and Favourite). It's kept in your keyring."
+
+[[check]]
+kind = "auth"
+label = "Immich"
+url = "url"
+token = "token"
+scheme = "x-api-key"
+path = "/api/albums"

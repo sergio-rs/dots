@@ -1,0 +1,55 @@
+title = "Watch"
+icon = "🎬"
+tagline = "Your films and series, and who's watching, a click away"
+summary = "The left sidebar's Watch tab and the bar's Watching pill: what's new, what's playing and what's asked for. Play opens it in a window of its own (mpv). Uses Jellyfin, and Seerr for requests."
+uses = "Jellyfin; Seerr to ask for more"
+group = "Your media"
+on = "fork:bar.jellyfin.enable"
+# The player Play opens (jellyfin_player.py); python-gobject puts it in the bar's media player
+packages = ["jellyfin-mpv-shim", "python-gobject"]
+
+[[ask]]
+name = "url"
+to = "fork:bar.jellyfin.url"
+label = "Your Jellyfin's address"
+help = "The address you open Jellyfin at in a browser."
+example = "https://jellyfin.example.com"
+pattern = "^https?://"
+
+[[ask]]
+name = "token"
+to = "keyring:jellyfin"
+label = "A Jellyfin API key"
+help = "In Jellyfin: Dashboard, API Keys, the + button. It's kept in your keyring."
+
+[[ask]]
+name = "seerr-url"
+to = "fork:bar.jellyfin.seerrUrl"
+label = "Your Seerr's address"
+help = "Where films and series are asked for. Leave it empty if you don't use it."
+example = "https://seerr.example.com"
+pattern = "^https?://"
+optional = true
+
+[[ask]]
+name = "seerr-token"
+to = "keyring:seerr"
+label = "A Seerr API key"
+help = "In Seerr: Settings, General, API Key. It's kept in your keyring."
+optional = true
+
+[[check]]
+kind = "auth"
+label = "Jellyfin"
+url = "url"
+token = "token"
+scheme = "jellyfin"
+path = "/System/Info"
+
+[[check]]
+kind = "auth"
+label = "Seerr"
+url = "seerr-url"
+token = "seerr-token"
+scheme = "x-api-key"
+path = "/api/v1/auth/me"

@@ -1,0 +1,14 @@
+#!/bin/sh
+# The demo's Wi-Fi (bin/dots demo): what nmcli answers the shell's Network service, on an invented network.
+# monitor waits, as the real one does, so the shell doesn't ask again and again.
+case "$*" in
+    "monitor") exec sleep infinity ;;
+    "-t -f TYPE,STATE d status") printf 'wifi:connected\nloopback:connected (externally)\n' ;;
+    "-t -f CONNECTIVITY g") echo full ;;
+    "-t -f NAME c show --active") echo Lighthouse ;;
+    "radio wifi") echo enabled ;;
+    "-f IN-USE,SIGNAL,SSID device wifi") printf 'IN-USE  SIGNAL  SSID\n*       82      Lighthouse\n        54      Harbour 5G\n' ;;
+    "-g ACTIVE,SIGNAL,FREQ,SSID,BSSID,SECURITY d w")
+        printf 'yes:82:5180 MHz:Lighthouse:02\\:00\\:00\\:00\\:00\\:01:WPA2\nno:54:2437 MHz:Harbour 5G:02\\:00\\:00\\:00\\:00\\:02:WPA2\nno:31:2412 MHz:Corner Cafe:02\\:00\\:00\\:00\\:00\\:03:\n' ;;
+    *) exit 0 ;;
+esac

@@ -1,0 +1,653 @@
+#!/usr/bin/env python3
+"""Check that hyprlayout.py recovers a dwindle split tree from window rectangles, finds a
+layout's empty slots again from their windows, plans which files go in which slot, and that a tile
+(a headless mpv with hyprlayout-tile.lua) switches between empty slot and player.
+
+Lays windows out the way dwindle does (each split cuts its box at ratio/2, inner gaps between the
+halves), hands the rectangles to build_tree, then lays the recovered tree out again in the same box
+and compares. No Hyprland or Quickshell is started.
+Run with: python3 -m unittest discover -s tests -p 'test_hyprlayout.py' -v
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+import unittest.mock
+
+SCRIPT = Path(__file__).resolve().parents[1] / 'dots/.config/hypr/hyprland/scripts/hyprlayout.py'
+loader = importlib.machinery.SourceFileLoader('hyprlayout', str(SCRIPT))
+spec = importlib.util.spec_from_loader('hyprlayout', loader)
+hyprlayout = importlib.util.module_from_spec(spec)
+loader.exec_module(hyprlayout)
+
+GAP = 4  # gaps_in on each side of a split
+
+
+def lay_out(node, x, y, w, h, out):
+    """Window rects for a tree in box (x, y, w, h), as dwindle places them."""
+    if 'split' not in node:
+        out[node['slot']] = (round(x), round(y), round(w), round(h))
+        return out
+    first = (w if node['split'] == 'v' else h) * node['ratio'] / 2
+    if node['split'] == 'v':
+        lay_out(node['a'], x, y, first - GAP, h, out)
+        lay_out(node['b'], x + first + GAP, y, w - first - GAP, h, out)
+    else:
+        lay_out(node['a'], x, y, w, first - GAP, out)
+        lay_out(node['b'], x, y + first + GAP, w, h - first - GAP, out)
+    return out
+
+
+def leaf(n):
+    return {'slot': n}
+
+
+def split(axis, ratio, a, b):
+    return {'split': axis, 'ratio': ratio, 'a': a, 'b': b}
+
+
+# The workspace this was written for: a 4x2 grid, one tall column, then a 3x2 grid.
+FIFTEEN = split('v', 0.86,
+                split('h', 1.0,
+                      split('h', 1.0, split('v', 1.46, leaf(1), leaf(2)), split('v', 1.46, leaf(3), leaf(4))),
+                      split('h', 0.97, split('v', 1.45, leaf(5), leaf(6)), split('v', 1.45, leaf(7), leaf(8)))),
+                split('v', 0.85, leaf(9),
+                      split('h', 1.0,
+                            split('v', 0.68, leaf(10), split('v', 1.07, leaf(11), leaf(12))),
+                            split('v', 0.69, leaf(13), split('v', 1.06, leaf(14), leaf(15))))))
+
+BOX = (755, 5, 1160, 1070)
+
+
+def rects_of(tree):
+    return [{'x': x, 'y': y, 'w': w, 'h': h, 'slot': slot}
+            for slot, (x, y, w, h) in lay_out(tree, *BOX, {}).items()]
+
+
+class BuildTree(unittest.TestCase):
+    def assertRebuilds(self, tree):
+        want = lay_out(tree, *BOX, {})
+        rebuilt = hyprlayout.build_tree(rects_of(tree))
+        got = lay_out(rebuilt, *BOX, {})
+        self.assertEqual(sorted(got), sorted(want))
+        for slot in want:
+            for g, w in zip(got[slot], want[slot]):
+                self.assertLessEqual(abs(g - w), 2, f"slot {slot}: got {got[slot]}, want {want[slot]}")
+
+    def test_single_window(self):
+        self.assertEqual(hyprlayout.build_tree(rects_of(leaf(1)))['slot'], 1)
+
+    def test_two_columns_uneven(self):
+        self.assertRebuilds(split('v', 1.4, leaf(1), leaf(2)))
+
+    def test_rows_inside_columns(self):
+        self.assertRebuilds(split('v', 1.0, split('h', 0.6, leaf(1), leaf(2)), leaf(3)))
+
+    def test_fifteen_window_workspace(self):
+        self.assertRebuilds(FIFTEEN)
+
+    def test_slots_come_out_left_to_right_top_to_bottom(self):
+        rebuilt = hyprlayout.build_tree(rects_of(FIFTEEN))
+        self.assertEqual([l['slot'] for l in hyprlayout.leaves(rebuilt)], list(range(1, 16)))
+
+    def test_overlapping_windows_are_refused(self):
+        rects = [{'x': 0, 'y': 0, 'w': 100, 'h': 100}, {'x': 50, 'y': 50, 'w': 100, 'h': 100}]
+        with self.assertRaises(RuntimeError):
+            hyprlayout.build_tree(rects)
+
+
+def client(cls, title, pid=1, addr='0x1'):
+    return {'class': cls, 'title': title, 'pid': pid, 'address': addr}
+
+
+class FindSlots(unittest.TestCase):
+    def test_title_round_trips(self):
+        for name in ('work', 'a · b', None):
+            title = hyprlayout.slot_title(3, 15, name)
+            self.assertEqual(hyprlayout.parse_slot_title(title), (3, 15, name))
+
+    def test_other_titles_are_not_slots(self):
+        for title in ('Slot', 'Slot 3', 'mpv', 'My Slot 3/4'):
+            self.assertIsNone(hyprlayout.parse_slot_title(title))
+
+    def test_only_slot_windows_count(self):
+        slots = hyprlayout.find_slots([
+            client(hyprlayout.SLOT_CLASS, 'Slot 2/4 · work', pid=20, addr='0x2'),
+            client('mpv', 'Slot 1/4 · work', pid=10, addr='0x1'),
+            client(hyprlayout.SLOT_CLASS, 'Slot 4/4', pid=40, addr='0x4'),
+        ])
+        self.assertEqual(slots, {
+            2: {'addr': '0x2', 'pid': 20, 'total': 4, 'name': 'work'},
+            4: {'addr': '0x4', 'pid': 40, 'total': 4, 'name': None},
+        })
+
+    def test_layout_without_its_file_still_lists_its_slots(self):
+        self.assertEqual(hyprlayout.layout_leaves(None, {3: {}, 1: {}}), [{'slot': 1}, {'slot': 3}])
+
+
+class PlanFiles(unittest.TestCase):
+    def test_one_file_per_slot_extras_in_the_last(self):
+        self.assertEqual(hyprlayout.spread(['a', 'b', 'c', 'd'], 3), {1: ['a'], 2: ['b'], 3: ['c', 'd']})
+
+    def test_fewer_files_leave_the_rest_empty(self):
+        self.assertEqual(hyprlayout.spread(['a'], 3), {1: ['a']})
+
+    def test_folder_videos_newest_first_then_in_name_order(self):
+        with tempfile.TemporaryDirectory() as d:
+            for f, mtime in (('ep10.mkv', 100), ('ep2.MP4', 100), ('notes.txt', 300), ('ep1.webm', 100),
+                             ('new.mp4', 200)):
+                Path(d, f).touch()
+                os.utime(Path(d, f), (mtime, mtime))
+            os.mkdir(Path(d, 'sub.mp4'))
+            self.assertEqual([os.path.basename(f) for f in hyprlayout.folder_videos(d)],
+                             ['new.mp4', 'ep1.webm', 'ep2.MP4', 'ep10.mkv'])
+
+    def test_saved_mpv_files(self):
+        leaf = {'class': 'mpv', 'cwd': '/videos',
+                'cmd': ['/usr/bin/mpv', '--player-operation-mode=pseudo-gui', '--', '/abs/a.mp4', 'b.mp4']}
+        self.assertEqual(hyprlayout.leaf_files(leaf), ['/abs/a.mp4', '/videos/b.mp4'])
+        self.assertEqual(hyprlayout.leaf_files({'class': 'kitty', 'cmd': ['kitty']}), [])
+
+
+class MovedDrive(unittest.TestCase):
+    """A drive saved where the desktop mounted it, now mounted by fstab somewhere else."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.new = Path(self.tmp.name, 'new-mount')
+        (self.new / 'clips').mkdir(parents=True)
+        (self.new / 'clips' / 'a.mp4').touch()
+        self.real_drives = hyprlayout.drives
+        hyprlayout.drives = lambda: {'USB Drive': [str(self.new)]}
+
+    def tearDown(self):
+        hyprlayout.drives = self.real_drives
+        self.tmp.cleanup()
+
+    def leaf(self, *files, drives=None):
+        leaf = {'class': 'mpv', 'cmd': ['mpv', '--', *files]}
+        if drives:
+            leaf['drives'] = drives
+        return leaf
+
+    def test_desktop_mount_found_at_its_new_place(self):
+        found, missing = hyprlayout.resolve_files(self.leaf(
+            '/run/media/someone/USB Drive/clips/a.mp4', '/run/media/someone/USB Drive/clips/gone.mp4'))
+        self.assertEqual(found, [str(self.new / 'clips' / 'a.mp4')])
+        self.assertEqual(missing, 1)
+
+    def test_recorded_drive_found_at_its_new_place(self):
+        found, missing = hyprlayout.resolve_files(self.leaf(
+            '/mnt/old/clips/a.mp4', drives={'/mnt/old': 'USB Drive'}))
+        self.assertEqual((found, missing), ([str(self.new / 'clips' / 'a.mp4')], 0))
+
+    def test_unknown_drive_is_missing(self):
+        self.assertEqual(hyprlayout.resolve_files(self.leaf('/run/media/someone/Other/clips/a.mp4')), ([], 1))
+
+    def test_drive_of_picks_the_mount_point(self):
+        self.assertEqual(hyprlayout.drive_of(str(self.new / 'clips' / 'a.mp4')), ('USB Drive', str(self.new)))
+        self.assertIsNone(hyprlayout.drive_of('/home/x/a.mp4'))
+
+
+class TextPrompt(unittest.TestCase):
+    """A prompt for typed text (a layout's name) has no list, and the shipped fuzzel.ini quits
+    fuzzel on an empty list, so it must open with that turned off and the user's config kept."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        (root / 'config/fuzzel').mkdir(parents=True)
+        self.own = root / 'config/fuzzel/fuzzel.ini'
+        self.own.write_text('[dmenu]\nexit-immediately-if-empty=yes\n')
+        self.real_run = subprocess.run
+        self.saved = os.environ.get('XDG_CONFIG_HOME'), hyprlayout.SOCK_DIR, subprocess.run
+        os.environ['XDG_CONFIG_HOME'] = str(root / 'config')
+        hyprlayout.SOCK_DIR = root / 'run'
+        self.calls = []
+
+        def run(cmd, **kw):
+            if cmd[0] == 'qs':  # no shell to ask, so fuzzel
+                return subprocess.CompletedProcess(cmd, 255, stdout='')
+            self.calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, stdout='my layout\n')
+        hyprlayout.subprocess.run = run
+
+    def tearDown(self):
+        home, hyprlayout.SOCK_DIR, hyprlayout.subprocess.run = self.saved
+        if home is None:
+            os.environ.pop('XDG_CONFIG_HOME', None)
+        else:
+            os.environ['XDG_CONFIG_HOME'] = home
+        self.tmp.cleanup()
+
+    def test_name_prompt_keeps_the_users_config_and_opens_when_empty(self):
+        self.assertEqual(hyprlayout.ask_text('Layout name › '), 'my layout')
+        cmd = self.calls[0]
+        config = Path(cmd[cmd.index('--config') + 1])
+        lines = config.read_text().splitlines()
+        self.assertEqual(lines[0], f'include={self.own}')
+        self.assertEqual(lines[-2:], ['[dmenu]', 'exit-immediately-if-empty=no'])
+        if shutil.which('fuzzel'):
+            check = self.real_run(['fuzzel', '--check-config', '--config', str(config)],
+                                   capture_output=True, text=True)
+            self.assertEqual(check.returncode, 0, check.stderr)
+
+
+class ShellMenus(unittest.TestCase):
+    """The menus ask in the shell's search (qs ipc call picker open) and wait for its reply
+    file; without a shell to ask, fuzzel as before."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = hyprlayout.SOCK_DIR, subprocess.run
+        hyprlayout.SOCK_DIR = Path(self.tmp.name)
+        self.calls, self.requests = [], []
+        self.shell = True
+        self.answer = None
+        self.answers = []  # one per request, before falling back to answer
+
+        def run(cmd, **kw):
+            self.calls.append(cmd)
+            if cmd[0] == 'qs':
+                if not self.shell:
+                    return subprocess.CompletedProcess(cmd, 255, stdout='', stderr='no instance')
+                if cmd[-2] == 'open':
+                    req = json.loads(cmd[-1])
+                    self.requests.append(req)
+                    answer = self.answers.pop(0) if self.answers else self.answer
+                    if answer != 'never':
+                        Path(req['reply']).write_text(json.dumps({'id': req['id'], 'choice': answer}))
+                    return subprocess.CompletedProcess(cmd, 0, stdout='ok\n')
+                return subprocess.CompletedProcess(cmd, 0, stdout='\n')  # pending: none
+            return subprocess.CompletedProcess(cmd, 0, stdout='from fuzzel\n')
+        hyprlayout.subprocess.run = run
+
+    def tearDown(self):
+        hyprlayout.SOCK_DIR, hyprlayout.subprocess.run = self.saved
+        self.tmp.cleanup()
+
+    def test_a_list_answers_with_the_entry_chosen(self):
+        self.answer = 1
+        entries = [hyprlayout.FILES, hyprlayout.FOLDER]
+        self.assertEqual(hyprlayout.choose(entries, 'Slot 2/4 › '), hyprlayout.FOLDER)
+        req = self.requests[0]
+        self.assertEqual(req['prompt'], 'Slot 2/4')
+        self.assertEqual([i['label'] for i in req['items']], ['Choose files…', 'Choose folder…'])
+        self.assertEqual(req['items'][1]['icon'], 'folder_open')
+        self.assertEqual(list(hyprlayout.SOCK_DIR.glob('pick-*')), [])
+
+    def test_dismissed_is_none(self):
+        self.assertIsNone(hyprlayout.choose([hyprlayout.FILES], 'Layouts › '))
+        self.assertIsNone(hyprlayout.ask_text('Layout name › '))
+
+    def test_text_is_what_was_typed(self):
+        self.answer = 'evening wall'
+        self.assertEqual(hyprlayout.ask_text('Layout name › ', 'Save', 'save'), 'evening wall')
+        self.assertEqual((self.requests[0]['mode'], self.requests[0]['verb']), ('text', 'Save'))
+
+    def test_a_name_with_spaces_loads_by_its_whole_name(self):
+        layouts = Path(self.tmp.name) / 'layouts'
+        layouts.mkdir()
+        (layouts / 'vertical + wide 1.json').write_text(json.dumps({'slots': 2, 'saved': '2026-11-13 00:02'}))
+        saved = hyprlayout.LAYOUT_DIR, hyprlayout.hypr_json, hyprlayout.slots_on, hyprlayout.cmd_load
+        loaded = []
+        hyprlayout.LAYOUT_DIR = layouts
+        hyprlayout.hypr_json = lambda *a: {'class': 'kitty', 'id': 1}
+        hyprlayout.slots_on = lambda ws: []
+        hyprlayout.cmd_load = lambda name, ws, mode: loaded.append(name) or 0
+        self.answer = 0
+        try:
+            hyprlayout.cmd_menu()
+        finally:
+            hyprlayout.LAYOUT_DIR, hyprlayout.hypr_json, hyprlayout.slots_on, hyprlayout.cmd_load = saved
+        self.assertEqual(loaded, ['vertical + wide 1'])
+        self.assertEqual(self.requests[0]['items'][0]['label'], 'vertical + wide 1')
+
+    def menu_with_layouts(self, *names):
+        layouts = Path(self.tmp.name) / 'layouts'
+        layouts.mkdir()
+        for n in names:
+            (layouts / f'{n}.json').write_text(json.dumps({'slots': 2, 'saved': '2026-11-13 00:02'}))
+        saved = hyprlayout.LAYOUT_DIR, hyprlayout.hypr_json, hyprlayout.slots_on, hyprlayout.notify
+        hyprlayout.LAYOUT_DIR = layouts
+        hyprlayout.hypr_json = lambda *a: {'class': 'kitty', 'id': 1}
+        hyprlayout.slots_on = lambda ws: []
+        hyprlayout.notify = lambda *a, **kw: None
+        try:
+            hyprlayout.cmd_menu()
+        finally:
+            hyprlayout.LAYOUT_DIR, hyprlayout.hypr_json, hyprlayout.slots_on, hyprlayout.notify = saved
+        return sorted(p.stem for p in layouts.glob('*.json'))
+
+    def test_a_rows_delete_button_deletes_it_and_the_menu_comes_back(self):
+        self.answers = [{'index': 1, 'action': 'Delete'}]
+        self.assertEqual(self.menu_with_layouts('brutalism', 'god + center'), ['brutalism'])
+        self.assertEqual([i['label'] for i in self.requests[1]['items']], ['brutalism', 'Save this workspace as…'])
+
+    def test_a_rows_rename_button_renames_it(self):
+        self.answers = [{'index': 0, 'action': 'Rename'}, 'god']
+        self.assertEqual(self.menu_with_layouts('brutalism', 'mpv15'), ['god', 'mpv15'])
+        layout = json.loads((Path(self.tmp.name) / 'layouts' / 'god.json').read_text())
+        self.assertEqual(layout['name'], 'god')
+        self.assertEqual(self.requests[1]['mode'], 'text')
+
+    def test_a_name_starting_with_a_dot_stays_listed(self):
+        self.answers = [{'index': 0, 'action': 'Rename'}, '..god']
+        self.assertEqual(self.menu_with_layouts('brutalism'), ['god'])
+
+    def test_renaming_onto_another_layout_keeps_both(self):
+        self.answers = [{'index': 0, 'action': 'Rename'}, 'mpv15']
+        self.assertEqual(self.menu_with_layouts('brutalism', 'mpv15'), ['brutalism', 'mpv15'])
+
+    def test_a_saved_layouts_row_has_rename_and_delete_buttons(self):
+        self.menu_with_layouts('brutalism')
+        items = self.requests[0]['items']
+        self.assertEqual([a['name'] for a in items[0]['actions']], ['Rename', 'Delete'])
+        self.assertNotIn('actions', items[1])
+
+    def test_files_come_from_the_shells_file_picker_in_order(self):
+        self.answer = ['/videos/b.mp4', '/videos/a.mp4']
+        saved = hyprlayout.drives
+        hyprlayout.drives = lambda: {}
+        try:
+            self.assertEqual(hyprlayout.file_pick(False, None), ['/videos/b.mp4', '/videos/a.mp4'])
+        finally:
+            hyprlayout.drives = saved
+        opened = [c for c in self.calls if c[0] == 'qs' and c[-2] == 'open']
+        self.assertEqual(opened[0][5], 'filePicker')
+        req = self.requests[0]
+        self.assertEqual(req['mode'], 'files')
+        self.assertIn('mkv', req['extensions'])
+
+    def test_a_dismissed_file_picker_picks_nothing(self):
+        saved = hyprlayout.drives
+        hyprlayout.drives = lambda: {}
+        try:
+            self.assertEqual(hyprlayout.file_pick(True, None), [])
+        finally:
+            hyprlayout.drives = saved
+        self.assertEqual(self.requests[0]['mode'], 'folder')
+        self.assertFalse(any(c[0] in ('kdialog', 'zenity') for c in self.calls))
+
+    def test_a_folder_the_shell_cant_open_goes_to_kdialog_there(self):
+        # Qt's folder model lists nothing under a "#": the picker hands that folder over
+        folder = os.path.join(self.tmp.name, 'Series #1')
+        os.mkdir(folder)
+        self.answer = {'fallback': folder}
+        saved = hyprlayout.drives, hyprlayout.shutil.which
+        hyprlayout.drives = lambda: {}
+        hyprlayout.shutil.which = lambda name: '/usr/bin/kdialog' if name == 'kdialog' else None
+        try:
+            self.assertEqual(hyprlayout.file_pick(False, None), ['from fuzzel'])
+        finally:
+            hyprlayout.drives, hyprlayout.shutil.which = saved
+        kdialog = [c for c in self.calls if c[0] == 'kdialog']
+        self.assertEqual(len(kdialog), 1)
+        self.assertIn(folder + '/', kdialog[0])
+
+    def test_without_the_shell_fuzzel_asks(self):
+        self.shell = False
+        self.assertEqual(hyprlayout.choose([hyprlayout.FILES], 'Layouts › '), 'from fuzzel')
+        self.assertEqual(self.calls[-1][0], 'fuzzel')
+
+    def test_a_shell_gone_meanwhile_counts_as_dismissed(self):
+        self.answer = 'never'
+        sleep, clock = hyprlayout.time.sleep, [0.0]
+        mono = hyprlayout.time.monotonic
+        hyprlayout.time.sleep = lambda s: clock.__setitem__(0, clock[0] + 1)
+        hyprlayout.time.monotonic = lambda: clock[0]
+        try:
+            self.assertIsNone(hyprlayout.choose([hyprlayout.FILES], 'Layouts › '))
+        finally:
+            hyprlayout.time.sleep, hyprlayout.time.monotonic = sleep, mono
+        self.assertEqual(self.calls[-1][-1], 'pending')
+
+
+class LoadWithoutHyprland(unittest.TestCase):
+    """cmd_load end to end, with Hyprland and process starts stubbed out: which tiles start,
+    with which files, and what it tells the user."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = Path(self.tmp.name)
+        self.videos = [str(d / f'v{i}.mp4') for i in range(3)]
+        for v in self.videos[:2]:
+            Path(v).touch()  # the third one is missing
+        tree = split('v', 1.0, leaf(1), split('h', 1.0, leaf(2), leaf(3)))
+        for n, v in zip((1, 2, 3), self.videos):
+            hyprlayout.leaves(tree)[n - 1].update(
+                {'class': 'mpv', 'cmd': ['/usr/bin/mpv', '--player-operation-mode=pseudo-gui', '--', v]})
+        (d / 'wall.json').write_text(json.dumps({'name': 'wall', 'saved': 'x', 'slots': 3, 'tree': tree}))
+
+        self.started, self.notes, self.windows = [], [], []
+        test = self
+
+        class Proc:
+            def __init__(self, argv, env):
+                self.pid = 1000 + len(test.started)
+                test.started.append((argv, env))
+                if env and 'HYPRLAYOUT_SLOT_TITLE' in env:
+                    test.windows.append({'address': f'0x{self.pid}', 'pid': self.pid, 'floating': False,
+                                         'class': hyprlayout.SLOT_CLASS, 'at': [0, 0], 'workspace': {'id': 1},
+                                         'title': env['HYPRLAYOUT_SLOT_TITLE']})
+
+            def kill(self):
+                pass
+
+            def poll(self):
+                return None
+
+        stubs = {
+            'LAYOUT_DIR': d, 'LOCK_FILE': d / '.lock', 'STATE_FILE': d / '.state.json', 'SOCK_DIR': d,
+            'hypr_json': lambda *a: {'float': 1.0} if a[0] == 'getoption' else {'id': 1},
+            'clients_on': lambda ws: list(self.windows),
+            'wait_new_window': lambda ws, known, timeout=0, pid=None, stop=None: next(
+                (c for c in self.windows if c['address'] not in known and (pid is None or c['pid'] == pid)), None),
+            'focus_window': lambda addr: None, 'layoutmsg': lambda msg: None,
+            'spawn': lambda cmd, cwd=None, env=None: Proc(cmd, env),
+            'notify': lambda msg, urgent=False: self.notes.append(msg),
+            'drives': lambda: {},
+        }
+        self.saved = {k: getattr(hyprlayout, k) for k in stubs}
+        for k, v in stubs.items():
+            setattr(hyprlayout, k, v)
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            setattr(hyprlayout, k, v)
+        self.tmp.cleanup()
+
+    def test_a_run_turned_away_mid_build_is_told_it_is_building(self):
+        told = []
+        spawn = hyprlayout.spawn
+
+        def spawn_and_try_again(cmd, cwd=None, env=None):
+            if env and env.get('HYPRLAYOUT_SLOT_TITLE', '').startswith('Slot 2/'):
+                # another Super+Ctrl+L while slot 2 is coming up
+                told.append((hyprlayout.take_lock(0), hyprlayout.busy_message()))
+            return spawn(cmd, cwd, env)
+        hyprlayout.spawn = spawn_and_try_again
+        self.assertEqual(hyprlayout.cmd_load('wall', None, 'empty'), 0)
+        self.assertEqual(told, [(None, "Still building layout 'wall' on workspace 1 (1 of 3 tiles up). "
+                                       "Wait for it to finish.")])
+
+    def test_leaving_the_workspace_stops_the_build_at_once(self):
+        hyprlayout.wait_new_window = self.saved['wait_new_window']
+        windows = self.windows
+        hyprlayout.clients_on = lambda ws: list(windows[:1])  # only slot 1 ever opens here
+        hyprlayout.hypr_json = lambda *a: ({'float': 1.0} if a[0] == 'getoption'
+                                           else {'id': 2 if len(self.started) > 1 else 1})
+        start = time.monotonic()
+        with self.assertRaisesRegex(RuntimeError, "Left workspace 1 while layout 'wall' was "
+                                                  "building: stopped at slot 2 of 3"):
+            hyprlayout.cmd_load('wall', None, 'empty')
+        self.assertLess(time.monotonic() - start, 5)
+        self.assertIsNotNone(hyprlayout.take_lock(0))  # and the next run isn't turned away
+
+    def test_saved_videos_start_in_their_tiles(self):
+        self.assertEqual(hyprlayout.cmd_load('wall', None, 'saved'), 0)
+        files = {env['HYPRLAYOUT_SLOT_TITLE']: argv[argv.index('--') + 1:] for argv, env in self.started}
+        self.assertEqual(files['Slot 1/3 · wall'], [self.videos[0]])
+        self.assertEqual(files['Slot 2/3 · wall'], [self.videos[1]])
+        self.assertTrue(files['Slot 3/3 · wall'][0].startswith('av://lavfi:'))  # missing: empty slot
+        self.assertEqual(self.notes, ['1 saved video not found: its slot stays empty'])
+
+    def test_nothing_found_builds_nothing(self):
+        for v in self.videos[:2]:
+            os.remove(v)
+        self.assertEqual(hyprlayout.cmd_load('wall', None, 'saved'), 0)
+        self.assertEqual(self.started, [])
+        self.assertIn('None of the saved videos', self.notes[0])
+
+    def test_empty_builds_placeholders(self):
+        self.assertEqual(hyprlayout.cmd_load('wall', None, 'empty'), 0)
+        self.assertEqual(len(self.started), 3)
+        self.assertEqual(self.notes, [])
+
+
+@unittest.skipUnless(shutil.which('mpv') and shutil.which('ffmpeg'), 'needs mpv and ffmpeg')
+class Number(unittest.TestCase):
+    """The messages say a workspace's number as its screen's bar does."""
+
+    def number(self, ws_id, session):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'hypr/me').mkdir(parents=True)
+            if session:
+                (Path(folder) / 'hypr/me/workspace-screens').write_text(session)
+            with unittest.mock.patch.dict(os.environ, XDG_RUNTIME_DIR=folder, HYPRLAND_INSTANCE_SIGNATURE='me'):
+                return hyprlayout.number(ws_id)
+
+    def test_a_second_screens_11_is_its_1(self):
+        session = 'on\t1\t10\tFIRST\tPanel\non\t11\t20\tSECOND\tBig one\naway\t12\t1\tGone\n'
+        self.assertEqual([self.number(ws_id, session) for ws_id in (3, 11, 20, 21)], [3, 1, 10, 21])
+
+    def test_with_one_series_it_is_the_id(self):
+        self.assertEqual(self.number(11, None), 11)
+
+
+class Tile(unittest.TestCase):
+    """A tile without a window: same argv, but --vo=null and an mpv.conf of its own."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        (self.dir / 'mpv.conf').write_text('loop-playlist=inf\ntitle=${filename} - mpv\n')
+        self.video = str(self.dir / 'clip.mp4')
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=d=1:s=64x36',
+                        self.video], check=True)
+        hyprlayout.SOCK_DIR = self.dir
+        self.procs = []
+
+    def tearDown(self):
+        for p in self.procs:
+            p.kill()
+            p.wait()
+        self.tmp.cleanup()
+
+    def start(self, files=None):
+        argv, env = hyprlayout.tile_cmd(3, 15, 'wall', files)
+        argv = [a for a in argv if a not in ('--vo=gpu', '--gpu-api=opengl', '--force-window=yes')]
+        argv[1:1] = ['--vo=null', '--ao=null']
+        env['MPV_HOME'] = str(self.dir)
+        p = hyprlayout.spawn(argv, env=env)
+        self.procs.append(p)
+        self.sock = env['HYPRLAYOUT_SOCK']
+        return p
+
+    def prop(self, name):
+        return hyprlayout.mpv_ipc(self.sock, 'get_property_string', name)
+
+    def wait_for(self, name, want):
+        end = time.time() + 5
+        got = None
+        while time.time() < end:
+            try:
+                got = self.prop(name)
+                if got == want:
+                    return
+            except (OSError, RuntimeError):
+                pass
+            time.sleep(0.05)
+        self.fail(f'{name}: got {got!r}, want {want!r}')
+
+    def test_loads_the_users_scripts_but_not_the_mpris_plugin(self):
+        # mpv-mpris put every tile on the bar's media pill by its file name; a tile loads the
+        # user's own scripts (like, cut...) by name instead, and nothing else from the folder.
+        scripts = self.dir / 'scripts'
+        scripts.mkdir()
+        (scripts / '.git').mkdir()  # skipped, as mpv skips dot names when it loads the folder itself
+        for name in ('like', 'mpris'):
+            (scripts / f'{name}.lua').write_text(
+                f"mp.set_property('user-data/loaded-{name}', 'yes')\n")
+        with unittest.mock.patch.dict(os.environ, MPV_HOME=str(self.dir)):
+            self.start()
+        self.wait_for('user-data/loaded-like', '"yes"')  # user-data reads back as JSON
+        self.assertNotEqual(self.prop('user-data/loaded-mpris'), '"yes"')
+        with unittest.mock.patch.dict(os.environ, MPV_HOME=str(self.dir)):
+            self.assertEqual(hyprlayout.tile_scripts(), [f'--script={scripts}/like.lua'])
+
+    def test_empty_slot_then_player_then_empty(self):
+        p = self.start()
+        self.wait_for('title', 'Slot 3/15 · wall')
+        self.assertEqual(self.prop('loop-playlist'), 'no')
+        self.assertIsNone(hyprlayout.tile_files(p.pid))
+
+        hyprlayout.mpv_ipc(self.sock, 'loadfile', self.video, 'replace')
+        self.wait_for('title', '${filename} - mpv')  # mpv.conf's own value is back
+        self.assertEqual(self.prop('loop-playlist'), 'inf')
+        self.assertEqual(hyprlayout.tile_files(p.pid), [self.video])
+
+        hyprlayout.mpv_ipc(self.sock, 'script-message', 'hyprlayout-empty')
+        self.wait_for('title', 'Slot 3/15 · wall')
+        self.assertIsNone(hyprlayout.tile_files(p.pid))
+
+    def test_missing_file_turns_the_tile_back_into_its_slot(self):
+        p = self.start([str(self.dir / 'gone.mp4')])
+        self.wait_for('title', 'Slot 3/15 · wall')
+        self.assertIsNone(p.poll(), 'the tile quit')
+        hyprlayout.mpv_ipc(self.sock, 'loadfile', self.video, 'replace')
+        self.wait_for('loop-playlist', 'inf')
+        hyprlayout.mpv_ipc(self.sock, 'loadfile', str(self.dir / 'gone.mp4'), 'replace')
+        self.wait_for('title', 'Slot 3/15 · wall')
+
+    def test_tile_can_start_with_its_files(self):
+        p = self.start([self.video])
+        self.wait_for('loop-playlist', 'inf')
+        self.assertEqual(hyprlayout.tile_files(p.pid), [self.video])
+        self.assertEqual(hyprlayout.tile_slot({'class': hyprlayout.SLOT_CLASS, 'title': 'clip.mp4 - mpv',
+                                               'pid': p.pid}), (3, 15, 'wall'))
+
+    def test_each_loop_plays_in_a_new_order(self):
+        videos = []
+        for i in range(6):
+            v = str(self.dir / f'{i}.mp4')
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=d=0.2:s=64x36', v],
+                           check=True)
+            videos.append(v)
+        p = self.start()  # files sent later, as a click on an empty slot does
+        self.wait_for('title', 'Slot 3/15 · wall')
+        hyprlayout.play_in(None, None, {'pid': p.pid}, videos)
+        orders = []
+        end = time.time() + 20
+        while len(orders) < 4 and time.time() < end:
+            try:
+                files = hyprlayout.tile_files(p.pid)
+                if self.prop('playlist-pos') == '0' and files and files not in orders[-1:]:
+                    orders.append(files)
+            except (OSError, RuntimeError):
+                pass
+            time.sleep(0.02)
+        self.assertEqual(len(orders), 4, f'saw {len(orders)} passes')
+        for files in orders:
+            self.assertEqual(sorted(files), videos)
+        self.assertIsNone(p.poll(), 'the tile quit')
+
+
+if __name__ == '__main__':
+    unittest.main()

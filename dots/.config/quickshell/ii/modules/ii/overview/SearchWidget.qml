@@ -1,0 +1,398 @@
+pragma ComponentBehavior: Bound
+
+import Qt.labs.synchronizer
+import Qt5Compat.GraphicalEffects
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+
+import qs
+import qs.services
+import qs.modules.common
+import qs.modules.common.widgets
+import qs.modules.common.functions
+import qs.modules.ii.bar
+
+Item { // Wrapper
+    id: root
+
+    readonly property string xdgConfigHome: Directories.config
+    readonly property int typingDebounceInterval: 200
+    readonly property int typingResultLimit: 15 // Should be enough to cover the whole view
+
+    property string searchingText: LauncherSearch.query
+    property bool showResults: searchingText != "" || (ShellPicker.inSearch && ShellPicker.mode === "list")
+    implicitWidth: searchWidgetContent.implicitWidth + Appearance.sizes.elevationMargin * 2
+    implicitHeight: searchWidgetContent.implicitHeight + searchBar.verticalPadding * 2 + Appearance.sizes.elevationMargin * 2
+
+    // Results come in the Pixel's sections: a group of rows per kind, its heading over it (a result's `section`), and
+    // the apps a group of their own
+    function groupOf(entry) {
+        return entry ? `${entry.section}\n${entry.isApp === true}` : null;
+    }
+
+    // The apps first, as the Pixel's grid of icons, and the top one's shortcuts after them, a section under its name
+    function blocks(results) {
+        const apps = results.filter(result => result.isApp);
+        if (apps.length === 0)
+            return results;
+        const others = results.filter(result => !apps.includes(result));
+        const at = results.indexOf(apps[0]);
+        return [...others.slice(0, at), {key: "apps", apps: apps, isApp: true, type: apps[0].type, section: ""}, ...apps[0].actions, ...others.slice(at)];
+    }
+
+    // The one Enter opens: the current result and, in the apps' grid, its app (cell). The keys move it from the field,
+    // which keeps them, so typing goes on; Home and End move it once the keys are in the results
+    property int cell: 0
+    property bool browsing: false
+
+    function cellsOf(index) {
+        const apps = resultModel.values[index]?.apps;
+        return apps ? Math.min(apps.length, appResults.columns * 2) : 1;
+    }
+
+    function select(index, cell) {
+        if (index < 0 || index >= appResults.count)
+            return;
+        appResults.currentIndex = index;
+        root.cell = cell;
+    }
+
+    // Tab's order: each app, then each row
+    function step(by) {
+        const cell = root.cell + by;
+        if (cell < 0)
+            root.select(appResults.currentIndex - 1, root.cellsOf(appResults.currentIndex - 1) - 1);
+        else if (cell >= root.cellsOf(appResults.currentIndex))
+            root.select(appResults.currentIndex + 1, 0);
+        else
+            root.select(appResults.currentIndex, cell);
+    }
+
+    // Up and Down: a row of the grid, or the next result; into the grid from under it, its last row's first app
+    function stepRow(by) {
+        const cells = root.cellsOf(appResults.currentIndex);
+        let cell = root.cell + by * appResults.columns;
+        if (cell >= cells && root.cell - root.cell % appResults.columns + appResults.columns < cells)
+            cell = cells - 1; // Down to a shorter last row: its last app
+        if (cell >= 0 && cell < cells)
+            return root.select(appResults.currentIndex, cell);
+        const next = root.cellsOf(appResults.currentIndex + by);
+        root.select(appResults.currentIndex + by, by > 0 ? 0 : next - 1 - (next - 1) % appResults.columns);
+    }
+    function navigate(event) {
+        if (appResults.count === 0)
+            return;
+        const inGrid = !!resultModel.values[appResults.currentIndex]?.apps;
+        const last = appResults.count - 1;
+        switch (event.key) {
+        case Qt.Key_Down: root.stepRow(1); break;
+        case Qt.Key_Up: root.stepRow(-1); break;
+        case Qt.Key_Tab: root.step(1); break;
+        case Qt.Key_Backtab: root.step(-1); break;
+        case Qt.Key_PageUp: root.select(0, 0); break;
+        case Qt.Key_PageDown: root.select(last, root.cellsOf(last) - 1); break;
+        case Qt.Key_Home:
+            if (!root.browsing)
+                return;
+            root.select(0, 0);
+            break;
+        case Qt.Key_End:
+            if (!root.browsing)
+                return;
+            root.select(last, root.cellsOf(last) - 1);
+            break;
+        case Qt.Key_Left:
+        case Qt.Key_Right: {
+            // In the grid, past the query's end (where typing leaves the caret) they move through the apps; Left from
+            // the first app, or either one inside the query, is the caret's
+            const field = searchBar.searchInput;
+            if (!inGrid || !root.browsing && field.cursorPosition !== field.text.length)
+                return;
+            const cell = root.cell + (event.key === Qt.Key_Right ? 1 : -1);
+            if (cell >= 0 && cell < root.cellsOf(appResults.currentIndex))
+                root.cell = cell;
+            else if (!root.browsing)
+                return;
+            break;
+        }
+        case Qt.Key_Delete:
+            if (event.modifiers !== Qt.ShiftModifier || !root.browsing || inGrid)
+                return;
+            appResults.currentItem.target.remove();
+            break;
+        default:
+            return;
+        }
+        root.browsing = true;
+        event.accepted = true;
+    }
+
+    function openSelected() {
+        const target = appResults.currentItem?.target;
+        if (resultModel.values[appResults.currentIndex]?.apps)
+            target.open(root.cell);
+        else
+            target?.clicked();
+    }
+
+    function focusFirstItem() {
+        root.select(0, 0);
+    }
+
+    // The results shown, and the query they answer. An answer that lands for the same query (the library's, qalc's)
+    // keeps the selected result selected, wherever it moved; a new query, or a result gone, selects the first
+    property string shownQuery: ""
+    function show(results) {
+        const kept = LauncherSearch.query === root.shownQuery ? resultModel.values[appResults.currentIndex]?.key : undefined;
+        const shown = root.blocks(results);
+        resultModel.values = shown;
+        resultModel.values = [...shown]; // A keyed row that moved keeps its old result: in place now, it takes the new
+        root.shownQuery = LauncherSearch.query;
+        const at = kept === undefined ? -1 : resultModel.values.findIndex(entry => entry.key === kept);
+        if (at < 0)
+            root.focusFirstItem();
+        else
+            root.select(at, Math.min(root.cell, root.cellsOf(at) - 1));
+    }
+
+    function focusSearchInput() {
+        searchBar.forceFocus();
+    }
+
+    function cancelSearch() {
+        searchBar.searchInput.selectAll();
+        LauncherSearch.query = "";
+    }
+
+    function setSearchingText(text) {
+        searchBar.searchInput.text = text;
+        LauncherSearch.query = text;
+    }
+
+    Keys.onPressed: event => {
+        // Prevent Esc and Backspace from registering
+        if (event.key === Qt.Key_Escape)
+            return;
+
+        // Handle Backspace: focus and delete character if not focused
+        if (event.key === Qt.Key_Backspace) {
+            if (!searchBar.searchInput.activeFocus) {
+                root.focusSearchInput();
+                if (event.modifiers & Qt.ControlModifier) {
+                    // Delete word before cursor
+                    let text = searchBar.searchInput.text;
+                    let pos = searchBar.searchInput.cursorPosition;
+                    if (pos > 0) {
+                        // Find the start of the previous word
+                        let left = text.slice(0, pos);
+                        let match = left.match(/(\s*\S+)\s*$/);
+                        let deleteLen = match ? match[0].length : 1;
+                        searchBar.searchInput.text = text.slice(0, pos - deleteLen) + text.slice(pos);
+                        searchBar.searchInput.cursorPosition = pos - deleteLen;
+                    }
+                } else {
+                    // Delete character before cursor if any
+                    if (searchBar.searchInput.cursorPosition > 0) {
+                        searchBar.searchInput.text = searchBar.searchInput.text.slice(0, searchBar.searchInput.cursorPosition - 1) + searchBar.searchInput.text.slice(searchBar.searchInput.cursorPosition);
+                        searchBar.searchInput.cursorPosition -= 1;
+                    }
+                }
+                // Always move cursor to end after programmatic edit
+                searchBar.searchInput.cursorPosition = searchBar.searchInput.text.length;
+                event.accepted = true;
+            }
+            // If already focused, let TextField handle it
+            return;
+        }
+
+        // Only handle visible printable characters (ignore control chars, arrows, etc.)
+        if (event.text && event.text.length === 1 && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Return && event.key !== Qt.Key_Delete && event.text.charCodeAt(0) >= 0x20) // ignore control chars like Backspace, Tab, etc.
+        {
+            if (!searchBar.searchInput.activeFocus) {
+                root.focusSearchInput();
+                // Insert the character at the cursor position
+                searchBar.searchInput.text = searchBar.searchInput.text.slice(0, searchBar.searchInput.cursorPosition) + event.text + searchBar.searchInput.text.slice(searchBar.searchInput.cursorPosition);
+                searchBar.searchInput.cursorPosition += 1;
+                event.accepted = true;
+                root.focusFirstItem();
+            }
+        }
+    }
+
+    StyledRectangularShadow {
+        target: searchWidgetContent
+    }
+    Rectangle { // Background
+        id: searchWidgetContent
+        anchors {
+            top: parent.top
+            horizontalCenter: parent.horizontalCenter
+            topMargin: Appearance.sizes.elevationMargin
+        }
+        clip: true
+        implicitWidth: columnLayout.implicitWidth
+        implicitHeight: columnLayout.implicitHeight
+        // The Pixel's surface corner, which a rectangle clamps to a pill while the bar is all there is
+        radius: Tokens.shape.extraLarge
+        color: Tokens.color.surfaceContainer // Solid: it floats over the windows (DESIGN.md, "Tokens")
+
+        ColumnLayout {
+            id: columnLayout
+            anchors {
+                top: parent.top
+                horizontalCenter: parent.horizontalCenter
+            }
+            spacing: 0
+
+            // clip: true
+            layer.enabled: true
+            layer.effect: OpacityMask {
+                maskSource: Rectangle {
+                    width: searchWidgetContent.width
+                    height: searchWidgetContent.width
+                    radius: searchWidgetContent.radius
+                }
+            }
+
+            SearchBar {
+                id: searchBar
+                property real verticalPadding: Appearance.sizes.launcherBarPadding
+                Layout.fillWidth: true
+                Layout.leftMargin: Appearance.sizes.launcherBarSideInset
+                Layout.rightMargin: Appearance.sizes.launcherBarSideInset
+                Layout.topMargin: verticalPadding
+                Layout.bottomMargin: verticalPadding
+                onAccepted: root.openSelected()
+                onKeyPressed: event => root.navigate(event)
+                Synchronizer on searchingText {
+                    property alias source: root.searchingText
+                }
+            }
+
+            ListView { // App results
+                id: appResults
+                visible: root.showResults
+                Layout.fillWidth: true
+                // Never past the screen under the bar: it scrolls
+                readonly property real roomLeft: root.Window.height > 0 ? root.Window.height - Appearance.sizes.elevationMargin * 2 - searchBar.height - searchBar.verticalPadding * 2 : Infinity
+                implicitHeight: Math.min(600, roomLeft, appResults.contentHeight + topMargin + bottomMargin)
+                clip: true
+                layer.enabled: true
+                layer.effect: EdgeFade { // Fades toward an edge with more results past it
+                    target: appResults
+                }
+                // The rows' corners concentric with the card's
+                readonly property real inset: Tokens.shape.extraLarge - Tokens.shape.largeIncreased
+                topMargin: Appearance.sizes.launcherResultsGap
+                bottomMargin: inset
+                spacing: Tokens.space.connectedGap
+                highlightMoveDuration: 0 // The view follows the current row from the keyboard, so it scrolls at once
+                readonly property real cellWidth: Appearance.sizes.launcherAppGridIconSize + 2 * Tokens.space.inset.medium
+                readonly property int columns: Math.max(1, Math.floor((width - inset * 2) / cellWidth))
+
+                Connections {
+                    target: root
+                    function onSearchingTextChanged() {
+                        root.browsing = false;
+                        root.focusFirstItem();
+                    }
+                }
+
+                Timer {
+                    id: debounceTimer
+                    interval: root.typingDebounceInterval
+                    onTriggered: root.show(LauncherSearch.results ?? [])
+                }
+
+                Connections {
+                    target: LauncherSearch
+                    function onResultsChanged() {
+                        // An answer for the query shown comes whole, so the rows past the limit stay
+                        if (LauncherSearch.query === root.shownQuery)
+                            return root.show(LauncherSearch.results);
+                        root.show(LauncherSearch.results.slice(0, root.typingResultLimit));
+                        debounceTimer.restart();
+                    }
+                }
+
+                model: ScriptModel {
+                    id: resultModel
+                    objectProp: "key"
+                }
+
+                delegate: FocusScope {
+                    id: resultDelegate
+                    required property var modelData
+                    required property int index
+                    readonly property string group: root.groupOf(modelData)
+                    readonly property bool startsGroup: root.groupOf(resultModel.values[index - 1]) !== group
+                    readonly property string heading: startsGroup ? modelData.section : ""
+                    anchors.left: parent?.left
+                    anchors.right: parent?.right
+                    implicitHeight: resultColumn.implicitHeight
+                    readonly property Item target: resultLoader.item
+
+                    Column {
+                        id: resultColumn
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        Item { // Between groups
+                            visible: resultDelegate.startsGroup && resultDelegate.index > 0
+                            width: parent.width
+                            height: Tokens.space.groupGap - Tokens.space.connectedGap
+                        }
+                        StyledText { // The Pixel's section heading: a row's height, its text over the rows
+                            visible: resultDelegate.heading !== ""
+                            width: parent.width
+                            height: Appearance.sizes.listRowHeight
+                            leftPadding: appResults.inset + Appearance.sizes.groupRowSidePadding
+                            bottomPadding: Appearance.sizes.groupHeadingGap
+                            verticalAlignment: Text.AlignBottom
+                            font.pixelSize: Appearance.font.pixelSize.large
+                            font.weight: Font.Medium
+                            color: Tokens.color.onSurface
+                            text: resultDelegate.heading
+                        }
+                        Loader {
+                            id: resultLoader
+                            width: parent.width
+                            sourceComponent: resultDelegate.modelData.apps ? appsComponent : rowComponent
+                        }
+                        Component {
+                            id: appsComponent
+                            Flow { // The apps, the Pixel's grid of icons, centred, two rows at most
+                                function open(cell) {
+                                    appCells.itemAt(cell).open();
+                                }
+                                leftPadding: (width - appResults.columns * appResults.cellWidth) / 2
+                                Repeater {
+                                    id: appCells
+                                    model: resultDelegate.modelData.apps.slice(0, appResults.columns * 2)
+                                    SearchAppCell {
+                                        required property var modelData
+                                        required property int index
+                                        width: appResults.cellWidth
+                                        entry: modelData
+                                        current: index === root.cell && resultDelegate.ListView.isCurrentItem
+                                    }
+                                }
+                            }
+                        }
+                        Component {
+                            id: rowComponent
+                            SearchItem {
+                                horizontalMargin: appResults.inset
+                                entry: resultDelegate.modelData
+                                current: resultDelegate.ListView.isCurrentItem
+                                first: resultDelegate.startsGroup
+                                last: root.groupOf(resultModel.values[resultDelegate.index + 1]) !== resultDelegate.group
+                                query: StringUtils.cleanOnePrefix(root.searchingText, [Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.emojis, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch])
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

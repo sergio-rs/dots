@@ -1,0 +1,23 @@
+{
+    "appearance": {"fonts": {"expressive": "Google Sans Flex", "reading": "Google Sans Flex"}},
+    "cheatsheet": {"splitButtons": true, "superKey": "\udb81\uddb3", "fontSize": {"key": 12, "comment": 12}},
+    "background": {
+        "wallpaperPath": "WALLPAPER",
+        "widgets": {"clock": {"showOnlyWhenLocked": true}},
+        "parallax": {"enableSidebar": true, "enableWorkspace": true}
+    },
+    "bar": {
+        "weather": {"enable": true},
+        "cornerStyle": 1,
+        "utilButtons": {"showDarkModeToggle": false, "showKeyboardToggle": false, "showScreenRecord": true}
+    },
+    "dock": {"enable": true, "monochromeIcons": false, "pinnedApps": ["org.kde.dolphin", "kitty", "t3code"]},
+    "sidebar": {
+        "quickSliders": {"enable": true},
+        "quickToggles": {"android": {"columns": 4, "toggles": [
+            {"size": 2, "type": "network"}, {"size": 2, "type": "bluetooth"}, {"size": 2, "type": "nightLight"},
+            {"size": 1, "type": "audio"}, {"size": 1, "type": "mic"}, {"size": 1, "type": "idleInhibitor"},
+            {"size": 1, "type": "cloudflareWarp"}, {"size": 1, "type": "musicRecognition"}, {"size": 1, "type": "colorPicker"}
+        ]}}
+    }
+}

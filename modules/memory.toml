@@ -1,0 +1,8 @@
+title = "Low memory"
+icon = "🧠"
+tagline = "A job that needs too much memory slows the PC down instead of freezing it"
+summary = "Compressed swap in RAM (zram, half the RAM's size) and earlyoom, which ends the largest job before memory runs out and tells you which. A zram0 set in /etc/systemd/zram-generator.conf gives way to this one."
+group = "Your desktop"
+on = "fork:modules.memory"
+# Its settings, and why each: packages/arch/illogical-impulse-memory.
+pkgbuilds = ["illogical-impulse-memory"]

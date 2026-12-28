@@ -1,0 +1,174 @@
+title = "Desktop"
+icon = "🖥️"
+tagline = "Hyprland, the shell, its fonts and theming"
+summary = "The bar, the sidebars, notifications, the lock screen and the launcher, on Hyprland. Always on: every other module builds on it."
+group = "Your desktop"
+always = true
+# From Arch's own repos.
+packages = ["git", "python", "hyprland", "libsecret"]
+# end-4's meta packages, built from their PKGBUILDs in packages/arch in his order: not in Arch's repos.
+pkgbuilds = [
+    "illogical-impulse-audio", "illogical-impulse-backlight", "illogical-impulse-basic",
+    "illogical-impulse-fonts-themes", "illogical-impulse-kde", "illogical-impulse-portal", "illogical-impulse-python",
+    "illogical-impulse-screencapture", "illogical-impulse-toolkit", "illogical-impulse-widgets",
+    "illogical-impulse-hyprland", "illogical-impulse-quickshell-git",
+    "illogical-impulse-bibata-modern-classic-bin",
+]
+
+# What the desktop rewrites as it runs (matugen's colours for hypr, hyprlock and fuzzel from the wallpaper) is copied
+# only once, so an install never takes it back to the repo's.
+[[files]]
+path = ".config/quickshell/ii"
+mode = "sync"
+
+[[files]]
+path = ".config/hypr/hyprland"
+mode = "sync"
+except = ["colors.lua", "shellOverrides"]
+
+[[files]]
+path = ".config/hypr/hyprland/colors.lua"
+mode = "skip-if-exists"
+
+# The shell's Hyprland options (Game mode and the rest, services/HyprlandConfig.qml).
+[[files]]
+path = ".config/hypr/hyprland/shellOverrides"
+mode = "skip-if-exists"
+
+[[files]]
+path = ".config/hypr/hyprland.lua"
+mode = "sync"
+
+# The fork's own config: an update brings it, so what's yours goes in ~/.config/hypr/local/, which custom loads last.
+[[files]]
+path = ".config/hypr/custom"
+mode = "sync"
+except = ["scripts"]
+
+# The shell writes the video wallpaper's restore script and thumbnails here (switchwall.sh).
+[[files]]
+path = ".config/hypr/custom/scripts"
+mode = "skip-if-exists"
+
+[[files]]
+path = ".config/hypr/hyprlock"
+mode = "sync"
+except = ["colors.conf"]
+
+[[files]]
+path = ".config/hypr/hyprlock/colors.conf"
+mode = "skip-if-exists"
+
+[[files]]
+path = ".config/hypr/hyprlock.conf"
+mode = "soft-backup"
+
+[[files]]
+path = ".config/fontconfig"
+mode = "sync"
+
+[[files]]
+path = ".config/fuzzel"
+mode = "sync"
+except = ["fuzzel_theme.ini"]
+
+[[files]]
+path = ".config/matugen"
+mode = "sync"
+
+[[files]]
+path = ".config/wlogout"
+mode = "sync"
+
+[[files]]
+path = ".config/xdg-desktop-portal"
+mode = "sync"
+
+[[files]]
+path = ".config/chrome-flags.conf"
+mode = "skip-if-exists"
+
+[[files]]
+path = ".config/code-flags.conf"
+mode = "skip-if-exists"
+
+[[files]]
+path = ".config/thorium-flags.conf"
+mode = "skip-if-exists"
+
+# end-4's install steps, each done only where it isn't yet.
+[[setup]]
+when = "install"
+run = "venv"
+does = "The shell's Python packages"
+path = ".local/state/quickshell/.venv"
+requirements = "packages/python/requirements.txt"
+python = "3.12"
+
+[[setup]]
+when = "install"
+run = "font"
+does = "The shell's font (Google Sans Flex)"
+family = "Google Sans Flex"
+repo = "https://github.com/end-4/google-sans-flex"
+to = ".local/share/fonts/illogical-impulse-google-sans-flex"
+
+[[setup]]
+when = "install"
+run = "groups"
+does = "Your groups, for screen brightness and input"
+names = ["video", "i2c", "input"]
+
+[[setup]]
+when = "install"
+run = "kernel-module"
+does = "Screen brightness over the monitor's cable (i2c-dev)"
+name = "i2c-dev"
+
+[[setup]]
+when = "install"
+run = "service"
+does = "Typing for the shell's actions (ydotool)"
+name = "ydotool"
+scope = "user"
+
+[[setup]]
+when = "install"
+run = "service"
+does = "Bluetooth"
+name = "bluetooth"
+scope = "system"
+
+[[setup]]
+when = "install"
+run = "gsettings"
+does = "GTK apps' font"
+schema = "org.gnome.desktop.interface"
+key = "font-name"
+value = "Google Sans Flex Medium 11 @opsz=11,wght=500"
+
+[[setup]]
+when = "install"
+run = "gsettings"
+does = "GTK apps in dark mode"
+schema = "org.gnome.desktop.interface"
+key = "color-scheme"
+value = "prefer-dark"
+
+[[check]]
+kind = "font"
+label = "The shell's font"
+family = "Google Sans Flex"
+fix = "git clone https://github.com/end-4/google-sans-flex ~/.local/share/fonts/illogical-impulse-google-sans-flex && fc-cache -f"
+
+[[check]]
+kind = "submodule"
+label = "The shell's shapes"
+path = "dots/.config/quickshell/ii/modules/common/widgets/shapes"
+fix = "git submodule update --init --recursive"
+
+[[check]]
+kind = "bus-name"
+label = "A keyring for the shell's tokens (Secret Service)"
+name = "org.freedesktop.secrets"
+fix = "sudo pacman -S --needed gnome-keyring, then log out and back in"

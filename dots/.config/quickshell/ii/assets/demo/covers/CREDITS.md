@@ -1,0 +1,42 @@
+# Demo covers
+
+The demo profile's covers (scripts/demo/covers.py writes them and this file). The books are public domain and the films' posters are Blender Studio's, under the licence given, from Wikimedia Commons; the albums and any book drawn here are made from their titles alone.
+
+- `frankenstein.jpg`: *Frankenstein* (Mary Shelley), Mary Shelley, Public domain, https://commons.wikimedia.org/wiki/File:Christie%27s_auction_scan_of_Frankenstein_1818.jpg
+- `the-time-machine.jpg`: *The Time Machine* (H. G. Wells), unknown, Public domain, https://commons.wikimedia.org/wiki/File:Timemachinebook.jpg
+- `moby-dick.jpg`: *Moby-Dick* (Herman Melville), The original uploader was Chick Bowen at English Wikipedia., Public domain, https://commons.wikimedia.org/wiki/File:Moby-Dick_FE_title_page.jpg
+- `pride-and-prejudice.jpg`: *Pride and Prejudice* (Jane Austen), Jane Austen (1775-1817), Public domain, https://commons.wikimedia.org/wiki/File:PrideAndPrejudiceTitlePage.jpg
+- `dracula.jpg`: *Dracula* (Bram Stoker), British Library Board, Public domain, https://commons.wikimedia.org/wiki/File:Dracula-First-Edition-1897.jpg
+- `the-war-of-the-worlds.jpg`: *The War of the Worlds* (H. G. Wells), H. G. Wells, Public domain, https://commons.wikimedia.org/wiki/File:The_War_of_the_Worlds_first_edition.jpg
+- `alice-s-adventures-in-wonderland.jpg`: *Alice's Adventures in Wonderland* (Lewis Carroll), Lewis Carroll, Public domain, https://commons.wikimedia.org/wiki/File:Alice%27s_Adventures_in_Wonderland_cover_(1865).jpg
+- `treasure-island.jpg`: *Treasure Island* (Robert Louis Stevenson), Robert Louis Stevenson, Public domain, https://commons.wikimedia.org/wiki/File:Treasure_Island_(title_page,_1883).webp
+- `little-women.jpg`: *Little Women* (Louisa May Alcott), Louisa May Alcott (author), May Alcott (illustrator), Public domain, https://commons.wikimedia.org/wiki/File:Houghton_AC85.A%E2%84%93194L.1869_pt.2aa_-_Little_Women,_title.jpg
+- `the-call-of-the-wild.jpg`: *The Call of the Wild*, drawn by scripts/demo/covers.py
+- `twenty-thousand-leagues-under-the-seas.jpg`: *Twenty Thousand Leagues Under the Seas* (Jules Verne), Edouard Riou (1833-1900), Alphonse Marie de Neuville (1835-1885), Jules Verne (author), Public domain, https://commons.wikimedia.org/wiki/File:Houghton_FC8_V5946_869ve_-_Verne,_frontispiece.jpg
+- `the-odyssey.jpg`: *The Odyssey*, drawn by scripts/demo/covers.py
+- `big-buck-bunny.jpg`: *Big Buck Bunny* (Blender Studio), (c) copyright Blender Foundation | peach.blender.org, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Big_buck_bunny_poster_big.jpg
+- `sintel.jpg`: *Sintel* (Blender Studio), (c) copyright Blender Foundation | durian.blender.org, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Sintel_poster.jpg
+- `tears-of-steel.jpg`: *Tears of Steel* (Blender Studio), (CC) Blender Foundation | Project Mango, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Tos-poster.png
+- `elephants-dream.jpg`: *Elephants Dream* (Blender Studio), Bassam Kurdali, Andy Goralczyk, and the Blender Foundation, CC BY 4.0, https://commons.wikimedia.org/wiki/File:ElephantsDreamPoster.jpg
+- `spring.jpg`: *Spring* (Blender Studio), Francesco Siddi, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Spring2019PillarPosterBlender.jpg
+- `cosmos-laundromat.jpg`: *Cosmos Laundromat* (Blender Studio), Andy Goralczyk and the Blender Foundation, CC BY 4.0, https://commons.wikimedia.org/wiki/File:CosmosLaundromatPoster.jpg
+- `low-tide-signals.jpg`: the invented album *Low Tide Signals*, drawn by scripts/demo/covers.py
+- `glasshouse.jpg`: the invented album *Glasshouse*, drawn by scripts/demo/covers.py
+- `night-shift-machines.jpg`: the invented album *Night Shift Machines*, drawn by scripts/demo/covers.py
+- `slow-orbit.jpg`: the invented album *Slow Orbit*, drawn by scripts/demo/covers.py
+- `fold-here.jpg`: the invented album *Fold Here*, drawn by scripts/demo/covers.py
+- `weathervane.jpg`: the invented album *Weathervane*, drawn by scripts/demo/covers.py
+- `harbour-at-dusk.svg`: the invented photo *Harbour at dusk*, drawn by scripts/demo/covers.py
+- `pine-ridge.svg`: the invented photo *Pine ridge*, drawn by scripts/demo/covers.py
+- `desert-road.svg`: the invented photo *Desert road*, drawn by scripts/demo/covers.py
+- `snow-field.svg`: the invented photo *Snow field*, drawn by scripts/demo/covers.py
+- `lake-morning.svg`: the invented photo *Lake morning*, drawn by scripts/demo/covers.py
+- `red-cliffs.svg`: the invented photo *Red cliffs*, drawn by scripts/demo/covers.py
+- `meadow.svg`: the invented photo *Meadow*, drawn by scripts/demo/covers.py
+- `fog-valley.svg`: the invented photo *Fog valley*, drawn by scripts/demo/covers.py
+- `coast-path.svg`: the invented photo *Coast path*, drawn by scripts/demo/covers.py
+- `autumn-hills.svg`: the invented photo *Autumn hills*, drawn by scripts/demo/covers.py
+- `night-sky.svg`: the invented photo *Night sky*, drawn by scripts/demo/covers.py
+- `dunes.svg`: the invented photo *Dunes*, drawn by scripts/demo/covers.py
+- `glacier.svg`: the invented photo *Glacier*, drawn by scripts/demo/covers.py
+- `olive-grove.svg`: the invented photo *Olive grove*, drawn by scripts/demo/covers.py

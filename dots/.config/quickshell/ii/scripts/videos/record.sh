@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+
+CONFIG_FILE="$HOME/.config/illogical-impulse/config.json"
+JSON_PATH=".screenRecord.savePath"
+
+CUSTOM_PATH=$(jq -r "$JSON_PATH" "$CONFIG_FILE" 2>/dev/null)
+
+QUALITY=$(jq -r ".screenRecord.quality" "$HOME/.config/illogical-impulse/fork.json" 2>/dev/null) # the fork's own settings (ForkConfig)
+QUALITY="${QUALITY,,}" # an unset key reads back as "null"
+[[ -z "$QUALITY" || "$QUALITY" == "null" ]] && QUALITY="high"
+
+RECORDING_DIR=""
+
+if [[ -n "$CUSTOM_PATH" ]]; then
+    RECORDING_DIR="$CUSTOM_PATH"
+else
+    RECORDING_DIR="$HOME/Videos" # Use default path
+fi
+
+getdate() {
+    date '+%Y-%m-%d_%H.%M.%S'
+}
+getaudiooutput() {
+    # The monitor of the sink sound is currently going to -- i.e. the desktop audio. Listing
+    # every monitor instead (as this used to) returns one name per sink, and with more than one
+    # sink (speakers + a Bluetooth headset, say) wf-recorder matches that multi-name string to no
+    # node at all and silently falls back to the default *source*, which is the microphone.
+    local sink
+    sink="$(pactl get-default-sink 2>/dev/null)"
+    if [[ -z "$sink" ]]; then
+        # pactl too old for get-default-sink: the first sink is the built-in one.
+        sink="$(pactl list short sinks 2>/dev/null | head -n1 | cut -f2)"
+    fi
+    [[ -n "$sink" ]] && printf '%s.monitor\n' "$sink"
+}
+getactivemonitor() {
+    hyprctl monitors -j | jq -r '.[] | select(.focused == true) | .name'
+}
+
+mkdir -p "$RECORDING_DIR"
+cd "$RECORDING_DIR" || exit
+
+# parse --region <value> without modifying $@ so other flags like --fullscreen still work
+ARGS=("$@")
+MANUAL_REGION=""
+SOUND_FLAG=0
+FULLSCREEN_FLAG=0
+for ((i=0;i<${#ARGS[@]};i++)); do
+    if [[ "${ARGS[i]}" == "--region" ]]; then
+        if (( i+1 < ${#ARGS[@]} )); then
+            MANUAL_REGION="${ARGS[i+1]}"
+        else
+            notify-send "Recording cancelled" "No region specified for --region" -a 'Recorder' & disown
+            exit 1
+        fi
+    elif [[ "${ARGS[i]}" == "--sound" ]]; then
+        SOUND_FLAG=1
+    elif [[ "${ARGS[i]}" == "--fullscreen" ]]; then
+        FULLSCREEN_FLAG=1
+    fi
+done
+
+# Colour: the screen is sRGB, full-range RGB. Left to itself, wf-recorder writes limited-range
+# pixels into a file tagged full range (yuvj420p) with no colour matrix, so players show black as
+# dark grey and every colour washed out -- a static desktop averaged (14,32,49) on screen and
+# (27,43,58) in the recording. So the conversion is spelled out: BT.709 matrix, limited range,
+# the range every player assumes, and the same thing written into the file's tags. The transfer
+# is tagged bt709 rather than sRGB (iec61966-2-1): mpv takes an sRGB tag literally and lifts the
+# shadows again, while bt709 plays back matching the screen pixel for pixel on average.
+# bicubic rather than the fast_bilinear that swscale otherwise uses for this step: the conversion,
+# not the encoder, is where most of the sharpness went.
+# -F replaces wf-recorder's filter chain; it has to name the output format itself, or the
+# conversion is handed back to the default scaler.
+#
+# Quality: wf-recorder's defaults for libx264 are speed-first (preset=superfast, tune=zerolatency,
+# crf=20); "balanced" keeps them. "high" spends CPU and disk on a low CRF. Both stay 4:2:0, which
+# halves colour resolution (coloured text on a coloured background softens) but plays everywhere.
+# "maximum" keeps full colour resolution (4:4:4, H.264 High 4:4:4): sharper coloured text, but
+# only desktop players such as mpv or VLC open it -- not phones, TVs, most browsers or sites.
+# Measured at 2560x1440 against a screenshot, as mpv shows it: the old pipeline 19.1 dB,
+# high 39.6 dB, maximum 42.2 dB.
+PIXEL_FORMAT=yuv420p
+[[ "$QUALITY" == "maximum" ]] && PIXEL_FORMAT=yuv444p
+CODEC_ARGS=(-F "scale=flags=bicubic:src_range=1:dst_range=0:out_color_matrix=bt709,format=$PIXEL_FORMAT"
+            -p colorspace=bt709 -p color_primaries=bt709 -p color_trc=bt709 -p color_range=tv)
+if [[ "$QUALITY" == "high" || "$QUALITY" == "maximum" ]]; then
+    CODEC_ARGS+=(-c libx264 -p preset=veryfast -p tune=film -p crf=14)
+fi
+
+if pgrep wf-recorder > /dev/null; then
+    notify-send "Recording Stopped" "Stopped" -a 'Recorder' &
+    pkill wf-recorder &
+else
+    if [[ $FULLSCREEN_FLAG -eq 1 ]]; then
+        notify-send "Starting recording" 'recording_'"$(getdate)"'.mp4' -a 'Recorder' & disown
+        if [[ $SOUND_FLAG -eq 1 ]]; then
+            wf-recorder "${CODEC_ARGS[@]}" -o "$(getactivemonitor)" --pixel-format "$PIXEL_FORMAT" -f './recording_'"$(getdate)"'.mp4' -t --audio="$(getaudiooutput)"
+        else
+            wf-recorder "${CODEC_ARGS[@]}" -o "$(getactivemonitor)" --pixel-format "$PIXEL_FORMAT" -f './recording_'"$(getdate)"'.mp4' -t
+        fi
+    else
+        # If a manual region was provided via --region, use it; otherwise run slurp as before.
+        if [[ -n "$MANUAL_REGION" ]]; then
+            region="$MANUAL_REGION"
+        else
+            if ! region="$(slurp 2>&1)"; then
+                notify-send "Recording cancelled" "Selection was cancelled" -a 'Recorder' & disown
+                exit 1
+            fi
+        fi
+
+        notify-send "Starting recording" 'recording_'"$(getdate)"'.mp4' -a 'Recorder' & disown
+        if [[ $SOUND_FLAG -eq 1 ]]; then
+            wf-recorder "${CODEC_ARGS[@]}" --pixel-format "$PIXEL_FORMAT" -f './recording_'"$(getdate)"'.mp4' -t --geometry "$region" --audio="$(getaudiooutput)"
+        else
+            wf-recorder "${CODEC_ARGS[@]}" --pixel-format "$PIXEL_FORMAT" -f './recording_'"$(getdate)"'.mp4' -t --geometry "$region"
+        fi
+    fi
+fi

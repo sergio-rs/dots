@@ -1,0 +1,79 @@
+warm sidebarTab open read
+warm sidebarTab open music
+warm demo click section-albums
+warm demo click albumsAll
+warm demo click section-sets
+warm sidebarTab open watch
+
+to 130 25 300
+wait 900
+mark open
+click
+wait 1300
+to 132 775 600
+mark filter
+click
+wait 700
+to 227 312 550
+mark book
+click
+wait 1200
+to 247 279 350
+mark reader
+click
+wait 1100
+to 560 700 500
+mark turn
+click
+wait 700
+click
+wait 800
+to 270 80 700
+mark music
+click
+wait 1000
+to 285 211 400
+mark albums
+click
+wait 700
+to 372 640 450
+scroll 1
+wait 220
+scroll 1
+wait 220
+scroll 1
+wait 600
+to 460 211 500
+mark songs
+click
+wait 900
+to 629 211 350
+mark sets
+click
+wait 1200
+to 167 80 600
+mark watch
+click
+wait 1100
+to 300 375 550
+mark series
+click
+wait 1300
+to 71 423 450
+mark season
+click
+wait 900
+to 40 131 450
+mark back
+click
+wait 800
+to 200 437 500
+mark film
+click
+wait 1000
+to 196 274 350
+mark play
+click
+wait 4200
+mark filmend
+wait 300

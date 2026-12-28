@@ -1,0 +1,16 @@
+groups=(illogical-impulse)
+pkgname=illogical-impulse-basic
+pkgver=1.0
+pkgrel=4
+pkgdesc='Illogical Impulse Basic Dependencies'
+arch=(any)
+license=(None)
+depends=(
+  bc
+  coreutils
+  cliphist
+  curl
+  ripgrep
+  jq
+  xdg-user-dirs
+)

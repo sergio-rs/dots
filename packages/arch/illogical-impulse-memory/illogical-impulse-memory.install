@@ -1,0 +1,26 @@
+# The swap and earlyoom start with the package and stop with it, with no restart. Where systemd isn't
+# running (a system being installed from outside) only what the next boot needs is done.
+running() {
+  [ -d /run/systemd/system ]
+}
+
+post_install() {
+  systemctl enable earlyoom.service
+  running || return 0
+  systemctl daemon-reload # the generator makes zram0's units
+  systemctl start dev-zram0.swap # with the service that sets the device up; on before earlyoom reads it
+  systemctl restart earlyoom.service # one already running takes the options here
+}
+
+post_upgrade() {
+  running || return 0
+  systemctl daemon-reload
+  systemctl try-restart earlyoom.service # zram0 takes a changed size at the next boot
+}
+
+# The sysctl values and zswap stay as they are until the next boot.
+pre_remove() {
+  systemctl disable earlyoom.service
+  running || return 0
+  systemctl stop earlyoom.service dev-zram0.swap systemd-zram-setup@zram0.service
+}

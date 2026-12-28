@@ -1,0 +1,71 @@
+# Publishes a release: runs the tests on the default branch's newest commit, then tags it, moves
+# `stable` to it and writes the release, with the merged pull requests as its notes. `stable` is what
+# the README clones and `dots update` follows, so nobody gets a change before it's in a release.
+#
+#   gh workflow run release.yml -f version=v1.0.0
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version, as v1.0.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  check:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: The version is newer than the last one, from the default branch, ahead of stable
+        env:
+          VERSION: ${{ inputs.version }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ $GITHUB_REF == "refs/heads/$DEFAULT" ]] || fail "Run it from $DEFAULT, not $GITHUB_REF_NAME"
+          [[ $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "$VERSION isn't a version like v1.0.0"
+          last=$(git tag --list 'v[0-9]*' | sort -V | tail -1)
+          newest=$(printf '%s\n' "$last" "$VERSION" | sort -V | tail -1)
+          [[ $VERSION != "$last" && $VERSION == "$newest" ]] || fail "$VERSION isn't newer than $last"
+          if git rev-parse -q --verify origin/stable; then
+            git merge-base --is-ancestor origin/stable HEAD || fail "stable has commits $DEFAULT doesn't"
+          fi
+
+  tests:
+    needs: check
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  publish:
+    needs: tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Tag the tested commit and move stable to it, both or neither
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          git tag "$VERSION"
+          git push --atomic origin "refs/tags/$VERSION" HEAD:refs/heads/stable
+      - name: Write the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: gh release create "$VERSION" --verify-tag --generate-notes --title "$VERSION"

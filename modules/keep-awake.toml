@@ -1,0 +1,11 @@
+title = "Keep awake"
+icon = "☕"
+tagline = "The screen stays on while you need it, and locks when you don't"
+summary = "Locks and sleeps when you step away, and stays awake on demand or while coding agents work (the Now popup and the right sidebar)."
+group = "Your desktop"
+on = "fork:modules.keepAwake"
+packages = ["hypridle"]
+
+[[files]]
+path = ".config/hypr/hypridle.conf"
+mode = "soft-backup"

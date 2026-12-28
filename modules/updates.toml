@@ -1,0 +1,7 @@
+title = "Updates"
+icon = "📦"
+tagline = "The Arch and AUR updates waiting, with the kernel and drivers flagged"
+summary = "The bar's Updates pill: the packages waiting, from Arch and the AUR, with the kernel and drivers flagged."
+group = "For developers"
+on = "fork:bar.updates.enable"
+packages = ["pacman-contrib", "yay"]

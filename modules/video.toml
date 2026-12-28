@@ -1,0 +1,12 @@
+title = "Video player"
+icon = "🎞️"
+tagline = "A fast player (mpv) that can cut a clip or save a frame"
+summary = "mpv with the fork's scripts: cut a clip, save a frame, like a video. Also the player of the video-wall layouts."
+group = "Your desktop"
+on = "fork:modules.videoPlayer"
+packages = ["mpv"]
+
+[[files]]
+path = ".config/mpv"
+mode = "sync"
+except = ["local.conf"]  # yours: mpv.conf reads it last

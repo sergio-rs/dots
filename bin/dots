@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""dots, the fork's installer: bin/dots -h."""
+import os
+import sys
+from pathlib import Path
+
+if sys.version_info < (3, 11):
+    sys.exit("dots needs Python 3.11 or newer: sudo pacman -S --needed python")
+sys.dont_write_bytecode = True  # doctor writes nothing, not even __pycache__ beside its code
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from cli.main import main  # noqa: E402
+
+if __name__ == "__main__":
+    try:
+        code = main()
+        sys.stdout.flush()
+    except BrokenPipeError:  # the reader went away, as in | head: not an error
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        code = 0
+    sys.exit(code)

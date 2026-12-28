@@ -1,0 +1,8 @@
+{
+  "live": {
+    "links": [
+      {"link": "~/.config/quickshell/ii", "source": "dots/.config/quickshell/ii"}
+    ],
+    "restart": "bin/dots restart"
+  }
+}

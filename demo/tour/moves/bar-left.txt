@@ -1,0 +1,47 @@
+warm sidebarTab open read
+warm sidebarTab open watch
+warm sidebarTab open photos
+warm sidebarTab open documents
+warm sidebarTab open home
+
+to 700 420 300
+mark lstart
+to 130 25 850
+mark pread
+wait 1150
+to 172 25 340
+mark pwatch
+wait 800
+to 214 25 340
+mark pmusic
+wait 800
+to 256 25 340
+mark pphotos
+wait 800
+to 305 25 340
+mark pdocs
+wait 800
+to 353 25 340
+mark phome
+wait 800
+to 411 25 340
+mark pserver
+wait 800
+mark lend
+to 130 25 700
+mark open
+click
+wait 1300
+to 167 80 600
+click
+wait 1000
+to 200 437 500
+mark film
+click
+wait 1000
+to 196 274 350
+mark play
+click
+wait 4500
+mark filmend
+wait 200

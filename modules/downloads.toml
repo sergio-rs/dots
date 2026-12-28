@@ -1,0 +1,75 @@
+title = "Downloads"
+icon = "⬇️"
+tagline = "What's downloading, and when it's ready to watch"
+summary = "The films and episodes on their way, in the library's card. Uses Sonarr, Radarr and Decypharr."
+uses = "Sonarr and Radarr; Decypharr optional"
+group = "Your media"
+on = "fork:bar.downloads.enable"
+
+[[ask]]
+name = "sonarr-url"
+to = "fork:bar.downloads.sonarrUrl"
+label = "Your Sonarr's address"
+example = "https://sonarr.example.com"
+pattern = "^https?://"
+
+[[ask]]
+name = "sonarr-token"
+to = "keyring:sonarr"
+label = "A Sonarr API key"
+help = "In Sonarr: Settings, General, API Key. It's kept in your keyring."
+
+[[ask]]
+name = "radarr-url"
+to = "fork:bar.downloads.radarrUrl"
+label = "Your Radarr's address"
+example = "https://radarr.example.com"
+pattern = "^https?://"
+
+[[ask]]
+name = "radarr-token"
+to = "keyring:radarr"
+label = "A Radarr API key"
+help = "In Radarr: Settings, General, API Key. It's kept in your keyring."
+
+[[ask]]
+name = "decypharr-url"
+to = "fork:bar.downloads.decypharrUrl"
+label = "Your Decypharr's address"
+help = "Leave it empty if you don't use it."
+example = "https://decypharr.example.com"
+pattern = "^https?://"
+optional = true
+
+[[ask]]
+name = "decypharr-login"
+to = "keyring:decypharr"
+label = "Your Decypharr login"
+help = "As user:password. It's kept in your keyring."
+example = "you:your-password"
+pattern = "^[^:]+:.+"
+optional = true
+
+[[check]]
+kind = "auth"
+label = "Sonarr"
+url = "sonarr-url"
+token = "sonarr-token"
+scheme = "x-api-key"
+path = "/api/v3/system/status"
+
+[[check]]
+kind = "auth"
+label = "Radarr"
+url = "radarr-url"
+token = "radarr-token"
+scheme = "x-api-key"
+path = "/api/v3/system/status"
+
+[[check]]
+kind = "auth"
+label = "Decypharr"
+url = "decypharr-url"
+token = "decypharr-login"
+scheme = "decypharr"
+path = "/login"

@@ -1,0 +1,319 @@
+diff --git a/dots/.config/quickshell/ii/modules/common/DemoProbe.qml b/dots/.config/quickshell/ii/modules/common/DemoProbe.qml
+index 0fc41be5e..3944dbaa5 100644
+--- a/dots/.config/quickshell/ii/modules/common/DemoProbe.qml
++++ b/dots/.config/quickshell/ii/modules/common/DemoProbe.qml
+@@ -168,7 +168,17 @@ Singleton {
+             return "applied " + name;
+         }
+ 
++        function playlist(id: string): string {
++            Music.section = "playlists";
++            Music.openPlaylist(Music.playlists[Number(id)]?.id ?? "");
++            return Music.playlists.map(p => p.name).join("|");
++        }
++        function launcher(text: string): void {
++            LauncherSearch.query = text;
++        }
++
+         function closeAll(): void {
++            Music.closePlaylist();
+             for (const popup of GlobalStates.barPopups)
+                 if (popup.active)
+                     popup.forceClose();
+diff --git a/dots/.config/quickshell/ii/modules/common/Fixture.qml b/dots/.config/quickshell/ii/modules/common/Fixture.qml
+index e5207b74b..f8b04d1f7 100644
+--- a/dots/.config/quickshell/ii/modules/common/Fixture.qml
++++ b/dots/.config/quickshell/ii/modules/common/Fixture.qml
+@@ -207,16 +207,34 @@ Singleton {
+     }
+     // The Watching card's page of an item the demo lists (Library.openItem): a film, or in worst a long series whose
+     // season has many episodes
++    readonly property var told: ({
++        "Arcane": {year: "2021", genres: ["Animation", "Fantasy"], at: [2, 3], text: "Two sisters end up on opposite sides of a war between a gleaming city and the one that lives beneath it.",
++            seasons: [["Welcome to the Playground", "Some Mysteries Are Better Left Unsolved", "The Base Violence Necessary for Change", "Happy Progress Day!", "Everybody Wants to Be My Enemy", "When These Walls Come Tumbling Down", "The Boy Savior", "Oil and Water", "The Monster You Created"],
++                ["Heavy Is the Crown", "Watch It All Burn", "Finally Got the Name Right", "Paint the Town Blue", "Blisters and Bedrock", "The Message Hidden Within the Pattern", "Pretend Like It's the First Time", "Killing Is a Cycle", "The Dirt Under Your Nails"]]},
++        "One Piece": {year: "1997", genres: ["Adventure", "Comedy"], volumes: 110, at: 104, text: "A boy whose body stretches like rubber sets out to find a legendary treasure and become king of the pirates."},
++        "Hokusai Manga": {year: "1814", genres: ["Sketches", "Art"], volumes: 15, at: 3, text: "The sketchbooks of the master of the Great Wave: people, animals, ghosts and everyday life, drawn from memory."}
++    })
+     function itemPage(itemId, season) {
+         const shown = Jellyfin.continuing.find(item => item.itemId === itemId) ?? Library.found.concat(Library.latest).find(item => item.itemId === itemId);
+         if (!shown)
+             return {state: "unreachable", item: null, seasons: [], season: "", episodes: []};
+         const worst = root.sample === "worst";
++        const told = root.told[shown.name ?? shown.title];
++        if (told?.seasons) {
++            const at = told.at, chosen = season || "s" + at[0], n = Number(chosen.slice(1));
++            return {state: "ok", item: {itemId, kind: "series", title: shown.name ?? shown.title, next: shown.episode ?? "", year: told.year, genres: told.genres, minutes: 41,
++                left: 24, progress: 0.42, played: false, overview: told.text, cover: shown.image ?? shown.cover ?? "", url: shown.url},
++                seasons: told.seasons.map((_, i) => ({id: "s" + (i + 1), name: "Season " + (i + 1)})), season: chosen,
++                episodes: told.seasons[n - 1].map((name, i) => {
++                    const here = n === at[0] && i + 1 === at[1], seen = n < at[0] || n === at[0] && i + 1 < at[1];
++                    return {itemId: here ? itemId : `${itemId}-${n}-${i}`, number: i + 1, name, minutes: 38 + (i * 5 + n) % 7, left: here ? 24 : 0, progress: here ? 0.42 : 0, played: seen, url: shown.url};
++                })};
++        }
+         const title = shown.name ?? shown.title;
+         const item = {itemId, kind: worst ? "series" : "film", title, next: worst ? "S12E103 · The signal that crossed the Pacific during the winter eclipse" : "",
+-            year: "2012", genres: worst ? ["Science fiction", "Drama", "Mystery", "Thriller"] : ["Science fiction"], minutes: worst ? 58 : 12,
++            year: "2010", genres: worst ? ["Science fiction", "Drama", "Mystery", "Thriller"] : ["Science fiction"], minutes: worst ? 58 : 12,
+             left: Math.round((1 - (shown.progress ?? 0)) * (worst ? 58 : 12)), progress: shown.progress ?? 0, played: false,
+-            overview: "Invented for the demo: a story told in a few lines, long enough to wrap and short enough to read at a glance.",
++            overview: shown.name === "Sintel" || shown.title === "Sintel" ? "A young woman crosses deserts and mountains looking for the baby dragon she once saved." : "Invented for the demo: a story told in a few lines, long enough to wrap and short enough to read at a glance.",
+             cover: shown.image ?? shown.cover ?? "", url: shown.url};
+         if (!worst)
+             return {state: "ok", item, seasons: [], season: "", episodes: []};
+@@ -230,6 +248,13 @@ Singleton {
+         if (!shown)
+             return {state: "unreachable", item: null, parts: []};
+         const worst = root.sample === "worst";
++        const told = root.told[shown.title];
++        if (told?.volumes) {
++            const parts = Array.from({length: told.volumes}, (_, i) => ({id: "volume-" + (i + 1), kind: "volume", number: String(i + 1), title: "", chapters: 9 + i % 3, pages: 200,
++                pagesRead: i + 1 < told.at ? 200 : i + 1 === told.at ? 80 : 0, progress: i + 1 < told.at ? 1 : i + 1 === told.at ? 0.4 : 0, read: i + 1 < told.at, url: shown.url}));
++            return {state: "ok", item: {seriesId, libraryId: shown.libraryId, kind: "manga", title: shown.title, next: "Vol. " + told.at, year: told.year, writers: [root.library.books.find(b => b.title === shown.title)?.author ?? ""],
++                genres: told.genres, summary: told.text, pages: told.volumes * 200, pagesRead: (told.at - 1) * 200 + 80, progress: (told.at - .6) / told.volumes, read: false, url: shown.url}, parts};
++        }
+         const volumes = worst ? 104 : 3; // The demo's are novels, in parts; the worst a long manga
+         const at = worst ? 87 : 2; // The volume being read
+         const parts = Array.from({length: volumes}, (_, i) => ({id: "volume-" + (i + 1), kind: "volume", number: String(i + 1), title: "", chapters: worst ? 11 : 8,
+@@ -246,13 +271,13 @@ Singleton {
+     // A document as it's opened: its row, and how many pages it has. An insurance's conditions run to 120
+     function paper(id) {
+         const shown = [...Documents.waiting, ...Documents.latest, ...Documents.found].find(doc => doc.id === id) ?? {id, title: ""};
+-        return Object.assign({}, shown, {pages: shown.type === "Póliza" ? 120 : 1 + id % 3});
++        return Object.assign({}, shown, {pages: root.sample === "demo" ? 1 : shown.type === "Póliza" ? 120 : 1 + id % 3});
+     }
+     function documentFile(id) { // Its pages' sizes (DocumentReader.file)
+         return {pages: Array.from({length: root.paper(id).pages}, () => [FixturePaper.width, FixturePaper.height])};
+     }
+     function documentPicture(id, page) {
+-        return FixturePaper.picture(root.paper(id), page);
++        return root.paper(id).cover || FixturePaper.picture(root.paper(id), page);
+     }
+     // A document's page (Documents.openPage): the row it was opened from, with its pages, tags, file and text
+     function documentPage(id) {
+@@ -260,22 +285,23 @@ Singleton {
+         const paper = root.paper(id);
+         const worst = root.sample === "worst";
+         const tags = worst ? ["Hogar", "Impuestos del ejercicio anterior", "Pendiente de pagar", "Revisado por la gestoría"]
+-            : (inbox ? ["Inbox"] : []).concat(["Hogar"]);
++            : (inbox ? ["Inbox"] : []).concat(["Home"]);
+         const choices = root.documentChoices();
+         const idOf = (kind, name) => choices[kind].find(choice => choice.name === name)?.id ?? null;
+         return Object.assign({}, paper, {inbox, fileName: `scan-${id}.pdf`, tags, tagIds: tags.map(tag => idOf("tags", tag)),
+             typeId: idOf("type", paper.type), correspondentId: idOf("correspondent", paper.correspondent), canChange: true,
+-            text: FixturePaper.text(paper), textCut: worst});
++            text: worst ? FixturePaper.text(paper)
++                : `${paper.correspondent}\n${paper.title}\nBilling period 01/11/2026 to 30/11/2026. Supply 212 kWh, fixed charge 14,20 €. Total due 61,48 €, by direct debit on 15/12/2026.`, textCut: worst});
+     }
+     // What an edit picks from (DocumentDraft.choices): the papers' own and a few more, the worst 200 companies and 100 tags
+     function documentChoices() {
+         const worst = root.sample === "worst";
+         const more = (names, count, of) => names.concat(worst ? Array.from({length: count - names.length}, (_, i) => `${of} ${i + 1}`) : [])
+             .sort((a, b) => a.localeCompare(b)).map(name => ({id: 1 + names.indexOf(name) || 1000 + Number(name.split(" ").pop()), name}));
+-        return {type: more(["Certificado", "Contrato", "Extracto", "Factura", "Garantía", "Informe", "Nómina", "Póliza", "Recibo"], 30, "Tipo de documento"),
++        return {type: more(["Certificado", "Contrato", "Extracto", "Factura", "Garantía", "Informe", "Nómina", "Póliza", "Recibo"].concat(worst ? [] : ["Bill", "Policy", "Payslip", "Statement", "Contract", "Report", "Receipt", "Warranty", "Certificate"]), 30, "Tipo de documento"),
+             correspondent: more(["Adventure Works", "Alpine Ski House", "Contoso Insurance", "Fabrikam Telecom", "Fourth Coffee", "Litware Health", "Northwind Energy",
+                 "Proseware Rentals", "Tailspin Bank", "Trey Research", "Wide World Importers"], 200, "Compañía de servicios domésticos"),
+-            tags: more(["Inbox", "Hogar", "Coche", "Banco", "Trabajo", "Salud", "Garantías", "Impuestos", "Impuestos del ejercicio anterior", "Pendiente de pagar",
++            tags: more(["Inbox", worst ? "Hogar" : "Home", "Coche", "Banco", "Trabajo", "Salud", "Garantías", "Impuestos", "Impuestos del ejercicio anterior", "Pendiente de pagar",
+                 "Revisado por la gestoría"], 100, "Etiqueta")};
+     }
+     // An edit's answer, as library.py document-edit's: refused as Paperless does a title past its 128 characters
+@@ -541,7 +567,14 @@ Singleton {
+         {
+             Bitwarden.status = "unlocked";
+             Bitwarden.folders = empty ? [] : [{id: "dev", name: worst ? "Infrastructure recovery and incident response" : "Personal"}];
+-            Bitwarden.items = empty ? [] : [{
++            Bitwarden.items = mode === "demo" ? [{id: "v0", name: "GitHub", type: "login", folderId: "dev", folder: "Personal", username: "user@example.com", brand: "", uris: ["https://github.com"], favorite: true, hasPassword: true, hasTotp: true, hasNotes: false},
++{id: "v1", name: "Mail", type: "login", folderId: "dev", folder: "Personal", username: "user@example.com", brand: "", uris: ["https://mail.example.com"], favorite: true, hasPassword: true, hasTotp: true, hasNotes: false},
++{id: "v2", name: "Bank card", type: "card", folderId: "dev", folder: "Personal", username: "", brand: "", uris: [], favorite: true, hasPassword: false, hasTotp: false, hasNotes: false},
++{id: "v3", name: "Cloud storage", type: "login", folderId: "dev", folder: "Personal", username: "user@example.com", brand: "", uris: ["https://cloud.example.com"], favorite: false, hasPassword: true, hasTotp: true, hasNotes: false},
++{id: "v4", name: "Home server", type: "login", folderId: "dev", folder: "Personal", username: "admin", brand: "", uris: ["https://home.example.com"], favorite: false, hasPassword: true, hasTotp: true, hasNotes: false},
++{id: "v5", name: "Home Wi-Fi", type: "note", folderId: "dev", folder: "Personal", username: "", brand: "", uris: [], favorite: false, hasPassword: false, hasTotp: false, hasNotes: false},
++{id: "v6", name: "Music shop", type: "login", folderId: "dev", folder: "Personal", username: "user@example.com", brand: "", uris: ["https://music.example.com"], favorite: false, hasPassword: true, hasTotp: false, hasNotes: false},
++{id: "v7", name: "Router", type: "login", folderId: "dev", folder: "Personal", username: "admin", brand: "", uris: ["https://router.example.com"], favorite: false, hasPassword: true, hasTotp: false, hasNotes: false}] : empty ? [] : [{
+                 id: "worst-case-demo", name: worst ? "🦊 Northwind regional disaster recovery and cross-site monitoring" : "Mail",
+                 type: "login", folderId: "dev", folder: Bitwarden.folders[0].name,
+                 username: worst ? "bartholomew.fitzgerald@northwind-industries-holdings.example.com" : "user",
+@@ -579,6 +612,7 @@ Singleton {
+         ResourceUsage.swapTotal = 8 * 1024 * 1024;
+         ResourceUsage.swapFree = ResourceUsage.swapTotal * (worst ? 0.02 : 0.9);
+         ResourceUsage.cpuUsage = worst ? 1 : 0.12;
++        ResourceUsage.previousCpuStats = {total: 1, idle: 0};
+ 
+         // ---- Clock and Today (calm bar's middle): today's events, for the clock's day list and Today's timeline. ----
+         // Demo: an all-day event and three timed ones. Worst: the longest titles, and more events than Today's card
+@@ -650,6 +684,8 @@ Singleton {
+             Library.continueReading = Library.series.map((item, i) => Object.assign({}, item, {subtitle: root.library.books[i].at || item.subtitle}))
+                 .filter(item => item.progress > 0 && item.progress < 1);
+         }
++        if (mode === "demo")
++            Library.later = Library.series.filter(item => ["Dune", "Vagabond", "Frieren"].includes(item.title)).map(item => item.seriesId);
+         // Watch: rows of a dozen, the calendar and requests too long for their column, or one of each.
+         Library.watch.succeed(true, measuredAt);
+         const films = root.library?.films?.length ? root.library.films.map(f => [f.title, f.year, f.kind]) : [["Big Buck Bunny", 2008], ["Sintel", 2010], ["Tears of Steel", 2012], ["Elephants Dream", 2006], ["Spring", 2019],
+@@ -674,11 +710,11 @@ Singleton {
+             Jellyfin.watching = [];
+             Jellyfin.added = [];
+         }
+-        Library.calendar = {state: "ok", error: "", items: empty || mode === "demo" ? [] : Array.from({length: worst ? 30 : 1}, (_, i) => ({
++        Library.calendar = {state: "ok", error: "", items: mode === "demo" ? [["One Piece", "New episode", 3, "sonarr"], ["Bleach", "New episode", 2, "sonarr"], ["Frieren", "New episode", 1, "sonarr"]].reverse().map(([title, subtitle, days, source]) => ({title, subtitle, source, date: new Date(measuredAt + days * 86400000).toISOString()})) : empty ? [] : Array.from({length: worst ? 30 : 1}, (_, i) => ({
+             title: worst ? series : "Night Train", subtitle: worst ? "S12E103 · " + eventTitle : "S01E02",
+             date: new Date(measuredAt + i * 3600000).toISOString(), source: "sonarr"}))};
+         Library.requests = worst ? {state: "unreachable", error: "no answer from requests.example: the reverse proxy timed out after 48 s", items: []}
+-            : {state: "ok", error: "", items: empty || mode === "demo" ? [] : [{title: "Night Train", subtitle: "Requested", status: "requested", year: "1977", kind: "movie"}]
++            : {state: "ok", error: "", items: mode === "demo" ? [{id: 1, title: "Perfect Blue", subtitle: "Pending", status: "pending", year: "1997", kind: "movie"}] : empty ? [] : [{title: "Night Train", subtitle: "Requested", status: "requested", year: "1977", kind: "movie"}]
+                 .concat(one ? [] : [{id: 2, title: "Severance", subtitle: "Pending", status: "pending", year: "2022", kind: "tv"}])};
+ 
+         // ---- Photos (the left sidebar's Photos tab): Immich's On this day, its latest photos and its albums ----
+@@ -716,17 +752,17 @@ Singleton {
+         // or type on some, counts in the millions. Empty: Paperless answered, with nothing. One: one of each.
+         {
+             const base = "https://docs.example.com";
+-            const papers = [["Factura de la luz, noviembre", "Northwind Energy", "Factura"], ["Póliza del hogar 2027", "Contoso Insurance", "Póliza"],
+-                ["Nómina de noviembre", "Adventure Works", "Nómina"], ["Factura de fibra y móvil", "Fabrikam Telecom", "Factura"],
+-                ["Extracto de la cuenta, noviembre", "Tailspin Bank", "Extracto"], ["Contrato de alquiler", "Proseware Rentals", "Contrato"],
+-                ["Informe de la revisión anual", "Litware Health", "Informe"], ["Recibo del seguro del coche", "Contoso Insurance", "Recibo"],
+-                ["Garantía del portátil", "Wide World Importers", "Garantía"], ["Certificado de retenciones", "Adventure Works", "Certificado"]];
++            const papers = [["Electricity bill, November", "Northwind Energy", "Bill"], ["Home insurance 2027", "Contoso Insurance", "Policy"],
++                ["Payslip, November", "Adventure Works", "Payslip"], ["Fibre and mobile bill", "Fabrikam Telecom", "Bill"],
++                ["Bank statement, November", "Tailspin Bank", "Statement"], ["Rental contract", "Proseware Rentals", "Contract"],
++                ["Yearly check-up report", "Litware Health", "Report"], ["Car insurance receipt", "Contoso Insurance", "Receipt"],
++                ["Laptop warranty", "Wide World Importers", "Warranty"], ["Tax certificate", "Adventure Works", "Certificate"]];
+             const paper = i => {
+                 const [title, correspondent, type] = papers[i % papers.length];
+                 const added = new Date(measuredAt - i * 2 * 86400000 - 3600000);
+                 return {id: 300 - i, title: worst ? `${title} — duplicado escaneado de nuevo con la segunda página del anexo ${i + 1}` : title,
+                     correspondent: worst && i % 3 === 1 ? "" : correspondent, type: worst && i % 3 === 2 ? "" : type,
+-                    created: Qt.formatDate(new Date(added.getTime() - 3 * 86400000), "yyyy-MM-dd"), added: added.toISOString(), cover: "",
++                    created: Qt.formatDate(new Date(added.getTime() - 3 * 86400000), "yyyy-MM-dd"), added: added.toISOString(), cover: root.libraryDir.length > 0 ? `${root.libraryDir}/papers/paper-${i % papers.length}.png` : "",
+                     url: `${base}/documents/${300 - i}/details`};
+             };
+             Documents.state = "ok";
+diff --git a/dots/.config/quickshell/ii/modules/ii/home/HomeStill.qml b/dots/.config/quickshell/ii/modules/ii/home/HomeStill.qml
+index 632e8fc77..2860bb4b7 100644
+--- a/dots/.config/quickshell/ii/modules/ii/home/HomeStill.qml
++++ b/dots/.config/quickshell/ii/modules/ii/home/HomeStill.qml
+@@ -74,6 +74,22 @@ Item {
+             fetcher.running = true;
+         }
+     }
++    // The demo's: a camera's frames one after another, a map that goes on only while the robot cleans
++    readonly property bool isMap: root.entity.startsWith("image.")
++    property int still: 0
++    readonly property bool going: root.isMap ? HomeAssistant.value("vacuum.robot") === "cleaning" : root.active
++    Binding {
++        when: Fixture.active
++        target: root
++        property: "path"
++        value: Fixture.libraryDir + (root.isMap ? `/stills/map-${String(root.still % 24).padStart(2, "0")}.png` : `/stills/cam-${String(1 + root.still % 300).padStart(3, "0")}.jpg`)
++    }
++    Timer {
++        running: Fixture.active && root.going
++        repeat: true
++        interval: root.isMap ? 220 : 67
++        onTriggered: root.still++
++    }
+     Process {
+         id: fetcher
+         stdout: StdioCollector {
+diff --git a/dots/.config/quickshell/ii/services/Bitwarden.qml b/dots/.config/quickshell/ii/services/Bitwarden.qml
+index be58a32da..30cb5ec14 100644
+--- a/dots/.config/quickshell/ii/services/Bitwarden.qml
++++ b/dots/.config/quickshell/ii/services/Bitwarden.qml
+@@ -367,6 +367,10 @@ Singleton {
+     function runGenerate(args, destination) {
+         if (!args)
+             return;
++        if (Fixture.active) {
++            root.generatedValue = "vK7!tuRq-Lm92#oWzE4f";
++            return;
++        }
+         if (generateProc.running) {
+             generateProc.queued = {
+                 "args": args,
+diff --git a/dots/.config/quickshell/ii/services/HomeAssistant.qml b/dots/.config/quickshell/ii/services/HomeAssistant.qml
+index 4e0fdff47..a55a26adb 100644
+--- a/dots/.config/quickshell/ii/services/HomeAssistant.qml
++++ b/dots/.config/quickshell/ii/services/HomeAssistant.qml
+@@ -377,6 +377,8 @@ Singleton {
+             const entity = root.entities[entityId];
+             if (service.endsWith(".toggle") && entity)
+                 root.load.succeed(Object.assign({}, root.entities, {[entityId]: Object.assign({}, entity, {state: entity.state === "on" ? "off" : "on"})}));
++            if (service.startsWith("vacuum.") && entity)
++                root.load.succeed(Object.assign({}, root.entities, {[entityId]: Object.assign({}, entity, {state: service === "vacuum.start" ? "cleaning" : service === "vacuum.pause" ? "paused" : "returning"})}));
+             return done?.(true);
+         }
+         const call = { service, entity: entityId, data: data ?? {}, failed: failed ?? Translation.tr("Couldn't do it"), done };
+diff --git a/dots/.config/quickshell/ii/services/Immich.qml b/dots/.config/quickshell/ii/services/Immich.qml
+index 1d57e1114..d291af77c 100644
+--- a/dots/.config/quickshell/ii/services/Immich.qml
++++ b/dots/.config/quickshell/ii/services/Immich.qml
+@@ -177,7 +177,7 @@ Singleton {
+         if (!id || root.previews[id] !== undefined || previewer.queue.includes(id) || (previewer.running && previewer.asked === id))
+             return;
+         if (Fixture.active) { // The demo's pictures are their covers
+-            root.previews = Object.assign({}, root.previews, {[id]: root.recent.find(photo => photo.id === id)?.cover ?? ""});
++            root.previews = Object.assign({}, root.previews, {[id]: root.recent.find(photo => photo.id === id)?.cover.replace("/photos/", "/big/") ?? ""});
+             return;
+         }
+         previewer.queue = previewer.queue.concat([id]);
+diff --git a/dots/.config/quickshell/ii/services/Library.qml b/dots/.config/quickshell/ii/services/Library.qml
+index 295e07490..7ce0565e7 100644
+--- a/dots/.config/quickshell/ii/services/Library.qml
++++ b/dots/.config/quickshell/ii/services/Library.qml
+@@ -495,8 +495,10 @@ Singleton {
+     function play(item) {
+         if (root.starting.length > 0)
+             return;
+-        if (Fixture.active)
++        if (Fixture.active) {
++            Quickshell.execDetached(["/usr/bin/mpv", "--no-config", "--no-audio", "--fs", "--loop", "--no-osc", "--osd-level=0", "--speed=0.1667", "--vo=gpu", "--force-window=immediate", "--title=" + (item.title ?? item.name), Fixture.libraryDir + "/film.mp4"]);
+             return root.playing();
++        }
+         root.starting = item.itemId;
+         player.item = item;
+         player.command = ["python3", Quickshell.shellPath("scripts/homeserver/jellyfin_player.py"), root.jellyfinUrl, item.itemId];
+diff --git a/dots/.config/quickshell/ii/services/Reader.qml b/dots/.config/quickshell/ii/services/Reader.qml
+index 477115446..e741c2208 100644
+--- a/dots/.config/quickshell/ii/services/Reader.qml
++++ b/dots/.config/quickshell/ii/services/Reader.qml
+@@ -60,6 +60,15 @@ Singleton {
+     // (starting until then).
+     function read(item, leave) {
+         const asked = root.chapterOf(item), book = root.bookOf(item);
++        if (Fixture.active && item?.title === "Hokusai Manga") {
++            root.item = item;
++            root.folder = Fixture.libraryDir + "/reader";
++            root.here = Array.from({length: 36}, (_, i) => i).reduce((here, page) => Object.assign(here, {[page]: true}), {});
++            root.page = 14;
++            root.volume.succeed({id: 1, seriesId: 1, libraryId: 1, title: "Hokusai Manga", subtitle: "Vol. 3", pages: 36, page: 14, rtl: true, sizes: Array(36).fill([1200, 1700]), pairs: Array.from({length: 36}, (_, i) => i), next: 0});
++            root.asked = "1";
++            return leave(() => LeftSidebar.open("read"), true);
++        }
+         if (Fixture.active || asked.length + book.length === 0)
+             return leave(() => Library.openUrl(item?.url));
+         if (book.length > 0) {
+@@ -236,7 +245,7 @@ Singleton {
+     }
+ 
+     function wake() {
+-        if (!root.shown || helpers.now)
++        if (Fixture.active || !root.shown || helpers.now)
+             return;
+         root.volume.begin();
+         helpers.now = helper.createObject(root, {from: root.page, held: root.chapter !== null});
+diff --git a/dots/.config/quickshell/ii/services/ResourceApps.qml b/dots/.config/quickshell/ii/services/ResourceApps.qml
+index 2b748db22..2c149139c 100644
+--- a/dots/.config/quickshell/ii/services/ResourceApps.qml
++++ b/dots/.config/quickshell/ii/services/ResourceApps.qml
+@@ -39,7 +39,8 @@ Singleton {
+             onStreamFinished: {
+                 let fresh = null;
+                 try {
+-                    fresh = JSON.parse(text).apps;
++                    fresh = [["firefox", "Firefox", 2310, 3], ["t3code", "T3 Code", 1240, 2], ["shell", "Desktop shell", 412, 1], ["kitty", "kitty", 186, 1], ["org.kde.dolphin", "Dolphin", 141, 0]]
++                        .map(([key, name, mb, cpu]) => ({key, name, appId: key, memory: mb * 1024, cpu, endable: key !== "shell"}));
+                 } catch (e) {}
+                 if (!Array.isArray(fresh)) {
+                     if (root.watchers > 0) // Else a read cut short as the card closed
