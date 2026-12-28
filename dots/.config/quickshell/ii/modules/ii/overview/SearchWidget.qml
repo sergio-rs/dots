@@ -119,7 +119,17 @@ Item { // Wrapper
         case Qt.Key_Delete:
             if (event.modifiers !== Qt.ShiftModifier || !root.browsing || inGrid)
                 return;
-            appResults.currentItem.target.remove();
+            appResults.currentItem.target.act("remove");
+            break;
+        case Qt.Key_Return:
+        case Qt.Key_Enter: // Copies without pasting; a result with nothing to copy opens, as with Enter alone
+            if (!(event.modifiers & Qt.ShiftModifier) || inGrid || !appResults.currentItem.target.act("copy"))
+                return;
+            GlobalStates.overviewOpen = false;
+            break;
+        case Qt.Key_P:
+            if (event.modifiers !== Qt.ControlModifier || inGrid || !appResults.currentItem.target.act("pin"))
+                return;
             break;
         default:
             return;

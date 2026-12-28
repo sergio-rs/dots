@@ -391,8 +391,11 @@ Singleton {
 
         SystemInfo.username = "user"; // No invented name for the desktop's owner
         DateTime.uptime = worst ? "412d, 23h, 59m" : "2h, 14m";
-        Cliphist.entries = empty ? [] : ["3\tgit switch -c feat/garden-sensor", "2\thttps://example.com/recipes/focaccia",
-            "1\tMeet at the climbing gym at 18:30"];
+        Cliphist.found = empty ? {"entries": [], "pins": [], "held": {}} : {
+            "entries": ["3\tgit switch -c feat/garden-sensor", "2\thttps://example.com/recipes/focaccia", "1\tMeet at the climbing gym at 18:30"],
+            "pins": ["p1\tThe spare key is with the neighbour in 3B"],
+            "held": {}
+        };
         Music.state = empty ? "unreachable" : "ok";
         Music.error = "";
         root.playlists = root.playlists.map(p => p.ago === undefined ? p

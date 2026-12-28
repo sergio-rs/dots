@@ -171,7 +171,6 @@ modules/ii/overlay/notes/NotesContent.qml	import qs
 modules/ii/overlay/recorder/Recorder.qml	import qs.modules.ii.bar
 modules/ii/overlay/resources/Resources.qml	import qs
 modules/ii/overview/Overview.qml	import qs.modules.common.widgets
-modules/ii/overview/SearchWidget.qml	import qs
 modules/ii/overview/SearchWidget.qml	import qs.modules.ii.bar
 modules/ii/photoFullscreen/PhotoFullscreen.qml	import qs
 modules/ii/polkit/Polkit.qml	import qs

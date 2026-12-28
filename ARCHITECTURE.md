@@ -63,7 +63,7 @@ Documents, as an example:
 | end-4's settings | `~/.config/illogical-impulse/config.json`, through `Config` |
 | The fork's settings | `~/.config/illogical-impulse/fork.json`, through `ForkConfig` |
 | Keys and passwords | The keyring, service `illogical-impulse-bar`, an account per server, read by scripts alone. Two exceptions: Vikunja's token is in a file, and the Google Cloud key has its own entry, which `KeyringStorage` reads into the shell |
-| What the shell remembers between starts | `~/.local/state/quickshell/`, partly through `Persistent` |
+| What the shell remembers between starts | `~/.local/state/quickshell/`, partly through `Persistent`. What is pinned in the clipboard is in `~/.local/state/quickshell/user/clipboard/`, readable by its user alone |
 | Covers, thumbnails and pages, but also the notifications' history and pictures on their way to a task | `~/.cache/quickshell/` |
 
 ### Colours
@@ -90,7 +90,7 @@ under what it's mainly for: `homeserver/library.py` also serves Films, Photos an
 | Passwords and keys | `Bitwarden` `KeyringStorage` `GoogleCloud` `PolkitService` | `vault/bw.sh` `keyring/try_lookup.sh` `keyring/is_unlocked.sh` `keyring/unlock.sh` | `polkit` |
 | Coding and updates | `Github` `GithubPull` `Agents` `SystemUpdates` | `agents/pc-agents.py` | |
 | Bar and sidebars | `LeftSidebar` `TrayService` `Weather` | | `bar` `sidebarLeft` `sidebarRight` |
-| Launcher and windows | `LauncherSearch` `AppSearch` `TaskbarApps` `ShellPicker` `Emojis` `Cliphist` `HyprlandData` | | `overview` `dock` `filePicker` |
+| Launcher and windows | `LauncherSearch` `AppSearch` `TaskbarApps` `ShellPicker` `Emojis` `Cliphist` `HyprlandData` | `clipboard/clipboard.py` | `overview` `dock` `filePicker` |
 | Sound, screen, network | `Audio` `EasyEffects` `Brightness` `DisplaySize` `Hyprsunset` `HyprlandAntiFlashbangShader` `Network` `BluetoothStatus` | | `onScreenDisplay` |
 | Power and session | `Battery` `Idle` `IdleInhibit` `SessionWarnings` | | `lock` `sessionScreen` |
 | Resources and widgets over the windows | `ResourceUsage` `ResourceApps` | `resources/apps.py` | `overlay` |

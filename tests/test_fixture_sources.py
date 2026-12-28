@@ -218,7 +218,7 @@ class WithoutTheFixtureTest(FixtureSourcesHarness):
     # What each gate holds back, one per source, so an empty list above means the services were held back, not that
     # the stand-ins went unseen. (Not seen here, so not proven by this test: Homeserver's machine stream, Home
     # Assistant's history, Bitwarden's sync and Google Calendar, which need more than a fetch to start.)
-    EXPECTED = ('secret-tool lookup', 'gh api user', 'gh api graphql', 'bw status', 'cliphist list', 'whoami',
+    EXPECTED = ('secret-tool lookup', 'gh api user', 'gh api graphql', 'bw status', 'clipboard/clipboard.py', 'whoami',
                 'checkupdates', 'yay -Qua', 'open-meteo.com', 'agents/pc-agents.py',
                 'homeserver.py alerts', 'homeserver.py backrest', 'homeserver.py downloads', 'homeserver.py ha ',
                 'homeserver.py ha-still', 'homeserver.py ha-stream', 'homeserver.py jellyfin', 'homeserver.py site',

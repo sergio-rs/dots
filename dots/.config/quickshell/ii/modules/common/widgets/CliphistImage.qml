@@ -1,7 +1,6 @@
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.services
-import qs.modules.common.functions
 import Qt5Compat.GraphicalEffects
 import QtQuick
 import Quickshell
@@ -45,13 +44,18 @@ Rectangle {
     implicitHeight: imageHeight * scale
     implicitWidth: imageWidth * scale
 
-    Component.onCompleted: {
-        decodeImageProcess.running = true;
+    function load() {
+        if (Cliphist.isPinned(root.entry)) // Its content is a file already
+            root.source = Cliphist.pinFile(root.entry);
+        else
+            decodeImageProcess.running = true;
     }
+    Component.onCompleted: root.load()
+    onEntryChanged: Qt.callLater(root.load) // Pinned or unpinned while it shows: once its ID follows
 
     Process {
         id: decodeImageProcess
-        command: ["bash", "-c", `[ -f ${imageDecodeFilePath} ] || echo '${StringUtils.shellSingleQuoteEscape(root.entry)}' | ${Cliphist.cliphistBinary} decode > '${imageDecodeFilePath}'`]
+        command: ["bash", "-c", '[ -f "$1" ] || cliphist decode "$2" > "$1"', "bash", root.imageDecodeFilePath, `${root.entryNumber}`]
         onExited: (exitCode, exitStatus) => {
             if (exitCode === 0) {
                 root.source = imageDecodeFilePath;
@@ -63,7 +67,7 @@ Rectangle {
     }
 
     Component.onDestruction: {
-        Quickshell.execDetached(["bash", "-c", `[ -f '${imageDecodeFilePath}' ] && rm -f '${imageDecodeFilePath}'`]);
+        Quickshell.execDetached(["rm", "-f", root.imageDecodeFilePath]);
     }
 
     layer.enabled: true

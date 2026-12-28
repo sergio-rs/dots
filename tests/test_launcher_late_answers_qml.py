@@ -60,6 +60,8 @@ import Quickshell
 Singleton {
     property list<string> entries: ["3\\tsame", "2\\tsame", "1\\tother"]
     function entryIsImage(entry) { return false; }
+    function isPinned(entry) { return false; }
+    function keyOf(entry) { return entry.split("\\t")[0]; }
     function fuzzyQuery(search) { return entries.slice(); }
 }
 '''
