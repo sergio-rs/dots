@@ -18,8 +18,7 @@ PanelWindow {
 
     // Window props
     visible: false
-    // It draws nothing until it has the copy of the screen, as the region selector does, or the copy may have it in it
-    color: screencopy.hasContent ? Tokens.color.scrim : "transparent"
+    color: screencopy.copied ? Tokens.color.scrim : "transparent"
     WlrLayershell.namespace: "quickshell:regionSelector"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
@@ -101,7 +100,7 @@ PanelWindow {
             }
         }
 
-        ScreencopyView { // Freeze screen
+        FrozenScreen {
             id: screencopy
             width: parent.width
             height: parent.height
@@ -111,7 +110,6 @@ PanelWindow {
             scale: root.scale
             transformOrigin: Item.TopLeft
 
-            live: false
             captureSource: root.screen
         }
 
@@ -122,7 +120,7 @@ PanelWindow {
             x: root.contentX
             y: root.contentY
 
-            active: root.screenshotReady && screencopy.hasContent
+            active: root.screenshotReady && screencopy.ready
             sourceComponent: ScreenTextOverlay {
                 screenshotPath: root.screenshotPath
                 scaleFactor: root.scale
@@ -131,7 +129,7 @@ PanelWindow {
     }
 
     Row { // There at once, as a shortcut opened it
-        opacity: screencopy.hasContent ? 1 : 0 // Not hidden: its toolbar has the keys
+        opacity: screencopy.ready ? 1 : 0 // Not hidden: its toolbar has the keys
         anchors {
             horizontalCenter: parent.horizontalCenter
             bottom: parent.bottom

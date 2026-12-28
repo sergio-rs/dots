@@ -304,10 +304,9 @@ PanelWindow {
         }
     }
 
-    ScreencopyView { // For freezing
+    FrozenScreen {
         id: frozen
         anchors.fill: parent
-        live: false
         captureSource: root.screen
         visible: root.phase === RegionSelection.Phase.Select
 
@@ -321,9 +320,7 @@ PanelWindow {
 
     MouseArea {
         id: mouseArea
-        // Quickshell's first copy of a screen waits for a window to draw, which may be this one: it draws nothing until
-        // it has the copy, or the copy would have the selector in it
-        visible: frozen.hasContent
+        visible: frozen.ready
         anchors.fill: parent
         cursorShape: Qt.CrossCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
