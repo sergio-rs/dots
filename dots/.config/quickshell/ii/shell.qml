@@ -34,6 +34,9 @@ ShellRoot {
         ShellKeys.load()
     }
 
+    // As it reloads or is stopped: a change of the last moment still waits to be written. A singleton's own never runs
+    Component.onDestruction: [Persistent, Config, ForkConfig].forEach(kept => kept.save())
+
     LazyLoader {
         active: Config.ready
         component: IllogicalImpulseFamily {}

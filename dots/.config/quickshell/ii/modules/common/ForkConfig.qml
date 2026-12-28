@@ -30,13 +30,23 @@ Singleton {
         id: fileWriteTimer
         interval: 50
         onTriggered: {
+            if (!root.ready) // Not read yet: the defaults would go over what it says
+                return;
             fileView.writeAdapter();
             // Hyprland reads them only as it loads its config, so it reloads once a new one is on disk.
-            if (root.ready && root.readByHyprland() !== root.hyprlandRead) {
+            if (root.readByHyprland() !== root.hyprlandRead) {
                 root.hyprlandRead = root.readByHyprland();
                 Quickshell.execDetached(["hyprctl", "reload"]);
             }
         }
+    }
+
+    // Writes now what waits to be written
+    function save() {
+        if (!fileWriteTimer.running)
+            return;
+        fileWriteTimer.stop();
+        fileWriteTimer.triggered();
     }
 
     FileView {

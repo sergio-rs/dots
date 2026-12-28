@@ -62,8 +62,18 @@ Singleton {
         interval: root.readWriteDelay
         repeat: false
         onTriggered: {
+            if (!root.ready) // Not read yet: the defaults would go over what it says
+                return;
             configFileView.writeAdapter()
         }
+    }
+
+    // Writes now what waits to be written
+    function save() {
+        if (!fileWriteTimer.running)
+            return;
+        fileWriteTimer.stop();
+        fileWriteTimer.triggered();
     }
 
     FileView {

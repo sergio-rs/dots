@@ -22,7 +22,7 @@ Singleton {
 
     Timer {
         id: fileReloadTimer
-        interval: 100
+        interval: 50 // Before a write: as the shell reloads, the old one's last write comes while the new one's first waits
         repeat: false
         onTriggered: {
             persistentStatesFileView.reload()
@@ -34,6 +34,8 @@ Singleton {
         interval: 100
         repeat: false
         onTriggered: {
+            if (!root.ready) // Not read yet: the defaults would go over what it says
+                return;
             persistentStatesFileView.writeAdapter()
         }
     }
@@ -42,6 +44,14 @@ Singleton {
         id: makeFileDir
         command: ["mkdir", "-p", root.fileDir.replace(/^file:\/\//, "")]
         onExited: persistentStatesFileView.writeAdapter()
+    }
+
+    // Writes now what waits to be written
+    function save() {
+        if (!fileWriteTimer.running)
+            return;
+        fileWriteTimer.stop();
+        fileWriteTimer.triggered();
     }
 
     FileView {
