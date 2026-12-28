@@ -2,7 +2,7 @@
 """Save a Hyprland (dwindle) workspace's tiling layout and rebuild it later,
 choosing what goes into each slot.
 
-Your own shortcut runs it (README.md, "Shortcuts"). Layouts live in ~/.config/hyprlayout/. Every slot is an
+Your own shortcut runs it (docs/shortcuts.md). Layouts live in ~/.config/hyprlayout/. Every slot is an
 mpv window (a "tile", see hyprlayout-tile.lua), so mpv has to be installed.
 
 Loading asks once what fills the layout: what was saved, files picked in one

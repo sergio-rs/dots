@@ -79,7 +79,7 @@ ShellRoot {
 def as_hyprland_says(binds):
     """The binds as `hyprctl binds -j` prints them: one by its key's place has a keycode and no key."""
     said = []
-    for mods, key, _, description, _ in binds:
+    for mods, key, _, description, *_ in binds:
         by_place = key.startswith('code:')
         mods = mods | {'SUPER'} if key.startswith('SUPER_') else mods  # The key is its own modifier
         said.append({'modmask': sum(MASKS[mod] for mod in mods), 'description': description,

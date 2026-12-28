@@ -1,7 +1,7 @@
 -- Every shortcut, end-4's and the fork's. The rule: Super and one key for what is used daily, Shift for the same on a
 -- window or a variant of it, Alt and Ctrl almost never, and never four keys (tests/test_shortcuts.py). A second key for
 -- something listed has no description, and the sheet (Super+F1) leaves it out.
--- Yours go in ~/.config/hypr/local/keybinds.lua: README.md, "Shortcuts", says how to bring back one that was removed.
+-- Yours go in ~/.config/hypr/local/keybinds.lua: docs/shortcuts.md says how to bring back one that was removed.
 require("hyprland.lib")
 require("hyprland.variables")
 if is_file_exists(HOME .. "/.config/hypr/custom/variables.lua") then
@@ -53,27 +53,29 @@ hl.bind("SUPER + V", hl.dsp.exec_cmd(
 hl.bind("SUPER + Period", hl.dsp.exec_cmd(
         qsIsAlive .. " || pkill fuzzel || " .. hyprScripts .. "/fuzzel-emoji.sh copy"),
     { description = "Shell: Copy an emoji" })
-hl.bind("SUPER + S", hl.dsp.global("quickshell:regionScreenshot"), { description = "Start here: Screenshot an area" })
-hl.bind("SUPER + S",
+-- Super and the key, and with Shift too, which the sheet leaves out: Windows has S and R there, and some laptops' capture
+-- key types Super+Shift+S
+local function capture(key, action, flags)
+    hl.bind("SUPER + " .. key, action, flags)
+    hl.bind("SUPER + SHIFT + " .. key, action, { locked = flags and flags.locked })
+end
+capture("S", hl.dsp.global("quickshell:regionScreenshot"), { description = "Start here: Screenshot an area" })
+capture("S",
     hl.dsp.exec_cmd(qsIsAlive .. " || pidof slurp || hyprshot --freeze --clipboard-only --mode region --silent"))
 hl.bind("SUPER + SHIFT + A", hl.dsp.global("quickshell:regionSearch"), { description = "Capture: Search an area with Google Lens" })
 hl.bind("SUPER + SHIFT + A", hl.dsp.exec_cmd(qsIsAlive .. " || pidof slurp || " .. hyprScripts .. "/snip_to_search.sh"))
 --# OCR
-hl.bind("SUPER + X", hl.dsp.global("quickshell:regionOcr"),
+capture("X", hl.dsp.global("quickshell:regionOcr"),
     { description = "Capture: Copy the text in an area" })
-hl.bind("SUPER + X", hl.dsp.exec_cmd(
+capture("X", hl.dsp.exec_cmd(
     qsIsAlive ..
     " || pidof slurp || grim -g \"$(slurp $SLURP_ARGS)\" \"/tmp/ocr_image.png\" && tesseract \"/tmp/ocr_image.png\" stdout -l $(tesseract --list-langs | awk 'NR>1{print $1}' | tr '\\\\n' '+' | sed 's/\\\\+$/\\\\n/') | wl-copy && rm \"/tmp/ocr_image.png\""
 ))
 --# Recording stuff
 -- With sound (the default sink's monitor), as the bar's record button and the overlay's
-hl.bind("SUPER + R", hl.dsp.global("quickshell:regionRecordWithSound"),
+capture("R", hl.dsp.global("quickshell:regionRecordWithSound"),
     { locked = true, description = "Capture: Record an area, with sound" })
-hl.bind("SUPER + R", hl.dsp.exec_cmd(qsIsAlive .. " || " .. qsScripts .. "/videos/record.sh --sound"), { locked = true })
---# The same with Shift too: Windows has S and R there, and some laptops' capture key types Super+Shift+S
-for key, what in pairs({ S = "regionScreenshot", X = "regionOcr", R = "regionRecordWithSound" }) do
-    hl.bind("SUPER + SHIFT + " .. key, hl.dsp.global("quickshell:" .. what), { locked = key == "R" })
-end
+capture("R", hl.dsp.exec_cmd(qsIsAlive .. " || " .. qsScripts .. "/videos/record.sh --sound"), { locked = true })
 --# Fullscreen screenshot
 local grimhyprctl = "grim -o \"$(hyprctl activeworkspace -j | jq -r '.monitor')\""
 hl.bind("Print", hl.dsp.exec_cmd(grimhyprctl .. " - | wl-copy"),

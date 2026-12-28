@@ -119,22 +119,9 @@ Keep the folder you cloned: `dots` runs from it. To have an AI agent install it 
 | <kbd>Super</kbd>+<kbd>1</kbd> to <kbd>0</kbd> | Go to a workspace; with <kbd>Shift</kbd>, send the window there. The wheel goes to the one beside |
 | <kbd>Super</kbd>+<kbd>L</kbd>, <kbd>I</kbd> | Lock, settings |
 
-To add your own, write them in `~/.config/hypr/local/keybinds.lua` (make the folder first: `mkdir -p
-~/.config/hypr/local`) and run `hyprctl reload`. Some things have no shortcut until you give them one, such as these:
-
-```lua
--- The scratchpad, a hidden workspace: show or hide it, and send a window to it
-hl.bind("SUPER + Z", hl.dsp.workspace.toggle_special("special"), { description = "Workspaces: Scratchpad" })
-hl.bind("SUPER + SHIFT + Z", hl.dsp.window.move({ workspace = "special:special", follow = false }), { description = "Windows: Send to the scratchpad" })
--- Save this workspace's windows as a layout, or load one (it needs mpv)
-hl.bind("SUPER + CTRL + L", hl.dsp.exec_cmd("~/.config/hypr/hyprland/scripts/hyprlayout.py"), { description = "Windows: Save or load a layout" })
--- Keep a floating window on every workspace
-hl.bind("SUPER + CTRL + P", hl.dsp.window.pin(), { description = "Windows: Keep a floating one everywhere" })
--- Record an area without sound
-hl.bind("SUPER + ALT + R", hl.dsp.global("quickshell:regionRecord"), { description = "Capture: Record an area, without sound" })
-```
-
-To change one of ours, take it off first, or both run: `hl.unbind("SUPER + Space")`.
+[docs/shortcuts.md](docs/shortcuts.md) says how to add your own, and has the lines for what has no shortcut until you give it one, such as
+the scratchpad. If you update and already have your own on Super+S, X, R, P or Space, or on Super+Shift+P, Q or F, both now
+run: put an `hl.unbind` before yours, as in `hl.unbind("SUPER + S")`.
 
 ## Modules
 

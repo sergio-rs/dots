@@ -59,14 +59,14 @@ require("hyprland.keybinds")
 require("custom.keybinds")
 for _, bind in ipairs(binds) do
     local what = acts(bind.action)
-    print(bind.keys .. "\\t" .. tostring(bind.flags.release or false) .. "\\t" .. (bind.flags.description or "") .. "\\t" .. what:gsub("%s+", " "))
+    print(bind.keys .. "\\t" .. tostring(bind.flags.release or false) .. "\\t" .. (bind.flags.description or "") .. "\\t" .. what:gsub("%s+", " ") .. "\\t" .. tostring(bind.flags.locked or false))
 end
 '''
 DIGITS = {f'code:{9 + i}': str(i % 10) for i in range(1, 11)}
 
 
 def written(on=None):
-    """[(modifiers, key, released, description, action)] as the files write them, with ON the shell's list of what's on
+    """[(modifiers, key, released, description, action, locked)] as the files write them, with ON the shell's list of what's on
     (None: it hasn't run yet)."""
     with tempfile.TemporaryDirectory(prefix='shortcuts-') as home:
         if on is not None:
@@ -79,9 +79,9 @@ def written(on=None):
                                text=True).stdout.splitlines()
     rows = []
     for line in lines:
-        keys, released, description, action = line.split('\t')
+        keys, released, description, action, locked = line.split('\t')
         *mods, key = keys.split(' + ')
-        rows.append((frozenset(mods), key, released == 'true', description, action))
+        rows.append((frozenset(mods), key, released == 'true', description, action, locked == 'true'))
     return rows
 
 
@@ -103,7 +103,7 @@ class BindsTest(unittest.TestCase):
 
     def test_no_shortcut_is_bound_twice(self):
         by_chord = collections.defaultdict(list)
-        for mods, key, released, _, action in load(self.ALL):
+        for mods, key, released, _, action, _ in load(self.ALL):
             by_chord[mods, key, released].append(action)
         for chord, actions in by_chord.items():
             # Two on purpose: one that runs only while the shell is dead, and Ctrl+Print, which saves and copies
@@ -117,13 +117,25 @@ class BindsTest(unittest.TestCase):
 
     def test_one_the_sheet_leaves_out_is_a_second_way_to_something_it_lists(self):
         rows = load(self.ALL)
-        listed = {action for *_, description, action in rows if description}
-        chords_listed = {(mods, key) for mods, key, _, description, _ in rows if description}
-        for mods, key, _, description, action in rows:
+        listed = {action for *_, description, action, _ in rows if description}
+        chords_listed = {(mods, key) for mods, key, _, description, *_ in rows if description}
+        for mods, key, _, description, action, _ in rows:
             # A key with its name on it (volume, brightness) needs no line, and Alt+F4 says which one closes a window
             if description or key.startswith('xf86') or (mods, key) == ({'ALT'}, 'f4') or (mods, key) in chords_listed:
                 continue
+            if 'TEST_ALIVE' in action:  # For when the shell is down: what the key does with it up is what counts
+                action = next(live for m, k, _, _, live, _ in rows if (m, k) == (mods, key) and 'TEST_ALIVE' not in live)
             self.assertIn(action, listed, (mods, key))
+
+    def test_a_captures_two_keys_do_the_same_with_the_shell_down_or_the_screen_locked_too(self):
+        does = collections.defaultdict(list)
+        for mods, key, _, _, action, locked in load():
+            does[mods, key].append((action, locked))
+        for key in 'sxr':
+            with self.subTest(key=key):
+                self.assertEqual(does[frozenset({'SUPER', 'SHIFT'}), key], does[frozenset({'SUPER'}), key])
+                self.assertTrue(any('TEST_ALIVE' in action for action, _ in does[frozenset({'SUPER'}), key]))
+                self.assertEqual({locked for _, locked in does[frozenset({'SUPER'}), key]}, {key == 'r'})
 
     def test_the_readmes_shortcuts_are_bound(self):
         table = (HYPR.parents[2] / 'README.md').read_text().split('## Shortcuts')[1].split('```')[0]
