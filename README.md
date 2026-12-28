@@ -130,7 +130,7 @@ These work on their own:
 | Terminal and shell | A terminal and a friendly shell, themed like the desktop |
 | Video player | A fast player (mpv) that can cut a clip or save a frame |
 | Weather | The temperature in the bar, and the forecast in its card |
-| Coding agents | Keep the machine awake while T3 Code's agents work |
+| Coding agents | Keep the machine awake while coding agents work |
 | Updates | The Arch and AUR updates waiting, with the kernel and drivers flagged |
 
 These need an account or a server of yours:

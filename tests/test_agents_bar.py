@@ -39,6 +39,45 @@ class PcAgentsTest(unittest.TestCase):
         # Its scope gone, an agent goes at once.
         self.assertEqual(agents.agents({claude: 2 * 10**6}, state, 1120)['kinds'], [{'kind': 'claude', 'state': 'idle'}])
 
+    def test_counts_a_terminals_agent_by_what_it_says_or_its_cpu(self):
+        agents, state = load_pc_agents(), {}
+        seen = {'claude 1 5': (0, True), 'codex 2 5': (0, None), 'opencode 3 5': (0, None)}
+        self.assertEqual(agents.agents({}, state, 1000, seen)['kinds'], [])
+        # A minute on: Claude waits though its screen moved, Codex answered, and OpenCode only drew its own.
+        later = {'claude 1 5': (9 * 10**6, False), 'codex 2 5': (4 * 10**6, None), 'opencode 3 5': (10**6, None)}
+        self.assertEqual(agents.agents({}, state, 1060, later), {'running': 1, 'idle': 2, 'kinds': [
+            {'kind': 'claude', 'state': 'idle'}, {'kind': 'codex', 'state': 'working'}, {'kind': 'opencode', 'state': 'idle'}]})
+        # Busy with next to no CPU used, as it waits for an answer
+        self.assertEqual(agents.agents({}, state, 1120, {'claude 1 5': (9 * 10**6, True)})['running'], 1)
+
+    def test_finds_the_agents_started_in_a_terminal(self):
+        agents = load_pc_agents()
+        temp = Path(tempfile.mkdtemp(prefix='pc-agents-'))
+        (temp / 'claude/sessions').mkdir(parents=True)
+        (temp / 'claude/sessions/10.json').write_text('{"status": "busy"}')
+        tick = 10**6 // os.sysconf('SC_CLK_TCK')
+
+        def process(pid, name, parent=1, terminal=34816, used=0, cgroup='app-kitty.scope', state='S'):
+            folder = temp / 'proc' / str(pid)
+            folder.mkdir(parents=True)
+            fields = [state, parent, pid, pid, terminal, pid, *[0] * 5, used, 0, 0, 0, *[0] * 4, 77, 0]
+            (folder / 'stat').write_bytes(f'{pid} ({name}) '.encode('latin-1') + ' '.join(map(str, fields)).encode())
+            (folder / 'cgroup').write_text(f'0::/user.slice/{cgroup}\n')
+            (folder / 'environ').write_bytes(f'A=1\0CLAUDE_CONFIG_DIR={temp}/claude\0'.encode())
+        process(8, 'a name cut \xc3')  # In the middle of a letter, as Linux cuts one at 15 bytes
+        process(9, 'fish (1)')
+        process(10, 'claude', parent=9, used=3)
+        process(11, 'node', parent=10, used=4)  # A server it left running
+        process(12, 'claude', parent=9)  # Says nothing: an older one
+        process(20, 'opencode', parent=9, used=1)
+        process(21, 'claude', parent=20, used=2)  # OpenCode's own
+        (temp / 'claude/sessions/13.json').write_text('{"status": "busy"}')
+        process(13, 'claude', parent=9, state='T')  # Stopped with Ctrl+Z as it worked
+        process(30, 'codex', terminal=0)  # An app's, not a terminal's
+        process(40, 'claude', cgroup='app-t3code-agents.slice/t3code-claude-0a1b.scope')  # T3 Code's, counted by its scope
+        self.assertEqual(agents.read_terminals(temp / 'proc'),
+                         {'claude 10 77': (3 * tick, True), 'claude 12 77': (0, None), 'claude 13 77': (0, False), 'opencode 20 77': (tick, None)})
+
     def test_prints_one_json_line_and_keeps_its_state_private(self):
         temp = Path(tempfile.mkdtemp(prefix='pc-agents-'))
         env = dict(os.environ, HOME=str(temp), XDG_RUNTIME_DIR=str(temp))
