@@ -10,6 +10,7 @@ import shutil
 import socket
 import subprocess
 import threading
+import time
 import unittest
 
 from shell_harness import ShellHarnessTest
@@ -176,6 +177,7 @@ class DisplaySizeHarness(ShellHarnessTest):
     STEPS = ''
     TRIAL = 2  # Seconds
     TIMEOUT = 30
+    SLOW = 0  # Seconds that Hyprland takes to answer
     # Lua, before the shell starts: the rules there are, then the screens
     RULES = ''
     SCREENS = ('plug("eDP-1", "Acme Panel", { width = 2560, height = 1600 })', 'dense("eDP-1", 1.6)',
@@ -207,8 +209,11 @@ class DisplaySizeHarness(ShellHarnessTest):
         with client:
             kind, *words = client.makefile().readline().rstrip('\n').split('\t')
             if kind == 'repl':
+                time.sleep(self.SLOW)
                 self.asked.append(words[0].removeprefix('displaySizes.'))
                 client.sendall(self.lua(words[0]).encode())
+            elif kind == 'pressed':
+                self.asked.append('PRESSED')
             else:  # A test's: Lua, then the event Hyprland would send
                 self.lua(words[0])
                 if len(words) > 1:
@@ -251,7 +256,7 @@ class DisplaySizeHarness(ShellHarnessTest):
         self.COMMAND_PREFIX = ('env', f'HYPRLAND_INSTANCE_SIGNATURE={signature}', f'PATH={programs}:/usr/local/bin:/usr/bin:/bin')
         (self.config / 'shell.qml').write_text(HARNESS.replace('STEPS', self.STEPS))
         self.seen = {key: json.loads(value) if value[:1] in '{["' else value for key, value in self.run_harness().items()}
-        self.said = [call for call in self.asked if call != 'list()']
+        self.said = [call for call in self.asked if call not in ('list()', 'PRESSED')]
         self.file = self.kept.read_text().splitlines()[1:] if self.kept.exists() else None
         del self.hyprland, self.events
 
@@ -321,6 +326,26 @@ class HeldTest(DisplaySizeHarness):
         self.assertEqual(self.seen['refused']['asks'], '')
         self.assertEqual(self.said, ['try("eDP-1", 2.0000000)', 'undo()'])
         self.assertIsNone(self.file)
+
+
+class SlowTest(DisplaySizeHarness):
+    """Each answer takes longer than the page's own clocks, as on a busy machine."""
+    TRIAL = 15
+    SLOW = 0.9
+    STEPS = '''
+        [() => DisplaySize.loaded, () => click(0, "200%")],
+        [() => trial && at("eDP-1") === 200 && trial.left < 11, () => { look("trial"); press("displaySizeKeep"); tell("pressed"); }],
+        [() => !trial, () => look("kept")]'''
+
+    def test_a_size_taken_isnt_called_refused(self):
+        self.assertEqual(self.seen['trial']['problem'], '')
+        self.assertTrue(self.seen['trial']['asks'])
+        self.assertEqual(self.said, ['try("eDP-1", 2.0000000)', 'keep()'])
+        self.assertEqual(self.file, ['2.0\teDP-1\tone\tAcme Panel'])
+
+    def test_the_press_doesnt_wait_behind_what_the_page_asks_by_itself(self):
+        pressed = self.asked.index('PRESSED')
+        self.assertLessEqual(self.asked.index('keep()') - pressed, 2)  # What was being asked, and no more
 
 
 class PlacedTest(DisplaySizeHarness):

@@ -81,12 +81,12 @@ Singleton {
             && root.meet(root.box(screen, root.sizeOf(screen)), root.box(other, root.sizeOf(other)), 1));
     }
 
-    property var asked: null // What is on trial, until Hyprland is seen to have done it: { name, size }
+    property var asked: null // What was picked: { name, size }
+    property bool unseen: false // Hyprland said yes to it, and hasn't been seen to have done it
     function choose(name, size) {
         root.problem = "";
         root.asked = { name: name, size: size };
         root.ask(`try(${JSON.stringify(name)}, ${size === "auto" ? '"auto"' : (size / root.whole).toFixed(7)})`);
-        check.restart();
     }
     function keep() {
         root.ask("keep()");
@@ -98,18 +98,24 @@ Singleton {
         root.ask("list()");
     }
 
-    // One question at a time, in the order they were made
+    // One question at a time, in the order they were made. Every answer says all that list()'s does, so it isn't asked
+    // with another waiting, and none waits behind it
     property var questions: []
     function ask(call) {
-        root.questions.push(call);
-        if (!asking.running)
-            root.next();
+        if (call === "list()" && root.questions.length > 0)
+            return;
+        root.questions = [...root.questions.filter(other => other !== "list()"), call];
+        root.next();
     }
     function next() {
+        if (asking.running) // An answer can have asked something by the time its process says it's over
+            return;
         const call = root.questions.shift();
         if (call === undefined)
             return;
-        asking.command = ["timeout", "2", "hyprctl", "repl", `displaySizes.${call}`];
+        asking.call = call;
+        asking.late = root.unseen && !check.running;
+        asking.command = ["timeout", "5", "hyprctl", "repl", `displaySizes.${call}`];
         asking.running = true;
     }
     function read(text) {
@@ -120,11 +126,14 @@ Singleton {
             root.problem = /lua|displaySizes/.test(text) ? "old" : "absent";
             root.screens = [];
             root.trial = null;
+            root.unseen = false;
             root.loaded = true;
             return;
         }
         root.screens = said.screens;
-        if (root.trial && !said.trial)
+        if (asking.call.startsWith("try("))
+            root.unseen = true;
+        if (asking.call.startsWith("try(") || root.trial && !said.trial)
             check.restart(); // Its size as it is after
         root.trial = said.trial;
         root.loaded = true;
@@ -134,14 +143,13 @@ Singleton {
         } else if (["absent", "old"].includes(root.problem)) {
             root.problem = "";
         }
-        root.verify();
+        if (asking.late)
+            root.verify();
     }
     // Hyprland changes the size a moment after it answers, and another program can hold the screen to a scale of its own
     function verify() {
-        if (!root.asked || check.running)
-            return;
         const { name, size } = root.asked;
-        root.asked = null;
+        root.unseen = false;
         const screen = root.screens.find(screen => screen.name === name);
         if (!screen || root.trial?.name !== name)
             return;
@@ -182,6 +190,8 @@ Singleton {
 
     Process {
         id: asking
+        property string call
+        property bool late // Asked once Hyprland has had the time to do what was picked
         stdout: StdioCollector {
             onStreamFinished: root.read(text)
         }

@@ -28,7 +28,7 @@ local function monitor(spec)
     for i, other in ipairs(given) do
         if other.output == spec.output then rule = table.remove(given, i) break end
     end
-    for field, value in pairs(spec) do rule[field] = value end
+    for field, value in pairs(spec) do rule[field == "reserved_area" and "reserved" or field] = value end
     table.insert(given, rule)
 end
 local function rule_of(screen)
@@ -59,7 +59,10 @@ function plug(name, description, more)
 end
 function unplug(name)
     for i, screen in ipairs(screens) do
-        if screen.name == name then table.remove(screens, i) end
+        if screen.name == name then
+            table.remove(screens, i)
+            if handlers["monitor.removed"] then handlers["monitor.removed"](screen) end
+        end
     end
 end
 function pass(seconds) -- Time goes by
@@ -69,13 +72,14 @@ function pass(seconds) -- Time goes by
         if timer.after <= seconds * 1000 then timer.action() else table.insert(timers, timer) end
     end
 end
--- Each screen's rule, as Hyprland would apply it
+-- Each screen's rule, as Hyprland would apply it: a field that says the default is as none
+local nothing = { disabled = false, vrr = -1, reserved = 0, cm = "srgb", bitdepth = 8, sdrbrightness = 1 }
 function look(title)
     local each = {}
     for _, screen in ipairs(screens) do
         local fields = {}
         for field, value in pairs(rule_of(screen)) do
-            if field ~= "output" then table.insert(fields, ('"%s": "%s"'):format(field, value)) end
+            if field ~= "output" and value ~= nothing[field] then table.insert(fields, ('"%s": "%s"'):format(field, value)) end
         end
         table.insert(each, ('"%s": {%s}'):format(screen.name, table.concat(fields, ", ")))
     end
@@ -195,6 +199,46 @@ class DisplaySizeTest(unittest.TestCase):
                 self.assertEqual(seen['both'], {'DP-1': {**PLAIN, 'position': '0x0', 'scale': '1.25'},
                                                 'DP-2': {**PLAIN, 'scale': 'auto', 'disabled': 'true'}})
                 self.assertEqual([screen['name'] for screen in seen['said']['screens']], ['DP-1'])  # One that's off has no row
+
+    def test_one_alike_that_comes_back_has_its_own_rule_whatever_the_other_was_given(self):
+        both = [f'hl.monitor({{ output = "DP-1", {FULL_LUA} }})', 'hl.monitor({ output = "DP-2", mode = "1920x1080@60", position = "0x0", scale = 1 })']
+        for other in ('Acme Wide', 'Acme Wide S2'):
+            with self.subTest(other):
+                self.file.unlink(missing_ok=True)
+                seen = self.play(rules(*both), 'plug("DP-1", "Acme Wide")', 'displaySizes.try("DP-1", 1.25)', 'displaySizes.keep()', f'plug("DP-2", "{other}")',
+                                 'look("before")', 'unplug("DP-2")', 'displaySizes.try("DP-1", 2)', 'displaySizes.keep()', f'plug("DP-2", "{other}")', 'look("back")')
+                self.assertEqual(seen['back']['DP-2'], seen['before']['DP-2'])
+                self.assertEqual(seen['back']['DP-1']['scale'], '2')
+
+    def test_fields_of_a_rule_that_lost_dont_come_back(self):
+        """Hyprland adds a rule to the one there is with its `output`: this screen has no description, so it's named by its connector."""
+        lost = 'hl.monitor({ output = "DP-1", mode = "800x600@75", position = "50x50", transform = 2, vrr = 1, reserved_area = 40, scale = 1.5 })'
+        seen = self.play(rules(lost, 'hl.monitor({ output = "desc:", mode = "1280x720", scale = 1 })'), 'plug("DP-1")', 'displaySizes.try("DP-1", 1.25)',
+                         'look("trial")', 'displaySizes.undo()', 'look("undone")')
+        plain = {**PLAIN, 'mode': '1280x720@60'}
+        self.assertEqual(seen['trial']['DP-1'], {**plain, 'scale': '1.25'})
+        self.assertEqual(seen['undone']['DP-1'], {**plain, 'scale': '1'})
+
+    def test_a_trial_ends_when_its_screen_leaves(self):
+        for next_one, where in (('Projector', 'DP-3'), ('Acme Wide', 'DP-4')):
+            with self.subTest(next_one):
+                seen = self.play(rules(), 'plug("DP-3", "Acme Wide")', 'displaySizes.try("DP-3", 2)', 'unplug("DP-3")', f'plug("{where}", "{next_one}")',
+                                 'say("said", displaySizes.list())', 'look("then")', 'say("late", displaySizes.keep())')
+                self.assertIsNone(seen['said']['trial'])
+                self.assertEqual(seen['then'][where]['scale'], 'auto')
+                self.assertEqual(seen['late']['problem'], 'over')
+                self.assertFalse(self.file.exists())
+
+    def test_a_trial_goes_on_when_another_screen_leaves(self):
+        seen = self.play(rules(), 'plug("DP-3", "Acme Wide")', 'plug("DP-4", "Projector")', 'displaySizes.try("DP-3", 2)', 'unplug("DP-4")',
+                         'say("said", displaySizes.list())')
+        self.assertEqual(seen['said']['trial']['name'], 'DP-3')
+
+    def test_a_size_kept_for_the_connector_wins_over_one_for_the_description(self):
+        seen = self.play(rules(), 'plug("DP-1", "Acme Wide")', 'displaySizes.try("DP-1", 1.5)', 'displaySizes.keep()', 'plug("DP-2", "Acme Wide")',
+                         'displaySizes.try("DP-2", 1.25)', 'displaySizes.keep()', 'unplug("DP-1")', 'say("alone", displaySizes.undo())', 'look("then")')
+        self.assertEqual(seen['alone']['screens'][0]['chosen'], 1.25)
+        self.assertEqual(seen['then']['DP-2']['scale'], '1.25')
 
     def test_automatic_wins_over_a_scale_in_a_rule_and_the_rules_own_is_nothing_to_keep(self):
         yours = 'hl.monitor({ output = "DP-1", scale = 1.33 })'

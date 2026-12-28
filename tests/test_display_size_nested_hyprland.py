@@ -57,7 +57,7 @@ class Nested(unittest.TestCase):
 
 
 class TrialTest(Nested):
-    FILES = {'.config/hypr/custom/displaySizes.lua': (HYPR / 'custom/displaySizes.lua').read_text().replace('TRIAL = 15', 'TRIAL = 3')}
+    FILES = {'.config/hypr/custom/displaySizes.lua': (HYPR / 'custom/displaySizes.lua').read_text().replace('TRIAL = 15', 'TRIAL = 4')}
     SCRIPT = f'''
 h.plug("SECOND")
 note("before")
@@ -75,11 +75,16 @@ note("reloaded")
 h.unplug("SECOND")
 h.plug("SECOND")
 note("back")
+said["tried"] = ask('try("SECOND", 2)')["trial"]
+h.unplug("SECOND")
+said["gone"] = ask("list()")["trial"]
+h.plug("SECOND")
+note("back again")
 said["monitors.lua"] = (Path.home() / ".config/hypr/monitors.lua").read_text()
 '''
 
     def test_only_that_screens_scale_changes_and_it_goes_back_by_itself(self):
-        self.assertEqual(self.said['asked']['trial'], {'name': 'SECOND', 'left': 3})
+        self.assertEqual(self.said['asked']['trial'], {'name': 'SECOND', 'left': 4})
         self.assertEqual(self.said['before']['SECOND']['scale'], 1.6)
         self.only_the_scale('trial', 'before', 'SECOND', 2)
         self.assertEqual(self.said['after'], self.said['before'])
@@ -89,6 +94,11 @@ said["monitors.lua"] = (Path.home() / ".config/hypr/monitors.lua").read_text()
         self.assertIsNone(self.said['answer']['trial'])
         for moment in ('kept', 'reloaded', 'back'):
             self.only_the_scale(moment, 'before', 'WAYLAND-1', 1.25)
+
+    def test_a_trial_ends_when_its_screen_leaves(self):
+        self.assertEqual(self.said['tried']['name'], 'SECOND')
+        self.assertIsNone(self.said['gone'])
+        self.assertEqual(self.said['back again'], self.said['back'])
 
     def test_the_users_file_is_as_it_was(self):
         self.assertEqual(self.said['monitors.lua'], MONITORS)
@@ -132,6 +142,32 @@ said["list"] = ask("list()")
         self.assertEqual({key: self.said['list']['screens'][0][key] for key in ('chosen', 'own', 'placed')}, {'chosen': 1.25, 'own': 1, 'placed': True})
 
 
+class LostRuleTest(Nested):
+    """A rule for the connector that another one won over: Hyprland would add the size to it."""
+    FILES = {'.config/hypr/monitors.lua': '''
+hl.monitor({ output = "WAYLAND-1", mode = "1280x720@75", position = "300x200", scale = 1.6, transform = 2, vrr = 1, bitdepth = 10, cm = "wide",
+    reserved_area = 40, sdr_eotf = "srgb", sdrbrightness = 1.3, sdrsaturation = 1.2, supports_wide_color = 1, supports_hdr = -1, disabled = false,
+    sdr_min_luminance = 0.1, sdr_max_luminance = 200, min_luminance = 1, max_luminance = 500, max_avg_luminance = 300 })
+hl.monitor({ output = "desc:", mode = "1280x720", scale = 1 })
+'''}
+    SCRIPT = '''
+def whole():
+    note("whole")
+    screen = h.ask("monitors")[0]
+    return {**said.pop("whole")["WAYLAND-1"], **{key: screen[key] for key in screen if key == "reserved" or "uminance" in key or key.startswith("sdr")}}
+said["before"] = whole()
+ask('try("WAYLAND-1", 1.25)')
+said["trial"] = whole()
+ask("undo()")
+said["undone"] = whole()
+'''
+
+    def test_none_of_it_comes_back(self):
+        self.assertEqual(self.said['before']['transform'], 0)
+        self.assertEqual(self.said['trial'], {**self.said['before'], 'scale': 1.25})
+        self.assertEqual(self.said['undone'], self.said['before'])
+
+
 class HyprlandsOwnTest(Nested):
     """What the setting takes for granted about Hyprland."""
     FILES = {'.config/hypr/monitors.lua': ''}
@@ -149,10 +185,13 @@ for (width, height), sizes in {SIZES!r}.items():
             h.settle()
         said["sizes"].append([screen["width"], screen["height"], round(screen["scale"] * 120, 3)])
 ask("undo()")
-# One screen's description may have spaces before it, which Hyprland drops ("" is the start of every one), and each
-# such rule is one of its own, from the defaults
+# A description may have spaces before it, which Hyprland drops ("" is the start of every one), and a rule for it with
+# them is another than the one without
 h.ctl("eval", 'hl.monitor({{ output = "desc:", transform = 1, scale = 1 }})')
 note("turned")
+h.ctl("eval", 'hl.monitor({{ output = "desc:  ", transform = 0, scale = 1 }})')
+h.ctl("eval", 'hl.monitor({{ output = "desc:", transform = 1, scale = 1 }})')
+note("turned again")
 h.ctl("eval", 'hl.monitor({{ output = "desc:  ", scale = 1 }})')
 note("not turned")
 '''
@@ -160,9 +199,8 @@ note("not turned")
     def test_it_takes_each_size_offered_as_it_is(self):
         self.assertEqual(self.said['sizes'], [[*side, size] for side, sizes in SIZES.items() for size in sizes])
 
-    def test_a_description_with_a_space_more_is_another_rule_for_the_same_screen(self):
-        self.assertEqual(self.said['turned']['WAYLAND-1']['transform'], 1)
-        self.assertEqual(self.said['not turned']['WAYLAND-1']['transform'], 0)
+    def test_a_description_with_spaces_before_it_is_another_rule_for_the_same_screen(self):
+        self.assertEqual([self.said[moment]['WAYLAND-1']['transform'] for moment in ('turned', 'turned again', 'not turned')], [1, 1, 0])
 
 
 if __name__ == '__main__':

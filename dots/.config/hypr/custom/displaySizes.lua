@@ -20,8 +20,12 @@ local monitor = hl.monitor
 local rules = {} -- The user's and the desktop's, the last one winning; each with all its fields, as Hyprland adds them up
 local sizes = {} -- Kept: { scale, at, alike, description }. `scale` is a number or "auto"
 local trial      -- { size, ends }
-local sent = {}  -- By screen: the rule Hyprland was last given for it here
-local count = 0
+local ours = {}   -- The outputs Hyprland was given a rule for here
+local fields = {} -- Those any rule has set
+-- What each is when no rule says. Hyprland has no word for no `icc`, nor for no modeline
+local DEFAULTS = { mode = "preferred", position = "auto", reserved = 0, disabled = false, transform = 0, mirror = "", bitdepth = 8, cm = "srgb",
+    sdr_eotf = "default", sdrbrightness = 1, sdrsaturation = 1, vrr = -1, supports_wide_color = 0, supports_hdr = 0, sdr_min_luminance = 0.2,
+    sdr_max_luminance = 80, min_luminance = -1, max_luminance = -1, max_avg_luminance = -1 }
 
 hl.monitor = function(spec)
     if type(spec) == "table" and type(spec.output) == "string" then
@@ -34,21 +38,26 @@ hl.monitor = function(spec)
         end
         for field, value in pairs(spec) do
             if field == "mode" and tostring(value):find("^%d+x%d+$") then -- One with no rate keeps the rate there was
-                value = value .. (tostring(rule.mode):match("@[%d.]+$") or "")
+                value = value .. (tostring(rule.mode):match("@[%d.]+$") or "@60")
             end
-            rule[field] = value
+            local known = field == "reserved_area" and "reserved" or field -- Two names for one
+            rule[known] = value
+            fields[known] = true
         end
         table.insert(rules, rule)
-        sent = {} -- It may win over what was sent
     end
     return monitor(spec)
 end
 
-local function rule_of(name, description)
+local function names(output, name, description)
     local full = ("%s (%s)"):format(description, name) -- As Hyprland has it; its start is what hyprctl says
+    local wanted = output:match("^desc:%s*(.-)%s*$")
+    return output == name or wanted and full:sub(1, #wanted) == wanted
+end
+
+local function rule_of(name, description)
     for i = #rules, 1, -1 do
-        local wanted = rules[i].output:match("^desc:%s*(.-)%s*$")
-        if rules[i].output == name or wanted and full:sub(1, #wanted) == wanted then return rules[i] end
+        if names(rules[i].output, name, description) then return rules[i] end
     end
     for _, rule in ipairs(rules) do
         if rule.output == "" then return rule end
@@ -80,39 +89,32 @@ end
 
 local function size_of(screen)
     if trial and is_of(trial.size, screen) then return trial.size end
+    local found
     for _, size in ipairs(sizes) do
-        if is_of(size, screen) then return size end
+        if is_of(size, screen) and (not found or size.at == screen.name) then found = size end
     end
+    return found
 end
 
+-- Hyprland adds a rule to the one it has for that `output`, so each field is written, for none of a rule that lost to
+-- come back. It drops the spaces before a description: with them, no rule of the user's has this `output`
 local function send(screen, scale)
     local rule = {}
+    for field in pairs(fields) do rule[field] = DEFAULTS[field] end
     for field, value in pairs(rule_of(screen.name, screen.description)) do rule[field] = value end
     rule.scale = scale or rule.scale or "auto"
-    rule.output = nil
-    local fields = {}
-    for field, value in pairs(rule) do table.insert(fields, field .. "=" .. tostring(value)) end
-    table.sort(fields)
-    local asked = table.concat(fields, "\n")
-    local key = screen.alike and screen.name or screen.description
-    if sent[key] == asked then return end
-    sent[key] = asked
-    -- A rule for an `output` that has one starts from that one's fields, which may not be the winner's. Hyprland trims
-    -- a description, so with one more space each time this is a new rule
-    count = count + 1
-    rule.output = screen.alike and screen.name or "desc:" .. (" "):rep(count) .. screen.description
+    rule.output = screen.alike and screen.name or "desc:  " .. screen.description
+    ours[rule.output] = true
     monitor(rule)
 end
 
--- Gives each screen on what it should have, if it isn't what it was given last
+-- Gives each screen on what it should have, if it has a size or a rule from here reaches it: one sent for another
+-- screen can. One that is as it was changes nothing, as Hyprland compares them
 local function settle()
     local screens = screens_on()
     for _, screen in ipairs(screens) do
-        local size = size_of(screen)
-        local reached = sent[screen.name] -- By one that was on this connector
-        for description in pairs(sent) do -- Or one whose description is the start of this one's, or all of it
-            reached = reached or description ~= "" and screen.description:sub(1, #description) == description
-        end
+        local size, reached = size_of(screen), false
+        for output in pairs(ours) do reached = reached or names(output, screen.name, screen.description) end
         if size or reached then send(screen, size and size.scale) end
     end
     return screens
@@ -244,3 +246,6 @@ end
 
 load()
 hl.on("monitor.added", settle)
+hl.on("monitor.removed", function(screen) -- What comes in its place isn't what was asked about
+    if trial and trial.size.at == screen.name then trial = nil end
+end)
