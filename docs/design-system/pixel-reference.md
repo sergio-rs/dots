@@ -242,7 +242,7 @@ subtitle line with an icon, and page dots under them. The home grid below has 5 
 
 ## Differences against the shell
 
-Taken from the shell's code on `main` (19 Dec 2026) against the numbers above. Desktop px stand for dp.
+Taken from the shell's code of 19 Dec 2026 against the numbers above. Desktop px stand for dp.
 Shell files are under `dots/.config/quickshell/ii/modules/`. The Pixel side of each rests on one observation
 (one list, one dialog, Settings' pages), unless the tables above say more.
 
