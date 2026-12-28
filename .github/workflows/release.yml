@@ -3,6 +3,9 @@
 # the README clones and `dots update` follows, so nobody gets a change before it's in a release.
 #
 #   gh workflow run release.yml -f version=v1.0.0
+#
+# The README's video goes along from the last release, as links to releases/latest/download/dots.mp4
+# read the newest one. A new video replaces it: gh release upload VERSION dots.mp4 --clobber
 name: Release
 
 on:
@@ -58,14 +61,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Write the release as a draft, with the last one's video
+        # Before anything moves: a step that fails here leaves nothing published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          last=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[].tagName')
+          video=()   # a copy's first release has none to carry over
+          if [[ $last ]]; then
+            gh release download "$last" --pattern dots.mp4 --dir "$RUNNER_TEMP"
+            video=("$RUNNER_TEMP/dots.mp4")
+          fi
+          gh release create "$VERSION" "${video[@]}" --draft --target "$GITHUB_SHA" --generate-notes --title "$VERSION"
       - name: Tag the tested commit and move stable to it, both or neither
         env:
           VERSION: ${{ inputs.version }}
         run: |
           git tag "$VERSION"
           git push --atomic origin "refs/tags/$VERSION" HEAD:refs/heads/stable
-      - name: Write the release
+      - name: Publish the release
+        # If only this fails, run its command by hand: the draft is whole
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
-        run: gh release create "$VERSION" --verify-tag --generate-notes --title "$VERSION"
+        run: gh release edit "$VERSION" --draft=false --latest --verify-tag
