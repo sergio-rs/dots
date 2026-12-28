@@ -466,8 +466,10 @@ class SidebarDocumentsTest(ShellHarnessTest):
         shown, multiple, kinds = self.values['picker']
         self.assertEqual((shown, multiple), (True, True))
         self.assertEqual(sorted(kinds), ['gif', 'jpeg', 'jpg', 'pdf', 'png', 'tif', 'tiff', 'webp'])
-        self.assertEqual(self.asked('document-add')[:3], [['/home/user/Downloads/scan.pdf'], ['/home/user/Downloads/photo.JPG'],
-                                                          ['/home/user/Downloads/broken.pdf']], 'not the .docx')
+        # Sent side by side, each by its own process, so which writes its call down first isn't the shell's to say: the order
+        # they're shown in is
+        self.assertCountEqual(self.asked('document-add')[:3], [['/home/user/Downloads/scan.pdf'], ['/home/user/Downloads/photo.JPG'],
+                                                               ['/home/user/Downloads/broken.pdf']], 'not the .docx')
         self.assertEqual(self.values['uploading'], [[name, 'Uploading…', True, False] for name in ('scan.pdf', 'photo.JPG', 'broken.pdf')])
         self.assertEqual(self.values['reading'], [[name, 'Paperless is reading it…', True, False] for name in ('scan.pdf', 'photo.JPG', 'broken.pdf')])
         self.assertEqual(self.values['ended'], [['scan.pdf', 'Added · waiting in To review', False, True],

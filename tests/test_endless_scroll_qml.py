@@ -393,7 +393,8 @@ ShellRoot {
             const rows = !slots.some(i => slots.filter(j => j < i - i % columns).length < i - i % columns); // Cells built a row at a time
             const covers = built.filter(cover => cover.parent.visible).sort((a, b) => a.parent.at - b.parent.at); // In the list's order
             const settled = covers.map(harnessRoot.settled);
-            const pictures = settled.filter((done, i) => covers[i].hasCover); // One with no cover has nothing to wait for
+            // One with no cover has none to show, nor has one whose file isn't there, which is looked for again as its turn comes
+            const pictures = settled.filter((done, i) => covers[i].hasCover && !covers[i].item.cover.endsWith("missing.png"));
             const order = !pictures.some((done, i) => done && pictures.slice(0, i).includes(false));
             const all = covers.length > 0 && !settled.includes(false);
             if (harnessRoot.step === "new") {
