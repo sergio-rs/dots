@@ -10,6 +10,9 @@ Singleton {
     property string filePath: Directories.shellConfigPath
     property alias options: configOptionsJsonAdapter
     property bool ready: false
+    // Its text isn't JSON, as after a comma too many by hand: Quickshell takes it as read all the same, with only the
+    // defaults, and a write would put those over everything in it
+    property bool mistaken: false
     property int readWriteDelay: 50 // milliseconds
     // Written at once, not on a thread: an async write, once done, loads what it wrote back into the
     // adapter, undoing any setting changed while it was on its way (and the next write then keeps
@@ -62,7 +65,10 @@ Singleton {
         interval: root.readWriteDelay
         repeat: false
         onTriggered: {
-            if (!root.ready) // Not read yet: the defaults would go over what it says
+            if (!root.ready || root.mistaken) // Not read, or not yet: the defaults would go over what it says
+                return;
+            onDisk.reload();
+            if (!StringUtils.isJson(onDisk.text())) // Saved with a mistake a moment ago, and about to be read
                 return;
             configFileView.writeAdapter()
         }
@@ -77,13 +83,24 @@ Singleton {
     }
 
     FileView {
+        id: onDisk
+        path: root.filePath
+        preload: false
+        blockAllReads: true
+        printErrors: false
+    }
+
+    FileView {
         id: configFileView
         path: root.filePath
         watchChanges: true
         blockWrites: root.blockWrites
         onFileChanged: fileReloadTimer.restart()
         onAdapterUpdated: fileWriteTimer.restart()
-        onLoaded: root.ready = true
+        onLoaded: {
+            root.mistaken = !StringUtils.isJson(configFileView.text());
+            root.ready = true;
+        }
         onLoadFailed: error => {
             if (error == FileViewError.FileNotFound) {
                 writeAdapter();

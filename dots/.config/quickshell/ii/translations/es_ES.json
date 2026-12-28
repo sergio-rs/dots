@@ -2064,5 +2064,7 @@
   "Small": "Pequeño",
   "Previous page": "Página anterior",
   "Next page": "Página siguiente",
-  "Show or hide the controls": "Mostrar u ocultar los controles"
+  "Show or hide the controls": "Mostrar u ocultar los controles",
+  "A mistake in %1": "Hay un error en %1",
+  "Its settings aren't read, and none you change is saved until it's mended. dots doctor says where it is.": "Sus ajustes no se leen, y los que cambies no se guardan hasta que lo corrijas. dots doctor dice dónde está."
 }

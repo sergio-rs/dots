@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.modules.common.functions
 
 /**
  * The fork's own settings, apart from end-4's Config: its bar widgets and services, and the few
@@ -14,6 +15,7 @@ Singleton {
     property string filePath: `${Directories.shellConfig}/fork.json`
     property alias options: adapter
     property bool ready: false
+    property bool mistaken: false // As Config's
     // What Hyprland reads off the file as it loads its config (hypr/custom/general.lua), as last seen in the file
     property string hyprlandRead
     function readByHyprland() {
@@ -30,7 +32,10 @@ Singleton {
         id: fileWriteTimer
         interval: 50
         onTriggered: {
-            if (!root.ready) // Not read yet: the defaults would go over what it says
+            if (!root.ready || root.mistaken) // Not read, or not yet: the defaults would go over what it says
+                return;
+            onDisk.reload();
+            if (!StringUtils.isJson(onDisk.text())) // Saved with a mistake a moment ago, and about to be read
                 return;
             fileView.writeAdapter();
             // Hyprland reads them only as it loads its config, so it reloads once a new one is on disk.
@@ -50,6 +55,14 @@ Singleton {
     }
 
     FileView {
+        id: onDisk
+        path: root.filePath
+        preload: false
+        blockAllReads: true
+        printErrors: false
+    }
+
+    FileView {
         id: fileView
         path: root.filePath
         watchChanges: true
@@ -58,6 +71,7 @@ Singleton {
         onFileChanged: fileReloadTimer.restart()
         onAdapterUpdated: fileWriteTimer.restart()
         onLoaded: {
+            root.mistaken = !StringUtils.isJson(fileView.text());
             root.hyprlandRead = root.readByHyprland();
             root.ready = true;
         }
