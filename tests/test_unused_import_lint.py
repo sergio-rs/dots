@@ -16,7 +16,7 @@ from pathlib import Path
 from test_token_lint import SHELL, Source, shell_files
 
 KNOWN = Path(__file__).with_name('unused_imports.txt')
-AT_MOST = 300  # its lines when it was last shortened: lower it with the list, never raise it
+AT_MOST = 284  # its lines when it was last shortened: lower it with the list, never raise it
 IMPORT = re.compile(r'^\s*import\s+(?:(?P<module>[\w.]+)|"(?P<path>[^"]+)")(?:\s+[\d.]+)?(?:\s+as\s+(?P<name>\w+))?\s*;?\s*$')
 STRING = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'')
 INSERT = re.compile(r'\$\{([^{}]*)\}')

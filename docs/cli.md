@@ -68,6 +68,9 @@ instruction.
 `$XDG_CONFIG_HOME` moves `~/.config`. A config file is written whole, through a temporary file renamed over it, and
 only the keys that change are touched, so what the Settings app saved stays.
 
+With a mistake in one of the two (a comma too many, after editing it by hand), the shell shows a notice, starts with the
+defaults and writes nothing to it. `dots doctor` says where the mistake is, and once it's mended the shell reads the file.
+
 ## Commands
 
 ### dots

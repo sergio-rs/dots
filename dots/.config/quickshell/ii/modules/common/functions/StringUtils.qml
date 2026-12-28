@@ -218,4 +218,21 @@ Singleton {
             }
         );
     }
+
+    // Whether a settings file's text is a JSON object, as strictly as Quickshell's JsonAdapter reads it: no space but JSON's
+    // own around it, and no bytes that aren't UTF-8, which come here as U+FFFD. An empty file has nothing to lose, so it
+    // counts as one
+    function isJson(text) {
+        if (/^[ \t\r\n]*$/.test(text))
+            return true;
+        try {
+            const read = JSON.parse(text);
+            const numbers = text.replace(/"(?:[^"\\]|\\.)*"/g, '""').match(/[-+.\d][-+.\deE]*/g) ?? [];
+            if (!numbers.every(number => /^-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?$/.test(number)))
+                return false; // QML's parser takes 1. and .2
+            return read !== null && typeof read === "object" && !Array.isArray(read) && !text.includes("\uFFFD");
+        } catch (e) {
+            return false;
+        }
+    }
 }

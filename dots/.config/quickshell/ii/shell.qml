@@ -11,7 +11,8 @@
 ////@ pragma Env QT_SCALE_FACTOR=1
 
 import "modules/common"
-import "services"
+import qs.services
+import qs.modules.common.functions
 import "panelFamilies"
 
 import QtQuick
@@ -36,6 +37,19 @@ ShellRoot {
 
     // As it reloads or is stopped: a change of the last moment still waits to be written. A singleton's own never runs
     Component.onDestruction: [Persistent, Config, ForkConfig].forEach(kept => kept.save())
+
+    Variants { // A settings file with a mistake in it is told, once this shell takes notifications
+        model: [Config, ForkConfig]
+        Timer {
+            required property var modelData
+            readonly property string title: Translation.tr("A mistake in %1").arg(FileUtils.fileNameForPath(modelData.filePath)) // Starts reading the texts
+            interval: 2000 // An editor can still be writing it, and the texts' language is read by then
+            running: modelData.mistaken
+            onTriggered: Quickshell.execDetached(["sh", "-c", 'gdbus wait --session --timeout 30 org.freedesktop.Notifications && exec notify-send "$@"', "sh",
+                "-a", "Shell", "-u", "critical", title,
+                Translation.tr("Its settings aren't read, and none you change is saved until it's mended. dots doctor says where it is.")])
+        }
+    }
 
     LazyLoader {
         active: Config.ready

@@ -2,7 +2,6 @@
 # Take a line out with its import; never add one.
 killDialog.qml	import qs.modules.common.functions
 killDialog.qml	import qs.modules.ii.bar
-modules/common/Config.qml	import qs.modules.common.functions
 modules/common/models/gCloud/GCloudApi.qml	import qs.modules.common
 modules/common/models/gCloud/GCloudApi.qml	import qs.modules.common.functions
 modules/common/models/gCloud/GCloudApi.qml	import qs.modules.common.utils
