@@ -81,6 +81,7 @@ ApplicationWindow {
         MaterialThemeLoader.reapplyTheme()
         Config.readWriteDelay = 0 // Settings app always only sets one var at a time so delay isn't needed
     }
+    Component.onDestruction: ForkConfig.save() // Its writes wait a moment, and the window can close sooner
 
     minimumWidth: 750
     minimumHeight: 500
