@@ -51,13 +51,13 @@ after its fade, not on the tick its data comes: on CI's loaded cores either read
   them, and treat a test listed there, above all one your change touches, as a bug to fix rather
   than noise.
 - GitHub Actions runs the whole suite and gitleaks over the history on each pull request and each
-  push to `main`, in the `tests` job (`.github/workflows/ci.yml`: Arch, with Quickshell and the
-  Qt modules the shell imports, as a plain user; one job, as GitHub bills each by the minute,
-  rounded up). Actions minutes are limited (2,000 a month across the account's private repos), so
-  it skips: the push a pull request merged on GitHub makes (its merge commit, or a squash titled
-  "… (#N)"), whose own run already checked it; a draft, until it's marked ready; a change only to
-  Markdown files; and a pull request's older run once a newer push comes. Push a branch once it's
-  ready rather than after each commit. A QML import the shell gains needs its Arch package added
+  push to `main`, in the `tests` job (`.github/workflows/ci.yml`: Arch, with Quickshell and the Qt
+  modules the shell imports, as a plain user, in one job). It skips the push a pull request merged
+  on GitHub makes (its merge commit, or a squash titled "… (#N)"), whose own run already checked
+  it; a draft, until it's marked ready; a pull request that changes only Markdown files, which the
+  `docs` job below checks; and a pull request's older run once a newer push comes. Push a branch
+  once it's ready rather than after each commit. A QML import the shell gains needs its Arch
+  package added
   there too. A `docs` job runs the private-terms test first; a change only to Markdown files gets
   nothing else. A pull request can't be merged until `tests` passed or was skipped that way.
 
@@ -241,9 +241,10 @@ Where the fork's code still sits apart from his:
 Git is this repo's changelog: each pull request's commits say in their bodies what changed and
 why. Before changing a file, read its history:
 `git log --no-merges --date=short --format='%h %ad %s%n%n%b' -- <path>` (`-n 10` for the latest
-only). The merge commit names the pull request (`Merge pull request #N`), and
-`gh pr view N -R "$(git remote get-url origin)"` has its discussion. Commits from before the fork, or
-merged in from upstream, are end-4's: their `(#N)` is a pull request on end-4/dots-hyprland.
+only). A pull request is squashed into one commit, whose title ends with its number, `(#N)`:
+`gh pr view N -R "$(git remote get-url origin)"` has its discussion. The history starts with one commit that holds
+end-4's work and the fork's up to 28 December 2026; `NOTICE.md` says which commit of his it is built on, and his own
+history is in end-4/dots-hyprland.
 
 ## Working in parallel
 
