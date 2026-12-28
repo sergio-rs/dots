@@ -27,7 +27,10 @@ Singleton {
         const numbers = {}; // A pin's number in the history, by its ID
         for (const number in found.held)
             numbers[found.held[number]] = number;
+        const newest = root.idOf(found.entries[0] ?? "");
+        const latest = found.held[newest] ?? newest;
         return {
+            "latest": shown.find(entry => root.idOf(entry) === latest), // The row with the newest copy, a pin's if it is pinned
             "shown": shown, // The pins, then the rest of the history
             "pinned": new Set(found.pins),
             "numbers": numbers,

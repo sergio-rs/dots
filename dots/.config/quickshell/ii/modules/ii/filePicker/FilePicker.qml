@@ -20,6 +20,7 @@ Scope {
 
         sourceComponent: PanelWindow {
             id: panelWindow
+            Component.onCompleted: GlobalFocusGrab.addUngrabbed(panelWindow)
             // the screen the pointer's monitor shows, as the picker is asked for from a keybind there
             screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0]
 

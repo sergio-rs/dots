@@ -230,6 +230,18 @@ class LauncherClipboardTest(LauncherHarness):
         self.assertEqual([said[name]['current'] for name in ('opened', 'up', 'opened again, at once')], ['entry 39', 'entry 19', 'entry 39'])
         self.assertEqual(said['searched']['rows'][0], '[Pinned] ' + said['searched']['current'])
 
+    def test_the_latest_copy_is_selected_when_it_is_a_pinned_one(self):
+        store = str(self.home / 'state/quickshell/user/clipboard')
+        for content in (b'first pin', b'pinned'):
+            self.fakes.cliphist('store', given=content)
+        for number in ('1', '2'):
+            self.fakes.script(SCRIPT, store, 'pin', number)
+        for content in (b'another', b'pinned'):
+            self.fakes.cliphist('store', given=content)
+        said = self.steps('[() => { Cliphist.refresh(); harnessRoot.open(";"); }, () => harnessRoot.log("opened")]')
+        self.assertEqual(said['opened']['rows'], ['[Pinned] first pin', 'pinned', '[Clipboard] another'])
+        self.assertEqual(said['opened']['current'], 'pinned')
+
     # What `OPENED` said of each opening, for 60 entries
     def openings(self):
         for number in range(60):

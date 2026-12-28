@@ -42,7 +42,10 @@ Scope {
 
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.namespace: "quickshell:session"
-            Component.onCompleted: DemoProbe.add("quickshell:session", sessionRoot)
+            Component.onCompleted: {
+                DemoProbe.add("quickshell:session", sessionRoot);
+                GlobalFocusGrab.addUngrabbed(sessionRoot);
+            }
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
             color: ColorUtils.transparentize(Tokens.color.background, 0.05)

@@ -139,7 +139,7 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   launcher was opened over, and the row's label says Paste, or Copy when there is no window or a panel of the shell had the keyboard. Shift+Enter only copies it, and Ctrl+P pins
   it or unpins it; the row's buttons do the same (`content_copy`, `keep` or `keep_off`, `delete`), Copy and Pin with their key in the tip. The
   pinned entries come first, under a heading of their own, in the order they were pinned, and an entry shows once however
-  often it is copied. It opens with the latest copy selected, the pins above it, and a search selects its first match. The one pinned stays selected where it went. Wiping the history leaves them, and its row says so. A paste that fails leaves it copied and says so in a notification.**
+  often it is copied. It opens with the latest copy selected (its pin, if it is pinned), the pins above it, and a search selects its first match. The one pinned stays selected where it went. Wiping the history leaves them, and its row says so. A paste that fails leaves it copied and says so in a notification.**
   Why: Enter only copied, so each entry took a second shortcut in the window it was for, and what is pasted every week
   was lost among 750 others. The latest copy is what is wanted most, so pins never put it further away. The paste key is Hyprland's own `send_shortcut`, addressed to that window, so it can't
   land in another; wtype names its keys wrong (its Ctrl+Shift+V ran the shortcut on Ctrl+Shift+Escape). *checked:

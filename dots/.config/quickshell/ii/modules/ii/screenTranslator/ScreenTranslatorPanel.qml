@@ -12,6 +12,7 @@ import qs.services
 
 PanelWindow {
     id: root
+    Component.onCompleted: GlobalFocusGrab.addUngrabbed(root)
 
     // Interface
     signal dismiss

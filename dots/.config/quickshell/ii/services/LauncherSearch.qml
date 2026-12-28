@@ -260,14 +260,14 @@ Singleton {
             // Clipboard
             const searchString = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.clipboard);
             const entries = Cliphist.fuzzyQuery(searchString);
-            const latest = searchString.trim() === "" ? entries.find(entry => !Cliphist.isPinned(entry)) : undefined;
+            const latest = searchString.trim() === "" ? Cliphist.view.latest : undefined;
             const verb = Cliphist.pastes ? Translation.tr("Paste") : Translation.tr("Copy"); // With no window, that is all it does
             return entries.map(entry => {
                 const pinned = Cliphist.isPinned(entry);
                 return resultComp.createObject(null, {
                     rawValue: entry,
                     key: Cliphist.keyOf(entry), // Two entries can have one text
-                    startsSelected: entry === latest, // Not the first pin: a recent copy is never further away for them
+                    startsSelected: entry === latest,
                     name: StringUtils.cleanCliphistEntry(entry).replace(/^\[\[ binary data .* (\d+)x(\d+) \]\]$/, (all, width, height) => `${Translation.tr("Image")} · ${width} × ${height}`),
                     verb: verb,
                     section: pinned ? Translation.tr("Pinned") : Translation.tr("Clipboard"),

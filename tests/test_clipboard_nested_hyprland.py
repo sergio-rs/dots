@@ -16,6 +16,7 @@ from test_clipboard import ODD, picture
 
 SHELL = nested_hyprland.ROOT / 'dots/.config/quickshell/ii'
 OVERVIEW = '''//@ pragma UseQApplication
+import qs.modules.ii.bar
 import qs.modules.ii.overview
 import qs.services
 import QtQuick
@@ -35,6 +36,29 @@ ShellRoot {
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
         Component.onCompleted: GlobalFocusGrab.addUngrabbed(notes)
         TextInput { anchors.fill: parent; focus: true }
+    }
+    PanelWindow { // The bar, with a card that has a text field
+        anchors.top: true
+        implicitWidth: 200
+        implicitHeight: 40
+        Item {
+            id: pill
+            anchors.fill: parent
+            PopupFrame {
+                id: card
+                hoverTarget: pill
+                Item {
+                    implicitWidth: 300
+                    implicitHeight: 200
+                    TextInput { id: field; anchors.fill: parent; focus: true }
+                }
+            }
+        }
+    }
+    IpcHandler {
+        target: "card"
+        function pin(): void { card.togglePin(); }
+        function typed(): string { return `${field.activeFocus} ${field.text}`; }
     }
     IpcHandler {
         target: "notes"
@@ -130,6 +154,17 @@ for at in (panel, window, panel, window): # A click gives each the keyboard; the
 ipc('notes', 'up', 'false')
 h.press(window, 'click left')
 
+ipc('card', 'pin')
+time.sleep(1)
+layer = next(layer for monitor in h.ask('layers').values() for level in monitor['levels'].values() for layer in level
+             if layer['namespace'] == 'quickshell:popupSwitch')
+h.press(f'move {layer["x"] + layer["w"] // 2} {layer["y"] + 120}', 'click left', 'key a')
+said['card'] = [subprocess.run(['qs', '-p', str(shell), 'ipc', 'call', 'card', 'typed'], capture_output=True, text=True).stdout.strip()]
+launcher()
+h.press('key return')
+said['card'].append(got('editor.txt'))
+h.press(window, 'click left')
+
 start('terminal', 'kitty', '--title', 'terminal', '--class', 'notes', 'python3', str(home / 'terminal.py'), str(home / 'terminal.txt'))
 box = h.boxes()['editor']
 h.press(f'move {box[0] + box[2] // 2} {box[1] + box[3] // 2}') # The pointer on the other window
@@ -186,6 +221,10 @@ class ClipboardPasteTest(unittest.TestCase):
 
     def test_with_the_keyboard_in_a_panel_of_the_shell_the_window_behind_gets_nothing(self):
         self.assertEqual([bool(pasted) for pasted in self.said['panel']], [False, True, False, True], 'in the panel, then in the window')
+
+    # It closes as the launcher opens
+    def test_with_the_keyboard_in_a_card_of_the_bar_the_window_behind_gets_nothing(self):
+        self.assertEqual(self.said['card'], ['true a', ''])
 
     def test_a_terminal_gets_a_paste_not_a_raw_key(self):
         self.assertEqual(self.said['terminal'].replace('\r', '\n'), '\x1b[200~' + ODD.decode() + '\x1b[201~')
