@@ -1,10 +1,11 @@
-"""The desktop's shortcuts (hypr/hyprland/keybinds.lua, then hypr/custom/keybinds.lua), loaded in plain Lua against a
-stand-in for Hyprland's `hl`: none is bound twice, a module's keys are bound only while the shell says it's on
-(services/ShellKeys.qml writes them), and what the app keys run (launch_first_available.sh) opens the first app
-installed or says there is none. Whether Hyprland runs each one is by eye.
+"""The desktop's shortcuts (hypr/hyprland/keybinds.lua), loaded in plain Lua against a stand-in for Hyprland's `hl`:
+none is bound twice, none takes four keys, one that the sheet leaves out is a second way to something it lists, the
+README's are bound, a module's keys are bound only while the shell says it's on (services/ShellKeys.qml writes them), and what the app keys run (launch_first_available.sh) opens the first app
+installed or says there is none. In a real Hyprland: test_shortcuts_nested_hyprland.py.
 Run with: python3 tests/run.py shortcuts
 """
 import collections
+import re
 import shutil
 import subprocess
 import tempfile
@@ -15,11 +16,18 @@ HYPR = Path(__file__).resolve().parents[1] / 'dots/.config/hypr'
 LAUNCH = HYPR / 'hyprland/scripts/launch_first_available.sh'
 RECORDER = f'package.path = "{HYPR}/?.lua;{HYPR}/?/init.lua;" .. package.path\n' + '''
 local binds = {}
--- hl.dsp.window.close() and the like: a table that says what was asked, a command whole
+local function said(what)
+    if type(what) ~= "table" then return tostring(what) end
+    local parts = {}
+    for key, value in pairs(what) do table.insert(parts, key .. "=" .. said(value)) end
+    table.sort(parts)
+    return "{" .. table.concat(parts, " ") .. "}"
+end
+-- hl.dsp.window.close() and the like: a table that says what was asked
 local function dispatcher(name)
     return setmetatable({}, {
         __index = function(_, key) return dispatcher(name .. "." .. key) end,
-        __call = function(_, what) return { name = name, what = type(what) == "string" and what or "" } end,
+        __call = function(_, what) return { name = name, what = what == nil and "" or said(what) } end,
     })
 end
 hl = setmetatable({ dsp = dispatcher("dsp") }, { __index = function() return function() end end })
@@ -32,11 +40,25 @@ function hl.unbind(keys)
     end
 end
 function hl.define_submap(_, fill) fill() end
+-- A bind that runs a function is what the function does, on workspace 1 and with no zoom
+local did
+function hl.dispatch(action) table.insert(did, action.name .. " " .. action.what) end
+function hl.exec_cmd(command) table.insert(did, command) end
+function hl.config(options) table.insert(did, said(options)) end
+function hl.get_config() return 2 end
+function hl.get_active_workspace() return { id = 1 } end
+function hl.get_current_submap() return "" end
+local function acts(action)
+    if type(action) == "table" then return action.name .. " " .. action.what end
+    did = {}
+    action()
+    return table.concat(did, " ")
+end
 require("hyprland.lib")
 require("hyprland.keybinds")
 require("custom.keybinds")
 for _, bind in ipairs(binds) do
-    local what = type(bind.action) == "table" and bind.action.name .. " " .. bind.action.what or "function"
+    local what = acts(bind.action)
     print(bind.keys .. "\\t" .. tostring(bind.flags.release or false) .. "\\t" .. (bind.flags.description or "") .. "\\t" .. what:gsub("%s+", " "))
 end
 '''
@@ -75,9 +97,9 @@ def chords(rows):
 @unittest.skipUnless(shutil.which('lua'), 'needs lua')
 class BindsTest(unittest.TestCase):
     ALL = ('sidebar', 'read', 'music', 'home', 'passwords', 'translate')
-    MODULES = {'sidebar': {('SUPER', 'b'), ('SUPER', 'a'), ('ALT + SUPER', 'b')}, 'read': {('SUPER', 'y')},
+    MODULES = {'sidebar': {('SUPER', 'b')}, 'read': {('SUPER', 'y')},
                'music': {('SUPER', 'm')}, 'home': {('SUPER', 'h')}, 'translate': {('SHIFT + SUPER', 't')},
-               'passwords': {('CTRL + SUPER', 'p'), ('ALT + SUPER', 'p'), ('ALT + SHIFT + SUPER', 'p')}}
+               'passwords': {('SUPER', 'p'), ('SHIFT + SUPER', 'p')}}
 
     def test_no_shortcut_is_bound_twice(self):
         by_chord = collections.defaultdict(list)
@@ -88,6 +110,35 @@ class BindsTest(unittest.TestCase):
             live = [a for a in actions if 'TEST_ALIVE' not in a]
             if chord[1] != 'print':
                 self.assertEqual(len(live), 1, (chord, actions))
+
+    def test_none_takes_four_keys(self):
+        for mods, key, *_ in load(self.ALL):
+            self.assertLessEqual(len(mods), 2, (mods, key))
+
+    def test_one_the_sheet_leaves_out_is_a_second_way_to_something_it_lists(self):
+        rows = load(self.ALL)
+        listed = {action for *_, description, action in rows if description}
+        chords_listed = {(mods, key) for mods, key, _, description, _ in rows if description}
+        for mods, key, _, description, action in rows:
+            # A key with its name on it (volume, brightness) needs no line, and Alt+F4 says which one closes a window
+            if description or key.startswith('xf86') or (mods, key) == ({'ALT'}, 'f4') or (mods, key) in chords_listed:
+                continue
+            self.assertIn(action, listed, (mods, key))
+
+    def test_the_readmes_shortcuts_are_bound(self):
+        table = (HYPR.parents[2] / 'README.md').read_text().split('## Shortcuts')[1].split('```')[0]
+        rows = re.findall(r'^\| (<kbd>.*?) \| (.*) \|$', table, re.M)
+        self.assertGreater(len(rows), 5)
+        bound = {(' + '.join(sorted(mods)), key.replace('super_l', '')) for mods, key, *_ in load(self.ALL)}
+        named = {'.': 'period', '←': 'left', '↑': 'up', '→': 'right', '↓': 'down'}
+        for keys, does in rows:
+            first, *others = re.findall(r'<kbd>(.*?)</kbd>', keys)
+            self.assertEqual(first, 'Super')
+            for key in others or ['']:
+                key = named.get(key, key.lower())
+                self.assertIn(('SUPER', key), bound, keys)
+                if 'with <kbd>Shift</kbd>' in does:
+                    self.assertIn(('SHIFT + SUPER', key), bound, keys)
 
     def test_a_module_that_is_off_has_no_shortcut(self):
         every = chords(load(self.ALL))

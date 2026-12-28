@@ -54,7 +54,7 @@ hl.layer_rule({ match = { namespace = "quickshell:lockVeil" }, blur = false})
 -- fade of the layer would play on top of the first one's.
 hl.layer_rule({ match = { namespace = "quickshell:notificationPopup" }, no_anim = true})
 
--- The wallpaper selector comes from the keys (Ctrl+Super+T, the launcher), so it is there at once rather than sliding
+-- The wallpaper selector comes from the keys (the launcher), so it is there at once rather than sliding
 -- in from the top behind them (end-4's rule in hyprland/rules.lua).
 hl.layer_rule({ match = { namespace = "quickshell:wallpaperSelector" }, no_anim = true})
 
@@ -62,7 +62,7 @@ hl.layer_rule({ match = { namespace = "quickshell:wallpaperSelector" }, no_anim 
 -- at once rather than popping in behind them.
 hl.layer_rule({ match = { namespace = "quickshell:filePicker" }, no_anim = true})
 
--- The cheatsheet (Super+/) and the on-screen keyboard (Super+K) come from the keys, so they are there at once rather
+-- The cheatsheet (Super+F1) comes from the keys, and the on-screen keyboard can (your own), so they are there at once rather
 -- than sliding up from the bottom behind them (end-4's rules in hyprland/rules.lua).
 hl.layer_rule({ match = { namespace = "quickshell:cheatsheet" }, no_anim = true})
 hl.layer_rule({ match = { namespace = "quickshell:osk" }, no_anim = true})

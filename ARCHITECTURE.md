@@ -11,7 +11,7 @@ here, and so does a listed one that's gone.
 | Part | Where |
 | --- | --- |
 | The shell: bar, sidebars, launcher, lock screen, notifications | `dots/.config/quickshell/ii/` |
-| Hyprland: `hyprland/` is end-4's, `custom/` the fork's, loaded after it | `dots/.config/hypr/` |
+| Hyprland: `hyprland/` is end-4's (with every shortcut, in `keybinds.lua`), `custom/` the fork's, loaded after it | `dots/.config/hypr/` |
 | The other apps' settings (kitty, fish, mpv...) | `dots/.config/` |
 | `bin/dots`: installs, updates, checks and configures it all | `cli/` |
 | What can be turned on, one manifest each | `modules/` |

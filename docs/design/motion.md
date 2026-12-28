@@ -189,7 +189,7 @@ Every duration, curve and transition. A change to motion is also reviewed with t
   `surfaceContainerHighest` track whose `primary` fill runs from its start to a 4 × 52 handle, its icon at the track's
   start), with no label or number, the pointer passing through it; its warning an
   error `NoticeBox` under it; the lock's confirm button is
-  a `filled` toolbar-size `PopupButton`. The wallpaper selector, which Ctrl+Super+T and the launcher open, is there
+  a `filled` toolbar-size `PopupButton`. The wallpaper selector, which the launcher opens, is there
   at once too (its layer not animated, `hypr/custom/rules.lua`), and the keys move its current cell's fill at once.
   It is a solid `surfaceContainer` panel at the extra-large corner, with no border; its quick folders are plain
   `PopupRow`s on M3's navigation drawer (`surfaceContainerLow`), in two groups `Tokens.space.groupGap` apart, the one
@@ -211,7 +211,7 @@ Every duration, curve and transition. A change to motion is also reviewed with t
   widgets go and come back at once, under the lock. The wallpaper's parallax, which follows the
   workspace and the sidebars, moves on `Tokens.motion.standard.slowSpatial`, the curve and about the time of
   Hyprland's workspace slide. The cheatsheet (Super+F1) and the
-  on-screen keyboard (Super+K) are there at once too, their layers not animated (`hypr/custom/rules.lua`; end-4 slid
+  on-screen keyboard are there at once too, their layers not animated (`hypr/custom/rules.lua`; end-4 slid
   them up from the bottom).**
   Why: the OSD under the bar and the centred clock depart from the Pixel on purpose: both were tried its way, and
   a centred clock reads better on a monitor. A panel that zooms in behind the key that asked for it lags the key, and holding the key lags it more; an

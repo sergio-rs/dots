@@ -217,9 +217,11 @@ Where the fork's code still sits apart from his:
   found (`tests/test_settings_pages_qml.py` loads every page).
 - Bar popups: `PopupFrame` (end-4's `StyledPopup` is gone). The to-do: `Vikunja` and
   `VikunjaBoard` (end-4's `Todo` and `TodoWidget` are gone).
-- Hyprland: `hypr/custom/*.lua`, never `hypr/hyprland/*.lua`. `hl.bind` adds a bind next to any
-  on the same chord, and both fire, so to take over one of end-4's chords, `hl.unbind` it first. A module's key is
-  bound only while `services/ShellKeys.qml` says the module is on.
+- Hyprland: `hypr/custom/*.lua`, never `hypr/hyprland/*.lua`, except the shortcuts. Those are one list,
+  `hypr/hyprland/keybinds.lua`: end-4's file, edited in place, so that a cherry-pick of his lands on the shortcut it fixes. Most
+  conflict, as nearly every line says something else here: port the fix, and keep removed what we removed. `hl.bind` adds a bind next to any on the
+  same keys, and both fire (`tests/test_shortcuts.py` fails on two). A module's key is bound only while
+  `services/ShellKeys.qml` says the module is on.
 - Bug fixes to end-4's code stay here: with his fixes cherry-picked rather than merged, there's no
   merge conflict to save, so no patches go to him. Config.qml carries two such fixes (`blockWrites`
   and `notifications.forceMonitor`); a cherry-pick of his that touches them keeps ours.

@@ -9,7 +9,7 @@ import Quickshell.Hyprland
 import Quickshell.Io
 
 // Screenshots and screen recordings, for the bar's capture pill and its card: end-4's region selector, grim and
-// his record script, as Super+Shift+S, Super+Shift+R and Ctrl+Alt+R run them. Hyprland says when something starts
+// his record script, as Super+S and Super+R run them. Hyprland says when something starts
 // reading the screen, so a recording started from a key shows too: whether that is wf-recorder is asked then, and once a
 // second only while one runs, for how long it has.
 Singleton {

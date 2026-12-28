@@ -33,12 +33,9 @@ class Nested(unittest.TestCase):
 
 # Each key on the second screen, where the first has windows on 1 and 3
 class KeysTest(Nested):
-    KEYS = {'super+3': 13, 'ctrl+super+right': 14, 'super+pageup': 13, 'super+pagedown': 14, 'super+wheeldown': 13, 'super+wheelup': 14,
-            'ctrl+super+wheeldown': 13, 'ctrl+super+down': 18, 'ctrl+super+up': 13, 'super+1': 11, 'super+wheeldown again': 11,
-            'ctrl+super+left': 11, 'super+0': 20}
-    SENDS = {'super+shift+2': 12, 'super+alt+3': 13}
-    CARRIES = {'super+shift+pagedown': 14, 'super+shift+pageup': 13, 'super+shift+wheelup': 14, 'super+shift+wheeldown': 13,
-               'ctrl+super+shift+right': 14, 'super+alt+wheeldown': 13}
+    KEYS = {'super+3': 13, 'super+wheelup': 14, 'super+wheeldown': 13, 'super+1': 11, 'super+wheeldown again': 11, 'super+0': 20}
+    SENDS = {'super+shift+2': 12, 'super+shift+3': 13}
+    CARRIES = {'super+shift+wheelup': 14, 'super+shift+wheeldown': 13}
     SCRIPT = f'''
 h.window("a")
 h.press("combo super+3")
@@ -150,7 +147,7 @@ h.look("SECOND")
 for n in (1, 2, 0):
     h.press("combo super+%d" % n)
     h.window("s%d" % n)
-h.press("combo ctrl+super+right")
+h.press("combo super+wheelup")
 h.window("eleventh")
 h.press("combo super+3")
 note("super+3 from the eleventh")

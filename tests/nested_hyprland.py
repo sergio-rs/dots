@@ -144,14 +144,12 @@ class Hyprland:
         return self.process.poll() is None and bool(self.ask('version'))
 
     def reached(self):
-        """The workspaces the keys go to, from each screen: five back at a time to its first, Super+1 to 0, then
-        Ctrl+Super+right on past them."""
+        """The workspaces the keys go to, from each screen: Super+1 to 0, then the wheel on past them."""
         found, self.pause = {}, 0.12
         for name in sorted(self.shown()):
             self.look(name)
-            self.press(*['combo ctrl+super+up'] * 6)
             found[name] = []
-            for keys in [f'super+{n}' for n in '1234567890'] + ['ctrl+super+right'] * 8:
+            for keys in [f'super+{n}' for n in '1234567890'] + ['super+wheelup'] * 8:
                 self.press(f'combo {keys}')
                 found[name].append(self.shown()[self.focused()])
         return found

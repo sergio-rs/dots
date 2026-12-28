@@ -109,7 +109,7 @@ class CheatsheetTest(ShellHarnessTest):
     def test_every_shortcut_described_is_on_the_sheet(self):
         texts = [text for _, text in self.rows]
         described = {bind['description'] for bind in self.binds if bind['description']}
-        self.assertGreater(len(described), 50)
+        self.assertGreater(len(described), 40)
         for description in described:
             group, text = description.split(': ', 1) if ': ' in description else ('Other', description)
             self.assertIn(group, self.values['headings'], description)
@@ -119,7 +119,7 @@ class CheatsheetTest(ShellHarnessTest):
         super_key = next(keys for keys, text in self.rows if text.startswith('Launcher'))
         self.assertIn((f'{super_key} 1 … 0', 'Go to a workspace'), self.rows)
         self.assertIn((f'{super_key} Shift ← → ↑ ↓', 'Move to that side'), self.rows)
-        self.assertIn((f'{super_key} Shift Page Up/Down Wheel', 'Send to the workspace beside'), self.rows)
+        self.assertIn((f'{super_key} Shift Wheel', 'Send to the workspace beside'), self.rows)
         self.assertIn((f'{super_key} = +', 'Zoom in'), self.rows)
         self.assertEqual(len(self.rows), len(set(self.rows)))
 
