@@ -169,6 +169,24 @@ said["one that is off"] = scales()
         self.assertEqual(self.said['one that is off'], self.said['undocked'])
 
 
+class RateTest(Nested):
+    """A rule for any screen loses its refresh rate, with a size kept."""
+    FILES = {FILE: '# A line of words\neDP-1\t120\n', '.config/hypr/monitors.lua': 'hl.monitor({ output = "", mode = "1920x1080@75", position = "auto", scale = 1.5 })\n'}
+    SCRIPT = '''
+h.plug("eDP-1")
+note("before")
+rules = Path.home() / ".config/hypr/monitors.lua"
+rules.write_text(rules.read_text().replace("@75", ""))
+h.ctl("reload")
+h.settle()
+note("reloaded")
+'''
+
+    def test_the_reload_takes_it_away(self):
+        self.assertEqual([(round(self.said[moment]['eDP-1']['refreshRate']), self.said[moment]['eDP-1']['scale']) for moment in ('before', 'reloaded')],
+                         [(75, 1), (60, 1)])
+
+
 class QuestionTest(Nested):
     FILES = {'.config/hypr/monitors.lua': 'hl.monitor({ output = "eDP-1", mode = "3840x2160@60", scale = 1 })'}
     SCRIPT = '''

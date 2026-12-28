@@ -14,7 +14,7 @@ local TRIAL = 15 -- Seconds
 local LEAST_SIDE = 600 -- Points: less than this, and the Settings window doesn't fit
 
 local monitor = hl.monitor
-local rules = {} -- The user's and the desktop's, the last one winning: { output, fields, modeline }, as Hyprland adds them up
+local rules = {} -- The user's and the desktop's, the last one winning: { output, fields, modeline, rate }, as Hyprland adds them up
 local kept       -- { at, size }: the connector it was chosen on
 local trial      -- { size, ends }
 local written, automatic -- Whether a rule was written here, and the size the screen had before
@@ -34,6 +34,7 @@ hl.monitor = function(spec)
     rule = i and table.remove(rules, i) or { output = spec.output, fields = {} }
     for field, value in pairs(spec) do rule.fields[field] = value end
     rule.modeline = rule.modeline or tostring(spec.mode):lower():find("^modeline")
+    rule.rate = tostring(spec.mode):match("^%d+x%d+@([%d.]+)") or rule.rate
     table.insert(rules, rule)
     if written then settle() end
 end
@@ -55,8 +56,8 @@ local function whole(screen)
     if not screen.enabled or screen.is_mirror or rule.fields.disabled or (rule.fields.mirror or "") ~= "" then return end
     if rule ~= own and (own or rule.modeline) then return end
     for field, value in pairs(own and {} or rule.fields) do spec[field] = value end
-    -- With no rate, Hyprland keeps one from before, and doesn't say which: the one the screen has
-    if tostring(spec.mode):find("^%d+x%d+$") then spec.mode = ("%s@%.3f"):format(spec.mode, screen.refresh_rate) end
+    -- With no rate, Hyprland keeps the rule's last one, or its default. Not the screen's: a reload may be changing it
+    if tostring(spec.mode):find("^%d+x%d+$") then spec.mode = spec.mode .. "@" .. (rule.rate or 60) end
     spec.output, spec.scale = screen.name, rule.fields.scale or "auto"
     return spec
 end

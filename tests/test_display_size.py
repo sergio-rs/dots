@@ -194,10 +194,15 @@ class DisplaySizeTest(unittest.TestCase):
         self.assertEqual(seen['said'], {'screen': {'name': 'eDP-1', 'width': 2560, 'height': 1600, 'size': 120, 'own': 120, 'chosen': None, 'kept': None,
                                                    'offered': [120, 150, 192, 240, 300], 'cramped': False, 'fixed': False}, 'trial': None, 'problem': None})
 
-    def test_a_rate_left_out_is_the_one_the_screen_has(self):
+    def test_a_rate_left_out_is_the_rules_last_one(self):
         lines = [rule('', 'mode = "2560x1600@120"'), rule('', 'mode = "preferred"'), rule('', 'mode = "2560x1600"')]
         seen = self.play(rules(*lines), LAPTOP, 'look("before")', 'keep(150)', 'look("kept")', 'displaySize.set()', 'look("after")')
         self.assertEqual([seen[moment]['eDP-1']['rate'] for moment in ('before', 'kept', 'after')], ['120'] * 3)
+
+    def test_a_rate_taken_out_of_the_config_goes_at_the_reload(self):
+        seen = self.play(rules(rule('', 'mode = "2560x1600@120"')), LAPTOP, 'keep(150)', 'look("kept")',
+                         rules(rule('', 'mode = "2560x1600"')), 'look("reloaded")')
+        self.assertEqual([seen[moment]['eDP-1']['rate'] for moment in ('kept', 'reloaded')], ['120', '60'])
 
     def test_a_kept_size_that_would_put_it_over_another_waits_until_that_one_leaves(self):
         lines = [rule('eDP-1', 'mode = "1920x1080@60", position = "0x0", scale = 1.5'), rule('DP-1', 'position = "1280x0", scale = 1')]
