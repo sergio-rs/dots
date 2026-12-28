@@ -176,6 +176,12 @@ ShellRoot {
                 if (!harness.until(Library.bookPage.state !== "loading"))
                     return;
                 harness.say("crashed", [Library.bookPage.state, harness.find(body, "itemState")?.label]);
+                harness.find(body, "tryAgain").clicked();
+                harness.step = 8;
+                return;
+            case 8:
+                if (!harness.until(Library.bookPage.state !== "loading"))
+                    return;
                 console.log("TEST load ok: true");
                 Qt.quit();
             }
@@ -231,6 +237,9 @@ class ReadingBookTest(ShellHarnessTest):
 
     def test_a_fetch_that_fails_without_a_word_says_so(self):
         self.assertEqual(self.values['crashed'], ['unreachable', "Can't reach Kavita"], 'not Loading for ever')
+
+    def test_try_again_asks_for_the_book_again(self):
+        self.assertEqual(self.asked.count(f'series {URL} 99'), 2)
 
 
 if __name__ == '__main__':

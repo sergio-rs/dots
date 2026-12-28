@@ -328,7 +328,7 @@ class RightSidebarToolsStatesTest(ShellHarnessTest):
     def test_the_board_neither_counts_nor_says_there_is_nothing_before_its_first_answer(self):
         self.assertIn('Loading…', self.seen['1 loading'])
         for state in ('1 loading', '1 failed', '1 retrying'):
-            self.assertNotIn('Nothing here!', self.seen[state], state)
+            self.assertNotIn('No tasks', self.seen[state], state)
             self.assertFalse([text for text in self.seen[state] if '0' in text], self.seen[state])
 
     def test_the_boards_error_stays_through_its_retry(self):
@@ -336,7 +336,7 @@ class RightSidebarToolsStatesTest(ShellHarnessTest):
             self.assertIn('No tasks yet: No route', self.seen[state], state)
 
     def test_an_empty_board_says_so_once_vikunja_answered(self):
-        self.assertIn('Nothing here!', self.seen['1 empty'])
+        self.assertIn('No tasks', self.seen['1 empty'])
 
 
 if __name__ == '__main__':

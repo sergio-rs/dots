@@ -22,6 +22,22 @@ Singleton {
         return [adapter.appearance.motionScheme, adapter.keyboardLayout].join();
     }
 
+    // What to run for an app of the homeserver's that isn't set up: its address first, then its key (modules/*.toml's names)
+    function setUp(app) {
+        const [address, name, key] = ({
+            "Kavita": [adapter.library.kavitaUrl, "read.", "token"],
+            "Jellyfin": [adapter.bar.jellyfin.url, "watch.", "token"],
+            "Seerr": [adapter.bar.jellyfin.seerrUrl, "watch.seerr-", "token"],
+            "Immich": [adapter.library.immichUrl, "photos.", "token"],
+            "Paperless": [adapter.library.paperlessUrl, "documents.", "token"],
+            "Vikunja": [adapter.todo.vikunja.baseUrl, "tasks.", "token"],
+            "Sonarr": [adapter.bar.downloads.sonarrUrl, "downloads.sonarr-", "token"],
+            "Radarr": [adapter.bar.downloads.radarrUrl, "downloads.radarr-", "token"],
+            "Decypharr": [adapter.bar.downloads.decypharrUrl, "downloads.decypharr-", "login"]
+        })[app];
+        return `bin/dots config set ${name}${address.length === 0 ? "url <address>" : key + " -"}`;
+    }
+
     Timer {
         id: fileReloadTimer
         interval: 50

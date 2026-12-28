@@ -481,6 +481,7 @@ Item {
                             ShelfState {
                                 app: "Kavita"
                                 source: Library.read
+                                retry: () => [Library.refreshRead(), Library.refreshShelves()]
                                 count: Library.continueReading.length
                                 emptyIcon: MediaKinds.readIcon
                                 emptyText: Translation.tr("Nothing half read")

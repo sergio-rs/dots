@@ -124,6 +124,7 @@ These are the defaults; the file each group names has the exceptions, so read it
 - Colour is only for state: red is failing now, amber needs a look soon, and what is fine has none. *data-states.md*
 - Every source of data is a `LoadState`, drawn by `PopupStateRows`. A failed or running refresh
   never clears what is held; a new search that fails does, as what was held answered other words.
+- A view that failed whole has Try again, and one that isn't set up says the command to run. *data-states.md*
 - A card opens at the size it will have, and nothing in it moves as data lands. No shimmer. *motion.md*
 
 ## Interaction

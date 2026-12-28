@@ -365,6 +365,7 @@ Item {
                                     busy: root.searchSaid?.busy ?? false
                                     icon: root.searchSaid?.icon ?? ""
                                     label: root.searchSaid?.text ?? ""
+                                    subtitle: root.searchSaid?.run ?? ""
                                     muted: true
                                 }
                             }
@@ -377,6 +378,17 @@ Item {
                                 error: trouble.error
                                 icon: trouble.icon
                                 text: trouble.text
+                                PopupButton { // Where nothing kept shows under it
+                                    objectName: "tryAgain"
+                                    visible: parent.trouble.error && Documents.waiting.length === 0 && root.listed.length === 0
+                                    symbol: "refresh"
+                                    label: Translation.tr("Try again")
+                                    busy: Documents.asking
+                                    onClicked: {
+                                        Documents.refresh();
+                                        Documents.list(Documents.allType, Documents.allFrom);
+                                    }
+                                }
                             }
 
                             PopupSection {
@@ -467,6 +479,7 @@ Item {
                                 PopupStateRows {
                                     id: allState
                                     source: Documents.all
+                                    retry: () => Documents.list(Documents.allType, Documents.allFrom)
                                     visible: root.listed.length === 0 && (allState.loading || allState.empty || allState.failed)
                                     room: 6
                                     twoLine: true

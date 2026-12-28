@@ -94,7 +94,7 @@ Item {
         property string reason
         property string emptyText
         busy: callout.state === ""
-        error: callout.state.length > 0 && callout.state !== "ok"
+        error: !["", "ok", "not_configured"].includes(callout.state)
         icon: callout.state === "ok" ? "photo_library" : root.problems[callout.state]?.icon ?? "cloud_off"
         text: callout.state === "" ? Translation.tr("Loading…") : callout.state === "ok" ? callout.emptyText
             : root.problems[callout.state]?.text ?? [Translation.tr("Can't reach Immich"), callout.reason].filter(part => part.length > 0).join(": ")
@@ -201,6 +201,14 @@ Item {
                         state: Immich.load.errorKind || (Immich.load.has ? "ok" : "")
                         reason: Immich.load.error
                         emptyText: Translation.tr("Nothing in Immich yet")
+                        PopupButton {
+                            objectName: "tryAgain"
+                            visible: Immich.load.error.length > 0 && Immich.load.errorKind !== "not_configured"
+                            symbol: "refresh"
+                            label: Translation.tr("Try again")
+                            busy: Immich.load.retrying
+                            onClicked: Immich.refresh()
+                        }
                     }
                     PopupSection {
                         visible: Immich.memories.length > 0

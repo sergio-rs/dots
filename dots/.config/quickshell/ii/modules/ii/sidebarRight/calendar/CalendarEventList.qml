@@ -183,6 +183,7 @@ ColumnLayout {
             PopupStateRows {
                 id: state
                 source: GoogleCalendar.load
+                retry: () => GoogleCalendar.refresh()
                 count: root.events.length
                 emptyIcon: "event_available"
                 emptyText: Translation.tr("No events")
@@ -216,6 +217,7 @@ ColumnLayout {
             anchors.leftMargin: -Appearance.sizes.popupRowInset // A row's text on the day's edge, its plate past it
             anchors.rightMargin: -Appearance.sizes.popupRowInset
             anchors.bottomMargin: root.capped ? moreEvents.implicitHeight : 0 // Off See all, whose clicks it would take
+            visible: root.events.length > 0 // Empty, it would take the clicks on Try again
             clip: true
             spacing: 0
             add.enabled: !dayChange.running // They come with their day

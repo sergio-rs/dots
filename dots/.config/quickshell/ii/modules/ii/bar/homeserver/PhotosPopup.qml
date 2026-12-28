@@ -128,6 +128,7 @@ MediaCard {
             ShelfState {
                 app: "Immich"
                 source: Immich.load
+                retry: () => Immich.refresh()
                 count: Immich.recent.length
                 emptyIcon: "photo_library"
                 emptyText: Translation.tr("Nothing in Immich yet")

@@ -23,18 +23,30 @@ What a reading looks like, what red and amber mean, and how loading, empty and f
   reads better named in a card than as a right click nobody guesses. *by eye; the pill and its card's choices in
   tests/test_bar_regroup_qml.py*
 - **A source that isn't set up says so in one quiet line, with no colour, and gives the exact
-  `secret-tool store` command: a muted `PopupRow` with the command under it in the labels' column where it sits
+  command to run (`bin/dots config set read.token -`, its address first when it has none: `ForkConfig.setUp`; the
+  Homeserver's own parts, Home and Music say `secret-tool store`): a muted `PopupRow` with the command under it in the labels' column where it sits
   in a list (Now's downloads), a `PopupCallout` note where a whole part is missing (the Homeserver popup's Home
-  Assistant, Backrest, Beszel). One out of reach or refusing its key says that, in one line too.**
+  Assistant, Backrest, Beszel). "Isn't set up" never stands alone. One out of reach or refusing its key says that, in one line too.**
   Why: a missing key is setup, not a failure, so it takes no colour (the rule above); *inferred:* the exact
   command is the whole fix, so nobody has to look up the keyring's label and account names.
-  *checked: tests/test_homeserver_pill_qml.py*
-- **Every source of data says the same six things, and a view draws them one way. A service holds a `LoadState`
+  *checked: tests/test_homeserver_pill_qml.py, tests/test_try_again_qml.py (each view's command, and that the modules
+  have it)*
+- **A view that failed whole has Try again, beside what it says: a `PopupButton` with `refresh`, which asks the source
+  again and shows the loading indicator until it answers (`LoadState.retrying`), the reason staying meanwhile. A section gives
+  `PopupStateRows` its `retry`; a row (a book's page, the Documents card) has it below, as `PopupRowActions`. One that isn't set up has
+  none, as only its command helps, and neither has a view that still shows what it held, which its own timer reads again.**
+  Why: a view with only "Can't reach Kavita" left closing and opening it as the one way to ask again, which nothing said.
+  Home and To Do said it with nothing to press at all. *checked: tests/test_try_again_qml.py (Read, Watch, Photos, Documents, Music, Home, the calendar
+  and To Do, each clicked and its server asked again)*
+- **An empty view names what it has none of, in one short line: "No notifications", "No tasks", "No events", never
+  "Nothing" or "Nothing here!".**
+  Why: a screen reader reads the line without the icon over it, and "Nothing" says nothing by itself. *by eye*
+- **Every source of data says the same seven things, and a view draws them one way. A service holds a `LoadState`
   (`modules/common/LoadState.qml`) for each job that fetches, with the answer in it, and nothing else says how that
   job stands: `status` (`idle`: off, or never asked; `loading`: no answer yet; `ready`; `error`), `errorKind` (why,
   for a view that words each case: `not_configured`, `rejected`, `unreachable`, `not_installed`, `unsupported`), `error` (the last failure's text),
   `stale` (what is held is older than the last try: kept from before an error, or read from disk), `updatedAt` (when
-  what is held was fetched) and `refreshing` (a fetch runs over a held answer). What a view reads is read-only and
+  what is held was fetched), `refreshing` (a fetch runs over a held answer) and `retrying` (one runs over a failure with nothing held). What a view reads is read-only and
   derived, and its own calls change it (`begin`, `succeed`, `fail`, `ended`, `restore`, `change`, `clear`), so these hold by
   construction: an empty answer is
   `ready`, never a state of its own; an error never throws the held answer away, it marks it stale; a fetch never

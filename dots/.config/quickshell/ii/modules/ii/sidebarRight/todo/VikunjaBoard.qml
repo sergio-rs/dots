@@ -162,16 +162,26 @@ Item {
             id: notice
             gap: Tokens.space.groupGap
             readonly property bool down: Vikunja.load.status === "error"
+            readonly property bool unset: Vikunja.load.errorKind === "not_configured"
             note: Vikunja.writeError.length > 0 ? {icon: notice.down ? "cloud_off" : "error", text: Translation.tr("Not saved: %1").arg(Vikunja.writeError)}
                 : !notice.down ? null
+                : notice.unset ? {icon: "key", text: Vikunja.load.error}
                 : {icon: "cloud_off", text: Vikunja.load.has
                     ? Translation.tr("Showing the list from %1; changes can't be saved: %2").arg(DateTime.momentWords(new Date(Vikunja.load.updatedAt), DateTime.clock.date)).arg(Vikunja.load.error)
                     : Translation.tr("No tasks yet: %1").arg(Vikunja.load.error)}
             NoticeBox {
                 Layout.fillWidth: true
-                error: true
+                error: notice.held.icon !== "key" // Not set up is setup, not a failure
                 materialIcon: notice.held.icon ?? ""
                 text: notice.held.text ?? ""
+                PopupButton {
+                    objectName: "tryAgain"
+                    visible: notice.down && !Vikunja.load.has && !notice.unset
+                    symbol: "refresh"
+                    label: Translation.tr("Try again")
+                    busy: Vikunja.load.retrying
+                    onClicked: Vikunja.refresh()
+                }
             }
         }
 
@@ -234,7 +244,7 @@ Item {
                     Layout.fillHeight: true
                     Layout.fillWidth: true
                     emptyPlaceholderIcon: "checklist"
-                    emptyPlaceholderText: Translation.tr("Nothing here!")
+                    emptyPlaceholderText: Translation.tr("No tasks")
                     rows: root.rows
                     now: root.now
                     selectedId: root.selectedItem?.id ?? null // The last one opened, there on coming back

@@ -52,8 +52,9 @@ ColumnLayout {
         objectName: "seerrNothing"
         visible: root.asked && !Library.seerrLoading && Library.seerrState.length > 0 && (Library.seerrState !== "ok" || Library.seerrFound.length === 0)
         icon: Library.seerrState === "ok" ? "search_off" : "cloud_off"
-        label: ({ok: Translation.tr("Seerr has nothing called “%1”").arg(root.words), not_configured: Translation.tr("Seerr has no key in the keyring"),
+        label: ({ok: Translation.tr("Seerr has nothing called “%1”").arg(root.words), not_configured: Translation.tr("%1 isn't set up").arg("Seerr"),
                  rejected: Translation.tr("Seerr refused its key")})[Library.seerrState] ?? Translation.tr("Can't reach Seerr")
+        subtitle: Library.seerrState === "not_configured" ? ForkConfig.setUp("Seerr") : ""
         muted: true
     }
     Repeater {

@@ -178,6 +178,8 @@ PopupFrame {
                 count: root.rows.length
                 emptyIcon: "event_available"
                 emptyText: Translation.tr("Nothing scheduled for today")
+                retry: () => [GoogleCalendar, HomeAssistant, Vikunja].forEach(source => source.refresh())
+                retrying: [GoogleCalendar, HomeAssistant, Vikunja].some(source => source.load.retrying)
             }
             Repeater {
                 model: ScriptModel { // Each refresh keeps the rows it shows, an open event's buttons with them

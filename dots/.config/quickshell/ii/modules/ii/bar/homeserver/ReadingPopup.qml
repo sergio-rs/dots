@@ -111,6 +111,7 @@ MediaCard {
             ShelfState {
                 app: "Kavita"
                 source: Library.read
+                retry: () => Library.refreshRead()
                 count: Library.continueReading.length
                 emptyIcon: MediaKinds.readIcon
                 emptyText: Translation.tr("Nothing half read")

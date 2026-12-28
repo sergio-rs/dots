@@ -9,7 +9,8 @@ import qs.modules.common.widgets
 // PopupSection, the section's rows after it:
 //   loading, nothing held   `room` placeholder rows, the first busy: the rows to come, at their height
 //   ready, nothing in it    one muted row, `emptyText`
-//   error, nothing held     a PopupCallout, `errorText`, in the error colour unless it isn't set up
+//   error, nothing held     a PopupCallout, `errorText`, in the error colour unless it isn't set up; with `retry` given,
+//                           what asks its source again, Try again beside it, but where only setting it up helps
 //   stale, an answer held   nothing here: the section's rows stay, and its heading's note says from when (`note`)
 //   refreshing              nothing: the rows stay as they are
 // Its rows are the section's own (PopupRow), so `room` of them are as tall as `room` real ones (`twoLine` for rows
@@ -25,6 +26,8 @@ ColumnLayout {
     property string emptyText
     property string errorIcon: "error"
     property string errorText: root.source.error
+    property var retry: null
+    property bool retrying: root.source.retrying
 
     readonly property bool loading: root.source.status === "loading"
     readonly property bool empty: root.source.has && root.count === 0
@@ -66,5 +69,14 @@ ColumnLayout {
         error: root.source.errorKind !== "not_configured" // Not set up is setup, not a failure: no colour
         icon: root.errorIcon
         text: root.errorText
+        PopupButton {
+            objectName: "tryAgain"
+            visible: root.retry !== null && root.source.errorKind !== "not_configured"
+            symbol: "refresh"
+            label: Translation.tr("Try again")
+            opens: false
+            busy: root.retrying
+            onClicked: root.retry()
+        }
     }
 }

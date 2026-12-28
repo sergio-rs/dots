@@ -14,22 +14,24 @@ RowLayout {
     property bool busy: false
     readonly property int popupStyle: PopupStyle.of(root)
     readonly property bool compact: root.popupStyle === PopupFrame.Compact
+    readonly property int beside: words.lineCount > 1 ? Qt.AlignTop : Qt.AlignVCenter // Of one line, level with it beside a taller button
     Layout.fillWidth: true
     spacing: root.compact ? Appearance.sizes.sectionSpacing : Appearance.sizes.iconTextSpacing
     LoadingIndicator {
         visible: root.busy
-        Layout.alignment: Qt.AlignTop
+        Layout.alignment: root.beside
         implicitSize: Math.round(glyph.iconSize * 48 / 38) // The shape at the glyph's size: it fills 38/48 of its box
     }
     MaterialSymbol {
         id: glyph
         visible: !root.busy
-        Layout.alignment: Qt.AlignTop
+        Layout.alignment: root.beside
         text: root.icon
         iconSize: root.compact ? Appearance.font.pixelSize.normal : Appearance.font.pixelSize.larger
         color: root.error ? Tokens.color.error : Tokens.color.onSurfaceVariant
     }
     StyledText {
+        id: words
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         Layout.preferredWidth: 0

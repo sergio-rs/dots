@@ -25,6 +25,7 @@ Singleton {
     // "ok", "not_configured" (no token in the keyring, or no address), "rejected", "unreachable", or "" before the first answer
     property string state: ""
     property string error: ""
+    readonly property alias asking: fetcher.running
     property real fetchedAt: 0
     property list<int> inboxTags: [] // The ids of Paperless's inbox tags: none, and nothing waits
     property var waiting: [] // { id, title, correspondent, type, created (YYYY-MM-DD), added, cover, url }, newest added first
@@ -41,7 +42,7 @@ Singleton {
     readonly property var searchSays: ({
         searching: {icon: "search", busy: true, text: Translation.tr("Searching…")},
         ok: {icon: "search_off", busy: false, text: Translation.tr("Nothing matches")},
-        not_configured: {icon: "key", busy: false, text: Translation.tr("Paperless isn't set up")},
+        not_configured: {icon: "key", busy: false, text: Translation.tr("Paperless isn't set up"), run: ForkConfig.setUp("Paperless")},
         rejected: {icon: "lock", busy: false, text: Translation.tr("Paperless refused its token")},
         unreachable: {icon: "cloud_off", busy: false, text: Translation.tr("Can't reach Paperless")}
     })

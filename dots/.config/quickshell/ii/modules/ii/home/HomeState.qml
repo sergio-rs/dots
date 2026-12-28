@@ -26,6 +26,7 @@ ColumnLayout {
             count: 1
             errorIcon: root.icon
             errorText: root.problem
+            retry: () => HomeAssistant.refresh()
         }
     }
     PopupCallout {

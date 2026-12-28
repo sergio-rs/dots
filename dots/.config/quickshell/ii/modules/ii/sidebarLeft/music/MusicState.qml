@@ -31,6 +31,14 @@ ColumnLayout {
             rejected: Translation.tr("Navidrome refused the login."),
             unreachable: Translation.tr("Can't reach the music server. Your DJ sets still play from this computer.")
         })[root.problem] ?? Translation.said(Music.error)
+        PopupButton {
+            objectName: "tryAgain"
+            visible: !["", "loading", "no_url", "not_configured"].includes(root.problem)
+            symbol: "refresh"
+            label: Translation.tr("Try again")
+            busy: root.source?.retrying ?? false
+            onClicked: Music.load()
+        }
     }
     StyledText {
         visible: root.problem === "not_configured"
