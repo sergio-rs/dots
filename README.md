@@ -187,15 +187,15 @@ Interface → Lock screen → "Show the next event's title" (`lock.eventTitle` i
   hl.config({ input = { kb_layout = "us,ru", kb_variant = "altgr-intl,", kb_options = "grp:alt_shift_toggle" } })
   ```
 
-- **How large everything is:** each screen's scale is chosen from how dense the screen is. To set it yourself, add a rule
-  with the screen's name to the same `general.lua`. `hyprctl monitors` lists the names, and a larger scale makes
-  everything larger:
+- **How large everything is:** Settings → Interface → "Display size", for each screen. A new size goes back by itself
+  after 15 seconds unless you keep it. It wins over the scale in your own files and in `~/.config/hypr/monitors.lua`,
+  which nwg-displays writes, without writing to them. To let a rule of yours decide again, pick the size it gives. The
+  rest of a screen's rule (its mode, its place, its rotation) goes in the same `general.lua`, with the name
+  `hyprctl monitors` lists:
 
   ```lua
-  hl.monitor({ output = "eDP-1", mode = "preferred", position = "auto", scale = 1.25 })
+  hl.monitor({ output = "eDP-1", mode = "preferred", position = "auto", scale = "auto" })
   ```
-
-  If `~/.config/hypr/monitors.lua` names that screen, change its scale there instead: that file loads later, so it wins.
 
 - **The video player (mpv):** put your options in `~/.config/mpv/local.conf`, which updates never touch: `panscan=1.0` fills
   the window by cropping, and `loop-playlist=inf` starts again at the end.

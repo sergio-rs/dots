@@ -91,7 +91,7 @@ under what it's mainly for: `homeserver/library.py` also serves Films, Photos an
 | Coding and updates | `Github` `GithubPull` `Agents` `SystemUpdates` | `agents/pc-agents.py` | |
 | Bar and sidebars | `LeftSidebar` `TrayService` `Weather` | | `bar` `sidebarLeft` `sidebarRight` |
 | Launcher and windows | `LauncherSearch` `AppSearch` `TaskbarApps` `ShellPicker` `Emojis` `Cliphist` `HyprlandData` | | `overview` `dock` `filePicker` |
-| Sound, screen, network | `Audio` `EasyEffects` `Brightness` `Hyprsunset` `HyprlandAntiFlashbangShader` `Network` `BluetoothStatus` | | `onScreenDisplay` |
+| Sound, screen, network | `Audio` `EasyEffects` `Brightness` `DisplaySize` `Hyprsunset` `HyprlandAntiFlashbangShader` `Network` `BluetoothStatus` | | `onScreenDisplay` |
 | Power and session | `Battery` `Idle` `IdleInhibit` `SessionWarnings` | | `lock` `sessionScreen` |
 | Resources and widgets over the windows | `ResourceUsage` `ResourceApps` | `resources/apps.py` | `overlay` |
 | Notifications | `Notifications` | | `notificationPopup` |

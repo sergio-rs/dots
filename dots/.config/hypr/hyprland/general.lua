@@ -3,7 +3,7 @@ hl.monitor({
     output = "",
     mode = "preferred",
     position = "auto",
-    scale = "auto" -- By how dense the screen is: 1, 1.5 or 2. A rule naming the screen wins (README.md, "Your own changes")
+    scale = "auto" -- By how dense the screen is: 1, 1.5 or 2. A rule naming the screen wins, and Settings' "Display size" over it
 })
 
 hl.gesture({
