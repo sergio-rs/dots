@@ -37,7 +37,7 @@ DOCUMENTS = [document(LUZ, 'Factura de la luz', NORTHWIND, INVOICE, [INBOX, HOME
              document(NOMINA, 'Nómina de noviembre', None, None, [], False), document(AGUA, 'Recibo del agua', NORTHWIND, INVOICE, [HOME])]
 
 # Stands in for python3: library.py over home/paper.json. Each command waits while home/hold-<command> is there, having
-# read what it answers before that, as an answer already on its way. A title of "No" is refused, of "Lost" isn't known to be
+# read what it answers before that, as an answer already on its way, and home/held-<command> is there meanwhile. A title of "No" is refused, of "Lost" isn't known to be
 # written, and of "Silent" ends it with no answer; with home/no-read-back there, one written answers without its document. With home/no-reviewed there, Reviewed is refused. An edit's changes come through stdin, and are kept in home/edits.
 STAND_IN = '''#!PYTHON
 import json, sys, time
@@ -91,7 +91,7 @@ def edit(id, changes):
 answer = {'state': 'unreachable', 'error': 'not in this test'}
 if command == 'documents':
     waiting = [row(doc) for doc in documents if 1 in doc['tagIds']]
-    answer = {'inboxTags': [1], 'waiting': waiting, 'waitingCount': len(waiting), 'latest': [row(doc) for doc in documents][:3], 'count': len(documents)}
+    answer = {'inboxTags': [1], 'waiting': waiting[:12], 'waitingCount': len(waiting), 'latest': [row(doc) for doc in documents][:3], 'count': len(documents)}
 elif command == 'document-list':
     kind, sender = [int(value or 0) for value in args[3:5]]
     shown = [row(doc) for doc in documents if kind in (0, doc['typeId']) and sender in (0, doc['correspondentId'])]
@@ -106,7 +106,9 @@ elif command == 'document-choices' and not (home / 'no-choices').exists():
 for _ in range(400):
     if not (home / ('hold-' + command)).exists():
         break
+    (home / ('held-' + command)).touch()
     time.sleep(0.05)
+(home / ('held-' + command)).unlink(missing_ok=True)
 if command == 'document-edit':
     answer = edit(int(args[2]), json.loads(changes))
 if command == 'document-reviewed' and (home / 'no-reviewed').exists():

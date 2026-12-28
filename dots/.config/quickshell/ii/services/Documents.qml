@@ -59,7 +59,7 @@ Singleton {
     // or "failed" (it never got there: reason says why)
     property var adding: []
     property int sent: 0 // Files sent this run: each one's key
-    property list<int> reviewing: [] // Documents marked reviewed whose write hasn't ended: an answer fetched before it leaves them out
+    property list<int> reviewing: [] // Documents marked reviewed whose write hasn't ended: no answer about the inbox is taken in meanwhile
     property bool again: false // A write finished while a refresh was out, so it may predate it: asked again
 
     // Another Paperless: nothing of the last one's stays, as its documents' numbers are others' here. The new one is
@@ -80,7 +80,7 @@ Singleton {
         root.all.clear();
         root.allAsked++;
         [root.allType, root.allFrom, root.allCount, root.allPage, root.allMore] = [0, 0, 0, 0, false];
-        [root.types, root.correspondents] = [[], []];
+        [root.types, root.correspondents, root.counted] = [[], [], false];
         const words = root.query;
         root.search("");
         root.search(words);
@@ -166,15 +166,13 @@ Singleton {
                 written(root.next());
             root.refreshAfterWrite();
         }, () => {
-            if (url !== root.url)
+            if (url !== root.url || !root.reviewing.includes(id)) // Forgotten with its Paperless, though it is asked again by now
                 return;
             ended();
             if (root.pageId === id && root.page.has) {
                 const page = root.page.value;
                 root.page.change(Object.assign({}, page, {inbox: true}, page.tagIds ? {tagIds: tags.map(tag => tag.id).concat(page.tagIds), tags: tags.map(tag => tag.name).concat(page.tags)} : {}));
             }
-            if (root.waiting.some(other => other.id === id)) // A refresh has it back already
-                return;
             root.waitingCount++;
             if (doc)
                 root.waiting = root.placed(root.waiting, root.edited(doc, askedAt), true, true);
@@ -191,8 +189,8 @@ Singleton {
     function next() {
         return ++root.turn;
     }
-    // By document, its edits in order, Reviewed among them, each { values, at }: at is its turn as Paperless had them (Infinity until then),
-    // and an answer asked for before that is from before it
+    // By document, its edits in order, Reviewed among them, each { values, at, moved }: at is its turn as Paperless had them (Infinity until then),
+    // and an answer asked for before that is from before it; moved: it is of another type or company since, and so counted elsewhere
     property var edits: ({})
     readonly property bool editing: Object.values(root.edits).some(edits => edits.some(edit => edit.at === Infinity))
     function since(id, askedAt) { // The values such an answer lacks
@@ -239,8 +237,9 @@ Singleton {
     function show(was, values, at) {
         was = root.asReviewed(was);
         const now = root.asReviewed(Object.assign({}, was, values));
-        const written = (root.edits[now.id] ?? []).filter(edit => edit.at !== Infinity);
-        root.edits = Object.assign({}, root.edits, {[now.id]: at < 0 ? written : written.concat([{values: values, at: at}])});
+        const edits = root.edits[now.id] ?? [], written = edits.filter(edit => edit.at !== Infinity);
+        const moved = was.typeId !== now.typeId || was.correspondentId !== now.correspondentId || edits.some(edit => edit.at === Infinity && edit.moved);
+        root.edits = Object.assign({}, root.edits, {[now.id]: at < 0 ? written : written.concat([{values, at, moved}])});
         // Kept with the inbox they have, as a Reviewed on its way may be refused, and shown without it meanwhile
         values = Object.keys(values).reduce((next, name) => Object.assign(next, {[name]: now[name]}), {});
         Qt.callLater(root.recount);
@@ -252,13 +251,14 @@ Singleton {
         }
         root.waiting = root.placed(root.waiting, now, now.inbox, root.waiting.length === root.waitingCount);
         root.waitingCount += now.inbox - was.inbox;
-        if (!root.all.has)
+        if (root.all.has) {
+            const held = root.all.value.length;
+            root.all.change(root.placed(root.all.value, now, root.fits(now), !root.allMore));
+            if (root.all.value.length < held) // Those after it moved up into a page already held: that one is the next again
+                root.allPage = Math.min(root.allPage, Math.floor(root.all.value.length / root.pageLength));
+            root.allCount += root.fits(now) - root.fits(was);
+        } else if (!root.counted) // Else the last list's chips show
             return;
-        const held = root.all.value.length;
-        root.all.change(root.placed(root.all.value, now, root.fits(now), !root.allMore));
-        if (root.all.value.length < held) // Those after it moved up into a page already held: that one is the next again
-            root.allPage = Math.min(root.allPage, Math.floor(root.all.value.length / root.pageLength));
-        root.allCount += root.fits(now) - root.fits(was);
         root.types = root.recounted(root.types, was.typeId, now.typeId, now.type, root.allType);
         root.correspondents = root.recounted(root.correspondents, was.correspondentId, now.correspondentId, now.correspondent, root.allFrom);
     }
@@ -284,9 +284,6 @@ Singleton {
 
     // Unchanged documents stay the objects shown (Paging.merged), so a refresh doesn't rebuild the covers
     function apply(answer) {
-        const reviewing = (answer.waiting ?? []).filter(doc => root.reviewing.includes(doc.id)).length;
-        answer = Object.assign({}, answer, {waiting: (answer.waiting ?? []).filter(doc => !root.reviewing.includes(doc.id)),
-            waitingCount: (answer.waitingCount ?? 0) - reviewing});
         for (const name of ["waiting", "latest"]) {
             const merged = Paging.merged(root[name], answer[name] ?? [], "id");
             if (merged !== root[name])
@@ -320,8 +317,8 @@ Singleton {
                 root.state = answer.state;
                 root.error = answer.error ?? "";
                 root.fetchedAt = Date.now();
-                // One an edit was written during may be from before it: the next, as this ends or the edit does, is right
-                if (answer.state === "ok" && !root.again && !root.editing)
+                // One an edit or Reviewed was written during may be from before it: the next, as this ends or that does, is right
+                if (answer.state === "ok" && !root.again && !root.editing && root.reviewing.length === 0)
                     root.apply(answer);
             }
         }
@@ -416,6 +413,7 @@ Singleton {
     property bool moreFailed: false // The next page failed: what came stays, and a scroll asks again
     property var types: [] // { id, name, count }: Paperless's document types with any document, the most used first
     property var correspondents: [] // { id, name, count }, by name
+    property bool counted: false // A list has said both, though there may be none
     // One document's page (library.py document-page): { ...a document, pages, tags, inbox, fileName, text, textCut (true: only its first part),
     // typeId, correspondentId, tagIds (beside tags), canChange }
     readonly property LoadState page: LoadState {}
@@ -448,7 +446,7 @@ Singleton {
         if (!Fixture.active && root.allMore && !lister.running)
             root.ask(root.allPage + 1);
     }
-    function recount() { // The list's last answer was from before an edit, and so are its counts
+    function recount() { // The list's last answer was from before an edit, and so are its counts: a first one waits for this
         if (!lister.late || lister.running || root.editing)
             return;
         lister.late = false;
@@ -511,14 +509,14 @@ Singleton {
         id: lister
         property var asked: ({})
         property bool again: false
-        property bool late: false // An edit was made since it was asked
+        property bool late: false // A document moved since it was asked (edits), and so what it counts
         stdout: StdioCollector {
             onStreamFinished: {
                 const asked = lister.asked;
                 const answer = root.answerOf(text), held = root.all.has;
                 if (asked.list !== root.allAsked)
                     return;
-                lister.late = Object.values(root.edits).some(edits => edits.some(edit => asked.at < edit.at));
+                lister.late = Object.values(root.edits).some(edits => edits.some(edit => edit.moved && asked.at < edit.at));
                 const documents = (answer.documents ?? []).filter(doc => root.fits(root.since(doc.id, asked.at))).map(doc => root.edited(doc, asked.at));
                 if (asked.page > 1) {
                     root.moreFailed = answer.state !== "ok";
@@ -528,6 +526,8 @@ Singleton {
                 } else if (answer.state !== "ok") {
                     root.all.fail(answer.state, answer.error);
                     return;
+                } else if (lister.late && !held) { // Nothing shows yet that has the edit: recount's answer is the first
+                    return;
                 } else {
                     root.all.succeed(Paging.merged(root.all.value ?? [], documents, "id"));
                     root.moreFailed = false;
@@ -536,19 +536,18 @@ Singleton {
                 }
                 root.allPage = asked.page;
                 root.allMore = answer.more;
-                if (lister.late && held) // Those shown have the edit, and recount asks for them again
+                if (lister.late) // Those shown have the edit, and recount asks for them again
                     return;
                 root.allCount = answer.count;
                 root.types = root.withPicked(answer.types, root.allType, root.types);
                 root.correspondents = root.withPicked(answer.correspondents, root.allFrom, root.correspondents);
+                root.counted = true;
             }
         }
         onRunningChanged: root.listing = running
         onExited: {
-            if (!lister.again) {
-                root.recount();
-                return root.all.ended();
-            }
+            if (!lister.again)
+                return lister.late ? root.recount() : root.all.ended();
             lister.again = false;
             Qt.callLater(root.ask, 1);
         }
