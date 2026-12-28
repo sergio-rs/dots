@@ -90,7 +90,12 @@ ColumnLayout {
         icon: ({not_configured: "key", rejected: "lock"})[root.page.state] ?? "cloud_off"
         label: root.page.state === "loading" ? Translation.tr("Loading") : ({not_configured: Translation.tr("Jellyfin isn't set up"),
             rejected: Translation.tr("Jellyfin refused its key")})[root.page.state] ?? Translation.tr("Can't reach Jellyfin")
+        subtitle: root.page.state === "not_configured" ? ForkConfig.setUp("Jellyfin") : ""
         muted: true
+        showsBelow: root.item === null && !["loading", "not_configured"].includes(root.page.state)
+        below: PopupRowActions {
+            actions: [{label: Translation.tr("Try again"), name: "tryAgain", run: () => Library.refreshItem()}]
+        }
     }
 
     // A series' seasons, one chip each, the one shown chosen: one tap shows another in its place. A row that scrolls

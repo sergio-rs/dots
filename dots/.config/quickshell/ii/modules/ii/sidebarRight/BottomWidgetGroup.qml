@@ -216,13 +216,7 @@ Rectangle {
                 Connections {
                     target: root
                     function onCurrentWidgetChanged() {
-                        if (root.fromKeys) {
-                            tabChange.stop();
-                            tabStack.opacity = 1;
-                            tabChange.swap();
-                        } else {
-                            tabChange.restart();
-                        }
+                        tabChange.change(root.fromKeys);
                     }
                 }
             }

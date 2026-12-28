@@ -1,10 +1,12 @@
 import qs.modules.common
+import qs.modules.common.functions
 import QtQuick
 
 // One view giving way to another in the same place (Material's fade through): the target fades out
 // (Tokens.motion.fadeThroughOut), `swap` changes what it shows, and it fades back in rising `rise` px to its place
-// (fadeThroughIn and fadeThroughRise). restart() it when what should show changes after a click; cut() when typing changed it, which
-// swaps at once and only fades the next in (FadeIn), as an action from the keyboard doesn't wait on motion.
+// (fadeThroughIn and fadeThroughRise). change() it when what should show changes: that is after a click, and while the
+// keyboard drives (KeyNav.drives, or what the caller says) it swaps at once with no fade, as an action from the keyboard
+// doesn't wait on motion. cut() it when typing changed it, which swaps at once and only fades the next in (FadeIn).
 // Reduce motion keeps the fades and drops the rise. The target carries its offset only while this runs: a transform
 // left on at rest takes text off the pixel grid (DESIGN.md).
 SequentialAnimation {
@@ -13,6 +15,16 @@ SequentialAnimation {
     property real rise: 8
     signal swap()
 
+    function change(atOnce = KeyNav.drives(root.target)) {
+        if (!atOnce) {
+            root.restart();
+            return;
+        }
+        root.stop();
+        root.cutIn.stop();
+        root.target.opacity = 1;
+        root.swap();
+    }
     function cut() {
         root.stop();
         root.swap();

@@ -348,7 +348,8 @@ FocusScope {
         instant: true
         icon: ({not_configured: "key", rejected: "lock"})[Reader.volume.errorKind] ?? "cloud_off"
         title: ({not_configured: Translation.tr("Kavita isn't set up"), rejected: Translation.tr("Kavita refused its key")})[Reader.volume.errorKind] ?? Translation.tr("Can't reach Kavita")
-        description: Reader.volume.errorKind === "unreachable" ? Reader.volume.error : "" // "no answer from …", or that it hasn't the volume
+        description: Reader.volume.errorKind === "not_configured" ? ForkConfig.setUp("Kavita")
+            : Reader.volume.errorKind === "unreachable" ? Reader.volume.error : "" // "no answer from …", or that it hasn't the volume
         descriptionHorizontalAlignment: Text.AlignHCenter
         action: Component {
             RowLayout {

@@ -291,7 +291,7 @@ Item {
         root.leaveReader();
     }
     onSearchWantedChanged: searchChange.cut()
-    onFilterChanged: gridChange.restart()
+    onFilterChanged: gridChange.change()
     Shortcut {
         sequences: ["Escape"]
         enabled: root.shown && root.collectionsOpen && !root.bookOpen && !root.reading && !menu.shown // An open menu takes Escape first
@@ -481,6 +481,7 @@ Item {
                             ShelfState {
                                 app: "Kavita"
                                 source: Library.read
+                                retry: () => [Library.refreshRead(), Library.refreshShelves()]
                                 count: Library.continueReading.length
                                 emptyIcon: MediaKinds.readIcon
                                 emptyText: Translation.tr("Nothing half read")

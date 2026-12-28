@@ -319,6 +319,7 @@ class BarRegroupTest(ShellHarnessTest):
             'pragma Singleton\nimport QtQuick\nimport Quickshell\nimport qs.modules.common\nSingleton {\n'
             '    readonly property var entries: [next]\n'
             '    readonly property LoadState load: LoadState { Component.onCompleted: succeed([], Date.now()) }\n'  # The day, answered
+            '    readonly property bool retrying: false\n'
             '    readonly property var next: ({ kind: "meal", at: Date.now() + 1200000, timed: true, title: "%s",'
             ' icon: "restaurant", overdue: false, status: "pending", label: "18:00" })\n}\n' % self.NEXT_TITLE)
 

@@ -58,7 +58,7 @@ Item {
     PagePlaceholder {
         shown: Notifications.list.length === 0 && root.height > childrenRect.height + 2 * statusRow.height // Centred, clear of the row
         icon: "notifications_active"
-        description: Translation.tr("Nothing")
+        description: Translation.tr("No notifications")
         shape: MaterialShape.Shape.Ghostish
         descriptionHorizontalAlignment: Text.AlignHCenter
     }

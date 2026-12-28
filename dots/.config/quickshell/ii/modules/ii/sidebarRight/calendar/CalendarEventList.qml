@@ -23,7 +23,7 @@ ColumnLayout {
     readonly property var events: GoogleCalendar.eventsForIso(root.shownIso)
     spacing: Appearance.sizes.sectionSpacing
 
-    onSelectedIsoChanged: root.shownIso.length > 0 ? dayChange.restart() : root.shownIso = root.selectedIso
+    onSelectedIsoChanged: root.shownIso.length > 0 ? dayChange.change() : root.shownIso = root.selectedIso
     FadeThrough {
         id: dayChange
         target: root
@@ -90,12 +90,14 @@ ColumnLayout {
     }
 
     property int rows: 5 // Tall, in one-line rows
-    readonly property real rowsHeight: root.rows * titleRow.implicitHeight
+    readonly property real rowsHeight: Math.max(root.rows * titleRow.implicitHeight, root.saidHeight)
+    readonly property real saidHeight: root.events.length === 0 ? said.implicitHeight : 0 // A day with no events says why, whole
+    readonly property real leastRows: Math.max(titleRow.implicitHeight, root.saidHeight)
     // The day's name and the list in less than its rows take: the list scrolls in what is left, one row at least
     property real room: Infinity
     readonly property real wholeHeight: dayRow.implicitHeight + root.spacing + root.rowsHeight
-    readonly property real leastHeight: dayRow.implicitHeight + root.spacing + titleRow.implicitHeight
-    readonly property real listHeight: Math.min(root.rowsHeight, Math.max(titleRow.implicitHeight, root.room - dayRow.implicitHeight - root.spacing))
+    readonly property real leastHeight: dayRow.implicitHeight + root.spacing + root.leastRows
+    readonly property real listHeight: Math.min(root.rowsHeight, Math.max(root.leastRows, root.room - dayRow.implicitHeight - root.spacing))
 
     property PopupPages pages: null
     // How many of the day's rows fit whole in a height, from what a row's one or two lines take
@@ -176,6 +178,7 @@ ColumnLayout {
         Layout.preferredHeight: root.listHeight
 
         ColumnLayout { // In the events' place while the day has none: still reading, why it can't, or that it's free
+            id: said
             anchors.left: parent.left
             anchors.right: parent.right
             visible: root.events.length === 0
@@ -183,6 +186,7 @@ ColumnLayout {
             PopupStateRows {
                 id: state
                 source: GoogleCalendar.load
+                retry: () => GoogleCalendar.refresh()
                 count: root.events.length
                 emptyIcon: "event_available"
                 emptyText: Translation.tr("No events")
@@ -216,6 +220,7 @@ ColumnLayout {
             anchors.leftMargin: -Appearance.sizes.popupRowInset // A row's text on the day's edge, its plate past it
             anchors.rightMargin: -Appearance.sizes.popupRowInset
             anchors.bottomMargin: root.capped ? moreEvents.implicitHeight : 0 // Off See all, whose clicks it would take
+            visible: root.events.length > 0 // Empty, it would take the clicks on Try again
             clip: true
             spacing: 0
             add.enabled: !dayChange.running // They come with their day

@@ -34,7 +34,7 @@ Rectangle {
 
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: Appearance.sizes.sectionItemSpacing
+            spacing: 0
 
             StyledText {
                 id: noticeText
@@ -46,8 +46,8 @@ Rectangle {
 
             RowLayout {
                 id: buttonRow
-                visible: children.length > 0
-                Layout.fillWidth: true 
+                Layout.fillWidth: true
+                Layout.topMargin: implicitHeight > 0 ? Appearance.sizes.sectionItemSpacing : 0 // None while its buttons are all hidden
             }
         }
     }

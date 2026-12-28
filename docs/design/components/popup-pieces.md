@@ -87,7 +87,9 @@ What a section shows of its source's state where it has no rows of its own to sh
 the section's rows after it. **Parts:** `source` (a `LoadState`), `room` (the rows the first answer will bring, 1 when
 their number isn't known), `count` (what is held to show, the length of the source's `value` by default), `twoLine` (the
 rows to come have a subtitle), `loadingText`, `emptyIcon` and `emptyText`, `errorIcon` and `errorText` (the source's
-`error` by default; a caller words it from `errorKind` and says what to do). **Tokens:** `PopupRow`'s and
+`error` by default; a caller words it from `errorKind` and says what to do), `retry` (a function that asks the source again:
+with it, a failure with nothing held has Try again, a `TryAgainButton`, beside it, or under it in a narrow place, but where the source isn't set up) and `retrying` (it is on its way, the
+source's own by default). **Tokens:** `PopupRow`'s and
 `PopupCallout`'s; rows `Tokens.space.connectedGap` apart, as the section's. **States:** loading with nothing held
 (`room` muted rows, the first `busy` with `loadingText`, the rest plain), ready with nothing in it (one muted row),
 failed with nothing held (the callout, in the error colour unless it is `not_configured`), and nothing at all once an answer with rows is held: stale,

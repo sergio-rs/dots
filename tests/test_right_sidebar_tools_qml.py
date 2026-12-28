@@ -17,6 +17,8 @@ HARNESS = '''//@ pragma UseQApplication
 import qs
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
+import qs.modules.common.widgets
 import qs.modules.ii.sidebarRight
 import QtQuick
 import QtTest
@@ -72,6 +74,7 @@ ShellRoot {
     FloatingWindow {
         implicitWidth: 440
         implicitHeight: 400
+        PointerWatch {} // As the sidebar has: a press says the pointer drives again
         BottomWidgetGroup {
             id: tools
             anchors.left: parent.left
@@ -99,6 +102,15 @@ ShellRoot {
                 harness.seen.pickedAfterClick = harness.picked();
                 harness.seen.todayRinged = harness.days().filter(d => d.isToday === 1)
                     .map(d => d.contentItem.children[0].opacity);
+                const events = harness.all(tools, c => c.shownIso !== undefined)[0];
+                const month = harness.all(tools, c => c.focusDay !== undefined)[0];
+                month.focusDay(events.selectedIso);
+                keys.keyClick(events.selectedIso.endsWith("-01") ? Qt.Key_Right : Qt.Key_Left);
+                const from = events.selectedIso;
+                keys.keyClick(Qt.Key_Return);
+                harness.seen.keyedDay = { moved: events.selectedIso !== from, shown: events.shownIso === events.selectedIso, opacity: events.opacity };
+                keys.mouseClick(harness.days().find(d => d.isToday === 0 && !d.selected));
+                harness.seen.clickedDayAtOnce = events.shownIso === events.selectedIso;
                 Persistent.states.sidebar.bottomGroup.tab = 2;
                 break;
             case 3:
@@ -161,6 +173,10 @@ class RightSidebarToolsTest(ShellHarnessTest):
     def test_a_click_picks_its_day_and_leaves_today_its_ring(self):
         self.assertEqual(self.seen['pickedAfterClick'], [{'day': self.seen['clicked'], 'today': 0}], self.seen)
         self.assertEqual(self.seen['todayRinged'], [1], self.seen)
+
+    def test_a_day_picked_from_the_keys_shows_at_once_and_one_clicked_fades_through(self):
+        self.assertEqual(self.seen['keyedDay'], {'moved': True, 'shown': True, 'opacity': 1})
+        self.assertFalse(self.seen['clickedDayAtOnce'], self.seen)  # The last day fades out first
 
     def test_the_box_grows_to_the_calendar_and_its_events_and_back(self):
         box = self.seen['calendarBox']
@@ -312,7 +328,7 @@ class RightSidebarToolsStatesTest(ShellHarnessTest):
     def test_the_board_neither_counts_nor_says_there_is_nothing_before_its_first_answer(self):
         self.assertIn('Loading…', self.seen['1 loading'])
         for state in ('1 loading', '1 failed', '1 retrying'):
-            self.assertNotIn('Nothing here!', self.seen[state], state)
+            self.assertNotIn('No tasks', self.seen[state], state)
             self.assertFalse([text for text in self.seen[state] if '0' in text], self.seen[state])
 
     def test_the_boards_error_stays_through_its_retry(self):
@@ -320,7 +336,7 @@ class RightSidebarToolsStatesTest(ShellHarnessTest):
             self.assertIn('No tasks yet: No route', self.seen[state], state)
 
     def test_an_empty_board_says_so_once_vikunja_answered(self):
-        self.assertIn('Nothing here!', self.seen['1 empty'])
+        self.assertIn('No tasks', self.seen['1 empty'])
 
 
 if __name__ == '__main__':

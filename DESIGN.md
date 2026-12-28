@@ -78,7 +78,7 @@ on a test this file names that doesn't exist.
 - **Button:** `PopupButton`, its `variant` and `size` from `ButtonVariants` (the button rule):
   `tonal` by default, `variant: "filled"` for at most one per card; `scheme` on a card tinted from cover art. *the pattern tests, tests/test_music_player_qml.py*
 - **States:** `PopupCallout` (`icon`, `text`, `error`, `busy`; a question's answers as its `PopupButton`
-  children, on its right) where a part is missing or loading, or a question to answer, a muted
+  children, on its right, or under the text where they would squeeze it) where a part is missing or loading, or a question to answer, a muted
   `PopupRow` inside a list. *tests/test_bar_popup_window_qml.py, tests/test_homeserver_pill_qml.py* A section whose
   rows come from a service draws that service's `LoadState` with `PopupStateRows` instead of rows of its own for
   loading, empty and failed (the one-state-model rule). *tests/test_load_state_qml.py*
@@ -124,6 +124,7 @@ These are the defaults; the file each group names has the exceptions, so read it
 - Colour is only for state: red is failing now, amber needs a look soon, and what is fine has none. *data-states.md*
 - Every source of data is a `LoadState`, drawn by `PopupStateRows`. A failed or running refresh
   never clears what is held; a new search that fails does, as what was held answered other words.
+- A view that failed whole has Try again, and one that isn't set up says the command to run. *data-states.md*
 - A card opens at the size it will have, and nothing in it moves as data lands. No shimmer. *motion.md*
 
 ## Interaction
@@ -145,7 +146,7 @@ These are the defaults; the file each group names has the exceptions, so read it
 - Hover changes colour or opacity only. A label or icon never scales.
 - A card or menu opening from nothing grows from 95% out of what opened it; a dialog fades in place, a tooltip grows
   from 96%. Asked for again mid-way, each turns round from where it is.
-- Reduce motion drops travel and keeps fades and colour.
+- Reduce motion drops travel and keeps fades and colour. It follows the system until it is chosen in Settings, General.
 - Any other change to motion is a matter of taste: put it in your report as an option, not into code.
 
 ## Components

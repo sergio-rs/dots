@@ -365,18 +365,28 @@ Item {
                                     busy: root.searchSaid?.busy ?? false
                                     icon: root.searchSaid?.icon ?? ""
                                     label: root.searchSaid?.text ?? ""
+                                    subtitle: root.searchSaid?.run ?? ""
                                     muted: true
                                 }
                             }
 
                             // What stops Paperless, over what was kept, which stays
                             PopupCallout {
+                                id: stopped
                                 objectName: "documentsState"
                                 readonly property var trouble: Documents.trouble(Documents.state, Translation.said(Documents.error))
                                 visible: !root.searching && Documents.state.length > 0 && Documents.state !== "ok"
                                 error: trouble.error
                                 icon: trouble.icon
                                 text: trouble.text
+                                TryAgainButton { // Where nothing kept shows under it
+                                    visible: stopped.trouble.error && Documents.waiting.length === 0 && root.listed.length === 0
+                                    busy: Documents.asking || Documents.listing || Documents.all.retrying // The list's own says so at once, a process once it has started
+                                    onClicked: {
+                                        Documents.refresh();
+                                        Documents.list(Documents.allType, Documents.allFrom);
+                                    }
+                                }
                             }
 
                             PopupSection {
@@ -467,6 +477,7 @@ Item {
                                 PopupStateRows {
                                     id: allState
                                     source: Documents.all
+                                    retry: () => Documents.list(Documents.allType, Documents.allFrom)
                                     visible: root.listed.length === 0 && (allState.loading || allState.empty || allState.failed)
                                     room: 6
                                     twoLine: true

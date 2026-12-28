@@ -406,7 +406,7 @@ class TodayStatesTest(RealServicesHarness):
     NOTHING = 'Nothing scheduled for today'
 
     def test_a_source_that_failed_is_named_and_the_day_is_not_called_empty(self):
-        self.assertEqual(self.values['down']['texts'], ["Calendar: Couldn't reach Google\nTasks: Vikunja is out of reach"])
+        self.assertEqual(self.values['down']['texts'], ["Calendar: Couldn't reach Google\nTasks: Vikunja is out of reach", 'Try again'])
         # The retry after a failure keeps saying it until an answer comes
         self.assertEqual(self.values['retrying']['texts'], self.values['down']['texts'])
 
@@ -443,7 +443,7 @@ class TodayStatesTest(RealServicesHarness):
         self.assertNotIn('Fed', self.values['fed yesterday, then lost']['texts'])
 
     def test_with_the_feeder_unknown_the_day_is_not_called_empty(self):
-        self.assertEqual(self.values['feeder unknown']['texts'], ['Home Assistant: no answer from home.example'])
+        self.assertEqual(self.values['feeder unknown']['texts'], ['Home Assistant: no answer from home.example', 'Try again'])
 
     def test_one_source_down_is_named_above_the_others_rows(self):
         texts = self.values['calendar down']['texts']
@@ -458,7 +458,7 @@ class TodayTasksNotSetUpTest(RealServicesHarness):
 
     def test_tasks_with_no_address_do_not_hold_up_an_empty_day(self):
         problem, schedule = self.values['not set up']
-        self.assertEqual(problem, 'no Vikunja address set')
+        self.assertEqual(problem, "Vikunja isn't set up: run bin/dots config set tasks.url <address>")
         self.assertEqual(schedule['texts'], ['Nothing scheduled for today'])
 
 

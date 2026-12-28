@@ -71,16 +71,15 @@ MediaCard {
         Library.answerRequest(action, requestId);
     }
     // A source set up (its URL) that can't answer: out of reach, its key refused or missing.
-    readonly property var downloadProblems: [{ key: "sonarr", name: Translation.tr("Series downloads") }, { key: "radarr", name: Translation.tr("Film downloads") }, { key: "decypharr", name: "Decypharr" }]
+    readonly property var downloadProblems: [{ key: "sonarr", app: "Sonarr", name: Translation.tr("Series downloads") },
+            { key: "radarr", app: "Radarr", name: Translation.tr("Film downloads") }, { key: "decypharr", app: "Decypharr", name: "Decypharr" }]
         .filter(source => (ForkConfig.options.bar.downloads[source.key + "Url"] ?? "").length > 0)
         .map(source => {
-            switch (Downloads.sources[source.key]?.state ?? "") {
-            case "not_configured": return Translation.tr("%1: no key in the keyring").arg(source.name);
-            case "rejected": return Translation.tr("%1: the key was refused").arg(source.name);
-            case "unreachable": return Translation.tr("%1: out of reach").arg(source.name);
-            }
-            return "";
-        }).filter(text => text.length > 0)
+            const state = Downloads.sources[source.key]?.state ?? "";
+            const text = ({not_configured: Translation.tr("%1: no key in the keyring"), rejected: Translation.tr("%1: the key was refused"),
+                unreachable: Translation.tr("%1: out of reach")})[state] ?? "";
+            return {key: source.key, text: text.length > 0 ? text.arg(source.name) : "", run: state === "not_configured" ? ForkConfig.setUp(source.app) : ""};
+        }).filter(problem => problem.text.length > 0)
     readonly property var foundVideos: Library.found.filter(item => item.kind === "film" || item.kind === "series")
     foundCount: root.foundVideos.length
     showsSections: !root.searching || root.foundVideos.length > 0
@@ -315,12 +314,14 @@ MediaCard {
             Repeater {
                 model: ScriptModel {
                     values: root.downloadProblems
+                    objectProp: "key"
                 }
                 delegate: PopupRow {
-                    required property string modelData
+                    required property var modelData
                     icon: "cloud_off"
                     dotColor: Tokens.color.error
-                    label: modelData
+                    label: modelData.text
+                    subtitle: modelData.run
                 }
             }
         },
@@ -384,6 +385,7 @@ MediaCard {
             ShelfState {
                 app: "Jellyfin"
                 source: Jellyfin.load
+                retry: () => Jellyfin.refresh()
                 count: Jellyfin.continuing.length
                 emptyIcon: MediaKinds.watchIcon
                 emptyText: Translation.tr("Nothing half watched")

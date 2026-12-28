@@ -115,8 +115,13 @@ ColumnLayout {
         icon: ({not_configured: "key", rejected: "lock"})[root.page.state] ?? "cloud_off"
         label: root.page.state === "loading" ? Translation.tr("Loading") : ({not_configured: Translation.tr("Kavita isn't set up"),
             rejected: Translation.tr("Kavita refused its key")})[root.page.state] ?? Translation.tr("Can't reach Kavita")
-        subtitle: state.stale ? Translation.tr("Couldn't refresh · from %1").arg(DateTime.momentWords(new Date(root.page.at), DateTime.clock.date)) : ""
+        subtitle: state.stale ? Translation.tr("Couldn't refresh · from %1").arg(DateTime.momentWords(new Date(root.page.at), DateTime.clock.date))
+            : root.page.state === "not_configured" ? ForkConfig.setUp("Kavita") : ""
         muted: true
+        showsBelow: root.item === null && !["loading", "not_configured"].includes(root.page.state)
+        below: PopupRowActions {
+            actions: [{label: Translation.tr("Try again"), name: "tryAgain", run: () => Library.refreshBook()}]
+        }
     }
 
     // A series' volumes, then its chapters in no volume; a book of one part has none

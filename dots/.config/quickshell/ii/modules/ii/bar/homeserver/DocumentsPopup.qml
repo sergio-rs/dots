@@ -116,9 +116,13 @@ MediaCard {
                 icon: ({not_configured: "key", rejected: "lock"})[Documents.state] ?? "cloud_off"
                 label: ({not_configured: Translation.tr("Paperless isn't set up"), rejected: Translation.tr("Paperless refused its token")})[Documents.state] ?? Translation.tr("Can't reach Paperless")
                 // What to run: its address first, then its token
-                subtitle: Documents.state === "not_configured" ? Documents.url.length === 0 ? "bin/dots config set documents.url <address>" : "bin/dots config set documents.token -"
+                subtitle: Documents.state === "not_configured" ? ForkConfig.setUp("Paperless")
                     : Documents.state === "rejected" ? "bin/dots config set documents.token - --replace" : ""
                 muted: true
+                showsBelow: Documents.state !== "not_configured"
+                below: PopupRowActions {
+                    actions: [{label: Translation.tr("Try again"), name: "tryAgain", enabled: !Documents.asking, run: () => Documents.refresh()}]
+                }
             }
         },
         PopupSection {

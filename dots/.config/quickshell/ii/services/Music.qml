@@ -25,6 +25,7 @@ Singleton {
 
     readonly property string url: ForkConfig.ready ? ForkConfig.options.library.navidromeUrl : ""
     property bool wanted: false
+    readonly property bool connecting: helper.running && !helper.signedIn
     property string state: "" // The helper's login: "" (no answer yet), "ok", "not_configured", "rejected" or "unreachable"
     property string error: ""
     property string proxy: ""
@@ -134,7 +135,7 @@ Singleton {
     readonly property int queued: 100 // The songs after the one picked that follow it, not the whole library
     function load() {
         if (helper.signedIn && (root.state === "unreachable" || root.state === "rejected")) // Out of reach last time (the tailnet not up yet): ask again
-            helper.running = false;
+            [helper.signedIn, helper.running] = [false, false];
         root.wanted = true;
         helper.running = Qt.binding(() => root.wanted && root.url.length > 0 && !Fixture.active);
         if (root.state === "ok") // Already connected: a playlist made or a song added elsewhere shows on the next look

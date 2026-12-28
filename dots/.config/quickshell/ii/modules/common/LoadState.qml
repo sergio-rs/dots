@@ -2,7 +2,7 @@ import qs.services
 import QtQuick
 
 // The state of one source of data (DESIGN.md, the one-state-model rule): a service holds one for each job that
-// fetches, and every view reads the same six properties off it. It holds the answer itself, and what a view reads
+// fetches, and every view reads the same seven properties off it. It holds the answer itself, and what a view reads
 // is read-only and derived, so only these calls change it and the combinations no view should have to draw are
 // not among what they can leave. `idle` is a source that is off or was never asked; one a fetch found not set up
 // failed, as `not_configured`.
@@ -23,6 +23,7 @@ QtObject {
     readonly property bool stale: root.has && (held.error.length > 0 || held.restored)
     readonly property real updatedAt: held.at // When what is held was fetched (ms), 0 with nothing held
     readonly property bool refreshing: held.running && root.has
+    readonly property bool retrying: held.running && !root.has && held.error.length > 0 // A fetch runs over a failure with nothing held
     readonly property var value: held.value
     readonly property bool has: held.at > 0 // An answer is held, whatever it holds
 

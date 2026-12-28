@@ -311,6 +311,7 @@ Item {
                             ShelfState {
                                 app: "Jellyfin"
                                 source: Library.watch
+                                retry: () => Library.refreshWatch()
                                 count: Library.resume.length
                                 emptyIcon: MediaKinds.watchIcon
                                 emptyText: Translation.tr("Nothing half watched")

@@ -64,6 +64,7 @@ tests/test_gallery_qml.py reads this table.
 | `SpokenState` | Says to a screen reader whether the button it is in is on, where that isn't Qt's own `checked` |
 | `StyledSwipeView` | A SwipeView whose page slides on `Tokens.motion.move`; its pages are the caller's |
 | `ThumbnailImage` | Makes its thumbnail in the user's cache, and logs a warning until it exists |
+| `TryAgainButton` | A failed view's Try again, a `PopupButton`: `busy` while its source is asked, when it takes no more clicks |
 | `TurnLoader` | A Loader built in its turn (`RowTurns`), a few a frame: a row or tile of a page that has many |
 | `KeyboardLayoutChoice` | The keyboard's layouts (`StyledComboBox`) that can type a password, asked of XKB and of Hyprland, and a `NoticeBox` when the user's own files set one |
 | `WelcomeShortcuts` | The welcome window's four things to learn first, with their keys as Hyprland has them (`ShortcutKeys`), or how each opens with none |

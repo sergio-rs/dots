@@ -187,9 +187,10 @@ Singleton {
     readonly property QtObject motion: QtObject {
         id: motion
 
-        // Reduce motion (Settings > Quick): every spatial token's duration is 0, so travel happens at once and a pulse
-        // that loops holds still; a fade or a colour isn't travel, so it keeps its time.
-        readonly property bool reduced: ForkConfig.options?.appearance?.reducedMotion ?? false
+        // Reduce motion (Settings > General > Accessibility, or the system's own preference): every spatial token's
+        // duration is 0, so travel happens at once and a pulse that loops holds still; a fade or a colour isn't
+        // travel, so it keeps its time.
+        readonly property bool reduced: ForkConfig.options.appearance.reducedMotion || (ForkConfig.options.appearance.motionFromSystem && SystemMotion.reduced)
 
         // Damping 0.9, stiffness 1400, 700, 300: Standard's spring passes its target by 0.15%, which this leaves out.
         readonly property list<real> standardSpatialCurve: [0.25, 0.14, 0.21, 1, 1, 1]

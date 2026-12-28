@@ -721,8 +721,10 @@ Singleton {
         const generation = root.writeGeneration
         root.run(root.readList(), (error, result) => {
             root.refreshing = false
-            if (error.length > 0) {
-                root.load.fail(root.baseUrl.length === 0 ? "not_configured" : "unreachable", error)
+            if (root.baseUrl.length === 0 || error.startsWith("no Vikunja token")) {
+                root.load.fail("not_configured", Translation.tr("%1 isn't set up: run %2").arg("Vikunja").arg(ForkConfig.setUp("Vikunja")))
+            } else if (error.length > 0) {
+                root.load.fail("unreachable", error)
             } else if (root.writesInFlight === 0 && generation === root.writeGeneration) {
                 root.applyServer(result)
                 root.load.succeed(result)

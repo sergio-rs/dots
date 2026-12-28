@@ -260,15 +260,9 @@ ApplicationWindow {
                         target: root
                         function onCurrentPageChanged() {
                             // A page picked from the keys is there at once; one picked on the rail fades through
-                            if (root.pageFromKeys) {
-                                if (CF.KeyNav.within(root.activeFocusItem, pageLoader)) // It goes with the page it was on
-                                    CF.KeyNav.focus(railButtons.itemAt(root.currentPage));
-                                pageSwitch.stop();
-                                pageLoader.opacity = 1;
-                                pageSwitch.swap();
-                            } else {
-                                pageSwitch.restart();
-                            }
+                            if (root.pageFromKeys && CF.KeyNav.within(root.activeFocusItem, pageLoader)) // It goes with the page it was on
+                                CF.KeyNav.focus(railButtons.itemAt(root.currentPage));
+                            pageSwitch.change(root.pageFromKeys);
                         }
                     }
 

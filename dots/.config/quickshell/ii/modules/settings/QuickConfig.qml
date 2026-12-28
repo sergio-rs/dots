@@ -86,18 +86,6 @@ ContentPage {
         }
 
         ConfigSwitch {
-            buttonIcon: "motion_photos_off"
-            text: Translation.tr("Reduce motion")
-            checked: ForkConfig.options.appearance.reducedMotion
-            onCheckedChanged: {
-                ForkConfig.options.appearance.reducedMotion = checked;
-            }
-            StyledToolTip {
-                text: Translation.tr("Things appear and go at once, and pulsing marks hold still")
-            }
-        }
-
-        ConfigSwitch {
             buttonIcon: "touch_app"
             text: Translation.tr("Shrink buttons when pressed")
             checked: ForkConfig.options.appearance.shrinkOnPress

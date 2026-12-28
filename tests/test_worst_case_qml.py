@@ -306,7 +306,7 @@ class FixtureTest(FixtureHarness):
             ('weather', 'Weather data unavailable'), ('updates', 'Up to date'),
             ('github', 'No pull requests to review.'),
             ('home', 'Offline'),
-            ('vault', 'Nothing in the vault'), ('tasks', 'Nothing here!'),
+            ('vault', 'Nothing in the vault'), ('tasks', 'No tasks'),
         ):
             with self.subTest(pane=pane, empty=label):
                 self.assertIn(label, texts(empty, pane))

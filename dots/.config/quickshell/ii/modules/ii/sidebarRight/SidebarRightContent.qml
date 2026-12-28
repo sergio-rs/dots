@@ -37,11 +37,8 @@ Item {
     })
     // What had the focus as the page opened, which has it again as the page goes: what is out of sight takes no keys
     property Item openedFrom: null
-    function byKeys() { // Qt's own Tab too, which only the ring tells
-        return KeyNav.shown || !!root.Window.activeFocusItem?.focusRing?.shown;
-    }
     function openDetail(key) {
-        const opening = root.detail !== key, byKeys = root.byKeys();
+        const opening = root.detail !== key, byKeys = KeyNav.drives(root);
         if (opening)
             root.leave();
         if (root.detail === "")
@@ -99,7 +96,7 @@ Item {
     }
     // From the keys (Escape) at once, as an action from the keyboard doesn't animate
     function showTiles(atOnce) {
-        const open = root.detail !== "", byKeys = root.byKeys();
+        const open = root.detail !== "", byKeys = KeyNav.drives(root);
         root.leave();
         root.detail = "";
         if (atOnce)
