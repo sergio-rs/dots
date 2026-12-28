@@ -137,7 +137,7 @@ class HitsTest(unittest.TestCase):
     def test_the_desktop_has_keys_for_the_left_sidebar_and_the_emoji_picker_and_none_twice(self):
         hits = demo_capture.state_hits("desktop", BAR, PLACES, LAYOUT)
         keys = {hit["key"]["code"]: hit["to"] for hit in hits if "key" in hit}
-        self.assertEqual(keys, {"KeyY": "read", "KeyM": "music", "KeyH": "home", "KeyN": "right", "KeyB": "read",
+        self.assertEqual(keys, {"KeyM": "music", "KeyH": "home", "KeyN": "right", "KeyB": "read",
                                 "Period": "emoji"})
 
     def test_a_control_past_the_screens_edge_is_cut_at_it(self):

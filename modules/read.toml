@@ -1,7 +1,7 @@
 title = "Read"
 icon = "📚"
 tagline = "Your books and manga, where you left off"
-summary = "The left sidebar's Read tab (Super+Y) and the bar's Reading pill: what you're reading and what's new. Manga opens in the shell, books in KOReader. Uses Kavita."
+summary = "The left sidebar's Read tab and the bar's Reading pill: what you're reading and what's new. Manga opens in the shell, books in KOReader. Uses Kavita."
 uses = "Kavita"
 group = "Your media"
 on = "fork:library.read"

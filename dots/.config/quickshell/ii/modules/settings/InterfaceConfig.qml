@@ -335,7 +335,7 @@ ContentPage {
                         Layout.leftMargin: Appearance.sizes.rowPadding
                         color: Tokens.color.subtext
                         font.pixelSize: Appearance.font.pixelSize.smallie
-                        text: Translation.tr("Press Super+G to open the overlay and pin the crosshair")
+                        text: Translation.tr("Press Super+Shift+W to open the overlay and pin the crosshair")
                     }
                     Item {
                         Layout.fillWidth: true

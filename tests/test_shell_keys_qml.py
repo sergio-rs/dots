@@ -63,11 +63,11 @@ class ShellKeysTest(ShellHarnessTest):
         self.file = next(self.home.glob('state/**/shell-keys')).read_text().split()
 
     def test_the_modules_that_are_on_are_named_and_one_turned_off_goes(self):
-        self.assertEqual(self.on[0], {'sidebar', 'read', 'music'})
-        self.assertEqual(self.on[1], {'sidebar', 'read'})
+        self.assertEqual(self.on[0], {'sidebar', 'music'})
+        self.assertEqual(self.on[1], {'sidebar'})
 
     def test_translation_is_named_once_the_keyring_has_its_key_and_stays_while_it_is_locked(self):
-        self.assertEqual(self.on[3], {'sidebar', 'read', 'translate'})
+        self.assertEqual(self.on[3], {'sidebar', 'translate'})
         self.assertEqual(self.on[4], self.on[3])
 
     def test_with_no_tab_left_the_sidebar_has_no_key_either(self):

@@ -96,9 +96,8 @@ def chords(rows):
 
 @unittest.skipUnless(shutil.which('lua'), 'needs lua')
 class BindsTest(unittest.TestCase):
-    ALL = ('sidebar', 'read', 'music', 'home', 'passwords', 'translate')
-    MODULES = {'sidebar': {('SUPER', 'b')}, 'read': {('SUPER', 'y')},
-               'music': {('SUPER', 'm')}, 'home': {('SUPER', 'h')}, 'translate': {('SHIFT + SUPER', 't')},
+    ALL = ('sidebar', 'music', 'home', 'passwords', 'translate')
+    MODULES = {'sidebar': {('SUPER', 'b')}, 'music': {('SUPER', 'm')}, 'home': {('SUPER', 'h')}, 'translate': {('SHIFT + SUPER', 't')},
                'passwords': {('SUPER', 'p'), ('SHIFT + SUPER', 'p')}}
 
     def test_no_shortcut_is_bound_twice(self):
@@ -131,7 +130,7 @@ class BindsTest(unittest.TestCase):
         does = collections.defaultdict(list)
         for mods, key, _, _, action, locked in load():
             does[mods, key].append((action, locked))
-        for key in 'sxr':
+        for key in 'sr':
             with self.subTest(key=key):
                 self.assertEqual(does[frozenset({'SUPER', 'SHIFT'}), key], does[frozenset({'SUPER'}), key])
                 self.assertTrue(any('TEST_ALIVE' in action for action, _ in does[frozenset({'SUPER'}), key]))

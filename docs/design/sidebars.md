@@ -8,7 +8,7 @@ The left sidebar's tabs, the right sidebar, notifications and how the sidebars s
   the panel as the Pixel's sit a level under their page; the chosen one's indicator is `secondaryContainer` with its
   name in `onSecondaryContainer`, the others' names `onSurface`, and it slides as the toolbar tabs' does. A tab picked
   with the pointer brings its page in on the shared axis (the Motion rule); from the keys (Left, Right, Ctrl+Page
-  Down) or a shortcut (Super+Y, M, H) the page is there at once.**
+  Down) or a shortcut (Super+M, H) the page is there at once.**
   Why: the desktop does as the Pixel does. The tabs were a centred pill of icons with only the chosen
   one named, a recipe of end-4's; the Pixel names every tab, measured on its All apps page (two 181 × 36 dp pills, 8 dp
   apart, 14 sp labels; the chosen `secondaryContainer`, the other `surface` under a `surfaceContainer` page, both exact

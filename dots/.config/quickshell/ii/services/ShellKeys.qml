@@ -21,7 +21,6 @@ Singleton {
         : root.written.split("\n").includes("translate")
     readonly property var on: ({
         "sidebar": LeftSidebar.tabs.length > 0,
-        "read": LeftSidebar.tabOn.read,
         "music": LeftSidebar.tabOn.music,
         "home": LeftSidebar.tabOn.home,
         "passwords": ForkConfig.options.bar.bitwarden.enable,

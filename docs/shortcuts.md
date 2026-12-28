@@ -28,6 +28,9 @@ hl.bind("SUPER + CTRL + L", hl.dsp.exec_cmd("~/.config/hypr/hyprland/scripts/hyp
 -- Keep a floating window on every workspace
 hl.bind("SUPER + CTRL + P", hl.dsp.window.pin(), { description = "Windows: Keep a floating one everywhere" })
 
+-- Fullscreen inside its window: a video fills its window, not the screen
+hl.bind("SUPER + ALT + F", hl.dsp.window.fullscreen_state({ internal = 0, client = 3, action = "toggle" }), { description = "Windows: Fullscreen inside its window" })
+
 -- Type a password alone, while the Passwords module is on
 hl.bind("SUPER + ALT + P", hl.dsp.exec_cmd("qs -c $qsConfig ipc call bitwarden autotypePassword"), { description = "Passwords: Type a password" })
 

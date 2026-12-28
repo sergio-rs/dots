@@ -195,7 +195,7 @@ Every duration, curve and transition. A change to motion is also reviewed with t
   `PopupRow`s on M3's navigation drawer (`surfaceContainerLow`), in two groups `Tokens.space.groupGap` apart, the one
   shown selected. The file picker, which a script asks for from the keys (hyprlayout's "Choose files…"), is the same:
   there at once, its layer not animated, the same panel and drawer (the script's own places the second group), and
-  every key its grid takes changes the tiles at once (a move, a pick, Ctrl+A). The overlay (Super+G) is there at once
+  every key its grid takes changes the tiles at once (a move, a pick, Ctrl+A). The overlay (Super+Shift+W) is there at once
   and gone at once: no zoom, its scrim M3's 32% with no fade, and its taskbar the shared floating `Toolbar` with a `toolbar`-size icon `PopupButton` per widget (selected while the widget is
   open). Each widget is a solid `surfaceContainerLow` frame at the extra-large corner with no border, round a
   `surfaceContainer` content card; its title bar's buttons are `icon` `PopupButton`s, Pin and Clickable selected while

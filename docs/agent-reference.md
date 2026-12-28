@@ -129,7 +129,7 @@ The left sidebar (`modules/ii/sidebarLeft/`, Super+B) is end-4's window with the
 Read, Watch, Music, Photos, Documents, Home and GitHub (`HomeSidebarContent.qml`, in place of end-4's Intelligence, Translator and
 Anime, which are gone). Each tab's page is its folder's entry file
 (`read/ReadTab.qml`, `watch/WatchTab.qml`, `music/MusicTab.qml`, `photos/PhotosTab.qml`, `documents/DocumentsTab.qml`, `home/HomeTab.qml`, `github/GithubTab.qml`);
-`services/LeftSidebar.qml` says which one shows, and opens the sidebar on a tab for the bar's pills, Super+Y (Read),
+`services/LeftSidebar.qml` says which one shows, and opens the sidebar on a tab for the bar's pills,
 Super+M (Music), Super+H (Home) and `qs ipc call sidebarTab open <read|watch|music|photos|documents|home|github>`. Photos is Immich's
 On this day, latest photos and albums (`services/Immich.qml`, through `library.py photos`): a photo or a memory opens
 full screen (`photoFullscreen/`), an album as a page of the tab whose photos come a page at a time (`library.py album`), and a video plays in

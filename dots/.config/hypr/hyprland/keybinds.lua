@@ -1,6 +1,6 @@
--- Every shortcut, end-4's and the fork's. The rule: Super and one key for what is used daily, Shift for the same on a
--- window or a variant of it, Alt and Ctrl almost never, and never four keys (tests/test_shortcuts.py). A second key for
--- something listed has no description, and the sheet (Super+F1) leaves it out.
+-- Every shortcut, end-4's and the fork's. The rule: Super and one key for what is used daily, its own letter where that is
+-- free, Shift for the same on a window or a variant of it, Alt and Ctrl almost never, and never four keys
+-- (tests/test_shortcuts.py). A second key for something listed has no description, and the sheet (Super+F1) leaves it out.
 -- Yours go in ~/.config/hypr/local/keybinds.lua: docs/shortcuts.md says how to bring back one that was removed.
 require("hyprland.lib")
 require("hyprland.variables")
@@ -27,10 +27,10 @@ hl.bind("SUPER_R", hl.dsp.global("quickshell:workspaceNumber"),
     { ignore_mods = true, transparent = true, release = true })
 hl.bind("SUPER + V", hl.dsp.global("quickshell:overviewClipboardToggle"))
 hl.bind("SUPER + Period", hl.dsp.global("quickshell:overviewEmojiToggle"))
-hl.bind("SUPER + N", hl.dsp.global("quickshell:sidebarRightToggle"), { description = "Start here: Right sidebar: notifications, calendar" })
+hl.bind("SUPER + N", hl.dsp.global("quickshell:sidebarRightToggle"), { description = "Start here: Notifications and calendar: the right sidebar" })
 hl.bind("SUPER + F1", hl.dsp.global("quickshell:cheatsheetToggle"), { description = "Start here: This sheet" })
-hl.bind("SUPER + G", hl.dsp.global("quickshell:overlayToggle"), { description = "Shell: Overlay: widgets over your windows" })
-hl.bind("SUPER + J", hl.dsp.global("quickshell:barToggle"), { description = "Look: Show or hide the bar" })
+hl.bind("SUPER + SHIFT + W", hl.dsp.global("quickshell:overlayToggle"), { description = "Shell: Widgets over your windows" })
+hl.bind("SUPER + SHIFT + B", hl.dsp.global("quickshell:barToggle"), { description = "Look: Bar: show or hide it" })
 hl.bind("CTRL + ALT + Delete", hl.dsp.global("quickshell:sessionToggle"), { description = "Session: Lock, sleep, power off" })
 hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd(qsIsAlive .. " || pkill wlogout || wlogout -p layer-shell"))
 
@@ -63,12 +63,12 @@ end
 capture("S", hl.dsp.global("quickshell:regionScreenshot"), { description = "Start here: Screenshot an area" })
 capture("S",
     hl.dsp.exec_cmd(qsIsAlive .. " || pidof slurp || hyprshot --freeze --clipboard-only --mode region --silent"))
-hl.bind("SUPER + SHIFT + A", hl.dsp.global("quickshell:regionSearch"), { description = "Capture: Search an area with Google Lens" })
-hl.bind("SUPER + SHIFT + A", hl.dsp.exec_cmd(qsIsAlive .. " || pidof slurp || " .. hyprScripts .. "/snip_to_search.sh"))
+hl.bind("SUPER + G", hl.dsp.global("quickshell:regionSearch"), { description = "Capture: Google Lens on an area" })
+hl.bind("SUPER + G", hl.dsp.exec_cmd(qsIsAlive .. " || pidof slurp || " .. hyprScripts .. "/snip_to_search.sh"))
 --# OCR
-capture("X", hl.dsp.global("quickshell:regionOcr"),
-    { description = "Capture: Copy the text in an area" })
-capture("X", hl.dsp.exec_cmd(
+hl.bind("SUPER + T", hl.dsp.global("quickshell:regionOcr"),
+    { description = "Capture: Text: copy it from an area" })
+hl.bind("SUPER + T", hl.dsp.exec_cmd(
     qsIsAlive ..
     " || pidof slurp || grim -g \"$(slurp $SLURP_ARGS)\" \"/tmp/ocr_image.png\" && tesseract \"/tmp/ocr_image.png\" stdout -l $(tesseract --list-langs | awk 'NR>1{print $1}' | tr '\\\\n' '+' | sed 's/\\\\+$/\\\\n/') | wl-copy && rm \"/tmp/ocr_image.png\""
 ))
@@ -156,12 +156,10 @@ hl.bind("SUPER + SHIFT + Q", hl.dsp.exec_cmd("hyprctl kill"), { description = "W
 
 --# Positioning mode
 hl.bind("SUPER + Space", hl.dsp.window.float({ action = "toggle" }), { description = "Windows: Float, or back in its place" })
-hl.bind("SUPER + D", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }),
+hl.bind("SUPER + SHIFT + F", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }),
     { description = "Windows: Maximize" })
 hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }),
     { description = "Windows: Fullscreen" })
-hl.bind("SUPER + SHIFT + F", hl.dsp.window.fullscreen_state({ internal = 0, client = 3, action = "toggle" }),
-    { description = "Windows: Fullscreen inside its window" })
 
 --##! Workspace
 --# Switching
@@ -211,8 +209,8 @@ hl.bind("SUPER + SHIFT + L", hl.dsp.exec_cmd("systemctl suspend || loginctl susp
 
 --##! Apps
 hl.bind("SUPER + Return", hl.dsp.exec_cmd(terminal), { description = "Start here: Terminal" })
-hl.bind("SUPER + E", hl.dsp.exec_cmd(fileManager), { description = "Start here: Files" })
-hl.bind("SUPER + W", hl.dsp.exec_cmd(browser), { description = "Start here: Browser" })
+hl.bind("SUPER + E", hl.dsp.exec_cmd(fileManager), { description = "Start here: Explorer: your files" })
+hl.bind("SUPER + W", hl.dsp.exec_cmd(browser), { description = "Start here: Web browser" })
 hl.bind("SUPER + C", hl.dsp.exec_cmd(codeEditor), { description = "Start here: Code editor" })
 hl.bind("SUPER + I", hl.dsp.exec_cmd(settingsApp), { description = "Shell: Settings" })
 hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd(taskManager), { description = "Shell: Task manager" })
@@ -221,7 +219,7 @@ hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd(taskManager), { description = "
 -- What a module opens has its keys only while the module is on, so no key opens nothing. The shell knows which are on:
 -- it writes them here, a name a line, and has Hyprland reload when they change (services/ShellKeys.qml). Until it has
 -- first run, every module counts as on.
-local on = { sidebar = true, read = true, music = true, home = true, passwords = true }
+local on = { sidebar = true, music = true, home = true, passwords = true }
 local names = io.open((os.getenv("XDG_STATE_HOME") or os.getenv("HOME") .. "/.local/state") .. "/quickshell/user/shell-keys")
 if names then
     on = {}
@@ -233,14 +231,11 @@ end
 if on.sidebar then
     hl.bind("SUPER + B", hl.dsp.global("quickshell:sidebarLeftToggle"), { description = "Start here: Left sidebar: your media and your home" })
 end
-if on.read then
-    hl.bind("SUPER + Y", hl.dsp.global("quickshell:sidebarReadToggle"), { description = "Shell: Left sidebar on Read" })
-end
 if on.music then
-    hl.bind("SUPER + M", hl.dsp.global("quickshell:sidebarMusicToggle"), { description = "Shell: Left sidebar on Music" })
+    hl.bind("SUPER + M", hl.dsp.global("quickshell:sidebarMusicToggle"), { description = "Shell: Music, in the left sidebar" })
 end
 if on.home then
-    hl.bind("SUPER + H", hl.dsp.global("quickshell:sidebarHomeToggle"), { description = "Shell: Left sidebar on Home" })
+    hl.bind("SUPER + H", hl.dsp.global("quickshell:sidebarHomeToggle"), { description = "Shell: Home, in the left sidebar" })
 end
 if on.passwords then
     hl.bind("SUPER + P", hl.dsp.exec_cmd("qs -c ii ipc call bitwarden toggle"), { description = "Passwords: Open the vault" })
