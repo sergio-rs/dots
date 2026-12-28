@@ -28,9 +28,6 @@ hl.bind("SUPER + CTRL + L", hl.dsp.exec_cmd("~/.config/hypr/hyprland/scripts/hyp
 -- Keep a floating window on every workspace
 hl.bind("SUPER + CTRL + P", hl.dsp.window.pin(), { description = "Windows: Keep a floating one everywhere" })
 
--- Hide the bar completely, or show it
-hl.bind("SUPER + J", hl.dsp.global("quickshell:barToggle"), { description = "Look: Show or hide the bar" })
-
 -- Type a password alone, while the Passwords module is on
 hl.bind("SUPER + ALT + P", hl.dsp.exec_cmd("qs -c $qsConfig ipc call bitwarden autotypePassword"), { description = "Passwords: Type a password" })
 
