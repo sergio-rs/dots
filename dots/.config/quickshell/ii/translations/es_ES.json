@@ -1949,7 +1949,7 @@
   "Calendar server (CalDAV)": "Servidor de calendario (CalDAV)",
   "https://calendar.example.com/you/": "https://calendario.example.com/tu-usuario/",
   "Radicale, Nextcloud and the like, read in Google's place while this has an address. Save its login in your keyring with bin/dots config set calendar.caldav-login - (user:password).": "Radicale, Nextcloud y similares, que se leen en lugar de Google mientras haya aquí una dirección. Guarda el acceso en tu depósito de claves con bin/dots config set calendar.caldav-login - (usuario:contraseña).",
-  "The calendar server refused the login. Save it again: bin/dots config set calendar.caldav-login -": "El servidor de calendario ha rechazado el acceso. Guárdalo otra vez: bin/dots config set calendar.caldav-login -",
+  "The calendar server refused the login. Save it again: bin/dots config set calendar.caldav-login -": "Acceso rechazado. Guarda los datos de nuevo: bin/dots config set calendar.caldav-login -",
   "The calendar isn't set up yet. Check its address in Settings, and save its login: bin/dots config set calendar.caldav-login -": "El calendario aún no está configurado. Revisa su dirección en Ajustes y guarda el acceso: bin/dots config set calendar.caldav-login -",
   "Couldn't reach the calendar server. It will try again in a minute.": "No se ha podido conectar con el servidor de calendario. Se reintenta en un minuto.",
   "no calendar at that address": "no hay ningún calendario en esa dirección",
