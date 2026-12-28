@@ -63,11 +63,11 @@ Item {
     property bool choosing: false // And over that, the names to pick a `chosenOf` from: "correspondent", "type" or "tags"
     property string chosenOf: ""
 
-    function openDocument(item) {
+    function openDocument(item, at) { // at: the row's turn, if it isn't one of now
         menu.close();
         root.openedFrom = root.Window.activeFocusItem;
         root.opened = item;
-        root.openedAt = Documents.next();
+        root.openedAt = at ?? Documents.next();
         Documents.openPage(item.id);
         DocumentReader.open(item.id);
         documentPage.show();
@@ -102,7 +102,7 @@ Item {
         open: root.documentOpen
         place: root.opened
         back: atOnce => root.closeDocument(atOnce)
-        reopen: item => root.openDocument(item)
+        reopen: item => root.openDocument(item, root.openedAt) // The row back left, and so its turn
     }
     // What is typed or picked in the form is DocumentDraft's, so every way out of it but Save and Cancel keeps it
     function edit() {

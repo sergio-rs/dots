@@ -153,12 +153,17 @@ Singleton {
         if (root.pageId === id)
             root.page.change(root.asReviewed(root.page.value));
         const ended = () => root.reviewing = root.reviewing.filter(other => other !== id);
-        if (Fixture.active) // The demo's: out at once, and nothing asked
-            return ended();
-        Library.run(["document-reviewed", url, String(id)], () => {
+        const written = at => { // Kept among its edits, as a page asked for before this still has it in the inbox
+            ended();
+            root.edits = Object.assign({}, root.edits, {[id]: (root.edits[id] ?? []).concat([{values: {inbox: false}, at: at}])});
+        };
+        if (Fixture.active) // The demo's: out at once, nothing asked, and written after a save just made, which ends the same way
+            return Qt.callLater(written, Number.MAX_VALUE);
+        Library.run(["document-reviewed", url, String(id)], answer => {
             if (url !== root.url)
                 return;
-            ended();
+            if (answer.state === "ok") // It comes here refused too, once that is undone
+                written(root.next());
             root.refreshAfterWrite();
         }, () => {
             if (url !== root.url)
@@ -175,11 +180,8 @@ Singleton {
                 root.waiting = root.placed(root.waiting, root.edited(doc, askedAt), true, true);
         });
     }
-    function asReviewed(doc) { // Out of the inbox, with none of its tags, while Reviewed is on its way for it
-        if (!doc || !root.reviewing.includes(doc.id))
-            return doc;
-        const [tagIds, tags] = [doc.tagIds, doc.tags].map(list => list?.filter((_, i) => !root.inboxTags.includes(doc.tagIds?.[i])));
-        return Object.assign({}, doc, {inbox: false}, tagIds ? {tagIds, tags} : {});
+    function asReviewed(doc) { // Out of the inbox while Reviewed is on its way for it
+        return doc && root.reviewing.includes(doc.id) ? root.over(doc, {inbox: false}) : doc;
     }
 
     // ---- An edit's values (DocumentDraft), wherever the document shows ----
@@ -189,7 +191,7 @@ Singleton {
     function next() {
         return ++root.turn;
     }
-    // By document, its edits in order, each { values, at }: at is its turn as Paperless had them (Infinity until then),
+    // By document, its edits in order, Reviewed among them, each { values, at }: at is its turn as Paperless had them (Infinity until then),
     // and an answer asked for before that is from before it
     property var edits: ({})
     readonly property bool editing: Object.values(root.edits).some(edits => edits.some(edit => edit.at === Infinity))
@@ -199,8 +201,12 @@ Singleton {
     function edited(doc, askedAt) {
         return doc ? root.over(doc, root.since(doc.id, askedAt)) : doc;
     }
-    function over(doc, values) { // Only what the document says at all, as a row has no tags
-        return Object.keys(doc).reduce((next, key) => Object.assign(next, {[key]: key in values ? values[key] : doc[key]}), {});
+    function over(doc, values) { // Only what the document says at all, as a row has no tags; out of the inbox, it has none of its tags
+        const next = Object.keys(doc).reduce((next, key) => Object.assign(next, {[key]: key in values ? values[key] : doc[key]}), {});
+        if (next.inbox !== false || !next.tagIds)
+            return next;
+        const [tagIds, tags] = [next.tagIds, next.tags].map(list => list?.filter((_, i) => !root.inboxTags.includes(next.tagIds[i])));
+        return Object.assign(next, {tagIds, tags});
     }
     function fits(doc) { // The type and the company All documents is narrowed to, as far as this says them
         return [["typeId", root.allType], ["correspondentId", root.allFrom]].every(([name, id]) => id === 0 || !(name in doc) || doc[name] === id);
@@ -233,9 +239,10 @@ Singleton {
     function show(was, values, at) {
         was = root.asReviewed(was);
         const now = root.asReviewed(Object.assign({}, was, values));
-        values = Object.keys(values).reduce((next, name) => Object.assign(next, {[name]: now[name]}), {});
         const written = (root.edits[now.id] ?? []).filter(edit => edit.at !== Infinity);
         root.edits = Object.assign({}, root.edits, {[now.id]: at < 0 ? written : written.concat([{values: values, at: at}])});
+        // Kept with the inbox they have, as a Reviewed on its way may be refused, and shown without it meanwhile
+        values = Object.keys(values).reduce((next, name) => Object.assign(next, {[name]: now[name]}), {});
         Qt.callLater(root.recount);
         if (root.pageId === now.id && root.page.has)
             root.page.change(root.over(root.page.value, values));

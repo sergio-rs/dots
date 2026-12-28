@@ -38,7 +38,7 @@ DOCUMENTS = [document(LUZ, 'Factura de la luz', NORTHWIND, INVOICE, [INBOX, HOME
 
 # Stands in for python3: library.py over home/paper.json. Each command waits while home/hold-<command> is there, having
 # read what it answers before that, as an answer already on its way. A title of "No" is refused, of "Lost" isn't known to be
-# written, and of "Silent" ends it with no answer; with home/no-read-back there, one written answers without its document. An edit's changes come through stdin, and are kept in home/edits.
+# written, and of "Silent" ends it with no answer; with home/no-read-back there, one written answers without its document. With home/no-reviewed there, Reviewed is refused. An edit's changes come through stdin, and are kept in home/edits.
 STAND_IN = '''#!PYTHON
 import json, sys, time
 from pathlib import Path
@@ -109,7 +109,9 @@ for _ in range(400):
     time.sleep(0.05)
 if command == 'document-edit':
     answer = edit(int(args[2]), json.loads(changes))
-if command == 'document-reviewed':
+if command == 'document-reviewed' and (home / 'no-reviewed').exists():
+    answer = {'state': 'rejected', 'error': 'Not this one.'}
+elif command == 'document-reviewed':
     paper = json.loads((home / 'paper.json').read_text()) # As an edit before it left it
     for doc in paper['documents']:
         if doc['id'] == int(args[2]):
@@ -373,8 +375,16 @@ ShellRoot {
             harness.press("documentCancel");
             Documents.list(2, 0); // Facturas alone
         }],
+        // Back and forward since its title was saved, as its page is slow
+        [() => harness.quiet && Documents.all.value.length === 1, () => harness.run("touch hold-document-page")],
+        [() => harness.waited > 3, () => {
+            content.pageTrail.back();
+            content.pageTrail.forward();
+            harness.say("forward after a new title", [harness.top(), Documents.page.has, harness.here("documentPage").title]);
+            harness.run("rm hold-document-page");
+        }],
         // Out of what the list is narrowed to
-        [() => harness.quiet && Documents.all.value.length === 1, () => {
+        [() => harness.quiet && Documents.page.has, () => {
             harness.press("documentEdit");
             harness.here("documentFormPage").back();
             harness.here("documentPage").back();
@@ -714,6 +724,9 @@ class DocumentEditTest(ShellHarnessTest):
 
     def test_forward_doesnt_reopen_a_form_that_was_saved_or_cancelled(self):
         self.assertEqual([self.values['forward after a save'], self.values['forward after Cancel']], ['documentPage'] * 2)
+
+    def test_forward_shows_the_title_saved_before_its_page_comes(self):
+        self.assertEqual(self.values['forward after a new title'], ['documentPage', False, 'Factura de la luz 11'])
 
     def test_forward_opens_no_picker_until_its_document_is_here(self):
         self.assertEqual(self.values['forward as its page loads'], ['documentPickerPage', False, 'documentFormPage'])
