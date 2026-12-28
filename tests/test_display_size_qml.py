@@ -2,7 +2,8 @@
 as a person would. Its `hyprctl` is a stand-in that asks the desktop's own displaySizes.lua, which runs in plain Lua over
 test_display_size.py's stand-in for Hyprland, so what the page asks and what is answered are the real ones: two screens,
 a size tried and taken back by itself, by Escape or by the button, one kept, a screen that goes and comes, a screen
-that another program holds, screens with places of their own, and no Hyprland or an older one.
+that another program holds, a trial found on opening, screens with places of their own, one that isn't touched, and no
+Hyprland or an older one.
 Run with: python3 tests/run.py display_size
 """
 import json
@@ -16,45 +17,17 @@ import unittest
 from shell_harness import ShellHarnessTest
 from test_display_size import HYPR, STAND_IN
 
-# What is offered for a screen's pixels, in 120ths. A real Hyprland takes each as it is: test_display_size_nested_hyprland.py
-SIZES = {
-    (1366, 768): [120],
-    (1920, 1080): [120, 150, 180, 200],
-    (1920, 1200): [120, 150, 180, 200, 240],
-    (2256, 1504): [120, 141, 188, 240],
-    (2560, 1440): [120, 150, 192, 240],
-    (2560, 1600): [120, 150, 192, 240, 300],
-    (2880, 1800): [120, 150, 180, 216, 240, 300, 360],
-    (3440, 1440): [120, 150, 192, 240],
-    (3840, 2160): [120, 150, 180, 200, 240, 300, 360],
-}
-
 SERVER = STAND_IN + r'''
-local clocks, held, automatic = {}, {}, {}
-hl.timer = function(action, options) table.insert(clocks, { action = action, at = os.time() + options.timeout / 1000 }) end
-function hold(name, scale) held[name] = scale end
-function dense(name, scale) automatic[name] = scale end -- What "auto" comes to
 print = function() end
+now = os.time()
 for line in io.lines() do
-    local due = clocks
-    clocks = {}
-    for _, clock in ipairs(due) do
-        if clock.at <= os.time() then clock.action() else table.insert(clocks, clock) end
-    end
-    local call = assert(load("return " .. line))
-    local said = call()
-    local right = 0
-    for _, screen in ipairs(hl.get_monitors()) do
-        local rule = rule_of(screen)
-        screen.scale = held[screen.name] or tonumber(rule.scale) or automatic[screen.name] or 1
-        local x, y = rule.position:match("^(%-?%d+)x(%-?%d+)$")
-        screen.x, screen.y = tonumber(x) or math.tointeger(right), tonumber(y) or 0
-        right = screen.x + screen.width // screen.scale
-    end
+    if given[1] then reach(os.time()) end -- Not before its rules
+    local said = assert(load("return " .. line))()
+    draw()
     io.write(tostring(said), "\n")
     io.flush()
 end
-'''.replace('for _, screen in ipairs(hl.get_monitors())', 'for _, screen in ipairs(screens)')
+'''
 
 # What a test plugs in and out goes by here too: anything but `repl`
 HYPRCTL = '''#!/usr/bin/env python3
@@ -118,7 +91,7 @@ ShellRoot {
             screens: harness.shownText("displaySizeNow"), choices: rows.map(row => row.join(" ")), notes: harness.shownText("displaySizeNote"),
             problem: harness.named("displaySizeProblem").filter(item => item.visible).map(item => item.text)[0] ?? "",
             asks: question.show ? harness.all(question, item => item.text !== undefined && item.text.includes(" in ")).map(item => item.text)[0] : "",
-            safe: harness.named("displaySizeUndo")[0].activeFocus
+            safe: harness.named("displaySizeUndo")[0].activeFocus, keeps: harness.named("displaySizeKeep")[0].enabled
         }));
     }
     function tell(...words) {
@@ -142,7 +115,7 @@ ShellRoot {
     readonly property var trial: DisplaySize.trial
     function at(name) { // Its size, for a step to wait for
         const screen = DisplaySize.screens.find(screen => screen.name === name);
-        return screen ? DisplaySize.percent(DisplaySize.sizeOf(screen)) : 0;
+        return screen ? DisplaySize.percent(screen.size) : 0;
     }
     // Each: what to wait for, then what to do
     readonly property var steps: [
@@ -175,13 +148,13 @@ STEPS
 class DisplaySizeHarness(ShellHarnessTest):
     KEPT_SERVICES = (*ShellHarnessTest.KEPT_SERVICES, 'DisplaySize.qml')
     STEPS = ''
-    TRIAL = 2  # Seconds
+    TRIAL = 4  # Seconds
     TIMEOUT = 30
     SLOW = 0  # Seconds that Hyprland takes to answer
     # Lua, before the shell starts: the rules there are, then the screens
     RULES = ''
-    SCREENS = ('plug("eDP-1", "Acme Panel", { width = 2560, height = 1600 })', 'dense("eDP-1", 1.6)',
-               'plug("HDMI-A-1", "Acme Wide 27 S1", { serial = "S1", width = 3840, height = 2160 })')
+    SCREENS = ('plug("eDP-1", "Acme Panel", { widest = 2560, highest = 1600 })', 'dense("eDP-1", 1.6)',
+               'plug("HDMI-A-1", "Acme Wide 27 S1", { serial = "S1", widest = 3840, highest = 2160 })')
 
     def listen(self, path):
         server = socket.socket(socket.AF_UNIX)
@@ -273,41 +246,41 @@ class TwoScreensTest(DisplaySizeHarness):
         [() => !trial && at("eDP-1") === 160, () => { look("escaped"); click(1, "150%"); }],
         [() => trial && at("HDMI-A-1") === 150, () => press("displaySizeUndo")],
         [() => !trial && at("HDMI-A-1") === 100, () => click(1, "150%")],
-        [() => trial && at("HDMI-A-1") === 150, () => press("displaySizeKeep")],
+        [() => trial?.sure && at("HDMI-A-1") === 150, () => press("displaySizeKeep")],
         [() => !trial, () => { look("kept"); tell("do", 'unplug("HDMI-A-1")', "monitorremoved>>HDMI-A-1"); }],
-        [() => DisplaySize.screens.length === 1, () => { look("unplugged"); tell("do", 'plug("DP-3", "Acme Wide 27 S1", { serial = "S1", width = 3840, height = 2160 })', "monitoradded>>DP-3"); }],
+        [() => DisplaySize.screens.length === 1, () => { look("unplugged"); tell("do", 'plug("DP-3", "Acme Wide 27 S1", { serial = "S1", widest = 3840, highest = 2160 })', "monitoradded>>DP-3"); }],
         [() => DisplaySize.screens.length === 2, () => { look("on another connector"); click(1, "250%"); }],
         [() => trial, () => tell("do", 'unplug("DP-3")', "monitorremoved>>DP-3")],
         [() => DisplaySize.screens.length === 1, () => { look("gone in its trial"); }],
-        [() => !trial, () => { tell("do", 'plug("DP-3", "Acme Wide 27 S1", { serial = "S1", width = 3840, height = 2160 })', "monitoradded>>DP-3"); }],
+        [() => !trial, () => { tell("do", 'plug("DP-3", "Acme Wide 27 S1", { serial = "S1", widest = 3840, highest = 2160 })', "monitoradded>>DP-3"); }],
         [() => DisplaySize.screens.length === 2, () => look("back after it")]'''
 
     def test_each_screen_has_a_row_with_the_sizes_that_fit_it_and_its_own_marked(self):
         self.assertEqual(self.seen['start'], {
             'screens': ['eDP-1 · 2560 × 1600 · 160%', 'HDMI-A-1 · 3840 × 2160 · 100%'],
             'choices': ['[Automatic] 100% 125% 160% 200% 250%', '[Automatic] 100% 125% 150% 167% 200% 250% 300%'],
-            'notes': [], 'problem': '', 'asks': '', 'safe': False})
+            'notes': [], 'problem': '', 'asks': '', 'safe': False, 'keeps': False})
 
     def test_a_size_is_tried_on_that_screen_and_goes_back_by_itself(self):
         trial = self.seen['trial']
         self.assertEqual(trial['screens'], ['eDP-1 · 2560 × 1600 · 125%', 'HDMI-A-1 · 3840 × 2160 · 100%'])
-        self.assertRegex(trial['asks'], r'^Built-in screen is at 125%\. .* in [012] s$')
+        self.assertRegex(trial['asks'], r'^Built-in screen is at 125%\. .* in [0-4] s$')
         self.assertTrue(trial['safe'])  # Enter there goes back
         self.assertEqual(self.seen['by itself'], self.seen['start'])
 
     def test_escape_and_the_button_take_it_back(self):
         self.assertTrue(self.seen['again']['asks'])
         self.assertEqual(self.seen['escaped'], self.seen['start'])
-        self.assertEqual(self.said[:4], ['try("eDP-1", 1.2500000)', 'try("eDP-1", 2.0000000)', 'undo()', 'try("HDMI-A-1", 1.5000000)'])
+        self.assertEqual(self.said[:4], ['try("eDP-1", 150)', 'try("eDP-1", 240)', 'undo()', 'try("HDMI-A-1", 180)'])
         self.assertEqual(self.said[4], 'undo()')
 
     def test_a_size_kept_is_marked_and_saved_and_follows_its_screen(self):
-        self.assertEqual(self.said[5:7], ['try("HDMI-A-1", 1.5000000)', 'keep()'])
+        self.assertEqual(self.said[5:7], ['try("HDMI-A-1", 180)', 'keep()'])
         self.assertEqual(self.seen['kept']['choices'], ['[Automatic] 100% 125% 160% 200% 250%', 'Automatic 100% 125% [150%] 167% 200% 250% 300%'])
         self.assertEqual(self.seen['kept']['asks'], '')
         self.assertEqual(self.seen['unplugged']['screens'], ['eDP-1 · 2560 × 1600 · 160%'])
         self.assertEqual(self.seen['on another connector']['screens'][1], 'DP-3 · 3840 × 2160 · 150%')
-        self.assertEqual(self.file, ['1.5\tHDMI-A-1\tone\tAcme Wide 27 S1'])
+        self.assertEqual(self.file, ['180\tHDMI-A-1\tAcme Wide 27 S1'])
 
     def test_a_screen_that_goes_during_its_trial_takes_the_question_with_it(self):
         self.assertEqual(self.seen['gone in its trial']['asks'], '')
@@ -319,13 +292,40 @@ class HeldTest(DisplaySizeHarness):
     TRIAL = 15
     STEPS = '''
         [() => DisplaySize.loaded, () => { tell("do", 'hold("eDP-1", 1.6)'); click(0, "200%"); }],
+        [() => trial, () => { look("trial"); press("displaySizeKeep"); }],
         [() => DisplaySize.problem !== "" && !trial, () => look("refused")]'''
 
-    def test_it_says_so_and_goes_back_without_waiting(self):
+    def test_it_cant_be_kept_and_goes_back_saying_so(self):
+        self.assertIn('at 160%', self.seen['trial']['asks'])  # As it is, not as it was asked to be
+        self.assertFalse(self.seen['trial']['keeps'])
         self.assertIn("Hyprland didn't take that size", self.seen['refused']['problem'])
         self.assertEqual(self.seen['refused']['asks'], '')
-        self.assertEqual(self.said, ['try("eDP-1", 2.0000000)', 'undo()'])
+        self.assertEqual(self.said, ['try("eDP-1", 240)'])
         self.assertIsNone(self.file)
+
+
+class FoundTest(DisplaySizeHarness):
+    """A trial that goes on when Settings opens (again)."""
+    TRIAL = 15
+    SCREENS = (*DisplaySizeHarness.SCREENS, 'hold("HDMI-A-1", 1)', 'displaySizes.try("HDMI-A-1", 240)')
+    STEPS = '''
+        [() => trial, () => { look("found"); press("displaySizeKeep"); }],
+        [() => DisplaySize.problem !== "" && !trial, () => look("then")]'''
+
+    def test_it_is_checked_as_one_begun_there(self):
+        self.assertEqual([self.seen['found']['keeps'], self.said, self.file], [False, [], None])
+        self.assertIn("Hyprland didn't take that size", self.seen['then']['problem'])
+
+
+class LockedTest(DisplaySizeHarness):
+    RULES = 'hl.monitor({ output = "desc:Acme Panel", icc = "/a.icc" })'
+    STEPS = '[() => DisplaySize.loaded, () => look("then")]'
+
+    def test_a_screen_whose_rules_let_no_size_be_tried_says_why(self):
+        self.assertEqual(self.seen['then']['choices'], ['[Automatic] 100% 125% 150% 167% 200% 250% 300%'])
+        self.assertEqual(len(self.seen['then']['screens']), 2)
+        self.assertIn('color profile (icc)', self.seen['then']['notes'][0])
+        self.assertIn('eDP-1', self.seen['then']['notes'][0])
 
 
 class SlowTest(DisplaySizeHarness):
@@ -334,14 +334,14 @@ class SlowTest(DisplaySizeHarness):
     SLOW = 0.9
     STEPS = '''
         [() => DisplaySize.loaded, () => click(0, "200%")],
-        [() => trial && at("eDP-1") === 200 && trial.left < 11, () => { look("trial"); press("displaySizeKeep"); tell("pressed"); }],
+        [() => trial?.sure && at("eDP-1") === 200, () => { look("trial"); press("displaySizeKeep"); tell("pressed"); }],
         [() => !trial, () => look("kept")]'''
 
     def test_a_size_taken_isnt_called_refused(self):
         self.assertEqual(self.seen['trial']['problem'], '')
         self.assertTrue(self.seen['trial']['asks'])
-        self.assertEqual(self.said, ['try("eDP-1", 2.0000000)', 'keep()'])
-        self.assertEqual(self.file, ['2.0\teDP-1\tone\tAcme Panel'])
+        self.assertEqual(self.said, ['try("eDP-1", 240)', 'keep()'])
+        self.assertEqual(self.file, ['240\teDP-1\tAcme Panel'])
 
     def test_the_press_doesnt_wait_behind_what_the_page_asks_by_itself(self):
         pressed = self.asked.index('PRESSED')
@@ -356,7 +356,7 @@ class PlacedTest(DisplaySizeHarness):
     STEPS = '''
         [() => DisplaySize.loaded, () => { look("start"); click(0, "Automatic"); }],
         [() => DisplaySize.problem !== "" && !trial && at("eDP-1") === 160, () => { look("over the other"); click(0, "200%"); }],
-        [() => trial && at("eDP-1") === 200, () => press("displaySizeKeep")],
+        [() => trial?.sure && at("eDP-1") === 200, () => press("displaySizeKeep")],
         [() => !trial, () => look("apart")]'''
 
     def test_a_size_that_would_put_it_over_the_other_isnt_offered(self):
@@ -366,7 +366,7 @@ class PlacedTest(DisplaySizeHarness):
 
     def test_automatic_goes_back_if_it_does(self):
         self.assertIn('lie over another', self.seen['over the other']['problem'])
-        self.assertEqual(self.said[:2], ['try("eDP-1", "auto")', 'undo()'])
+        self.assertEqual(self.said[0], 'try("eDP-1", "auto")')
         self.assertEqual(self.seen['over the other']['choices'], self.seen['start']['choices'])
 
     def test_it_says_when_the_screens_no_longer_touch(self):
@@ -395,14 +395,6 @@ class NoHyprlandTest(DisplaySizeHarness):
 class OlderHyprlandFilesTest(NoHyprlandTest):
     SAYS = "error: [string]:1: attempt to index a nil value (global 'displaySizes')"
     TELLS = 'Run dots update'
-
-
-class SizesTest(DisplaySizeHarness):
-    STEPS = '[() => DisplaySize.loaded, () => console.log("TEST sizes: " + JSON.stringify(PIXELS.map(([width, height]) => DisplaySize.sizesFor(width, height))))]' \
-        .replace('PIXELS', json.dumps(list(SIZES)))
-
-    def test_a_few_that_fit_the_pixels_and_leave_room_for_a_window(self):
-        self.assertEqual(self.seen['sizes'], list(SIZES.values()))
 
 
 if __name__ == '__main__':

@@ -57,7 +57,7 @@ ContentSection {
             id: row
             required property string modelData
             readonly property var screen: DisplaySize.screens.find(screen => screen.name === row.modelData) ?? null
-            readonly property string sizes: row.screen ? DisplaySize.sizes(row.screen).join(" ") : ""
+            readonly property string sizes: row.screen ? row.screen.offered.join(" ") : ""
 
             Layout.fillWidth: true
             spacing: Appearance.sizes.iconTextSpacing
@@ -85,11 +85,12 @@ ContentSection {
                         elide: Text.ElideRight
                         color: Tokens.color.onSurfaceVariant
                         font.pixelSize: Appearance.font.pixelSize.summary
-                        text: row.screen ? `${row.modelData} · ${row.screen.width} × ${row.screen.height} · ${root.sizeText(DisplaySize.sizeOf(row.screen))}` : ""
+                        text: row.screen ? `${row.modelData} · ${row.screen.width} × ${row.screen.height} · ${root.sizeText(row.screen.size)}` : ""
                     }
                 }
             }
             ConfigSelectionArray {
+                visible: !row.screen?.locked
                 wraps: true
                 about: row.screen ? root.nameOf(row.screen) : ""
                 currentValue: row.screen ? DisplaySize.current(row.screen) : null
@@ -110,9 +111,11 @@ ContentSection {
                 wrapMode: Text.WordWrap
                 color: Tokens.color.onSurfaceVariant
                 font.pixelSize: Appearance.font.pixelSize.summary
-                text: !row.screen ? "" : row.screen.chosen !== null && DisplaySize.apart(row.screen)
+                text: row.screen?.locked
+                    ? Translation.tr("Its size is set in Hyprland's config: one of its rules has a color profile (icc) or a modeline that couldn't be taken back. With a single rule for the screen, by its connector (%1), it can be set here").arg(row.modelData)
+                    : row.screen?.apart
                     ? Translation.tr("This screen no longer touches another, so the pointer can't leave it. Move them together, for example with nwg-displays")
-                    : DisplaySize.cramped(row.screen) ? Translation.tr("Smaller sizes would make this screen lie over another. Move them apart first, for example with nwg-displays") : ""
+                    : row.screen?.cramped ? Translation.tr("Smaller sizes would make this screen lie over another. Move them apart first, for example with nwg-displays") : ""
             }
         }
     }
@@ -145,7 +148,7 @@ ContentSection {
         WindowDialogParagraph {
             Layout.fillWidth: true
             text: root.waiting ? Translation.tr("%1 is at %2. It goes back to the size before in %3 s").arg(root.nameOf(root.waiting))
-                .arg(root.sizeText(DisplaySize.sizeOf(root.waiting))).arg(DisplaySize.trial.left) : ""
+                .arg(root.sizeText(root.waiting.size)).arg(DisplaySize.trial.left) : ""
         }
         WindowDialogButtonRow {
             Layout.fillWidth: true
@@ -163,6 +166,7 @@ ContentSection {
                 objectName: "displaySizeKeep"
                 variant: "filled"
                 label: Translation.tr("Keep")
+                enabled: DisplaySize.trial?.sure ?? false // Not before the screen is seen to have it
                 onClicked: DisplaySize.keep()
             }
         }

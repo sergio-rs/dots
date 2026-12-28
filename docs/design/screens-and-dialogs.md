@@ -155,7 +155,7 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   tests/test_token_lint.py; the look and the motion by eye*
 - **A screen's size (Settings, Interface, "Display size") is tried before it's kept: M3's basic dialog over the whole
   window asks "Keep this size?" with the seconds left, the focus on Go back, and Escape, the scrim and the end of the
-  time all go back. Each screen is a row with its name, what it is now, and Automatic and the few sizes that fit it as a
+  time all go back. Keep is off until the screen is seen to have the size. Each screen is a row with its name, what it is now, and Automatic and the few sizes that fit it as a
   wrapping choice. A size that would put the screen over another isn't offered, and the row says why.**
   Why: a size can leave the buttons out of reach, so doing nothing has to be the way back, and Hyprland's own clock does
   it (`hypr/custom/displaySizes.lua`), whatever becomes of the window. Hyprland changes a scale that doesn't fit the

@@ -191,7 +191,8 @@ Interface → Lock screen → "Show the next event's title" (`lock.eventTitle` i
   after 15 seconds unless you keep it. It wins over the scale in your own files and in `~/.config/hypr/monitors.lua`,
   which nwg-displays writes, without writing to them. To let a rule of yours decide again, pick the size it gives. The
   rest of a screen's rule (its mode, its place, its rotation) goes in the same `general.lua`, with the name
-  `hyprctl monitors` lists:
+  `hyprctl monitors` lists. A color profile (`icc`) or a modeline goes in a rule by that name too, or that screen's size
+  can't be changed from Settings:
 
   ```lua
   hl.monitor({ output = "eDP-1", mode = "preferred", position = "auto", scale = "auto" })
