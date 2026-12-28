@@ -49,6 +49,8 @@ Singleton {
         path: root.filePath
 
         watchChanges: true
+        // Written at once, as Config is: an async write loads what it wrote back into the adapter, over what changed meanwhile.
+        blockWrites: true
         onFileChanged: fileReloadTimer.restart()
         onAdapterUpdated: fileWriteTimer.restart()
         onLoaded: root.ready = true
