@@ -2,7 +2,7 @@
 -- (DEMO_WIDTH x DEMO_HEIGHT), running only the shell. None of the session's other programs start: no idle
 -- daemon (it would lock the demo), no keyring, no clipboard watcher.
 require("hyprland.lib")
-require("custom.displaySizes")
+require("custom.displaySize")
 require("hyprland.env")
 require("custom.workspaces")
 require("hyprland.general")
@@ -21,7 +21,7 @@ hl.monitor({
     position = "0x0",
     scale = tonumber(os.getenv("DEMO_SCALE") or "1")
 })
-displaySizes.apply()
+displaySize.apply()
 -- No pointer in the shots. No XWayland either: nothing here is an X11 program, and a Hyprland that starts it takes an
 -- X display in /tmp (see demo/sandbox.sh's inner stage)
 hl.config({ misc = { disable_watchdog_warning = true }, cursor = { invisible = true }, xwayland = { enabled = false } })

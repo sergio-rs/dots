@@ -187,16 +187,19 @@ Interface → Lock screen → "Show the next event's title" (`lock.eventTitle` i
   hl.config({ input = { kb_layout = "us,ru", kb_variant = "altgr-intl,", kb_options = "grp:alt_shift_toggle" } })
   ```
 
-- **How large everything is:** Settings → Interface → "Display size", for each screen. A new size goes back by itself
-  after 15 seconds unless you keep it. It wins over the scale in your own files and in `~/.config/hypr/monitors.lua`,
-  which nwg-displays writes, without writing to them. To let a rule of yours decide again, pick the size it gives. The
-  rest of a screen's rule (its mode, its place, its rotation) goes in the same `general.lua`, with the name
-  `hyprctl monitors` lists. A color profile (`icc`) or a modeline goes in a rule by that name too, or that screen's size
-  can't be changed from Settings:
+- **How large everything is:** each screen's scale is chosen from how dense the screen is. On a laptop, Settings →
+  Interface → "Display size" changes the built-in one's. A new size goes back by itself after 15 seconds unless you keep
+  it, it wins over your own files without writing to them, and "As configured" removes it. For any other screen, add a
+  rule with its name to the same `general.lua`. `hyprctl monitors` lists the names, and a larger scale makes everything
+  larger:
 
   ```lua
-  hl.monitor({ output = "eDP-1", mode = "preferred", position = "auto", scale = "auto" })
+  hl.monitor({ output = "DP-1", mode = "preferred", position = "auto", scale = 1.25 })
   ```
+
+  If `~/.config/hypr/monitors.lua` (nwg-displays) names that screen, change its scale there instead: that file loads later,
+  so it wins. Settings can't change a built-in screen that is off or a mirror, or that has a rule by its name (`eDP-1`)
+  and a later one by its description (`desc:`), or a modeline by its description: leave one rule, by its name.
 
 - **The video player (mpv):** put your options in `~/.config/mpv/local.conf`, which updates never touch: `panscan=1.0` fills
   the window by cropping, and `loop-playlist=inf` starts again at the end.

@@ -5,16 +5,15 @@ import qs.modules.common
 import qs.modules.common.functions
 import qs.modules.common.widgets
 
-// How large everything is on each screen, as Android's "Display size" (DisplaySize), for the settings app's Interface
-// page: a row a screen, with the sizes that fit it. A size picked is on trial until "Keep this size?" is answered, and
-// goes back by itself, as one could leave the buttons out of reach.
+// How large everything is on the laptop's own screen, as Android's "Display size" (DisplaySize), for the settings app's
+// Interface page. A size picked is on trial until "Keep this size?" is answered, and goes back by itself, as one could
+// leave the buttons out of reach.
 ContentSection {
     id: root
     title: Translation.tr("Display size")
 
-    readonly property var waiting: DisplaySize.trial ? DisplaySize.screens.find(screen => screen.name === DisplaySize.trial.name) ?? null : null
-    // Only their names, so that a new answer about the same screens makes no new rows
-    readonly property string names: DisplaySize.screens.map(screen => screen.name).join("\n")
+    readonly property var screen: DisplaySize.screen
+    readonly property bool answers: DisplaySize.loaded && !["absent", "old"].includes(DisplaySize.problem)
     readonly property var problems: ({
         "absent": Translation.tr("Hyprland doesn't answer, so the size can't be read or changed"),
         "old": Translation.tr("Hyprland's files are older than this window. Run dots update"),
@@ -23,21 +22,16 @@ ContentSection {
         "unsaved": Translation.tr("The size couldn't be saved, so it's back to the one before")
     })
 
-    function nameOf(screen) {
-        return /^(eDP|LVDS|DSI)/.test(screen.name) ? Translation.tr("Built-in screen") : screen.model || screen.name;
-    }
     function sizeText(size) {
         return Translation.tr("%1%").arg(DisplaySize.percent(size));
     }
 
-    StyledText {
+    component Note: StyledText {
         Layout.fillWidth: true
         Layout.preferredWidth: 0 // Wraps in the page's width rather than widening it
-        visible: DisplaySize.problem !== "absent" && DisplaySize.problem !== "old"
         wrapMode: Text.WordWrap
         color: Tokens.color.onSurfaceVariant
         font.pixelSize: Appearance.font.pixelSize.summary
-        text: Translation.tr("Makes everything on a screen larger or smaller. Automatic goes by how dense the screen is")
     }
 
     NoticeBox {
@@ -50,74 +44,70 @@ ContentSection {
         text: root.problems[DisplaySize.problem] ?? ""
     }
 
-    Repeater {
-        visible: false // It would be a row with nothing in it: the group draws a container for each visible one
-        model: root.names === "" ? [] : root.names.split("\n")
-        delegate: ColumnLayout {
-            id: row
-            required property string modelData
-            readonly property var screen: DisplaySize.screens.find(screen => screen.name === row.modelData) ?? null
-            readonly property string sizes: row.screen ? row.screen.offered.join(" ") : ""
+    ColumnLayout {
+        visible: root.screen !== null
+        Layout.fillWidth: true
+        spacing: Appearance.sizes.iconTextSpacing
 
+        RowLayout {
             Layout.fillWidth: true
             spacing: Appearance.sizes.iconTextSpacing
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Appearance.sizes.iconTextSpacing
-                MaterialSymbol {
-                    text: /^(eDP|LVDS|DSI)/.test(row.modelData) ? "laptop_windows" : "desktop_windows"
-                    iconSize: Appearance.font.pixelSize.huge
-                    color: Tokens.color.onSurfaceVariant
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-                    StyledText {
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        color: Tokens.color.onSurface
-                        text: row.screen ? root.nameOf(row.screen) : ""
-                    }
-                    StyledText {
-                        objectName: "displaySizeNow"
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        color: Tokens.color.onSurfaceVariant
-                        font.pixelSize: Appearance.font.pixelSize.summary
-                        text: row.screen ? `${row.modelData} · ${row.screen.width} × ${row.screen.height} · ${root.sizeText(row.screen.size)}` : ""
-                    }
-                }
-            }
-            ConfigSelectionArray {
-                visible: !row.screen?.locked
-                wraps: true
-                about: row.screen ? root.nameOf(row.screen) : ""
-                currentValue: row.screen ? DisplaySize.current(row.screen) : null
-                options: [{ displayName: Translation.tr("Automatic", "size"), value: "auto" }, ...(row.sizes === "" ? [] : row.sizes.split(" ")).map(size => ({
-                    displayName: root.sizeText(Number(size)),
-                    value: Number(size)
-                }))]
-                onSelected: size => {
-                    if (size !== DisplaySize.current(row.screen))
-                        DisplaySize.choose(row.modelData, size);
-                }
-            }
-            StyledText {
-                objectName: "displaySizeNote"
-                Layout.fillWidth: true
-                Layout.preferredWidth: 0
-                visible: text !== ""
-                wrapMode: Text.WordWrap
+            MaterialSymbol {
+                text: "laptop_windows"
+                iconSize: Appearance.font.pixelSize.huge
                 color: Tokens.color.onSurfaceVariant
-                font.pixelSize: Appearance.font.pixelSize.summary
-                text: row.screen?.locked
-                    ? Translation.tr("Its size is set in Hyprland's config: one of its rules has a color profile (icc) or a modeline that couldn't be taken back. With a single rule for the screen, by its connector (%1), it can be set here").arg(row.modelData)
-                    : row.screen?.apart
-                    ? Translation.tr("This screen no longer touches another, so the pointer can't leave it. Move them together, for example with nwg-displays")
-                    : row.screen?.cramped ? Translation.tr("Smaller sizes would make this screen lie over another. Move them apart first, for example with nwg-displays") : ""
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                StyledText {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    color: Tokens.color.onSurface
+                    text: Translation.tr("Built-in screen")
+                }
+                StyledText {
+                    objectName: "displaySizeNow"
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    color: Tokens.color.onSurfaceVariant
+                    font.pixelSize: Appearance.font.pixelSize.summary
+                    text: root.screen ? `${root.screen.name} · ${root.screen.width} × ${root.screen.height} · ${root.sizeText(root.screen.size)}` : ""
+                }
             }
         }
+        ConfigSelectionArray {
+            id: choice
+            // Texts, so that a new answer that says the same makes no new buttons
+            readonly property string sizes: root.screen?.offered.filter(size => size !== root.screen.own || size === root.screen.chosen).join(" ") ?? ""
+            readonly property string configured: root.screen?.own ? Translation.tr("As configured (%1)").arg(root.sizeText(root.screen.own)) : Translation.tr("As configured")
+            visible: !root.screen?.fixed
+            wraps: true
+            currentValue: root.screen?.chosen ?? 0
+            options: [{ displayName: choice.configured, value: 0 }, ...choice.sizes.split(" ").filter(size => size !== "").map(size => ({
+                displayName: root.sizeText(Number(size)),
+                value: Number(size)
+            }))]
+            onSelected: size => {
+                if (size !== choice.currentValue || size === 0 && root.screen.kept)
+                    DisplaySize.choose(size || null);
+            }
+        }
+        Note {
+            objectName: "displaySizeNote"
+            visible: text !== ""
+            text: root.screen?.fixed
+                ? Translation.tr("Its size is set in Hyprland's config: its rule turns it off or mirrors another, or more than one rule is for it. The README says how to have it here")
+                : root.screen?.kept && !root.screen.chosen
+                ? Translation.tr("%1 doesn't fit with the screens as they are now, so this one is as configured. It goes back to %1 when it can").arg(root.sizeText(root.screen.kept))
+                : root.screen?.cramped ? Translation.tr("Smaller sizes would make this screen lie over another. Move them apart first, for example with nwg-displays") : ""
+        }
+    }
+
+    Note {
+        objectName: "displaySizeNote"
+        visible: root.answers
+        text: Translation.tr("An external screen's size is a rule in Hyprland's config (see the README)")
     }
 
     property WindowDialog question: WindowDialog {
@@ -127,7 +117,7 @@ ContentSection {
         anchors.fill: parent
         z: 9999
         radius: Tokens.shape.none // Over the whole window
-        show: root.waiting !== null
+        show: DisplaySize.trial !== null
         onDismiss: DisplaySize.undo()
 
         property Item cameFrom: null
@@ -147,8 +137,8 @@ ContentSection {
         }
         WindowDialogParagraph {
             Layout.fillWidth: true
-            text: root.waiting ? Translation.tr("%1 is at %2. It goes back to the size before in %3 s").arg(root.nameOf(root.waiting))
-                .arg(root.sizeText(root.waiting.size)).arg(DisplaySize.trial.left) : ""
+            text: DisplaySize.trial ? Translation.tr("The screen is at %1. It goes back to the size before in %2 s").arg(root.sizeText(root.screen.size))
+                .arg(DisplaySize.trial.left) : ""
         }
         WindowDialogButtonRow {
             Layout.fillWidth: true
