@@ -1,12 +1,12 @@
 # The tests in tests/ and a scan of the history for secrets (gitleaks), on every pull request that
-# isn't a draft and every push to main (but the one a pull request merged on GitHub
-# makes). A change only to Markdown files gets just the `docs` job (the next run's gitleaks scans the
-# whole history). Most tests start an offscreen Quickshell, so they run in Arch, where Quickshell and
-# the Qt modules the shell imports are packaged, in one job: GitHub bills each by the minute, rounded
-# up. Nothing here installs or deploys anything.
+# isn't a draft and every push to main (but the one a pull request merged on GitHub makes). A change
+# only to Markdown files gets just the `docs` job (the next run's gitleaks scans the whole history).
+# Most tests start an offscreen Quickshell, so they run in Arch, where Quickshell and the Qt modules
+# the shell imports are packaged, shared by two machines (`suite`), as one took 14 minutes. Nothing
+# here installs or deploys anything.
 #
-# Merging needs the `tests` check. A skipped job counts as passed, one that never starts doesn't, so
-# this workflow has no paths filter.
+# Merging needs the `tests` check, which says what the other jobs came to. A skipped job counts as
+# passed, one that never starts doesn't, so this workflow has no paths filter.
 name: CI
 
 on:
@@ -29,12 +29,11 @@ concurrency:
 
 jobs:
   # tests/test_private_terms.py in seconds, on a plain runner: a doc is where the owner's name or a
-  # hostname is likeliest to slip in. `tests` is skipped only when this passed and nothing but
-  # Markdown changed.
+  # hostname is likeliest to slip in. When this passed and nothing but
+  # Markdown changed, `tests` is skipped; when this failed, so does `tests`.
   docs:
     # A pull request merged on GitHub pushes what its own run already checked (its merge commit, or
-    # its squash, titled "… (#N)"), so that push is skipped, as is a draft until it's marked ready:
-    # Actions minutes are limited.
+    # its squash, titled "… (#N)"), so that push is skipped, as is a draft until it's marked ready.
     if: >-
       (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
       (github.event_name != 'push' ||
@@ -49,7 +48,11 @@ jobs:
         with:
           fetch-depth: 2   # the merge commit's first parent, to list what changed
       - name: No tracked file names the owner (tests/test_private_terms.py)
-        # When it's required: see the same step below.
+        # PRIVATE_TERMS, a repository secret, lists what no tracked file may name (the owner's name,
+        # handles, hostnames). Without it the test fails, so that a lost secret is seen. It skips
+        # instead on a pull request from another repo, which gets no secrets, in a GitHub fork, and
+        # in a copy whose repository variable PRIVATE_TERMS_REQUIRED is false. In
+        # `suite`, inside tests/run.py, there are no terms, and this test skips.
         env:
           DOTS_PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
           DOTS_PRIVATE_TERMS_REQUIRED: ${{ !github.event.repository.fork && vars.PRIVATE_TERMS_REQUIRED != 'false' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
@@ -65,10 +68,13 @@ jobs:
           echo "$files"
           if [ -n "$files" ] && ! grep -qv '\.md$' <<<"$files"; then echo "only=true" >> "$GITHUB_OUTPUT"; fi
 
-  tests:
+  suite:
     needs: docs
-    # Runs when `docs` failed too, so that its failure can't pass as a skip.
-    if: ${{ !cancelled() && needs.docs.result != 'skipped' && needs.docs.outputs.only != 'true' }}
+    if: ${{ needs.docs.outputs.only != 'true' }}
+    strategy:
+      fail-fast: false   # both parts' failures are seen in one run
+      matrix:
+        part: [1, 2]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     container: archlinux:latest
@@ -87,20 +93,11 @@ jobs:
           git config --system --add safe.directory '*'
           git submodule update --init --recursive
       - name: No secrets in the history (gitleaks)
+        if: matrix.part == 1
         # A key pasted into a script or a doc. A false positive goes in .gitleaksignore (its
         # fingerprint is in this step's log).
         run: |
           gitleaks git . --redact --no-banner --verbose
-      - name: No tracked file names the owner (tests/test_private_terms.py)
-        # PRIVATE_TERMS, a repository secret, lists what no tracked file may name (the owner's name,
-        # handles, hostnames). Without it the test fails, so that a lost secret is seen. It skips
-        # instead on a pull request from another repo, which gets no secrets, in a GitHub fork, and
-        # in a copy whose repository variable PRIVATE_TERMS_REQUIRED is false. Its run
-        # inside tests/run.py below has no terms, and skips.
-        env:
-          DOTS_PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
-          DOTS_PRIVATE_TERMS_REQUIRED: ${{ !github.event.repository.fork && vars.PRIVATE_TERMS_REQUIRED != 'false' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
-        run: python3 -m unittest -v tests/test_private_terms.py
       - name: Tests (python3 tests/run.py)
         # As a plain user: a few tests take a folder's write permission away, which root ignores.
         run: |
@@ -109,7 +106,23 @@ jobs:
           git config --system user.name CI
           git config --system user.email ci@example.invalid
           install -d -m 700 -o ci /run/user/1000
-          su ci -c 'XDG_RUNTIME_DIR=/run/user/1000 python3 tests/run.py'
+          su ci -c 'XDG_RUNTIME_DIR=/run/user/1000 python3 tests/run.py --part ${{ matrix.part }}/2'
+
+  # The one check a merge needs. A skip passes it, so it's skipped only where `docs` was, or found
+  # nothing but Markdown. Else it runs whatever the others came to: with always(), as a run cancelled
+  # halfway would skip it otherwise.
+  tests:
+    needs: [docs, suite]
+    if: ${{ always() && needs.docs.result != 'skipped' && !(needs.docs.result == 'success' && needs.docs.outputs.only == 'true') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: The other jobs passed
+        run: test "${{ needs.docs.result }} ${{ needs.suite.result }}" = "success success"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          fetch-depth: 2   # the merge commit's first parent, to list what changed
       - name: The description has what its change needs (tests/pr_body.py)
         # Read now, not from the event: a run started again sees the description as edited since.
         # Last, so a description that lacks it hides no test's result.

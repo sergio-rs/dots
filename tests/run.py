@@ -5,6 +5,7 @@ Usage:
     python3 tests/run.py                    # every tests/test_*.py
     python3 tests/run.py ai_chat bridge     # only files whose name contains one of these words
     python3 tests/run.py keys rail          # a word no file name has picks the tests whose name has it
+    python3 tests/run.py --part 1/2         # every other test, for two machines that share them (CI)
 
 Each test starts its own isolated Quickshell or bridge process, in a HOME of its own, so they do not
 share state and are safe to run side by side.  One process per test rather than per file, as most
@@ -31,10 +32,11 @@ from pathlib import Path
 TESTS = Path(__file__).resolve().parent
 REPO = TESTS.parent
 # Most of a test waits on its shell; half the cores keeps the machine usable meanwhile. Not more on
-# CI's 2 cores: 8 at a time there was no faster (393s against 319-454s at 4), and shells timed out.
+# 2 cores: 8 at a time on GitHub's was no faster (393s against 319-454s at 4), and shells timed out.
 WORKERS = max(4, min(12, (os.cpu_count() or 4) // 2))
 # A flaky test fails alone, or with one or two others. Past this many failures it's breakage (an
-# import, a QML file that doesn't load), and running them all again would only double the run.
+# import, a QML file that doesn't load), and running them all again would only double the run. The
+# parts of a shared run (--part) share it too, rounded down.
 RETRY_AT_MOST = 5
 
 
@@ -80,6 +82,14 @@ def units(tests):
     return list(groups.items())
 
 
+def part(tests, spec):
+    """The PART of OF ("1/2") of these tests: every OF-th, so a slow file's tests are shared out as well."""
+    number, of = map(int, spec.split('/'))
+    if not 1 <= number <= of:
+        sys.exit(f"--part {spec}: the first number goes from 1 to {of}")
+    return tests[number - 1::of]
+
+
 def run(unit):
     name, ids = unit
     start = time.monotonic()
@@ -89,6 +99,9 @@ def run(unit):
 
 
 def main(words):
+    share, retry_at_most = None, RETRY_AT_MOST
+    if words[:1] == ['--part']:
+        share, words = words[1], words[2:]
     ensure_submodules()
     sys.path.insert(0, str(TESTS))
     files = sorted(TESTS.glob('test_*.py'))
@@ -100,6 +113,9 @@ def main(words):
                        if not test_words or any(w in t[0].rpartition('.')[2] for w in test_words)))
     if not tests:
         sys.exit(f"no test matches {words}")
+    if share:
+        tests = part(tests, share)
+        retry_at_most //= int(share.split('/')[1])
     start = time.monotonic()
     # Each Quickshell leaves a folder with its log in the runtime directory, which is held in memory
     # and which nothing else empties: in one of the run's own, a run takes them all with it.
@@ -110,7 +126,7 @@ def main(words):
             # A failure once more, all of them side by side: those are few, and side by side is how
             # the first attempt ran, so a pass here isn't only the machine being quieter.
             first = {r[0]: r for r in results if r[1]}
-            retried = len(first) <= RETRY_AT_MOST
+            retried = len(first) <= retry_at_most
             again = {r[0]: r for r in pool.map(run, [(r[0], r[4]) for r in first.values()])} if retried else {}
     results = [again.get(r[0], r) for r in results]
     flaky = [first[test_id] for test_id, r in again.items() if not r[1]]
@@ -128,7 +144,7 @@ def main(words):
           f" {WORKERS} at a time")
     failed = [r for r in results if r[1]]
     if not retried:
-        print(f"{len(first)} failed, more than {RETRY_AT_MOST}: not run again, as that many is breakage")
+        print(f"{len(first)} failed, more than {retry_at_most}: not run again, as that many is breakage")
     if flaky:
         print(f"\nflaky (failed, then passed when run again): {len(flaky)}")
         for test_id, *_ in flaky:

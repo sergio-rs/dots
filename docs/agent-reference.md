@@ -24,7 +24,7 @@ When a person asks you to install this desktop for them, follow docs/install-for
 
 `tests/` holds Python `unittest` suites. Most of them start an isolated, offscreen Quickshell
 (`qs` with `QT_QPA_PLATFORM=offscreen`) per test, so `tests/run.py` runs each test in a process of
-its own, several at a time (half the cores, at least 4 and up to 12; more on CI's 2 cores was no
+its own, several at a time (half the cores, at least 4 and up to 12; more on 2 cores was no
 faster, and its shells timed out): one file takes about as long as its slowest test (under 30s).
 A shell start is most of a test's cost, and CI is CPU-bound, so a class whose tests only read what
 one shell logged runs it once: it defines `run_once` (`tests/shell_harness.py`) instead of running
@@ -42,24 +42,25 @@ after its fade, not on the tick its data comes: on CI's loaded cores either read
 - **Once a branch is ready, open a pull request** into `main` on the fork (see "Worktrees
   and pull requests" below): CI runs the whole suite on it while the user checks the change live, so don't
   run `python3 tests/run.py` in full yourself as well. Run it locally only when CI can't (it's
-  down, or minutes are out), or to reproduce a CI failure (about 70s).
+  down), or to reproduce a CI failure (about 70s).
 - A red test is a real signal. Read its state dump before blaming the harness.
-- A test that fails is run once more, if no more than 5 failed (more is breakage, and they all
+- A test that fails is run once more, if no more than 5 failed (2 on each of CI's two machines; more is breakage, and they all
   fail as before); one that passes then doesn't fail the run, but the summary lists it as
   **flaky**, with the output of the attempt that failed, and on CI each is a "Flaky test" warning
   annotation on the run and the pull request's checks. So a green run can still hold one: look for
   them, and treat a test listed there, above all one your change touches, as a bug to fix rather
   than noise.
 - GitHub Actions runs the whole suite and gitleaks over the history on each pull request and each
-  push to `main`, in the `tests` job (`.github/workflows/ci.yml`: Arch, with Quickshell and the Qt
-  modules the shell imports, as a plain user, in one job). It skips the push a pull request merged
+  push to `main` (`.github/workflows/ci.yml`: Arch, with Quickshell and the Qt modules the shell
+  imports, as a plain user). Two machines share the tests (`suite`, `tests/run.py --part 1/2`), and
+  the `tests` job, the one a merge needs, says what they came to. It skips the push a pull request merged
   on GitHub makes (its merge commit, or a squash titled "… (#N)"), whose own run already checked
   it; a draft, until it's marked ready; a pull request that changes only Markdown files, which the
   `docs` job below checks; and a pull request's older run once a newer push comes. Push a branch
   once it's ready rather than after each commit. A QML import the shell gains needs its Arch
   package added
-  there too. A `docs` job runs the private-terms test first; a change only to Markdown files gets
-  nothing else. A pull request can't be merged until `tests` passed or was skipped that way.
+  there too. A `docs` job runs the private-terms test, the architecture's and the README's tables' first; a change
+  only to Markdown files gets nothing else. A pull request can't be merged until `tests` passed or was skipped that way.
 
 ### What not to test
 
