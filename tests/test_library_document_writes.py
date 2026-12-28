@@ -48,6 +48,8 @@ class Writable(Paperless):
         self.refuse_name = None  # What it answers to a new name in place of making it: (status, body)
         self.on_name = None  # Called as a new name is made
         self.lose_edit = None  # A PATCH answers 502: "written", or "refused" with nothing written, or "silent", nothing read after
+        self.keep_tags = False  # A PATCH answers 200 with the tags as they were
+        self.omit_tags = False  # A PATCH answers 200 without the tags
         self.names_fail = False  # The names stop answering once the edit is written
         self.blips = 0  # Task asks to answer 502 first, as a proxy whose server didn't answer in time
         self.uploads = []  # (file name, bytes) of each file taken
@@ -75,12 +77,13 @@ class Writable(Paperless):
                 if self.refuse_edit:
                     return self.refuse_edit
                 if self.lose_edit != 'refused':
-                    item.update(self.edits[-1])
+                    item.update({key: value for key, value in self.edits[-1].items() if key != 'tags' or not self.keep_tags})
                 if self.lose_edit:
                     return 502, {'detail': 'Bad gateway'}
             if self.lose_edit == 'silent' and self.edits:
                 return 502, {'detail': 'Bad gateway'}
-            return 200, {key: item[key] for key in query.get('fields', ','.join(item)).split(',')}
+            return 200, {key: item[key] for key in query.get('fields', ','.join(item)).split(',')
+                         if not (method == 'PATCH' and self.omit_tags and key == 'tags')}
         names = {**self.names, '/api/tags/': {tag['id']: tag['name'] for tag in self.tags}}.get(url.path)
         if names is not None and method == 'POST':
             asked = json.loads(body)
@@ -230,6 +233,30 @@ class LibraryDocumentWritesTest(unittest.TestCase):
         self.edit(fake, 9, addTags=[21, HOME], removeTags=[INBOX, 22])
         self.assertEqual(fake.edits, [{'tags': [20, HOME, 21]}])
 
+    def test_a_tag_both_put_on_and_taken_off_is_refused(self):
+        for tag in (HOME, {'name': 'Hogar'}):  # Its number, or its name
+            fake = Writable()
+            self.assertEqual(self.edit(fake, 9, addTags=[tag], removeTags=[HOME]),
+                             {'state': 'refused', 'error': "The same tag can't be put on and taken off at once.", 'field': 'tags'})
+            self.assertEqual(fake.edits, [])
+
+    def test_a_tag_still_there_once_written_isnt_said_to_be_off(self):
+        fake = Writable()
+        fake.keep_tags = True
+        answer = self.edit(fake, 9, removeTags=[HOME])
+        self.assertEqual((answer['state'], 'document' in answer, len(fake.edits)), ('unknown', False, 1))
+
+    def test_an_answer_without_the_tags_only_leaves_a_removal_unknown(self):
+        fake = Writable()
+        fake.omit_tags = True
+        self.assertEqual(self.edit(fake, 9, title='Otra')['state'], 'ok')
+        self.assertEqual(self.edit(fake, 9, removeTags=[HOME])['state'], 'unknown')
+
+    def test_a_tag_already_off_can_be_taken_off(self):
+        fake = Writable()
+        self.assertEqual(self.edit(fake, 9, removeTags=[OTHER_INBOX])['state'], 'ok')
+        self.assertEqual(fake.documents[8]['tags'], [INBOX, HOME])
+
     def test_tags_changed_while_a_new_name_is_made_are_kept(self):
         fake = Writable()
         fake.tags = [*fake.tags, {'id': 20, 'name': 'Tag 20', 'is_inbox_tag': False}]
@@ -309,7 +336,8 @@ class LibraryDocumentWritesTest(unittest.TestCase):
 
     def test_an_edit_asks_only_for_changes_it_knows(self):
         server = self.server(Writable())
-        for id, changes in (('9/../1', '{"title": "x"}'), ('9', '{"owner": 3}'), ('9', '{"type": "2"}'), ('9', '{"addTags": 3}'), ('9', '{"title": 3}'), ('9', '[]'), ('9', '{')):
+        for id, changes in (('9/../1', '{"title": "x"}'), ('9', '{"owner": 3}'), ('9', '{"type": "2"}'), ('9', '{"addTags": 3}'),
+                            ('9', '{"removeTags": [{"name": "Hogar"}]}'), ('9', '{"removeTags": [0]}'), ('9', '{"removeTags": [-1]}'), ('9', '{"addTags": [0]}'), ('9', '{"title": 3}'), ('9', '[]'), ('9', '{')):
             result = self.library('document-edit', server.url, id, stdin=changes)
             self.assertNotEqual(result.returncode, 0, changes)
             self.assertEqual((result.stdout, server.requests), ('', []), changes)

@@ -137,7 +137,7 @@ Singleton {
             }
             if (answer.state === "ok") {
                 const written = answer.document ? root.picked(answer.document, root.written) : values;
-                Documents.show(now, written, Fixture.active ? Infinity : Date.now()); // The demo's documents never change by themselves
+                Documents.show(now, written, Fixture.active ? Number.MAX_VALUE : Documents.next()); // The demo's documents never change by themselves
                 root.cancel(doc.id);
                 if (!answer.document && Documents.pageId === doc.id) // Written, but not read back
                     Documents.openPage(doc.id);

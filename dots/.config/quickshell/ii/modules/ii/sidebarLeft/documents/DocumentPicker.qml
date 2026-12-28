@@ -22,7 +22,11 @@ Item {
     required property real room // What the tab leaves it
     readonly property bool many: root.name === "tags"
     readonly property var words: DocumentDraft.words[root.name]
-    readonly property var choices: DocumentDraft.choices.value?.[root.name] ?? []
+    readonly property var choices: { // With the document's own, off or not: a new one's save can be later than these names
+        const names = DocumentDraft.choices.value?.[root.name] ?? [];
+        const own = root.document ? [].concat(DocumentDraft.read(root.document)[root.name] ?? []) : [];
+        return names.concat(own.filter(item => !names.some(other => DocumentDraft.same(other, item))));
+    }
     readonly property var chosen: root.document ? [].concat(DocumentDraft.shown(root.document)[root.name] ?? []) : []
     property var first: [] // Those it had as this opened: they stay there as they are picked and unpicked
     readonly property string typed: search.text.trim()

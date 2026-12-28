@@ -145,7 +145,7 @@ Singleton {
     // page no longer waiting), and back as it was, waiting newest added first, if Paperless refuses (Library.run tells
     // of the error)
     function reviewed(id) {
-        const doc = root.waiting.find(other => other.id === id), url = root.url, askedAt = Date.now();
+        const doc = root.waiting.find(other => other.id === id), url = root.url, askedAt = root.next();
         const tags = root.pageId === id && root.page.has ? DocumentDraft.read(root.page.value).tags.filter(tag => root.inboxTags.includes(tag.id)) : [];
         root.waiting = root.waiting.filter(other => other.id !== id);
         root.waitingCount = Math.max(0, root.waitingCount - 1);
@@ -184,13 +184,20 @@ Singleton {
 
     // ---- An edit's values (DocumentDraft), wherever the document shows ----
 
-    // By document, the values of its last edit and when Paperless had them (Infinity until then): an answer asked for
-    // before is from before it
+    // Counts the requests and the edits written, in the order they come: the clock can say the same for two
+    property int turn: 0
+    function next() {
+        return ++root.turn;
+    }
+    // By document, its edits in order, each { values, at }: at is its turn as Paperless had them (Infinity until then),
+    // and an answer asked for before that is from before it
     property var edits: ({})
-    readonly property bool editing: Object.values(root.edits).some(edit => edit.at === Infinity)
+    readonly property bool editing: Object.values(root.edits).some(edits => edits.some(edit => edit.at === Infinity))
+    function since(id, askedAt) { // The values such an answer lacks
+        return (root.edits[id] ?? []).filter(edit => askedAt < edit.at).reduce((values, edit) => Object.assign(values, edit.values), {});
+    }
     function edited(doc, askedAt) {
-        const edit = root.edits[doc?.id];
-        return edit && askedAt <= edit.at ? root.over(doc, edit.values) : doc;
+        return doc ? root.over(doc, root.since(doc.id, askedAt)) : doc;
     }
     function over(doc, values) { // Only what the document says at all, as a row has no tags
         return Object.keys(doc).reduce((next, key) => Object.assign(next, {[key]: key in values ? values[key] : doc[key]}), {});
@@ -221,12 +228,14 @@ Singleton {
         const counted = kinds.map(kind => kind.id === was || kind.id === now ? Object.assign({}, kind, {count: kind.count + (kind.id === now ? 1 : -1)}) : kind);
         return counted.concat(now && !kinds.some(kind => kind.id === now) ? [{id: now, name: name, count: 1}] : []).filter(kind => kind.count > 0 || kind.id === picked);
     }
-    // These values on a document (as its page has it: `was`), at once in its page, the lists, what was found and the card
+    // These values on a document (as its page has it: `was`), at once in its page, the lists, what was found and the card.
+    // `at` is as in edits, in place of the one on its way, or -1 as that one was refused
     function show(was, values, at) {
         was = root.asReviewed(was);
         const now = root.asReviewed(Object.assign({}, was, values));
         values = Object.keys(values).reduce((next, name) => Object.assign(next, {[name]: now[name]}), {});
-        root.edits = Object.assign({}, root.edits, {[now.id]: {values: values, at: at}});
+        const written = (root.edits[now.id] ?? []).filter(edit => edit.at !== Infinity);
+        root.edits = Object.assign({}, root.edits, {[now.id]: at < 0 ? written : written.concat([{values: values, at: at}])});
         Qt.callLater(root.recount);
         if (root.pageId === now.id && root.page.has)
             root.page.change(root.over(root.page.value, values));
@@ -322,7 +331,7 @@ Singleton {
         interval: Tokens.motion.move.duration
         onTriggered: {
             searcher.words = root.query;
-            searcher.askedAt = Date.now();
+            searcher.askedAt = root.next();
             searcher.command = ["python3", Quickshell.shellPath("scripts/homeserver/library.py"), "document-search", root.url, root.query];
             searcher.running = true;
         }
@@ -330,7 +339,7 @@ Singleton {
     Process {
         id: searcher
         property string words // The words it was asked, so one stopped for other words says nothing
-        property real askedAt: 0
+        property int askedAt: 0
         stdout: StdioCollector {
             onStreamFinished: {
                 if (searcher.words !== root.query || searchWait.running || !root.current(searcher))
@@ -443,7 +452,7 @@ Singleton {
             lister.again = true;
             return;
         }
-        lister.asked = {list: root.allAsked, page: page, at: Date.now()};
+        lister.asked = {list: root.allAsked, page: page, at: root.next()};
         lister.command = ["python3", Quickshell.shellPath("scripts/homeserver/library.py"), "document-list", root.url, String(page),
             root.allType ? String(root.allType) : "", root.allFrom ? String(root.allFrom) : ""];
         lister.running = true;
@@ -452,12 +461,15 @@ Singleton {
         root.pageId = id;
         root.page.clear();
         if (Fixture.active)
-            return root.page.succeed(root.edited(Fixture.documentPage(id), Date.now()));
+            return root.page.succeed(root.edited(Fixture.documentPage(id), root.next()));
         root.page.begin();
-        if (pager.running) // Asked again for this one as the last ends
+        if (pager.running) { // Asked again for this one as the last ends, though that is its own if an edit came since
+            if (Object.keys(root.since(id, pager.askedAt)).length > 0)
+                pager.asked = -1;
             return;
+        }
         pager.asked = id;
-        pager.askedAt = Date.now();
+        pager.askedAt = root.next();
         pager.command = ["python3", Quickshell.shellPath("scripts/homeserver/library.py"), "document-page", root.url, String(id)];
         pager.running = true;
     }
@@ -496,12 +508,11 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 const asked = lister.asked;
-                const answer = root.answerOf(text);
+                const answer = root.answerOf(text), held = root.all.has;
                 if (asked.list !== root.allAsked)
                     return;
-                const late = doc => asked.at <= (root.edits[doc.id]?.at ?? -1);
-                lister.late = Object.values(root.edits).some(edit => asked.at <= edit.at);
-                const documents = (answer.documents ?? []).filter(doc => !late(doc) || root.fits(root.edits[doc.id].values)).map(doc => root.edited(doc, asked.at));
+                lister.late = Object.values(root.edits).some(edits => edits.some(edit => asked.at < edit.at));
+                const documents = (answer.documents ?? []).filter(doc => root.fits(root.since(doc.id, asked.at))).map(doc => root.edited(doc, asked.at));
                 if (asked.page > 1) {
                     root.moreFailed = answer.state !== "ok";
                     if (root.moreFailed)
@@ -518,6 +529,8 @@ Singleton {
                 }
                 root.allPage = asked.page;
                 root.allMore = answer.more;
+                if (lister.late && held) // Those shown have the edit, and recount asks for them again
+                    return;
                 root.allCount = answer.count;
                 root.types = root.withPicked(answer.types, root.allType, root.types);
                 root.correspondents = root.withPicked(answer.correspondents, root.allFrom, root.correspondents);
@@ -537,7 +550,7 @@ Singleton {
     Process {
         id: pager
         property int asked: 0
-        property real askedAt: 0
+        property int askedAt: 0
         stdout: StdioCollector {
             onStreamFinished: {
                 const answer = root.answerOf(text);

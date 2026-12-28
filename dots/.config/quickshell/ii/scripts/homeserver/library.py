@@ -143,12 +143,12 @@ each step, {"step": "uploading"} and then {"step": "reading"} (Paperless consumi
 "added" and the new document's "id", or "refused" and Paperless's own "reason" in words.
 document-edit: writes to a document the changes alone, any of {"title", "type", "correspondent", "addTags", "removeTags"},
 in one write, so it takes all of them or none.  A type or correspondent is an id, null for none, or {"name"} for a new
-one, which is made first, or found when there is one of that name by now; tags are lists of those.  The tags are put on
-and taken off what the document has right before the write, as Paperless's own call for that (bulk_edit's modify_tags)
-answers before it is done.  A write whose answer is lost is looked for in the document, and never sent again.  It answers {"document"}, as document-page's once written (without it when
+one, which is made first, or found when there is one of that name by now; addTags is a list of those, and removeTags of
+ids alone, none of them one put on.  The tags are put on and taken off what the document has right before the write, as
+Paperless's own call for that (bulk_edit's modify_tags) answers before it is done.  A write whose answer is lost is looked for in the document, and never sent again.  It answers {"document"}, as document-page's once written (without it when
 only the reading back failed), or the state "refused" with Paperless's own words in "error", or that this account may not
 make a new name, and the "field" it is of, "forbidden" (this account may not change it), "gone" (it was deleted) or "unknown" (it may be written or not: the
-document couldn't be read after its answer was lost).
+document couldn't be read after its answer was lost, or Paperless's answer still has a tag that was taken off).
 
 Covers are cached in $XDG_CACHE_HOME/quickshell/media/library/<source>/, named by the server's own
 cover tag (Kavita's cover file name), so a changed cover is a new file and an unchanged one is
@@ -1254,14 +1254,18 @@ def document_choices(base):
 
 def edit_changes(text):
     """document-edit's changes, from stdin as any user of the computer can read an argument, or the usage: what goes to Paperless is only what this knows."""
+    def known_id(value):
+        return type(value) is int and value > 0
+
     def one(value):  # An id, or a new one's name
-        return type(value) is int or isinstance(value, dict) and list(value) == ['name'] and isinstance(value['name'], str)
+        return known_id(value) or isinstance(value, dict) and list(value) == ['name'] and isinstance(value['name'], str)
 
     def many(value):
         return isinstance(value, list) and all(map(one, value))
 
     known = {'title': lambda value: isinstance(value, str), 'type': lambda value: value is None or one(value),
-             'correspondent': lambda value: value is None or one(value), 'addTags': many, 'removeTags': many}
+             'correspondent': lambda value: value is None or one(value), 'addTags': many,
+             'removeTags': lambda value: isinstance(value, list) and all(map(known_id, value))}
     try:
         changes = json.loads(text)
     except ValueError:
@@ -1317,6 +1321,8 @@ def document_edit(base, id):
         if 'title' in changes:
             body['title'] = changes['title']
         added, removed = [named('tags', '/tags/', tag) for tag in changes.get('addTags', [])], changes.get('removeTags', [])
+        if not set(added).isdisjoint(removed):  # As a new one's name can be that of one taken off
+            raise Refused("The same tag can't be put on and taken off at once.", 'tags')
         if added or removed:  # Last, right before the write: one changed in Paperless meanwhile stays as it is there
             tags = paperless.get(f'/documents/{id}/', fields='tags')['tags']
             body['tags'] = list(dict.fromkeys([tag for tag in tags if tag not in removed] + added))
@@ -1328,6 +1334,8 @@ def document_edit(base, id):
             written = found_written(paperless, id, body, added, removed)
             if written is None:
                 raise
+        if removed and not set(removed).isdisjoint(written.get('tags', removed)):  # It took the write, and doesn't say they're off
+            raise Failure('unknown', "it isn't known if Paperless wrote it")
     except Refused as refused:
         return {'state': 'refused', 'error': str(refused), 'field': refused.field}
     except Failure as failure:
