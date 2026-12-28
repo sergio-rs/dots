@@ -57,7 +57,7 @@ Item {
     property string picking: "" // The file picker's request this tab is waiting on
     property bool documentOpen: false
     property var opened: null // The row it was opened from, shown until its page's answer comes
-    property real openedAt: 0 // When: an edit since is over what the row said
+    property int openedAt: 0 // Its turn (Documents.next): an edit since is over what the row said
     property Item openedFrom: null
     property bool editing: false // Its form is open over it
     property bool choosing: false // And over that, the names to pick a `chosenOf` from: "correspondent", "type" or "tags"
@@ -67,7 +67,7 @@ Item {
         menu.close();
         root.openedFrom = root.Window.activeFocusItem;
         root.opened = item;
-        root.openedAt = Date.now();
+        root.openedAt = Documents.next();
         Documents.openPage(item.id);
         DocumentReader.open(item.id);
         documentPage.show();
@@ -142,7 +142,7 @@ Item {
         open: root.choosing
         place: root.chosenOf
         back: atOnce => root.closePicker(atOnce)
-        reopen: name => root.pick(name)
+        reopen: name => Documents.page.has && root.pick(name) // It picks for the document, which may still be on its way
     }
     Connections { // Another Paperless: this page, and the one forward would open, are of the last
         target: Documents

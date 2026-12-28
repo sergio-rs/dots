@@ -38,7 +38,7 @@ DOCUMENTS = [document(LUZ, 'Factura de la luz', NORTHWIND, INVOICE, [INBOX, HOME
 
 # Stands in for python3: library.py over home/paper.json. Each command waits while home/hold-<command> is there, having
 # read what it answers before that, as an answer already on its way. A title of "No" is refused, of "Lost" isn't known to be
-# written, and of "Silent" ends it with no answer. An edit's changes come through stdin, and are kept in home/edits.
+# written, and of "Silent" ends it with no answer; with home/no-read-back there, one written answers without its document. An edit's changes come through stdin, and are kept in home/edits.
 STAND_IN = '''#!PYTHON
 import json, sys, time
 from pathlib import Path
@@ -87,7 +87,7 @@ def edit(id, changes):
             doc[kind + 'Id'] = one(kind, changes[kind])
     doc['tagIds'] = [tag for tag in doc['tagIds'] if tag not in changes.get('removeTags', [])] + [one('tags', tag) for tag in changes.get('addTags', [])]
     (home / 'paper.json').write_text(json.dumps(paper))
-    return {'document': page(doc)}
+    return {} if (home / 'no-read-back').exists() else {'document': page(doc)}
 answer = {'state': 'unreachable', 'error': 'not in this test'}
 if command == 'documents':
     waiting = [row(doc) for doc in documents if 1 in doc['tagIds']]
@@ -317,6 +317,25 @@ ShellRoot {
         }],
         [() => harness.waited > 2, () => {
             harness.say("kept as the sidebar closed", harness.fields());
+            harness.run("touch hold-document-page");
+        }],
+        [() => harness.waited > 3, () => { // Forward through all three as its page loads again
+            harness.here("documentField-type").tapped();
+            harness.log = [harness.top()];
+            for (const way of ["back", "forward"])
+                for (let i = 0; i < 3; i++)
+                    content.pageTrail[way]();
+            harness.log.push(Documents.page.has, harness.top());
+        }],
+        [() => harness.waited > 2, () => {
+            if (harness.top() === "documentPickerPage") // A tap there
+                harness.option("Factura");
+            harness.say("forward as its page loads", harness.log);
+            harness.run("rm hold-document-page");
+        }],
+        [() => Documents.page.has && harness.waited > 2, () => {
+            if (harness.top() === "documentPickerPage")
+                content.pageTrail.back();
             // A list asked for before the edit, answered after it
             harness.run("touch hold-document-list hold-documents hold-document-edit");
         }],
@@ -337,6 +356,21 @@ ShellRoot {
         [() => harness.waited > 8 && harness.quiet, () => {
             harness.say("saved", {draft: DocumentDraft.drafts[12] ?? null, ids: [Documents.page.value.typeId, Documents.page.value.tagIds], lists: harness.lists(),
                 button: harness.edit(), choices: DocumentDraft.choices.value.type.map(kind => kind.name)});
+            // A tag it has that the names, from before its save, don't: off, and looked for again
+            const names = DocumentDraft.choices.value;
+            DocumentDraft.choices.change(Object.assign({}, names, {tags: names.tags.filter(tag => tag.name !== "2027")}));
+            harness.press("documentEdit");
+            harness.here("documentField-tags").tapped();
+        }],
+        [() => harness.waited > 2 && harness.built(), () => { harness.option("2027"); harness.here("documentPickerPage").back(); }],
+        [() => harness.waited > 5, () => harness.here("documentField-tags").tapped()],
+        [() => harness.waited > 2 && harness.built(), () => { harness.log = [DocumentDraft.drafts[12]?.remove]; harness.search("2027"); }],
+        [() => harness.waited > 1 && harness.built(), () => {
+            harness.log.push(harness.options());
+            harness.here("pickerList").itemAtIndex(harness.here("pickerList").count - 1).item.tapped();
+            harness.say("its own tag again", [...harness.log, DocumentDraft.drafts[12] ?? null]);
+            harness.here("documentPickerPage").back();
+            harness.press("documentCancel");
             Documents.list(2, 0); // Facturas alone
         }],
         // Out of what the list is narrowed to
@@ -347,13 +381,17 @@ ShellRoot {
             harness.open(3);
         }],
         [() => Documents.page.value?.id === 3, () => { harness.press("documentEdit"); harness.here("documentField-type").tapped(); }],
-        [() => harness.waited > 2 && harness.built(), () => harness.option("No type")],
-        [() => harness.waited > 1, () => {
+        [() => harness.waited > 2 && harness.built(), () => { harness.option("No type"); harness.run("touch no-read-back hold-document-page"); }],
+        [() => harness.waited > 3, () => {
             harness.log = [Documents.all.value.length, Documents.allCount];
             harness.press("documentSaveEdit");
             harness.log.push(Documents.all.value.length, Documents.allCount, Documents.types.map(kind => `${kind.name} ${kind.count}`));
         }],
-        [() => harness.waited > 5 && harness.quiet, () => {
+        [() => harness.waited > 5 && !Documents.editing, () => { // Its page asked for again: what its row said, with the edit
+            harness.say("read again", [Documents.page.has, harness.here("documentPage").item.document.type]);
+            harness.run("rm no-read-back hold-document-page");
+        }],
+        [() => harness.waited > 5 && harness.quiet && Documents.page.has, () => {
             harness.say("out of the filter", [...harness.log, Documents.all.value.length, Documents.page.value.type]);
             Documents.ask(1);
         }],
@@ -485,20 +523,23 @@ ShellRoot {
             harness.log = [Documents.all.value[0].id];
             harness.open(harness.log[0]);
             harness.press("documentEdit");
+            DocumentDraft.toggle(Documents.page.value, DocumentDraft.choices.value.tags.find(tag => tag.name === "Banco"));
             harness.here("documentTitle").forceActiveFocus();
             harness.type("!");
             harness.key(Qt.Key_Return);
             harness.log = [harness.here("documentPage").title.includes("!"), Documents.all.value[0].title === harness.here("documentPage").title];
         }],
         [() => harness.waited > 2, () => {
-            harness.log.push(Object.keys(DocumentDraft.drafts).length);
+            harness.log.push(Object.keys(DocumentDraft.drafts).length, Documents.editing);
             harness.press("documentEdit");
             harness.here("documentTitle").text = "";
             DocumentDraft.set(Documents.page.value, "title", "n".repeat(129));
             harness.press("documentSaveEdit");
         }],
         [() => harness.waited > 2, () => {
-            harness.say("demo", [...harness.log, harness.said("documentRefused")]);
+            const refused = harness.said("documentRefused");
+            Documents.openPage(Documents.pageId);
+            harness.say("demo", [...harness.log, refused, Documents.page.value.tags.includes("Banco")]);
             harness.say("load ok", true);
             Qt.quit();
         }]
@@ -634,8 +675,14 @@ class DocumentEditTest(ShellHarnessTest):
         self.assertEqual({name: value for name, value in self.values['saved'].items() if name != 'lists'},
                          {'draft': None, 'ids': [58, [HOME, CAR, 59]], 'button': 'Edit', 'choices': ['Factura', 'Póliza', 'Presupuesto']})
 
+    def test_a_tag_of_its_own_taken_off_is_there_to_put_back_before_the_names_have_it(self):
+        self.assertEqual(self.values['its own tag again'], [[{'id': 59, 'name': '2027'}], ['2027'], None], 'found, not a new one, and nothing left to save')
+
     def test_a_document_edited_out_of_the_filter_leaves_the_list(self):
         self.assertEqual(self.values['out of the filter'], [1, 1, 0, 0, ['Factura 0', 'Póliza 1', 'Presupuesto 1'], 0, ''])
+
+    def test_a_page_read_again_after_an_edit_shows_it_meanwhile(self):
+        self.assertEqual(self.values['read again'], [False, ''])
 
     def test_a_filter_with_no_document_left_still_shows_until_it_is_cleared(self):
         self.assertEqual(self.values['its filter still shows'], [0, 'Factura', True])
@@ -668,6 +715,9 @@ class DocumentEditTest(ShellHarnessTest):
     def test_forward_doesnt_reopen_a_form_that_was_saved_or_cancelled(self):
         self.assertEqual([self.values['forward after a save'], self.values['forward after Cancel']], ['documentPage'] * 2)
 
+    def test_forward_opens_no_picker_until_its_document_is_here(self):
+        self.assertEqual(self.values['forward as its page loads'], ['documentPickerPage', False, 'documentFormPage'])
+
     def test_a_document_this_account_may_only_read_says_so(self):
         self.assertEqual(self.values['only to read'], [True, False, False, False])
 
@@ -675,7 +725,8 @@ class DocumentEditTest(ShellHarnessTest):
         self.assertEqual(self.values["names that didn't come"], [True, 0, False, 4])
 
     def test_the_demo_edits_its_own_and_asks_nothing(self):
-        self.assertEqual(self.values['demo'], [True, True, 0, "Your changes aren't saved. Title: Ensure this field has no more than 128 characters."])
+        self.assertEqual(self.values['demo'], [True, True, 0, False, "Your changes aren't saved. Title: Ensure this field has no more than 128 characters.", True],
+                         'no edit still on its way, and at the end the first one still there as it is opened again')
         self.assertEqual(self.late, [])
 
 
