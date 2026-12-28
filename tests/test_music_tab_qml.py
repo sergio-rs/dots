@@ -867,7 +867,7 @@ ShellRoot {
         running: Config.ready
         onFired: {
             const s = harnessRoot.seen;
-            const waits = [() => true, () => Music.listing.has && Music.starred.has, () => true, () => !!Music.playlist?.songs, () => true, () => Music.opened.status === "error",
+            const waits = [() => true, () => Music.listing.has && Music.starred.has, () => true, () => !!Music.playlist?.songs && harnessRoot.rows().length === 3, () => true, () => Music.opened.status === "error",
                 () => !!Music.playlist?.songs, () => harnessRoot.rows().length === 2, () => Music.favourites.length === 3];
             if (!waits[harnessRoot.step]())
                 return;
