@@ -17,7 +17,12 @@ GalleryPage {
         {url: "left-hand", title: "The Left Hand of Darkness", subtitle: "Chapter 12", cover: page.picture, progress: 0.4},
         {url: "frieren", title: "Frieren", subtitle: "Vol. 3", cover: page.picture, progress: 0.85},
         {url: "no-cover", title: "No picture yet", subtitle: "The book icon stands in", cover: ""},
-        {url: "long", title: "The Hitchhiker's Guide to the Galaxy, the trilogy in five parts", subtitle: "Part one of five, Fit the first", cover: page.picture}
+        {
+            url: "long",
+            title: "The Hitchhiker's Guide to the Galaxy, the trilogy in five parts",
+            subtitle: "Part one of five, Fit the first",
+            cover: page.picture
+        }
     ]
     readonly property var menuEntries: [
         {icon: "menu_book", text: "Continue reading", note: "Chapter 12"},
@@ -34,9 +39,11 @@ GalleryPage {
 
     GallerySpecimen {
         name: "PopupButton"
-        note: "A card's or a sidebar page's button, every look from ButtonVariants: variant × size. Tonal by default, at most one filled per card; icon is a row's or a header's icon button."
+        note: "A card's or a sidebar page's button, every look from ButtonVariants: variant × size. "
+            + "Tonal by default, at most one filled per card; icon is a row's or a header's icon button."
         Repeater {
-            model: ["filled", "tonal", "outlined", "text", "icon", "destructive"].reduce((all, variant) => all.concat([{variant, size: "xsmall"}, {variant, size: "small"}]), [])
+            model: ["filled", "tonal", "outlined", "text", "icon", "destructive"]
+                .reduce((all, variant) => all.concat([{variant, size: "xsmall"}, {variant, size: "small"}]), [])
             delegate: GalleryState {
                 id: kind
                 required property var modelData
@@ -72,7 +79,17 @@ GalleryPage {
         GalleryState { label: "xxsmall, tonal"; PopupButton { variant: "tonal"; size: "xxsmall"; symbol: "close"; tip: "Remove image" } }
         GalleryState { label: "medium, filled"; PopupButton { variant: "filled"; size: "medium"; symbol: "play_arrow"; symbolFilled: true; tip: "Play" } }
         GalleryState { label: "xlarge, square, tonal"; PopupButton { variant: "tonal"; size: "xlarge"; square: true; symbol: "dark_mode"; tip: "Sleep" } }
-        GalleryState { label: "xlarge, square, held"; PopupButton { variant: "tonal"; size: "xlarge"; square: true; symbol: "dark_mode"; tip: "Sleep"; down: true } }
+        GalleryState {
+            label: "xlarge, square, held"
+            PopupButton {
+                variant: "tonal"
+                size: "xlarge"
+                square: true
+                symbol: "dark_mode"
+                tip: "Sleep"
+                down: true
+            }
+        }
         GalleryState { label: "xlarge, filled"; PopupButton { variant: "filled"; size: "xlarge"; symbol: "lock"; tip: "Lock" } }
         GalleryState { label: "busy"; PopupButton { variant: "filled"; symbol: "play_arrow"; label: "Play"; busy: true } }
         GalleryState { label: "label only, busy and off"; PopupButton { variant: "filled"; label: "OK"; busy: true; enabled: false } }
@@ -81,9 +98,14 @@ GalleryPage {
 
     GallerySpecimen {
         name: "PopupChip"
-        note: "M3's chip, one of ButtonVariants.chips' kinds: filter picks what shows (a check while on), assist acts, input is removed by a click. Always in a PopupChipRow."
+        note: "M3's chip, one of ButtonVariants.chips' kinds: filter picks what shows (a check while on), assist acts, "
+            + "input is removed by a click. Always in a PopupChipRow."
         Repeater {
-            model: [{kind: "filter", label: "Manga", symbol: ""}, {kind: "assist", label: "Play set", symbol: "play_arrow"}, {kind: "input", label: "Sci-fi", symbol: ""}]
+            model: [
+                {kind: "filter", label: "Manga", symbol: ""},
+                {kind: "assist", label: "Play set", symbol: "play_arrow"},
+                {kind: "input", label: "Sci-fi", symbol: ""}
+            ]
             delegate: GalleryState {
                 id: chipKind
                 required property var modelData
@@ -131,8 +153,17 @@ GalleryPage {
 
     GallerySpecimen {
         name: "PopupRow"
-        note: "A list row: a leading icon, dot, poster or item, a label with a subtitle, a tag and a value, trailing buttons. Alone here as a group of one; in a section it takes its place from the PopupSection."
-        GalleryState { label: "icon"; PopupRow { width: Appearance.sizes.popupColumnWidth; segmented: true; first: true; last: true; icon: "dns"; label: "Server" } }
+        note: "A list row: a leading icon, dot, poster or item, a label with a subtitle, a tag and a value, trailing buttons. "
+            + "Alone here as a group of one; in a section it takes its place from the PopupSection."
+        GalleryState {
+            label: "icon"
+            PopupRow {
+                width: Appearance.sizes.popupColumnWidth
+                segmented: true; first: true; last: true
+                icon: "dns"
+                label: "Server"
+            }
+        }
         GalleryState {
             label: "dotColor, subtitle, value"
             PopupRow {
@@ -142,8 +173,28 @@ GalleryPage {
                 label: "Backrest"; subtitle: "The last backup failed"; value: "2 h ago"
             }
         }
-        GalleryState { label: "poster"; PopupRow { width: Appearance.sizes.popupColumnWidth; segmented: true; first: true; last: true; posterSlot: true; poster: "file://" + page.picture; label: "Frieren"; subtitle: "Episode 12" } }
-        GalleryState { label: "poster slot, no picture"; PopupRow { width: Appearance.sizes.popupColumnWidth; segmented: true; first: true; last: true; posterSlot: true; icon: "movie"; label: "Dune: Part Two"; subtitle: "Film" } }
+        GalleryState {
+            label: "poster"
+            PopupRow {
+                width: Appearance.sizes.popupColumnWidth
+                segmented: true; first: true; last: true
+                posterSlot: true
+                poster: "file://" + page.picture
+                label: "Frieren"
+                subtitle: "Episode 12"
+            }
+        }
+        GalleryState {
+            label: "poster slot, no picture"
+            PopupRow {
+                width: Appearance.sizes.popupColumnWidth
+                segmented: true; first: true; last: true
+                posterSlot: true
+                icon: "movie"
+                label: "Dune: Part Two"
+                subtitle: "Film"
+            }
+        }
         GalleryState {
             label: "leading"
             PopupRow {
@@ -154,7 +205,19 @@ GalleryPage {
                 leading: StyledText { text: "10:37"; font.pixelSize: Appearance.font.pixelSize.smallie; color: Tokens.color.subtext }
             }
         }
-        GalleryState { label: "tag, strong"; PopupRow { width: Appearance.sizes.popupColumnWidth; segmented: true; first: true; last: true; icon: "hard_drive"; label: "Disk"; strong: true; tag: "Soon"; tagColor: Tokens.color.warning; value: "93%" } }
+        GalleryState {
+            label: "tag, strong"
+            PopupRow {
+                width: Appearance.sizes.popupColumnWidth
+                segmented: true; first: true; last: true
+                icon: "hard_drive"
+                label: "Disk"
+                strong: true
+                tag: "Soon"
+                tagColor: Tokens.color.warning
+                value: "93%"
+            }
+        }
         GalleryState {
             label: "trailing"
             PopupRow {
@@ -178,21 +241,121 @@ GalleryPage {
                 trailing: StyledSwitch { checkable: false; checked: true }
             }
         }
-        GalleryState { label: "tappable"; PopupRow { width: Appearance.sizes.popupColumnWidth; segmented: true; first: true; last: true; tappable: true; icon: "open_in_new"; label: "Open in Home Assistant" } }
-        GalleryState { label: "tappable, pressed"; PopupRow { width: Appearance.sizes.popupColumnWidth; segmented: true; first: true; last: true; tappable: true; icon: "open_in_new"; label: "Open in Home Assistant"; plate.down: true } }
-        GalleryState { label: "tappable, focused"; PopupRow { width: Appearance.sizes.popupColumnWidth; segmented: true; first: true; last: true; tappable: true; icon: "open_in_new"; label: "Open in Home Assistant"; plate.focusRing.opacity: 1 } }
-        GalleryState { label: "selected"; PopupRow { width: Appearance.sizes.popupColumnWidth; segmented: true; first: true; last: true; tappable: true; showChevron: false; selected: true; icon: "graphic_eq"; label: "Strobe"; subtitle: "Playing now"; value: "10:37" } }
-        GalleryState { label: "muted"; PopupRow { width: Appearance.sizes.popupColumnWidth; segmented: true; first: true; last: true; muted: true; icon: "menu_book"; label: "Nothing half read" } }
-        GalleryState { label: "progress"; PopupRow { width: Appearance.sizes.popupColumnWidth; segmented: true; first: true; last: true; icon: "download"; label: "Dune: Part Two"; subtitle: "4.2 of 9.8 GB"; value: "43%"; progress: 0.43 } }
-        GalleryState { label: "long label, subtitle and value"; PopupRow { width: Appearance.sizes.popupColumnWidth; segmented: true; first: true; last: true; tappable: true; icon: "merge"; label: "Move every bar popup onto the shared pieces and their tokens"; subtitle: "octocat/dots-hyprland, waiting on two checks"; value: "3 days ago, yesterday" } }
-        GalleryState { label: "plain (segmented: false), tappable"; PopupRow { width: Appearance.sizes.popupColumnWidth; tappable: true; icon: "history"; label: "Recently added" } }
-        GalleryState { label: "plain, pressed"; PopupRow { width: Appearance.sizes.popupColumnWidth; tappable: true; icon: "history"; label: "Recently added"; plate.down: true } }
-        GalleryState { label: "plain, selected"; PopupRow { width: Appearance.sizes.popupColumnWidth; tappable: true; selected: true; icon: "history"; label: "Recently added" } }
+        GalleryState {
+            label: "tappable"
+            PopupRow {
+                width: Appearance.sizes.popupColumnWidth
+                segmented: true; first: true; last: true
+                tappable: true
+                icon: "open_in_new"
+                label: "Open in Home Assistant"
+            }
+        }
+        GalleryState {
+            label: "tappable, pressed"
+            PopupRow {
+                width: Appearance.sizes.popupColumnWidth
+                segmented: true; first: true; last: true
+                tappable: true
+                icon: "open_in_new"
+                label: "Open in Home Assistant"
+                plate.down: true
+            }
+        }
+        GalleryState {
+            label: "tappable, focused"
+            PopupRow {
+                width: Appearance.sizes.popupColumnWidth
+                segmented: true; first: true; last: true
+                tappable: true
+                icon: "open_in_new"
+                label: "Open in Home Assistant"
+                plate.focusRing.opacity: 1
+            }
+        }
+        GalleryState {
+            label: "selected"
+            PopupRow {
+                width: Appearance.sizes.popupColumnWidth
+                segmented: true; first: true; last: true
+                tappable: true
+                showChevron: false
+                selected: true
+                icon: "graphic_eq"
+                label: "Strobe"
+                subtitle: "Playing now"
+                value: "10:37"
+            }
+        }
+        GalleryState {
+            label: "muted"
+            PopupRow {
+                width: Appearance.sizes.popupColumnWidth
+                segmented: true; first: true; last: true
+                muted: true
+                icon: "menu_book"
+                label: "Nothing half read"
+            }
+        }
+        GalleryState {
+            label: "progress"
+            PopupRow {
+                width: Appearance.sizes.popupColumnWidth
+                segmented: true; first: true; last: true
+                icon: "download"
+                label: "Dune: Part Two"
+                subtitle: "4.2 of 9.8 GB"
+                value: "43%"
+                progress: 0.43
+            }
+        }
+        GalleryState {
+            label: "long label, subtitle and value"
+            PopupRow {
+                width: Appearance.sizes.popupColumnWidth
+                segmented: true; first: true; last: true
+                tappable: true
+                icon: "merge"
+                label: "Move every bar popup onto the shared pieces and their tokens"
+                subtitle: "octocat/dots-hyprland, waiting on two checks"
+                value: "3 days ago, yesterday"
+            }
+        }
+        GalleryState {
+            label: "plain (segmented: false), tappable"
+            PopupRow {
+                width: Appearance.sizes.popupColumnWidth
+                tappable: true
+                icon: "history"
+                label: "Recently added"
+            }
+        }
+        GalleryState {
+            label: "plain, pressed"
+            PopupRow {
+                width: Appearance.sizes.popupColumnWidth
+                tappable: true
+                icon: "history"
+                label: "Recently added"
+                plate.down: true
+            }
+        }
+        GalleryState {
+            label: "plain, selected"
+            PopupRow {
+                width: Appearance.sizes.popupColumnWidth
+                tappable: true
+                selected: true
+                icon: "history"
+                label: "Recently added"
+            }
+        }
     }
 
     GallerySpecimen {
         name: "PopupSection"
-        note: "One part of a card or a sidebar tab: a PopupHeading, then its rows as Pixel's segmented group (or plain rows with segmented: false). Here on a card's own surface."
+        note: "One part of a card or a sidebar tab: a PopupHeading, then its rows as Pixel's segmented group "
+            + "(or plain rows with segmented: false). Here on a card's own surface."
         GalleryState {
             label: "segmented, label and note: first, middle and last"
             Rectangle {
@@ -246,9 +409,31 @@ GalleryPage {
                     y: Appearance.sizes.popupMargin
                     width: Appearance.sizes.popupColumnWidth
                     label: "Up next"
-                    PopupRow { label: "Ghosts 'n' Stuff"; subtitle: "deadmau5"; value: "128 · 6:12"; tappable: true; showChevron: false; leading: CoverTile { source: "file://" + page.picture } }
-                    PopupRow { label: "Strobe"; subtitle: "deadmau5"; value: "128 · 10:37"; tappable: true; showChevron: false; selected: true; leading: CoverTile { source: "file://" + page.picture } }
-                    PopupRow { label: "I Remember"; subtitle: "deadmau5 & Kaskade"; value: "9:07"; tappable: true; showChevron: false; leading: CoverTile { source: "" } }
+                    PopupRow {
+                        label: "Ghosts 'n' Stuff"
+                        subtitle: "deadmau5"
+                        value: "128 · 6:12"
+                        tappable: true
+                        showChevron: false
+                        leading: CoverTile { source: "file://" + page.picture }
+                    }
+                    PopupRow {
+                        label: "Strobe"
+                        subtitle: "deadmau5"
+                        value: "128 · 10:37"
+                        tappable: true
+                        showChevron: false
+                        selected: true
+                        leading: CoverTile { source: "file://" + page.picture }
+                    }
+                    PopupRow {
+                        label: "I Remember"
+                        subtitle: "deadmau5 & Kaskade"
+                        value: "9:07"
+                        tappable: true
+                        showChevron: false
+                        leading: CoverTile { source: "" }
+                    }
                 }
             }
         }
@@ -317,7 +502,11 @@ GalleryPage {
 
     GallerySpecimen {
         name: "PopupStateRows"
-        note: "What a section shows of its source's state (a LoadState) where it has no rows of its own: the room of the rows to come while it first loads, one muted row when the answer holds nothing, a callout when it failed with nothing held. With an answer held it draws nothing: the rows stay, and the heading's note says from when once a refresh has failed."
+        note: "What a section shows of its source's state (a LoadState) where it has no rows of its own: "
+            + "the room of the rows to come while it first loads, one muted row when the answer holds nothing, "
+            + "a callout when it failed with nothing held. "
+            + "With an answer held it draws nothing: the rows stay, "
+            + "and the heading's note says from when once a refresh has failed."
         Repeater {
             model: ["loading, nothing held (room: 3)", "ready, nothing in it", "error, nothing held", "stale, an answer held", "refreshing",
                 "stale, a long label: the short note", "stale, a longer label: the note on its own line"]
@@ -380,14 +569,107 @@ GalleryPage {
 
     GallerySpecimen {
         name: "BarPill"
-        note: "A bar pill: a RippleButton whose shape is PillState's one fill. Hover and press are state layers; open (its popup pinned or its panel up) is the selected fill."
-        GalleryState { label: "rest"; BarPill { implicitWidth: Appearance.sizes.barHeight; implicitHeight: Appearance.sizes.barHeight; MaterialSymbol { anchors.centerIn: parent; text: "home"; iconSize: Appearance.font.pixelSize.larger; color: Tokens.color.onSurfaceVariant } } }
-        GalleryState { label: "hover"; BarPill { property bool containsMouse: true; implicitWidth: Appearance.sizes.barHeight; implicitHeight: Appearance.sizes.barHeight; MaterialSymbol { anchors.centerIn: parent; text: "home"; iconSize: Appearance.font.pixelSize.larger; color: Tokens.color.onSurfaceVariant } } }
-        GalleryState { label: "pressed"; BarPill { down: true; implicitWidth: Appearance.sizes.barHeight; implicitHeight: Appearance.sizes.barHeight; MaterialSymbol { anchors.centerIn: parent; text: "home"; iconSize: Appearance.font.pixelSize.larger; color: Tokens.color.onSurfaceVariant } } }
-        GalleryState { label: "open"; BarPill { panelOpen: true; implicitWidth: Appearance.sizes.barHeight; implicitHeight: Appearance.sizes.barHeight; MaterialSymbol { anchors.centerIn: parent; text: "home"; iconSize: Appearance.font.pixelSize.larger; color: Tokens.color.onSecondaryContainer } } }
-        GalleryState { label: "open, hover"; BarPill { property bool containsMouse: true; panelOpen: true; implicitWidth: Appearance.sizes.barHeight; implicitHeight: Appearance.sizes.barHeight; MaterialSymbol { anchors.centerIn: parent; text: "home"; iconSize: Appearance.font.pixelSize.larger; color: Tokens.color.onSecondaryContainer } } }
-        GalleryState { label: "open, pressed"; BarPill { down: true; panelOpen: true; implicitWidth: Appearance.sizes.barHeight; implicitHeight: Appearance.sizes.barHeight; MaterialSymbol { anchors.centerIn: parent; text: "home"; iconSize: Appearance.font.pixelSize.larger; color: Tokens.color.onSecondaryContainer } } }
-        GalleryState { label: "disabled"; BarPill { enabled: false; implicitWidth: Appearance.sizes.barHeight; implicitHeight: Appearance.sizes.barHeight; MaterialSymbol { anchors.centerIn: parent; text: "home"; iconSize: Appearance.font.pixelSize.larger; color: Tokens.color.onSurfaceVariant } } }
+        note: "A bar pill: a RippleButton whose shape is PillState's one fill. Hover and press are state layers; "
+            + "open (its popup pinned or its panel up) is the selected fill."
+        GalleryState {
+            label: "rest"
+            BarPill {
+                implicitWidth: Appearance.sizes.barHeight
+                implicitHeight: Appearance.sizes.barHeight
+                MaterialSymbol {
+                    anchors.centerIn: parent
+                    text: "home"
+                    iconSize: Appearance.font.pixelSize.larger
+                    color: Tokens.color.onSurfaceVariant
+                }
+            }
+        }
+        GalleryState {
+            label: "hover"
+            BarPill {
+                property bool containsMouse: true
+                implicitWidth: Appearance.sizes.barHeight
+                implicitHeight: Appearance.sizes.barHeight
+                MaterialSymbol {
+                    anchors.centerIn: parent
+                    text: "home"
+                    iconSize: Appearance.font.pixelSize.larger
+                    color: Tokens.color.onSurfaceVariant
+                }
+            }
+        }
+        GalleryState {
+            label: "pressed"
+            BarPill {
+                down: true
+                implicitWidth: Appearance.sizes.barHeight
+                implicitHeight: Appearance.sizes.barHeight
+                MaterialSymbol {
+                    anchors.centerIn: parent
+                    text: "home"
+                    iconSize: Appearance.font.pixelSize.larger
+                    color: Tokens.color.onSurfaceVariant
+                }
+            }
+        }
+        GalleryState {
+            label: "open"
+            BarPill {
+                panelOpen: true
+                implicitWidth: Appearance.sizes.barHeight
+                implicitHeight: Appearance.sizes.barHeight
+                MaterialSymbol {
+                    anchors.centerIn: parent
+                    text: "home"
+                    iconSize: Appearance.font.pixelSize.larger
+                    color: Tokens.color.onSecondaryContainer
+                }
+            }
+        }
+        GalleryState {
+            label: "open, hover"
+            BarPill {
+                property bool containsMouse: true
+                panelOpen: true
+                implicitWidth: Appearance.sizes.barHeight
+                implicitHeight: Appearance.sizes.barHeight
+                MaterialSymbol {
+                    anchors.centerIn: parent
+                    text: "home"
+                    iconSize: Appearance.font.pixelSize.larger
+                    color: Tokens.color.onSecondaryContainer
+                }
+            }
+        }
+        GalleryState {
+            label: "open, pressed"
+            BarPill {
+                down: true
+                panelOpen: true
+                implicitWidth: Appearance.sizes.barHeight
+                implicitHeight: Appearance.sizes.barHeight
+                MaterialSymbol {
+                    anchors.centerIn: parent
+                    text: "home"
+                    iconSize: Appearance.font.pixelSize.larger
+                    color: Tokens.color.onSecondaryContainer
+                }
+            }
+        }
+        GalleryState {
+            label: "disabled"
+            BarPill {
+                enabled: false
+                implicitWidth: Appearance.sizes.barHeight
+                implicitHeight: Appearance.sizes.barHeight
+                MaterialSymbol {
+                    anchors.centerIn: parent
+                    text: "home"
+                    iconSize: Appearance.font.pixelSize.larger
+                    color: Tokens.color.onSurfaceVariant
+                }
+            }
+        }
         GalleryState {
             label: "icon and text, hover"
             BarPill {
@@ -398,8 +680,18 @@ GalleryPage {
                     id: pillContent
                     anchors.centerIn: parent
                     spacing: Appearance.sizes.iconTextSpacingCompact
-                    MaterialSymbol { anchors.verticalCenter: parent.verticalCenter; text: "home"; iconSize: Appearance.font.pixelSize.larger; color: Tokens.color.onSurfaceVariant }
-                    StyledText { anchors.verticalCenter: parent.verticalCenter; text: "CO₂ 1250"; font.pixelSize: Appearance.font.pixelSize.small; color: Tokens.color.warning }
+                    MaterialSymbol {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "home"
+                        iconSize: Appearance.font.pixelSize.larger
+                        color: Tokens.color.onSurfaceVariant
+                    }
+                    StyledText {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "CO₂ 1250"
+                        font.pixelSize: Appearance.font.pixelSize.small
+                        color: Tokens.color.warning
+                    }
                 }
             }
         }
@@ -412,7 +704,16 @@ GalleryPage {
             id: shelf
             width: Appearance.sizes.mediaCardColumnWidth
         }
-        GalleryState { label: "covers: progress, no picture, a long title"; CoverRow { width: shelf.width; items: page.covers; cellWidth: shelf.cellWidth; cellHeight: shelf.cellHeight; cellSpacing: shelf.cellSpacing } }
+        GalleryState {
+            label: "covers: progress, no picture, a long title"
+            CoverRow {
+                width: shelf.width
+                items: page.covers
+                cellWidth: shelf.cellWidth
+                cellHeight: shelf.cellHeight
+                cellSpacing: shelf.cellSpacing
+            }
+        }
         GalleryState {
             label: "the keyboard in the row (active, currentIndex: 1)"
             CoverRow {
@@ -421,15 +722,54 @@ GalleryPage {
                 active: true; currentIndex: 1
             }
         }
-        GalleryState { label: "title"; CoverRow { width: shelf.width; title: "Continue reading"; items: page.covers.slice(0, 2); cellWidth: shelf.cellWidth; cellHeight: shelf.cellHeight; cellSpacing: shelf.cellSpacing } }
-        GalleryState { label: "loading: a further page coming"; CoverRow { width: shelf.width; items: page.covers.slice(0, 2); loading: true; cellWidth: shelf.cellWidth; cellHeight: shelf.cellHeight; cellSpacing: shelf.cellSpacing } }
-        GalleryState { label: "empty: hidden"; CoverRow { width: shelf.width; items: []; cellWidth: shelf.cellWidth; cellHeight: shelf.cellHeight; cellSpacing: shelf.cellSpacing } }
-        GalleryState { label: "a photo's tile alone: no caption, a video's mark (CoverItem, captioned: false)"; CoverItem { width: shelf.cellWidth; height: shelf.cellWidth; captioned: false; item: ({cover: "", video: true}); icon: "image" } }
+        GalleryState {
+            label: "title"
+            CoverRow {
+                width: shelf.width
+                title: "Continue reading"
+                items: page.covers.slice(0, 2)
+                cellWidth: shelf.cellWidth
+                cellHeight: shelf.cellHeight
+                cellSpacing: shelf.cellSpacing
+            }
+        }
+        GalleryState {
+            label: "loading: a further page coming"
+            CoverRow {
+                width: shelf.width
+                items: page.covers.slice(0, 2)
+                loading: true
+                cellWidth: shelf.cellWidth
+                cellHeight: shelf.cellHeight
+                cellSpacing: shelf.cellSpacing
+            }
+        }
+        GalleryState {
+            label: "empty: hidden"
+            CoverRow {
+                width: shelf.width
+                items: []
+                cellWidth: shelf.cellWidth
+                cellHeight: shelf.cellHeight
+                cellSpacing: shelf.cellSpacing
+            }
+        }
+        GalleryState {
+            label: "a photo's tile alone: no caption, a video's mark (CoverItem, captioned: false)"
+            CoverItem {
+                width: shelf.cellWidth
+                height: shelf.cellWidth
+                captioned: false
+                item: ({cover: "", video: true})
+                icon: "image"
+            }
+        }
     }
 
     GallerySpecimen {
         name: "ItemMenu"
-        note: "Pixel's menu beside an item of a card or a sidebar tab: the item's name, then what can be done with it, the usual first. Opened here once the gallery loads; a right click or ⋮ on the row opens it again."
+        note: "Pixel's menu beside an item of a card or a sidebar tab: the item's name, then what can be done with it, the usual first. "
+            + "Opened here once the gallery loads; a right click or ⋮ on the row opens it again."
         GalleryState {
             label: "open beside a row: a note, a submenu, a long entry, a separator"
             Item {
@@ -498,7 +838,9 @@ GalleryPage {
 
     GallerySpecimen {
         name: "PopupFrame"
-        note: "The bar's popup: a layer window under its pill on the bar, one open at a time, pinned by a click. Here its pill and its frame are built but never opened, as the window would open under the bar and take the bar's open popup; its card is laid out in place in each style."
+        note: "The bar's popup: a layer window under its pill on the bar, one open at a time, pinned by a click. "
+            + "Here its pill and its frame are built but never opened, "
+            + "as the window would open under the bar and take the bar's open popup; its card is laid out in place in each style."
         GalleryState {
             label: "its pill and frame"
             Column {

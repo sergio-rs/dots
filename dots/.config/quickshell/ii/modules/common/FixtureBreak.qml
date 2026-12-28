@@ -30,7 +30,8 @@ Singleton {
         + "every regional on-call rotation through the new recovery plan before the winter change freeze begins"
     readonly property string unbroken: "backup-2026-12-20T03:00:00+0100-full-snapshot-of-the-media-library-and-every-photo-album-since-2009-"
         + "verified-and-encrypted-for-the-off-site-copy-in-the-second-availability-zone.tar.zst.part-0001-of-0412.sha256"
-    readonly property var long: [root.spaced, root.unbroken, "<b>Keep</b> release candidates & <i>drafts</i> <img src=\"x\"> <h1>out</h1> of production alerts, "
+    readonly property var long: [root.spaced, root.unbroken,
+        "<b>Keep</b> release candidates & <i>drafts</i> <img src=\"x\"> <h1>out</h1> of production alerts, "
         + root.spaced.slice(0, 110), "First line of a title that came with line breaks in it\nits second line\nand a third, "
         + root.spaced.slice(0, 100), root.unbroken.replace(/-/g, "_")]
     readonly property var short: ["J", "", null, undefined, " "]
@@ -75,7 +76,11 @@ Singleton {
         const end = new Date(DateTime.clock.date.getFullYear(), DateTime.clock.date.getMonth(), DateTime.clock.date.getDate() + 1).getTime();
 
         DateTime.uptime = t(0) ?? "";
-        Github.account.succeed(Object.assign({}, Github.account.value, {login: t(1), name: t(0), orgs: Github.readOrgs(five(i => ({login: t(i), avatar_url: ""})))}));
+        Github.account.succeed(Object.assign({}, Github.account.value, {
+            login: t(1),
+            name: t(0),
+            orgs: Github.readOrgs(five(i => ({login: t(i), avatar_url: ""})))
+        }));
         const pr = (i, failing) => ({number: 4125 + i, title: t(i), repository: {nameWithOwner: t(i + 1)}, author: {login: t(i + 2)},
             url: "https://example.com/pull/" + i, updatedAt: new Date(now - i * 3600000).toISOString(), isDraft: i === 3,
             commits: {nodes: [{commit: {statusCheckRollup: {state: failing ? "FAILURE" : "SUCCESS"}}}]}});
@@ -95,7 +100,9 @@ Singleton {
 
         const entities = {};
         for (const [id, reading] of Object.entries(HomeAssistant.entities))
-            entities[id] = Object.assign({}, reading, {state: reading.meals ? reading.state : t(Object.keys(entities).length), name: t(Object.keys(entities).length + 1),
+            entities[id] = Object.assign({}, reading, {
+                state: reading.meals ? reading.state : t(Object.keys(entities).length),
+                name: t(Object.keys(entities).length + 1),
                 unit: t(Object.keys(entities).length + 2)});
         HomeAssistant.load.succeed(HomeAssistant.whole(entities));
 
@@ -141,12 +148,28 @@ Singleton {
         const show = (i, kind) => ({itemId: "break-" + kind + i, url: "https://jellyfin.example/web/#/details?id=" + kind + i, title: t(i), kind, cover: "",
             subtitle: t(i + 1), progress: kind === "Episode" ? 0.5 : 0});
         Library.latestPaged = false;
-        Library.applyWatch({resume: five(i => show(i, "Episode")), nextUp: five(i => show(i + 1, "Episode")), latest: five(i => show(i + 2, i % 2 ? "Movie" : "Series")),
-            calendar: {state: "ok", error: "", items: five(i => ({title: t(i), subtitle: t(i + 1), date: new Date(now + i * 3600000).toISOString(), source: "sonarr"}))},
+        Library.applyWatch({
+            resume: five(i => show(i, "Episode")),
+            nextUp: five(i => show(i + 1, "Episode")),
+            latest: five(i => show(i + 2, i % 2 ? "Movie" : "Series")),
+            calendar: {state: "ok", error: "", items: five(i => ({
+                title: t(i),
+                subtitle: t(i + 1),
+                date: new Date(now + i * 3600000).toISOString(),
+                source: "sonarr"
+            }))},
             requests: {state: "ok", error: "", items: five(i => ({id: i + 1, title: t(i), subtitle: t(i + 1), status: i % 2 ? "pending" : "requested",
                 year: t(i + 2), kind: i % 2 ? "tv" : "movie"}))}});
 
-        Immich.memories = five(i => ({id: "memory-" + i, year: 2025 - i, title: t(i), subtitle: t(i + 1), count: 4, cover: "", url: "https://photos.example.com/memories/" + i}));
+        Immich.memories = five(i => ({
+            id: "memory-" + i,
+            year: 2025 - i,
+            title: t(i),
+            subtitle: t(i + 1),
+            count: 4,
+            cover: "",
+            url: "https://photos.example.com/memories/" + i
+        }));
         Immich.albums = five(i => ({id: "album-" + i, title: t(i), subtitle: t(i + 1), cover: "", url: "https://photos.example.com/albums/" + i}));
     }
 
@@ -161,19 +184,43 @@ Singleton {
             {orgs: list(30, i => ({login: "org-" + (i + 1), avatarUrl: "", url: "https://example.com/org-" + i}))}));
         const pr = (i, mine) => ({number: 100 + i, title: (mine ? "Check the backup restore schedule · " : "Document the restore plan · ") + (i + 1),
             repo: "user/project-" + (i % 12), author: mine ? "user" : "user" + (i % 7 + 2), url: "https://example.com/pull/" + i,
-            updatedAt: new Date(now - i * 1800000).toISOString(), checkStatus: i % 3 === 0 ? "FAILURE" : i % 3 === 1 ? "PENDING" : "SUCCESS", isDraft: i % 10 === 9,
+            updatedAt: new Date(now - i * 1800000).toISOString(),
+            checkStatus: i % 3 === 0 ? "FAILURE" : i % 3 === 1 ? "PENDING" : "SUCCESS",
+            isDraft: i % 10 === 9,
             failedChecks: i % 3 === 0 ? ["tests", "lint", "build"] : [], reviewDecision: mine ? "APPROVED" : "REVIEW_REQUIRED", mergeable: "MERGEABLE",
             mergeState: "CLEAN", headOid: "0000000"});
         Github.own.succeed(list(60, i => pr(i, true)));
         Github.review.succeed(list(60, i => pr(i + 60, false)));
         Github.minutes.succeed(1999);
 
-        Homeserver.statusLoad.succeed(Fixture.kuma(list(90, i => ({name: "Service " + (i + 1), state: "down", since: now - 90 * 60000, message: "Timeout"})), now));
-        Homeserver.alerts = list(50, i => ({id: "alert-" + i, title: "Backup warning " + (i + 1), topic: "homeserver", time: now / 1000 - 60 * i, priority: 1 + i % 5}));
+        Homeserver.statusLoad.succeed(Fixture.kuma(list(90, i => ({
+            name: "Service " + (i + 1),
+            state: "down",
+            since: now - 90 * 60000,
+            message: "Timeout"
+        })), now));
+        Homeserver.alerts = list(50, i => ({
+            id: "alert-" + i,
+            title: "Backup warning " + (i + 1),
+            topic: "homeserver",
+            time: now / 1000 - 60 * i,
+            priority: 1 + i % 5
+        }));
 
-        Jellyfin.watching = list(40, i => ({user: "User " + (i + 1), device: "TV " + (i + 1), series: "", title: "Film " + (i + 1), episode: "", paused: i % 4 === 0,
+        Jellyfin.watching = list(40, i => ({
+            user: "User " + (i + 1),
+            device: "TV " + (i + 1),
+            series: "",
+            title: "Film " + (i + 1),
+            episode: "",
+            paused: i % 4 === 0,
             progress: (i % 10) / 9, left: 60 * (i + 1)}));
-        Jellyfin.added = list(60, i => ({name: "Series " + (i + 1), count: i + 1, kind: i % 2 ? "Series" : "Movie", added: new Date(now - i * 3600000).toISOString()}));
+        Jellyfin.added = list(60, i => ({
+            name: "Series " + (i + 1),
+            count: i + 1,
+            kind: i % 2 ? "Series" : "Movie",
+            added: new Date(now - i * 3600000).toISOString()
+        }));
         Jellyfin.continuing = list(60, i => ({itemId: "watch-" + i, name: "Series " + (i + 1), episode: "S1E" + (i + 1), progress: (i % 10) / 9, image: "",
             url: "https://jellyfin.example/web/#/details?id=" + i}));
 
@@ -187,7 +234,13 @@ Singleton {
 
         DjMusic.folders = list(60, i => ({name: "Folder " + (i + 1), path: "/nonexistent/break-" + i, count: 100 + i}));
         DjMusic.sets = list(60, i => ({name: "Set " + (i + 1), path: `/nonexistent/break-${i}.wav`, recorded: now / 1000 - i * 86400, seconds: 3600 + i}));
-        Music.sets = list(60, i => ({name: "Set " + (i + 1), path: `/nonexistent/break-${i}.wav`, recorded: now / 1000 - i * 86400, seconds: 3600 + i, tracks: []}));
+        Music.sets = list(60, i => ({
+            name: "Set " + (i + 1),
+            path: `/nonexistent/break-${i}.wav`,
+            recorded: now / 1000 - i * 86400,
+            seconds: 3600 + i,
+            tracks: []
+        }));
         Fixture.playlists = list(80, i => ({id: "break-" + i, name: "Playlist " + (i + 1), songs: ["song-0-0"]}));
         Music.refresh();
 
@@ -202,26 +255,74 @@ Singleton {
 
         const event = (i, minutes) => {
             const at = minutes === null ? end - 86400000 : Math.max(end - 86400000, Math.min(end - 1, now + minutes * 60000));
-            return {id: "many-" + i, title: "Event " + (i + 1) + " of thirty", allDay: minutes === null, start: new Date(at), end: new Date(minutes === null ? end : at + 1800000),
+            return {
+                id: "many-" + i,
+                title: "Event " + (i + 1) + " of thirty",
+                allDay: minutes === null,
+                start: new Date(at),
+                end: new Date(minutes === null ? end : at + 1800000),
                 firstDay: true, lastDay: true, location: "", url: "https://example.com/calendar/" + i};
         };
         GoogleCalendar.load.succeed({[day]: list(30, i => event(i, i < 4 ? null : (i - 10) * 25))});
 
         Library.libraries = list(30, i => ({id: i + 1, name: "Library " + (i + 1)}));
-        Library.series = list(500, i => ({seriesId: i, libraryId: i % 30 + 1, title: "Series " + (i + 1), subtitle: "Vol. " + (i + 1), cover: "", progress: (i % 10) / 9,
+        Library.series = list(500, i => ({
+            seriesId: i,
+            libraryId: i % 30 + 1,
+            title: "Series " + (i + 1),
+            subtitle: "Vol. " + (i + 1),
+            cover: "",
+            progress: (i % 10) / 9,
             url: "https://kavita.example/library/1/series/" + i}));
         Library.continueReading = Library.series.slice(0, 60);
-        const show = (i, kind) => ({itemId: "many-" + kind + i, url: "https://jellyfin.example/web/#/details?id=" + kind + i, title: "Series " + (i + 1), kind, cover: "",
+        const show = (i, kind) => ({
+            itemId: "many-" + kind + i,
+            url: "https://jellyfin.example/web/#/details?id=" + kind + i,
+            title: "Series " + (i + 1),
+            kind,
+            cover: "",
             subtitle: "S1E" + (i + 1), progress: kind === "Episode" ? (i % 10) / 9 : 0});
         Library.resume = list(60, i => show(i, "Episode"));
         Library.nextUp = list(60, i => show(i, "Episode"));
         Library.latest = list(60, i => show(i, i % 2 ? "Movie" : "Series"));
-        Library.calendar = {state: "ok", error: "", items: list(60, i => ({title: "Series " + (i + 1), subtitle: "S01E02", date: new Date(now + i * 3600000).toISOString(), source: "sonarr"}))};
-        Library.requests = {state: "ok", error: "", items: list(40, i => ({id: i + 1, title: "Film " + (i + 1), subtitle: "Pending", status: "pending", year: "2022", kind: "movie"}))};
+        Library.calendar = {state: "ok", error: "", items: list(60, i => ({
+            title: "Series " + (i + 1),
+            subtitle: "S01E02",
+            date: new Date(now + i * 3600000).toISOString(),
+            source: "sonarr"
+        }))};
+        Library.requests = {state: "ok", error: "", items: list(40, i => ({
+            id: i + 1,
+            title: "Film " + (i + 1),
+            subtitle: "Pending",
+            status: "pending",
+            year: "2022",
+            kind: "movie"
+        }))};
 
-        Immich.memories = list(40, i => ({id: "memory-" + i, year: 2025 - i, title: (i + 1) + " years ago", subtitle: "4 items", count: 4, cover: "", url: "https://photos.example.com/memories/" + i}));
-        Immich.recent = list(500, i => ({id: "photo-" + i, cover: "", video: i % 7 === 0, taken: new Date(now - i * 5400000).toISOString(), url: "https://photos.example.com/photos/" + i}));
-        Immich.albums = list(400, i => ({id: "album-" + i, title: "Album " + (i + 1), subtitle: "12 items", cover: "", url: "https://photos.example.com/albums/" + i}));
+        Immich.memories = list(40, i => ({
+            id: "memory-" + i,
+            year: 2025 - i,
+            title: (i + 1) + " years ago",
+            subtitle: "4 items",
+            count: 4,
+            cover: "",
+            url: "https://photos.example.com/memories/" + i
+        }));
+        Immich.recent = list(500, i => ({
+            id: "photo-" + i,
+            cover: "",
+            video: i % 7 === 0,
+            taken: new Date(now - i * 5400000).toISOString(),
+            url: "https://photos.example.com/photos/" + i
+        }));
+        Immich.albums = list(400, i => ({
+            id: "album-" + i,
+            title: "Album " + (i + 1),
+            subtitle: "12 items",
+            cover: "",
+            url: "https://photos.example.com/albums/" + i
+        }));
     }
 
     // ---- numbers ----
@@ -232,22 +333,69 @@ Singleton {
 
         DateTime.uptime = "99999d, 23h, 59m";
         Github.minutes.succeed(1e9);
-        Github.own.succeed(Github.ownPrs.map((pr, i) => Object.assign({}, pr, {number: [0, -1, 1e12][i % 3], updatedAt: ["", "not a date", "9999-12-31T23:59:59Z"][i % 3]})));
+        Github.own.succeed(Github.ownPrs.map((pr, i) => Object.assign({}, pr, {
+            number: [0, -1, 1e12][i % 3],
+            updatedAt: ["", "not a date", "9999-12-31T23:59:59Z"][i % 3]
+        })));
         Github.review.succeed(Github.prs.map(pr => Object.assign({}, pr, {number: 1e12, updatedAt: "1970-01-01T00:00:00Z"})));
-        Homeserver.machineLoad.succeed(Homeserver.wholeMachine({cpu: 250, memPercent: -5, memUsed: 1e9, memTotal: 0, diskPercent: NaN, diskUsed: 1e12, diskTotal: 0, temperature: -273.15,
+        Homeserver.machineLoad.succeed(Homeserver.wholeMachine({
+            cpu: 250,
+            memPercent: -5,
+            memUsed: 1e9,
+            memTotal: 0,
+            diskPercent: NaN,
+            diskUsed: 1e12,
+            diskTotal: 0,
+            temperature: -273.15,
             load: [1e6, NaN, -1], uptime: 1e12}));
         Homeserver.backup = {plan: "appdata", at: 0, ok: true, error: ""};
-        Jellyfin.apply({watching: odd.map((n, i) => ({user: "User", device: "TV", series: "", title: "Film " + (i + 1), episode: "", paused: false, progress: n, left: n})),
-            added: odd.map((n, i) => ({name: "Series " + (i + 1), count: n, kind: "Series", added: ["", "not a date", "9999-12-31T23:59:59Z", "1970-01-01T00:00:00Z", null][i]})),
-            continuing: odd.map((n, i) => ({itemId: "watch-" + i, name: "Series " + (i + 1), episode: "S1E1", progress: n, image: "", url: "https://jellyfin.example/web/"}))});
+        Jellyfin.apply({
+            watching: odd.map((n, i) => ({
+                user: "User",
+                device: "TV",
+                series: "",
+                title: "Film " + (i + 1),
+                episode: "",
+                paused: false,
+                progress: n,
+                left: n
+            })),
+            added: odd.map((n, i) => ({
+                name: "Series " + (i + 1),
+                count: n,
+                kind: "Series",
+                added: ["", "not a date", "9999-12-31T23:59:59Z", "1970-01-01T00:00:00Z", null][i]
+            })),
+            continuing: odd.map((n, i) => ({
+                itemId: "watch-" + i,
+                name: "Series " + (i + 1),
+                episode: "S1E1",
+                progress: n,
+                image: "",
+                url: "https://jellyfin.example/web/"
+            }))});
         const entities = {};
         Object.keys(HomeAssistant.entities).forEach((id, i) => entities[id] = Object.assign({}, HomeAssistant.entities[id],
-            HomeAssistant.entities[id].meals ? {} : {state: ["1e15", "NaN", "-0.000001", "unavailable", "unknown", ""][i % 6], current: odd[i % 5], target: odd[(i + 1) % 5], battery: [0, 250, -3][i % 3]}));
+            HomeAssistant.entities[id].meals ? {} : {
+                state: ["1e15", "NaN", "-0.000001", "unavailable", "unknown", ""][i % 6],
+                current: odd[i % 5],
+                target: odd[(i + 1) % 5],
+                battery: [0, 250, -3][i % 3]
+            }));
         HomeAssistant.load.succeed(entities);
         Vikunja.list = Vikunja.list.map((task, i) => Object.assign({}, task,
             {dueAt: Vikunja.dateOf(["1970-01-01T00:00:00Z", "9999-12-31T23:59:59Z", "not a date", "1969-12-31T23:59:59Z"][i % 4])}));
-        SystemUpdates.pacman.succeed(SystemUpdates.pacmanUpdates.map(update => Object.assign({}, update, {oldVer: "0", newVer: "999999999:9999.9999.9999-9999"})));
-        Weather.data = Object.assign({}, Weather.data, {degrees: -100.5, temp: "-100.5°C", tempFeelsLike: "NaN°C", wind: "99999.9 km/h", precip: "-1 mm", humidity: "250%",
+        SystemUpdates.pacman.succeed(SystemUpdates.pacmanUpdates.map(update => Object.assign({}, update, {
+            oldVer: "0",
+            newVer: "999999999:9999.9999.9999-9999"
+        })));
+        Weather.data = Object.assign({}, Weather.data, {
+            degrees: -100.5,
+            temp: "-100.5°C",
+            tempFeelsLike: "NaN°C",
+            wind: "99999.9 km/h",
+            precip: "-1 mm",
+            humidity: "250%",
             visib: "1e9 km", press: "0 hPa", uv: 99, high: "9999°", low: "−273°",
             hours: Weather.data.hours.map((hour, i) => Object.assign({}, hour, {temp: ["-100°", "NaN°", "9999°"][i % 3], rain: [250, -10, NaN][i % 3]})),
             days: Weather.data.days.map((d, i) => Object.assign({}, d, {low: "-273°", high: "9999°", rain: [250, -10, NaN][i % 3]}))});
@@ -260,17 +408,31 @@ Singleton {
         ResourceUsage.cpuUsage = 2.5;
         Capture.recording = true;
         Capture.recordingSeconds = 360000;
-        const event = (title, start, finish, allDay) => ({title, allDay, start: new Date(start), end: new Date(finish), firstDay: true, lastDay: true, location: "",
+        const event = (title, start, finish, allDay) => ({
+            title,
+            allDay,
+            start: new Date(start),
+            end: new Date(finish),
+            firstDay: true,
+            lastDay: true,
+            location: "",
             url: "https://example.com/calendar/x"});
-        GoogleCalendar.load.succeed({[day]: [event("Ends before it starts", now + 3600000, now - 3600000, false), event("No length", now + 600000, now + 600000, false),
-            event("A month long", now - 15 * 86400000, now + 15 * 86400000, true), event("No date", NaN, NaN, false), event("Until 9999", now, 253402300799000, false)]});
+        GoogleCalendar.load.succeed({[day]: [event("Ends before it starts", now + 3600000, now - 3600000, false),
+            event("No length", now + 600000, now + 600000, false),
+            event("A month long", now - 15 * 86400000, now + 15 * 86400000, true),
+            event("No date", NaN, NaN, false),
+            event("Until 9999", now, 253402300799000, false)]});
         Library.series = Library.series.map((book, i) => Object.assign({}, book, {progress: odd[i % 5]}));
         Library.continueReading = Library.series.slice(0, 5);
         Library.resume = Library.resume.map((item, i) => Object.assign({}, item, {progress: odd[i % 5]}));
-        Library.calendar = {state: "ok", error: "", items: ["", "not a date", "9999-12-31T23:59:59Z", "1970-01-01T00:00:00Z"].map((date, i) => ({title: "Series " + (i + 1),
+        Library.calendar = {state: "ok", error: "", items: [
+            "", "not a date", "9999-12-31T23:59:59Z", "1970-01-01T00:00:00Z"
+        ].map((date, i) => ({
+            title: "Series " + (i + 1),
             subtitle: "S01E02", date, source: "sonarr"}))};
         Immich.apply({memories: Immich.memories.map((memory, i) => Object.assign({}, memory, {count: [0, -1, 2147483647][i % 3], year: [0, 9999, -1][i % 3]})),
-            recent: Immich.recent.map((photo, i) => Object.assign({}, photo, {taken: ["", "not a date", "9999-12-31T23:59:59Z"][i % 3]})), albums: Immich.albums});
+            recent: Immich.recent.map((photo, i) => Object.assign({}, photo, {taken: ["", "not a date", "9999-12-31T23:59:59Z"][i % 3]})),
+            albums: Immich.albums});
     }
 
     // ---- The sources' states ----
@@ -288,8 +450,10 @@ Singleton {
         Homeserver.backupState = state;
         Homeserver.backupError = error;
         SystemUpdates.aurAvailable = true;
-        for (const load of [SystemUpdates.pacman, SystemUpdates.aur, Vikunja.load, GoogleCalendar.load, HomeAssistant.load, Github.account, Github.review, Github.own, Github.minutes,
-                Jellyfin.load, Library.read, Library.shelves, Library.watch, Immich.load, Homeserver.machineLoad, Homeserver.historyLoad, Homeserver.statusLoad]) {
+        for (const load of [SystemUpdates.pacman, SystemUpdates.aur, Vikunja.load, GoogleCalendar.load, HomeAssistant.load,
+                Github.account, Github.review, Github.own, Github.minutes,
+                Jellyfin.load, Library.read, Library.shelves, Library.watch, Immich.load,
+                Homeserver.machineLoad, Homeserver.historyLoad, Homeserver.statusLoad]) {
             if (!held)
                 load.clear();
             state ? load.fail(state, error) : load.begin();
@@ -348,7 +512,8 @@ Singleton {
         Github.minutes.fail("unreachable", "HTTP 502: Bad Gateway while reading the billing usage");
         Vikunja.writeError = "Vikunja answered 502: Bad Gateway";
         SystemUpdates.pacman.succeed(SystemUpdates.pacmanUpdates);
-        GoogleCalendar.load.fail("unreachable", "Couldn't reach Google for user@example.com\nGoogle sent an answer that couldn't be read for the second calendar");
+        GoogleCalendar.load.fail("unreachable",
+            "Couldn't reach Google for user@example.com\nGoogle sent an answer that couldn't be read for the second calendar");
         HomeAssistant.callError = "Couldn't turn on the desk light: the answer ended early";
         Downloads.sources = {sonarr: {state: "ok", error: ""}, radarr: {state: "rejected", error: "radarr refused its key"},
             decypharr: {state: "unreachable", error: "no answer from debrid.example.com"}};

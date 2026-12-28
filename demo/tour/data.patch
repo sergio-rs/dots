@@ -21,10 +21,10 @@ index 0fc41be5e..3944dbaa5 100644
                  if (popup.active)
                      popup.forceClose();
 diff --git a/dots/.config/quickshell/ii/modules/common/Fixture.qml b/dots/.config/quickshell/ii/modules/common/Fixture.qml
-index e5207b74b..f8b04d1f7 100644
+index 05837d677..5fd3fba86 100644
 --- a/dots/.config/quickshell/ii/modules/common/Fixture.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Fixture.qml
-@@ -207,16 +207,34 @@ Singleton {
+@@ -237,20 +237,38 @@ Singleton {
      }
      // The Watching card's page of an item the demo lists (Library.openItem): a film, or in worst a long series whose
      // season has many episodes
@@ -52,7 +52,11 @@ index e5207b74b..f8b04d1f7 100644
 +                })};
 +        }
          const title = shown.name ?? shown.title;
-         const item = {itemId, kind: worst ? "series" : "film", title, next: worst ? "S12E103 · The signal that crossed the Pacific during the winter eclipse" : "",
+         const item = {
+             itemId,
+             kind: worst ? "series" : "film",
+             title,
+             next: worst ? "S12E103 · The signal that crossed the Pacific during the winter eclipse" : "",
 -            year: "2012", genres: worst ? ["Science fiction", "Drama", "Mystery", "Thriller"] : ["Science fiction"], minutes: worst ? 58 : 12,
 +            year: "2010", genres: worst ? ["Science fiction", "Drama", "Mystery", "Thriller"] : ["Science fiction"], minutes: worst ? 58 : 12,
              left: Math.round((1 - (shown.progress ?? 0)) * (worst ? 58 : 12)), progress: shown.progress ?? 0, played: false,
@@ -61,7 +65,7 @@ index e5207b74b..f8b04d1f7 100644
              cover: shown.image ?? shown.cover ?? "", url: shown.url};
          if (!worst)
              return {state: "ok", item, seasons: [], season: "", episodes: []};
-@@ -230,6 +248,13 @@ Singleton {
+@@ -264,6 +282,13 @@ Singleton {
          if (!shown)
              return {state: "unreachable", item: null, parts: []};
          const worst = root.sample === "worst";
@@ -74,8 +78,8 @@ index e5207b74b..f8b04d1f7 100644
 +        }
          const volumes = worst ? 104 : 3; // The demo's are novels, in parts; the worst a long manga
          const at = worst ? 87 : 2; // The volume being read
-         const parts = Array.from({length: volumes}, (_, i) => ({id: "volume-" + (i + 1), kind: "volume", number: String(i + 1), title: "", chapters: worst ? 11 : 8,
-@@ -246,13 +271,13 @@ Singleton {
+         const parts = Array.from({length: volumes}, (_, i) => ({
+@@ -285,13 +310,13 @@ Singleton {
      // A document as it's opened: its row, and how many pages it has. An insurance's conditions run to 120
      function paper(id) {
          const shown = [...Documents.waiting, ...Documents.latest, ...Documents.found].find(doc => doc.id === id) ?? {id, title: ""};
@@ -91,7 +95,7 @@ index e5207b74b..f8b04d1f7 100644
      }
      // A document's page (Documents.openPage): the row it was opened from, with its pages, tags, file and text
      function documentPage(id) {
-@@ -260,22 +285,23 @@ Singleton {
+@@ -299,23 +324,24 @@ Singleton {
          const paper = root.paper(id);
          const worst = root.sample === "worst";
          const tags = worst ? ["Hogar", "Impuestos del ejercicio anterior", "Pendiente de pagar", "Revisado por la gestoría"]
@@ -112,14 +116,15 @@ index e5207b74b..f8b04d1f7 100644
              .sort((a, b) => a.localeCompare(b)).map(name => ({id: 1 + names.indexOf(name) || 1000 + Number(name.split(" ").pop()), name}));
 -        return {type: more(["Certificado", "Contrato", "Extracto", "Factura", "Garantía", "Informe", "Nómina", "Póliza", "Recibo"], 30, "Tipo de documento"),
 +        return {type: more(["Certificado", "Contrato", "Extracto", "Factura", "Garantía", "Informe", "Nómina", "Póliza", "Recibo"].concat(worst ? [] : ["Bill", "Policy", "Payslip", "Statement", "Contract", "Report", "Receipt", "Warranty", "Certificate"]), 30, "Tipo de documento"),
-             correspondent: more(["Adventure Works", "Alpine Ski House", "Contoso Insurance", "Fabrikam Telecom", "Fourth Coffee", "Litware Health", "Northwind Energy",
+             correspondent: more(["Adventure Works", "Alpine Ski House", "Contoso Insurance", "Fabrikam Telecom",
+                 "Fourth Coffee", "Litware Health", "Northwind Energy",
                  "Proseware Rentals", "Tailspin Bank", "Trey Research", "Wide World Importers"], 200, "Compañía de servicios domésticos"),
--            tags: more(["Inbox", "Hogar", "Coche", "Banco", "Trabajo", "Salud", "Garantías", "Impuestos", "Impuestos del ejercicio anterior", "Pendiente de pagar",
-+            tags: more(["Inbox", worst ? "Hogar" : "Home", "Coche", "Banco", "Trabajo", "Salud", "Garantías", "Impuestos", "Impuestos del ejercicio anterior", "Pendiente de pagar",
+-            tags: more(["Inbox", "Hogar", "Coche", "Banco", "Trabajo", "Salud",
++            tags: more(["Inbox", worst ? "Hogar" : "Home", "Coche", "Banco", "Trabajo", "Salud",
+                 "Garantías", "Impuestos", "Impuestos del ejercicio anterior", "Pendiente de pagar",
                  "Revisado por la gestoría"], 100, "Etiqueta")};
      }
-     // An edit's answer, as library.py document-edit's: refused as Paperless does a title past its 128 characters
-@@ -541,7 +567,14 @@ Singleton {
+@@ -629,7 +655,14 @@ Singleton {
          {
              Bitwarden.status = "unlocked";
              Bitwarden.folders = empty ? [] : [{id: "dev", name: worst ? "Infrastructure recovery and incident response" : "Personal"}];
@@ -135,7 +140,7 @@ index e5207b74b..f8b04d1f7 100644
                  id: "worst-case-demo", name: worst ? "🦊 Northwind regional disaster recovery and cross-site monitoring" : "Mail",
                  type: "login", folderId: "dev", folder: Bitwarden.folders[0].name,
                  username: worst ? "bartholomew.fitzgerald@northwind-industries-holdings.example.com" : "user",
-@@ -579,6 +612,7 @@ Singleton {
+@@ -667,6 +700,7 @@ Singleton {
          ResourceUsage.swapTotal = 8 * 1024 * 1024;
          ResourceUsage.swapFree = ResourceUsage.swapTotal * (worst ? 0.02 : 0.9);
          ResourceUsage.cpuUsage = worst ? 1 : 0.12;
@@ -143,7 +148,7 @@ index e5207b74b..f8b04d1f7 100644
  
          // ---- Clock and Today (calm bar's middle): today's events, for the clock's day list and Today's timeline. ----
          // Demo: an all-day event and three timed ones. Worst: the longest titles, and more events than Today's card
-@@ -650,6 +684,8 @@ Singleton {
+@@ -748,6 +782,8 @@ Singleton {
              Library.continueReading = Library.series.map((item, i) => Object.assign({}, item, {subtitle: root.library.books[i].at || item.subtitle}))
                  .filter(item => item.progress > 0 && item.progress < 1);
          }
@@ -151,8 +156,8 @@ index e5207b74b..f8b04d1f7 100644
 +            Library.later = Library.series.filter(item => ["Dune", "Vagabond", "Frieren"].includes(item.title)).map(item => item.seriesId);
          // Watch: rows of a dozen, the calendar and requests too long for their column, or one of each.
          Library.watch.succeed(true, measuredAt);
-         const films = root.library?.films?.length ? root.library.films.map(f => [f.title, f.year, f.kind]) : [["Big Buck Bunny", 2008], ["Sintel", 2010], ["Tears of Steel", 2012], ["Elephants Dream", 2006], ["Spring", 2019],
-@@ -674,11 +710,11 @@ Singleton {
+         const films = root.library?.films?.length
+@@ -785,11 +821,12 @@ Singleton {
              Jellyfin.watching = [];
              Jellyfin.added = [];
          }
@@ -161,12 +166,13 @@ index e5207b74b..f8b04d1f7 100644
              title: worst ? series : "Night Train", subtitle: worst ? "S12E103 · " + eventTitle : "S01E02",
              date: new Date(measuredAt + i * 3600000).toISOString(), source: "sonarr"}))};
          Library.requests = worst ? {state: "unreachable", error: "no answer from requests.example: the reverse proxy timed out after 48 s", items: []}
--            : {state: "ok", error: "", items: empty || mode === "demo" ? [] : [{title: "Night Train", subtitle: "Requested", status: "requested", year: "1977", kind: "movie"}]
-+            : {state: "ok", error: "", items: mode === "demo" ? [{id: 1, title: "Perfect Blue", subtitle: "Pending", status: "pending", year: "1997", kind: "movie"}] : empty ? [] : [{title: "Night Train", subtitle: "Requested", status: "requested", year: "1977", kind: "movie"}]
-                 .concat(one ? [] : [{id: 2, title: "Severance", subtitle: "Pending", status: "pending", year: "2022", kind: "tv"}])};
- 
-         // ---- Photos (the left sidebar's Photos tab): Immich's On this day, its latest photos and its albums ----
-@@ -716,17 +752,17 @@ Singleton {
+-            : {state: "ok", error: "", items: empty || mode === "demo" ? [] : [{
++            : {state: "ok", error: "", items: mode === "demo" ? [{id: 1, title: "Perfect Blue", subtitle: "Pending", status: "pending", year: "1997", kind: "movie"}]
++                : empty ? [] : [{
+                 title: "Night Train",
+                 subtitle: "Requested",
+                 status: "requested",
+@@ -835,17 +872,17 @@ Singleton {
          // or type on some, counts in the millions. Empty: Paperless answered, with nothing. One: one of each.
          {
              const base = "https://docs.example.com";
@@ -191,7 +197,7 @@ index e5207b74b..f8b04d1f7 100644
              };
              Documents.state = "ok";
 diff --git a/dots/.config/quickshell/ii/modules/ii/home/HomeStill.qml b/dots/.config/quickshell/ii/modules/ii/home/HomeStill.qml
-index 632e8fc77..2860bb4b7 100644
+index 632e8fc77..7147493ea 100644
 --- a/dots/.config/quickshell/ii/modules/ii/home/HomeStill.qml
 +++ b/dots/.config/quickshell/ii/modules/ii/home/HomeStill.qml
 @@ -74,6 +74,22 @@ Item {
