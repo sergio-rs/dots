@@ -4,6 +4,7 @@ import qs.modules.common
 import qs.modules.common.functions
 import QtQuick
 import Quickshell
+import Quickshell.Io
 
 /**
  * - Eases fuzzy searching for applications by name
@@ -87,10 +88,14 @@ Singleton {
         return Quickshell.iconPath(name, true);
     }
     property string entriesRead
+    function entryIds() {
+        return root.list.map(entry => entry.id).sort().join();
+    }
+    Component.onCompleted: root.entriesRead = root.entryIds() // None as the shell starts; all of them after a reload
     Connections {
         target: DesktopEntries
         function onApplicationsChanged() { // Once they're all read: the list changes with each one
-            const ids = root.list.map(entry => entry.id).sort().join();
+            const ids = root.entryIds();
             if (root.entriesRead.length > 0 && ids !== root.entriesRead)
                 iconsInstalled.restart();
             root.entriesRead = ids;
@@ -99,10 +104,13 @@ Singleton {
     Timer { // An app's entry comes before its icons
         id: iconsInstalled
         interval: 3000
-        onTriggered: {
-            Quickshell.execDetached(["dbus-send", "--session", "--type=signal", "/KIconLoader", "org.kde.KIconLoader.iconChanged", "int32:0"]);
-            iconsForgotten.restart();
-        }
+        onTriggered: iconsForget.running = true
+    }
+    Process { // Once pacman is done, however long it takes, but for a lock left behind
+        id: iconsForget
+        command: ["sh", "-c", `for _ in $(seq 600); do [ -e /var/lib/pacman/db.lck ] || break; sleep 1; done
+            exec dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0`]
+        onExited: iconsForgotten.restart()
     }
     Timer {
         id: iconsForgotten
