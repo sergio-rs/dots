@@ -69,18 +69,14 @@ ShellRoot {
     readonly property bool withPlayer: %(player)s
     readonly property bool withArt: %(art)s
     property int step: 0
-    property string window: ""
     StepTimer {
         interval: 300
         running: Config.ready
         onFired: {
             const step = harness.step++;
-            if (harness.window.length > 0)
-                harness.home(harness.window); // Again each step, as the service's own retries reset what it read
             if (step === 0) {
                 console.log("TEST calm: " + JSON.stringify(island.pages));
-                harness.window = "on";
-                harness.home(harness.window);
+                harness.home("on");
             } else if (harness.withPlayer) {
                 if (step === 1)
                     console.log("TEST playing: " + JSON.stringify(harness.state()));
@@ -99,8 +95,7 @@ ShellRoot {
                 console.log("TEST third: " + JSON.stringify(harness.state()));
                 island.altAction();
                 console.log("TEST pinned: " + JSON.stringify(["music", "home", "today"].filter(name => harness.popup(name).pinned)));
-                harness.window = "off";
-                harness.home(harness.window);
+                harness.home("off");
             } else if (step === 4) {
                 console.log("TEST window shut: " + JSON.stringify(harness.state()));
                 island.clicked();
@@ -109,8 +104,7 @@ ShellRoot {
                 island.clicked();
             } else if (step === 6) {
                 console.log("TEST stepped: " + JSON.stringify(harness.state()));
-                harness.window = "on";
-                harness.home(harness.window);
+                harness.home("on");
             } else if (step === 7) {
                 console.log("TEST arrived: " + JSON.stringify(harness.state()));
                 for (let click = 0; click < 3; click++)
@@ -125,8 +119,7 @@ ShellRoot {
             } else if (step === 10) {
                 console.log("TEST hot: " + JSON.stringify(harness.state()));
                 ForkConfig.options.bar.island.resources = false; // Settings → Bar → Island
-                harness.window = "off";
-                harness.home(harness.window);
+                harness.home("off");
             } else if (step === 11) {
                 console.log("TEST off and hot: " + JSON.stringify(harness.state()));
                 ResourceUsage.memoryUsedPercentage = 0.54;
@@ -160,8 +153,9 @@ class LiveIslandHarness(ShellHarnessTest):
     ART = False
     # The card's attention section: an open window, and the office's CO₂ high, an alert Home Assistant raises on the
     # CO₂ (a plain binary sensor, as a template one is) with its reading named, the CO₂ the bar watches past its
-    # warning too (Home Assistant isn't reached; the harness gives its readings)
-    CONFIG = {'bar': {'homeAssistant': {'enable': True, 'url': 'http://127.0.0.1:9', 'co2': 'sensor.office_co2', 'co2High': 1200}},
+    # warning too. The harness gives its readings, so the service is off: its own read, failing when a loaded core got to
+    # it, took them away between two steps, and the island went back to its first page
+    CONFIG = {'bar': {'homeAssistant': {'enable': False, 'url': 'http://127.0.0.1:9', 'co2': 'sensor.office_co2', 'co2High': 1200}},
               'homeAssistant': {'sections': [{'title': 'Needs attention', 'kind': 'attention', 'entities': [
                   'binary_sensor.window', {'entity': 'binary_sensor.office_co2_high', 'label': 'Office CO₂ high', 'icon': 'co2',
                                            'reading': 'sensor.office_co2'}]}]}}

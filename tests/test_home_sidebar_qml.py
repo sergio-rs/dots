@@ -1122,7 +1122,7 @@ class HomeStillsTest(Fixture, ShellHarnessTest):
 
 LIVE = """//@ pragma Env QT_FFMPEG_DECODING_HW_DEVICE_TYPES=
 //@ pragma Env QT_FFMPEG_ENCODING_HW_DEVICE_TYPES=
-""" + IN_VIEW + """    property var still: null // Looked for once the tab is made, as a binding would look again for every item made
+""" + IN_VIEW.replace("import Quickshell\n", "import Quickshell\nimport Quickshell.Io\n", 1) + """    property var still: null // Looked for once the tab is made, as a binding would look again for every item made
     property var page: null
     property var loader: null
     readonly property var live: harnessRoot.loader?.item ?? null
@@ -1132,18 +1132,57 @@ LIVE = """//@ pragma Env QT_FFMPEG_DECODING_HW_DEVICE_TYPES=
         target: harnessRoot.live?.children[0]?.item ?? null
         function onFramed() { harnessRoot.pictures++; }
     }
+    property var fetcher: null // The still's helper: how often it was started since the last phase, and how many of those ended
+    property int asks: 0
+    property int answers: 0
+    Connections {
+        target: harnessRoot.fetcher
+        function onRunningChanged() {
+            if (harnessRoot.fetcher.running)
+                harnessRoot.asks++;
+            else if (harnessRoot.asks > 0)
+                harnessRoot.answers++;
+        }
+    }
+    function picture() { return harnessRoot.find(harnessRoot.still, "homeStillPicture"); }
+    function pictured() {
+        const picture = harnessRoot.picture();
+        return picture.visible && picture.status === Image.Ready;
+    }
     function look() {
         harnessRoot.still = harnessRoot.find(content, "home:camera.hall:still");
         harnessRoot.page = harnessRoot.find(content, "homePage");
         harnessRoot.loader = harnessRoot.find(content, "homeStillLive");
+        harnessRoot.fetcher = Array.from(harnessRoot.still?.resources ?? []).find(part => part.command !== undefined) ?? null;
         return harnessRoot.still !== null;
     }
+    FileView { // When the test's last whole look at the processes began and ended (HomeLive.run_once)
+        id: lastLook
+        path: Quickshell.env("HOME") + "/looked"
+        blockAllReads: true
+        printErrors: false
+    }
+    // That many ticks, and a whole look at the processes from `after` ms past the last phase on: one on a loaded core can
+    // take longer than what is left of the ticks. Whether the video is made is still read as the ticks end
+    property var madeThen: null
+    function looked(ticks, after) {
+        return () => {
+            if (harnessRoot.asleep < ticks)
+                return false;
+            harnessRoot.madeThen = harnessRoot.madeThen ?? harnessRoot.live !== null;
+            lastLook.reload();
+            const [began, ended] = lastLook.text().split(" ").map(Number);
+            return began >= harnessRoot.phaseAt + after && ended < Date.now();
+        };
+    }
+    property real phaseAt: 0
     function phase(name) {
-        const picture = harnessRoot.find(harnessRoot.still, "homeStillPicture");
-        console.log("TEST " + name + ": " + JSON.stringify({ at: Date.now(), made: harnessRoot.live !== null, playing: harnessRoot.still.playing,
-            still: picture.visible && picture.status === Image.Ready, failed: harnessRoot.still.failed, pictures: harnessRoot.pictures,
+        harnessRoot.phaseAt = Date.now();
+        console.log("TEST " + name + ": " + JSON.stringify({ at: harnessRoot.phaseAt, made: harnessRoot.madeThen ?? harnessRoot.live !== null, playing: harnessRoot.still.playing,
+            still: harnessRoot.pictured(), failed: harnessRoot.still.failed, pictures: harnessRoot.pictures, asks: harnessRoot.asks,
             decoder: HomeAssistant.cameraDecoder, error: harnessRoot.waitedOut }));
-        harnessRoot.pictures = 0;
+        harnessRoot.madeThen = null;
+        harnessRoot.pictures = harnessRoot.asks = harnessRoot.answers = 0;
     }
     function fold() { harnessRoot.find(content, "homeFold:Cats").clicked(); }
     function playing() { return harnessRoot.still.playing; }
@@ -1151,26 +1190,27 @@ LIVE = """//@ pragma Env QT_FFMPEG_DECODING_HW_DEVICE_TYPES=
     // Each: what it waits for (10 s at most) or for how many ticks, then what it logs and does
     readonly property var steps: [
         [() => HomeAssistant.live && harnessRoot.look(), "closed", () => LeftSidebar.open("home")],
-        [12, "folded at first", () => { harnessRoot.still.interval = 400; harnessRoot.fold(); }],
-        [() => harnessRoot.still.shown && harnessRoot.live, "waiting", () => harnessRoot.live.stallAfter = 1500],
-        [playing, "first picture", () => {}],
+        [harnessRoot.looked(12, 0), "folded at first", () => { harnessRoot.still.interval = 400; harnessRoot.fold(); }],
+        [() => harnessRoot.pictured() && harnessRoot.live, "waiting", () => { harnessRoot.live.stallAfter = 1500; harnessRoot.live.retryDelay = 60000; }],
+        [() => harnessRoot.playing() && harnessRoot.picture().status !== Image.Loading, "first picture", () => {}], // A new still replacing the last
         [12, "playing", () => {}],
         [() => !harnessRoot.playing(), "stalled", () => {}],
-        [12, "back to the still", () => {}],
+        [() => harnessRoot.asleep >= 12 && harnessRoot.answers >= 2, "back to the still", // A loaded core takes 1.2 s over one,
+            () => harnessRoot.live.retryDelay = harnessRoot.live.minRetryDelay], // and only now is the video asked for again
         [playing, "again", () => {}],
-        [10, "folding", fold],
-        [12, "folded", fold],
+        [harnessRoot.looked(10, 0), "folding", fold],
+        [harnessRoot.looked(12, 900), "folded", fold],
         [playing, "in view", () => harnessRoot.scroll(harnessRoot.page.contentHeight - harnessRoot.page.height)],
-        [12, "scrolled off", () => harnessRoot.scroll(0)],
+        [harnessRoot.looked(12, 900), "scrolled off", () => harnessRoot.scroll(0)],
         [playing, "unfolded", () => GlobalStates.sidebarLeftOpen = false],
-        [12, "shut", () => LeftSidebar.open("home")],
+        [harnessRoot.looked(12, 900), "shut", () => LeftSidebar.open("home")],
         [playing, "open", () => LeftSidebar.open("read")],
-        [12, "on another tab", () => LeftSidebar.open("home")],
+        [harnessRoot.looked(12, 900), "on another tab", () => LeftSidebar.open("home")],
         [playing, "on the tab", () => GlobalStates.screenLocked = true],
-        [12, "locked", () => GlobalStates.screenLocked = false],
+        [harnessRoot.looked(12, 900), "locked", () => GlobalStates.screenLocked = false],
         [playing, "unlocked", () => { for (let i = 0; i < 9; i++) harnessRoot.fold(); }], // Folded in the end
-        [5, "", fold], [2, "", fold], [4, "", fold], [1, "", fold],
-        [20, "after a quick run of folds", fold],
+        [5, "", fold], [2, "", fold], [4, "", fold], [1, "the last fold", fold],
+        [harnessRoot.looked(20, 1800), "after a quick run of folds", fold],
         [playing, "at the end", () => { console.log("TEST load ok: true"); Qt.quit(); }]
     ]
     property int step: 0
@@ -1217,11 +1257,17 @@ class HomeLive(Fixture, ShellHarnessTest):
         self.fake.states['camera.porch'] = {'state': 'idle', 'attributes': {'friendly_name': 'Porch'}}
         self.fake.stills['camera.porch'] = lambda: time.sleep(3) or png(16, 9, (90, 90, 90))
         config = merged(WATCH_ON, dict(self.EXTRA, bar={'homeAssistant': {'enable': True, 'url': self.fake.url}}, homeAssistant={'sections': self.SECTIONS}))
-        self.seen, over = [], threading.Event()  # (ms since the epoch, the helpers and decoders running, the stills' too), ten times a second
+        # (from and until when it looked, in ms since the epoch, the helpers and decoders running, the stills' too), ten times a
+        # second. Both times, as a look on a loaded core lasts into the next step and finds what that one started
+        self.seen, over = [], threading.Event()
 
         def watch():
             while not over.wait(0.1):
-                self.seen.append((time.time() * 1000, self.running()))
+                start = time.time() * 1000
+                lines = self.running()
+                self.seen.append((start, time.time() * 1000, lines))
+                (self.home / 'looked.part').write_text(f'{start} {self.seen[-1][1]}')
+                (self.home / 'looked.part').rename(self.home / 'looked')
         watcher = threading.Thread(target=watch)
         try:
             for name in ('config.json', 'fork.json'):
@@ -1253,14 +1299,16 @@ class HomeLive(Fixture, ShellHarnessTest):
         self.assertFalse(found['error'], f'{name}: waited for in vain')
         return found
 
-    def asked(self, start, end, after=0):
-        """How often the live camera's still was asked for from AFTER ms past one phase until the next."""
+    def asked(self, start, end):
+        """How often the live camera's still was asked for from one phase until the next."""
         return len([path for at, path in self.fake.asked if path.endswith('/camera.hall')
-                    and self.phase(start)['at'] + after <= at < self.phase(end)['at']])
+                    and self.phase(start)['at'] <= at < self.phase(end)['at']])
 
     def ran(self, start, end, after=0):
-        """What ran from AFTER ms past one phase until the next."""
-        return [line for at, lines in self.seen if self.phase(start)['at'] + after <= at < self.phase(end)['at'] for line in lines]
+        """What ran from AFTER ms past one phase until the next, by each whole look in between: at least one."""
+        looks = [lines for since, until, lines in self.seen if self.phase(start)['at'] + after <= since and until < self.phase(end)['at']]
+        self.assertTrue(looks, f'nobody looked between {start} and {end}')
+        return [line for lines in looks for line in lines]
 
 
 class HomeLiveTest(HomeLive):
@@ -1275,7 +1323,7 @@ class HomeLiveTest(HomeLive):
 
     def test_it_plays_at_the_cameras_own_rate_and_the_still_is_left_alone(self):
         self.assertGreaterEqual(self.phase('playing')['pictures'], 18)  # In over a second of 20 a second
-        self.assertEqual(self.asked('first picture', 'playing', after=500), 0)
+        self.assertEqual(self.phase('playing')['asks'], 0)
 
     def test_a_video_that_stops_gives_the_last_still_back_and_comes_back_itself(self):
         back = self.phase('back to the still')
@@ -1290,15 +1338,14 @@ class HomeLiveTest(HomeLive):
             with self.subTest(until):
                 self.assertFalse(self.phase(until)['made'])
                 self.assertEqual(self.ran(off, until, after=900), [])
-        last = self.phase('after a quick run of folds')
-        self.assertFalse(last['made'])
-        self.assertEqual([lines for at, lines in self.seen if at < last['at']][-1], [])
+        self.assertFalse(self.phase('after a quick run of folds')['made'])
+        self.assertEqual(self.ran('the last fold', 'after a quick run of folds', after=1800), [])
         self.assertEqual(self.left, [])
 
     def test_one_helper_and_one_decoder_run_and_say_no_token(self):
-        self.assertEqual(max(len([line for line in lines if 'ha-still' not in line]) for at, lines in self.seen
-                             if self.phase('again')['at'] < at < self.phase('folding')['at']), 2)
-        for text in (self.last_output, *(line for _, lines in self.seen for line in lines)):
+        self.assertEqual(max(len([line for line in lines if 'ha-still' not in line]) for since, until, lines in self.seen
+                             if self.phase('again')['at'] < since and until < self.phase('folding')['at']), 2)
+        for text in (self.last_output, *(line for *_, lines in self.seen for line in lines)):
             self.assertNotIn(TOKEN, text)
             self.assertNotIn(self.camera.TOKEN, text)
 
@@ -1307,7 +1354,7 @@ class HomeLiveDecoderTest(HomeLive):
     """A camera's live video whose first decoder ends after one picture."""
     SHELL = LIVE[:LIVE.index('    readonly property var steps: [')] + """    readonly property var steps: [
         [() => HomeAssistant.live && harnessRoot.look(), "closed", () => LeftSidebar.open("home")],
-        [12, "folded at first", fold],
+        [harnessRoot.looked(12, 0), "folded at first", fold],
         [playing, "one picture", () => {}],
         [() => !harnessRoot.playing(), "ended", () => {}],
         [playing, "the next decoder", () => {}],
@@ -1338,12 +1385,12 @@ class HomeLiveMovedTest(HomeLive):
     SHELL = LIVE[:LIVE.index('    readonly property var steps: [')].replace('import QtQuick\n', 'import QtQuick\nimport QtQuick.Layouts\n', 1) + """    function above() { harnessRoot.find(content, "homeFold:Above").clicked(); }
     readonly property var steps: [
         [() => HomeAssistant.live && harnessRoot.look(), "closed", () => LeftSidebar.open("home")],
-        [12, "folded at first", () => { harnessRoot.above(); harnessRoot.fold(); }],
-        [12, "under them all", above],
+        [harnessRoot.looked(12, 0), "folded at first", () => { harnessRoot.above(); harnessRoot.fold(); }],
+        [harnessRoot.looked(12, 900), "under them all", above],
         [playing, "in view", above],
-        [12, "pushed off", above],
+        [harnessRoot.looked(12, 900), "pushed off", above],
         [playing, "back in view", () => harnessRoot.page.Layout.maximumHeight = 60],
-        [12, "on a page too low", () => harnessRoot.page.Layout.maximumHeight = Infinity],
+        [harnessRoot.looked(12, 900), "on a page too low", () => harnessRoot.page.Layout.maximumHeight = Infinity],
         [playing, "at the end", () => { console.log("TEST load ok: true"); Qt.quit(); }]
     ]
 """ + LIVE[LIVE.index('    property int step: 0'):]

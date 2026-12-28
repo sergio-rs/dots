@@ -206,7 +206,8 @@ ShellRoot {
         function arrived() { // The third is in its own place, and what the cards faded out on the way is back in its own
             return travelWatch.cFirst !== null && tallPopup.item?.travel === 1 && popup.contentItem.parent === popup.parking;
         }
-        onFired: {
+        onFired: travelWatch.look()
+        function look() {
             const a = travelWatch.card(popup), b = travelWatch.card(popupB), c = travelWatch.card(tallPopup);
             if (a && !travelWatch.aHome)
                 travelWatch.aHome = [a.x, a.width];
@@ -225,6 +226,20 @@ ShellRoot {
                     travelWatch.bUnderC = travelWatch.bUnderC ? [Math.min(travelWatch.bUnderC[0], b.x), Math.max(travelWatch.bUnderC[1], b.x)] : [b.x, b.x];
             }
         }
+    }
+    // The second's and the third's first frame as it comes, and each move of the second: a card taken over goes two frames
+    // after the next one's first, which a poll missed on loaded cores
+    Connections {
+        target: travelWatch.running ? popupB.item : null
+        function onShownChanged() { travelWatch.look(); }
+    }
+    Connections {
+        target: travelWatch.running ? tallPopup.item : null
+        function onShownChanged() { travelWatch.look(); }
+    }
+    Connections {
+        target: travelWatch.running ? popupB.item?.cardBackground ?? null : null
+        function onXChanged() { travelWatch.look(); }
     }
     StepTimer { // A detail opened in a card's place and the way back: where each card is on its first frame, and its home
         id: detailWatch
@@ -562,12 +577,13 @@ class TravelTest(PopupHarnessTest):
     SCREEN_WIDTH = 1920 # The widgets are far along the bar: each card in its own place under its own
     STEPS = [
         # A card is in its place 219 ms after it sets off and within 5 px of it after 110, while the third card's window
-        # takes some 80 ms to draw on loaded cores. Five times slower, the third takes over mid-way however late it draws
-        '[500, () => { Tokens.motion.move.settle *= 5; hoverA(); }]',
+        # takes hundreds to draw on loaded cores. Ten times slower, the third takes over mid-way however late it draws.
+        # Past 300 ms a card nobody covers yet goes by itself (leaveTimer), and the next has nowhere to start from: not here
+        '[500, () => { Tokens.motion.move.settle *= 10; hoverA(); }]',
         # Grown in: a card still growing is crossfaded with, not travelled from
-        '[() => popup.item?.carriable === true, () => { travelWatch.start(); hoverB(); }]',
+        '[() => popup.item?.carriable === true, () => { travelWatch.look(); travelWatch.start(); hoverB(); popup.leaveTimer.stop(); }]',
         # Mid-way to the second widget's place, on to the third: the card turns from where it is
-        '[() => travelWatch.setOff(), () => { travelWatch.turnAt = travelWatch.card(popupB).x; hoverTall(); }]',
+        '[() => travelWatch.setOff(), () => { travelWatch.turnAt = travelWatch.card(popupB).x; Tokens.motion.move.settle /= 10; hoverTall(); popupB.leaveTimer.stop(); }]',
         '[() => travelWatch.arrived(), () => { travelWatch.triggered(); travelWatch.stop(); say("travel", JSON.stringify(travelWatch.report())); }]',
     ]
 
