@@ -95,7 +95,7 @@ inner)
         start-hyprland -- --config "$HOME/.config/hypr/demo.lua" > "$out/hyprland.log" 2>&1 &
     display=""
     for _ in $(seq 200); do
-        display=$(cd "$XDG_RUNTIME_DIR" && ls -1 | grep -E '^wayland-[0-9]+$' | head -1 || true)
+        display=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -regex '.*/wayland-[0-9]+' -printf '%f\n' | sort | head -1)
         [ -n "$display" ] && break
         sleep 0.1
     done
@@ -104,10 +104,10 @@ inner)
 
     # The shell has loaded once its IPC answers with its targets
     for _ in $(seq 600); do
-        qs -c ii ipc show 2>/dev/null | grep -q 'target sidebarTab' && break
+        grep -q 'target sidebarTab' < <(qs -c ii ipc show 2>/dev/null) && break
         sleep 0.1
     done
-    qs -c ii ipc show 2>/dev/null | grep -q 'target sidebarTab' || { log "The shell didn't load"; exit 5; }
+    grep -q 'target sidebarTab' < <(qs -c ii ipc show 2>/dev/null) || { log "The shell didn't load"; exit 5; }
     log "shell loaded"
     # Headless, nothing reads the screen, so the compositor asks the shell for no frames: its animations stand still,
     # and a window left without them a few seconds fails to draw (eglSwapBuffers) and goes. Something reads it, ten

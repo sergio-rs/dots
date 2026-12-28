@@ -43,7 +43,7 @@ edit_item() {
 serving() {
     local dir=$1 pid
     pid=$(cat "$dir/pid" 2>/dev/null) || return 1
-    [[ $pid =~ ^[0-9]+$ ]] && [ -r "/proc/$pid/cmdline" ] && tr '\0' ' ' <"/proc/$pid/cmdline" | grep -qF "unix://$dir/bw.sock"
+    [[ $pid =~ ^[0-9]+$ ]] && [ -r "/proc/$pid/cmdline" ] && grep -zqxF "unix://$dir/bw.sock" "/proc/$pid/cmdline"
 }
 
 case $op in

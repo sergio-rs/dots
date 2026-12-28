@@ -81,7 +81,7 @@ jobs:
     steps:
       - name: Quickshell, the Qt modules the shell imports, and the tools the tests call
         run: |
-          pacman -Syu --noconfirm --needed git gitleaks openssh python quickshell dbus systemd ripgrep jq lua ttf-dejavu ttf-material-symbols-variable ffmpeg mpv imagemagick poppler which fakeroot \
+          pacman -Syu --noconfirm --needed git gitleaks openssh python quickshell dbus systemd ripgrep jq lua ttf-dejavu ttf-material-symbols-variable ffmpeg mpv imagemagick poppler which fakeroot shellcheck \
             qt6-5compat qt6-base qt6-declarative qt6-imageformats qt6-multimedia qt6-multimedia-ffmpeg qt6-positioning \
             qt6-quicktimeline qt6-sensors qt6-shadertools qt6-svg qt6-translations \
             qt6-virtualkeyboard qt6-wayland syntax-highlighting kirigami
