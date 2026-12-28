@@ -49,6 +49,7 @@ tests/test_gallery_qml.py reads this table.
 | `Favicon` | Fetches the icon over the network |
 | `FocusedScrollMouseArea` | A MouseArea for the wheel |
 | `ForkBarSections` | A settings page section (the Bar page's group of the fork's subpages), shown in the settings app |
+| `DisplaySizeSettings` | A settings page section (Interface), shown in the settings app |
 | `ForkMotionSettings` | A settings page section, shown in the settings app |
 | `ForkWeatherSettings` | A settings page row (the Bar page's Weather subpage), shown in the settings app |
 | `FullscreenPolkitWindow` | A window of its own (the polkit prompt) |

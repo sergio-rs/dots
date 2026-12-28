@@ -8,6 +8,8 @@ import qs.modules.ii.bar
 ContentPage {
     forceWidth: true
 
+    DisplaySizeSettings {}
+
     ContentSection {
         ContentSubpage {
             title: Translation.tr("Keyboard shortcuts")

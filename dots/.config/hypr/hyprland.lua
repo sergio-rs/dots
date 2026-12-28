@@ -4,6 +4,11 @@
 -- Internal stuff --
 require("hyprland.lib")
 
+-- The size Settings chose for the built-in screen, before any file with a rule for one --
+if is_file_exists(HOME .. "/.config/hypr/custom/displaySize.lua") then
+    require("custom.displaySize")
+end
+
 -- Environment variables --
 require("hyprland.env")
 if is_file_exists(HOME .. "/.config/hypr/custom/env.lua") then
@@ -42,6 +47,9 @@ if is_file_exists(HOME .. "/.config/hypr/workspaces.lua") then
 end
 if is_file_exists(HOME .. "/.config/hypr/monitors.lua") then
     require("monitors")
+end
+if displaySize then
+    displaySize.apply()
 end
 
 -- Shell overrides --

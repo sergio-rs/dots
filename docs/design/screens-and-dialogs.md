@@ -153,3 +153,13 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   keys, the layouts), tests/test_hypr_keyboard_layout.py (the layout Hyprland starts with, and that each one offered types
   a password), tests/test_color_style_qml.py,
   tests/test_token_lint.py; the look and the motion by eye*
+- **The built-in screen's size (Settings, Interface, "Display size") is tried before it's kept: M3's basic dialog over the
+  whole window asks "Keep this size?" with the seconds left, the focus on Go back, and Escape, the scrim and the end of
+  the time all go back. Keep is off until the screen is seen to have the size. The first choice is "As configured", which
+  removes the size chosen and asks nothing. A size that would put the screen over another isn't offered, or waits until
+  it can be had, and the row says why. Other screens have no row, only a line that says where theirs is set.**
+  Why: a size can leave the buttons out of reach, so doing nothing has to be the way back, and Hyprland's own clock does
+  it (`hypr/custom/displaySize.lua`), whatever becomes of the window. The built-in screen's connector is the only one that
+  never has another screen on it, so a rule for it can't reach one. *checked: tests/test_display_size_qml.py (the page
+  and the question), tests/test_display_size.py (that only the scale changes, and what is kept),
+  tests/test_display_size_nested_hyprland.py (the same in a real Hyprland); the look by eye*

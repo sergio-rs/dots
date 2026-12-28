@@ -187,15 +187,19 @@ Interface → Lock screen → "Show the next event's title" (`lock.eventTitle` i
   hl.config({ input = { kb_layout = "us,ru", kb_variant = "altgr-intl,", kb_options = "grp:alt_shift_toggle" } })
   ```
 
-- **How large everything is:** each screen's scale is chosen from how dense the screen is. To set it yourself, add a rule
-  with the screen's name to the same `general.lua`. `hyprctl monitors` lists the names, and a larger scale makes
-  everything larger:
+- **How large everything is:** each screen's scale is chosen from how dense the screen is. On a laptop, Settings →
+  Interface → "Display size" changes the built-in one's. A new size goes back by itself after 15 seconds unless you keep
+  it, it wins over your own files without writing to them, and "As configured" removes it. For any other screen, add a
+  rule with its name to the same `general.lua`. `hyprctl monitors` lists the names, and a larger scale makes everything
+  larger:
 
   ```lua
-  hl.monitor({ output = "eDP-1", mode = "preferred", position = "auto", scale = 1.25 })
+  hl.monitor({ output = "DP-1", mode = "preferred", position = "auto", scale = 1.25 })
   ```
 
-  If `~/.config/hypr/monitors.lua` names that screen, change its scale there instead: that file loads later, so it wins.
+  If `~/.config/hypr/monitors.lua` (nwg-displays) names that screen, change its scale there instead: that file loads later,
+  so it wins. Settings can't change a built-in screen that is off or a mirror, or that has a rule by its name (`eDP-1`)
+  and a later one by its description (`desc:`), or a modeline by its description: leave one rule, by its name.
 
 - **The video player (mpv):** put your options in `~/.config/mpv/local.conf`, which updates never touch: `panscan=1.0` fills
   the window by cropping, and `loop-playlist=inf` starts again at the end.
