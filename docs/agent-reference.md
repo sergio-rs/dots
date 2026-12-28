@@ -39,8 +39,8 @@ after its fade, not on the tick its data comes: on CI's loaded cores either read
 - **Per commit**, run only the file for the area you changed:
   `python3 tests/run.py todo` (matches any part of the file name; a word no file name has picks
   the tests whose name has it).
-- **Once a branch is ready, open a pull request** into `main` on the fork (see "Pull
-  requests" below): CI runs the whole suite on it while the user checks the change live, so don't
+- **Once a branch is ready, open a pull request** into `main` on the fork (see "Worktrees
+  and pull requests" below): CI runs the whole suite on it while the user checks the change live, so don't
   run `python3 tests/run.py` in full yourself as well. Run it locally only when CI can't (it's
   down, or minutes are out), or to reproduce a CI failure (about 70s).
 - A red test is a real signal. Read its state dump before blaming the harness.
@@ -204,10 +204,7 @@ are cherry-picked, one commit at a time, onto a branch off `main` like any other
 the last one reviewed (`cli/upstream.toml`); once you've gone through them, cherry-picking what's
 worth having and porting it onto ours where it conflicts, `--mark-reviewed COMMIT` moves that on.
 His Arch packages are in `sdata/dist-arch` and ours in `packages/arch`, so a cherry-pick of one
-leans on git's rename detection; check that the change landed in `packages/arch`. When it's
-published, it becomes a repo
-of its own (not a GitHub fork), starting from one squashed commit and crediting end-4 and Caelestia
-under GPL-3.0.
+leans on git's rename detection; check that the change landed in `packages/arch`.
 
 Where the fork's code still sits apart from his:
 
@@ -246,98 +243,46 @@ only). A pull request is squashed into one commit, whose title ends with its num
 end-4's work and the fork's up to 28 December 2026; `NOTICE.md` says which commit of his it is built on, and his own
 history is in end-4/dots-hyprland.
 
-## Working in parallel
+## Worktrees and pull requests
 
-Several agents may work on this repo at the same time, often on the same area,
-each started from whatever app the user is in. They must not share a checkout.
+The rules are in `AGENTS.md`, under "Git". These are the details that are this repo's own.
 
-- Each task works in its own git worktree, on a branch off `main`, in `~/dots-hyprland.worktrees/<topic>`. The branch is named for the
-  kind of change, the usual way: `feat/<topic>`, `fix/<topic>`, `refactor/<topic>`,
-  `docs/<topic>`, `test/<topic>` or `chore/<topic>` :
-  `git worktree add -b feat/<topic> ~/dots-hyprland.worktrees/<topic> main`, unless
-  the app you're in has its own way to make worktrees.
-  A new worktree has an empty submodule (end-4's shapes);
-  `python3 tests/run.py` sets them up on its first run, recursively.
-- If your `cwd` is already a linked worktree of this repo, whatever made it, that already
-  satisfies the rule above; don't make a second one. `git rev-parse --show-toplevel` names it: if that's
-  anywhere other than `~/dots-hyprland` itself, you're already in one.
-- If that worktree looks wrong (no `AGENTS.md`, or history stopping well short of what this file
-  describes), fix it in place rather than starting over elsewhere: rename
-  its branch (`git branch -m <old-name> feat/<topic>`) and reset it onto the right base
-  (`git reset --hard main`). If you're not sure that's safe, stop and tell the user
-  instead of quietly creating another worktree next to it.
-- Stay in your worktree: edit, test and commit there. Leave `~/dots-hyprland` itself (the main
-  checkout) to the user.
-- Push your branch to `origin` and open its pull request yourself once it's ready (below); don't
-  merge it, push to `main`, or remove the worktree: merging is the user's
-  call.
-
-### Pull requests
-
-Changes reach `main` through a pull request on the fork, `origin`,
-so CI runs on them before they land. The user is the only maintainer; the pull request is there
-for its checks and its diff, not for anyone else's review.
-
-- `gh` picks end-4's repo here by itself (it's `upstream`), so always pass
-  `--repo "$(git remote get-url origin)"` (gh takes the remote's URL): `git push -u origin <branch>`, then
-  `gh pr create --repo "$(git remote get-url origin)" --base main --fill` (or a title and
-  body of your own: what changed and why, and what the user should check live). Never open one
-  on end-4's repo, and never push to `main`.
-- Then say so, with its link, and watch its checks (`gh pr checks <N> --repo
-  "$(git remote get-url origin)" --watch`). A red check is yours to fix on the same branch.
-- Merging is the user's word, every time: they merge it (from GitHub), or
-  tell you to (`gh pr merge <N> --repo "$(git remote get-url origin)"` with the repo's usual way).
-  Once it's merged, point the live link back (`bin/dots dev live main`) if it was on the worktree,
-  and fast-forward the main checkout only if it is clean and on `main` (`git -C ~/dots-hyprland pull
-  --ff-only`, then `submodule update --init --recursive`, as a pull doesn't fetch a submodule it
-  brings); otherwise leave it to the user.
+- Worktrees go in `~/dots-hyprland.worktrees/<topic>`, unless your app makes its own. A new one has an empty submodule
+  (end-4's shapes); `python3 tests/run.py` sets it up on its first run, recursively.
+- `gh` picks end-4's repo here by itself (it's `upstream`), so give every `gh` command that takes it
+  `--repo "$(git remote get-url origin)"`. Never open a pull request on end-4's repo.
+- After a merge, fast-forward the main checkout only if it is clean and on `main`: `git -C ~/dots-hyprland pull
+  --ff-only`, then `git -C ~/dots-hyprland submodule update --init --recursive`, as a pull doesn't fetch a submodule it
+  brings. The running shell reads that checkout and reloads, so never with the screen locked.
 - The README's video isn't recorded again for each change. The "README video:" lines say what it lacks, since its last
   recording: `gh pr list --repo "$(git remote get-url origin)" --state merged --limit 200 --search "merged:>YYYY-MM-DD"
   --json number,title,body --jq '.[] | "\(.number) \(.title): " + (.body | scan("(?i)README video\\W*:[^\n]*"))'`. When a few have
-  gathered, or a new module has nothing in it, offer the user to record it (the `readme-video` skill).
-
-### Trying a worktree's change in the running shell
-
-There is one running shell, so only one task's change is live at a time: see "Trying a change in
-the running shell" above. Ask first, link the worktree, and point it back once the user has
-checked it.
+  gathered, or a new module has nothing in it, offer the user to record it (docs/cli.md says how).
 
 ### Removing a worktree
 
-Only when the user asks, and once its branch is merged. Plain `git worktree remove` refuses any
-worktree whose submodules are set up, which is every one the tests ran in (`tests/run.py`
-fetches them), even with nothing changed. `--force` gets past that, but it also skips the check
-for uncommitted work, so make that check yourself first. Both of these must print nothing:
+Remove it once its pull request is merged and nothing in it is unsaved. If the running shell is on it, run `bin/dots dev
+live main` first (see "Trying a change in the running shell").
+
+Plain `git worktree remove` refuses any worktree whose submodules are set up, which is every one the tests ran in, even
+with nothing changed. `--force` gets past that, but it also skips the check for unsaved work, so make it yourself first,
+from the main checkout:
 
 ```sh
-git -C <worktree> status --porcelain --ignore-submodules=none
-git -C <worktree> submodule foreach --quiet --recursive 'git status --porcelain'
+gh pr view <N> --repo "$(git remote get-url origin)" --json state,headRefOid
+git -C <worktree> rev-parse HEAD <branch>
+git -C <worktree> status --porcelain --untracked-files=all --ignore-submodules=none
+git -C <worktree> submodule foreach --quiet --recursive 'git status --porcelain --untracked-files=all'
 ```
 
-Then remove it and its branch:
+The first must say `MERGED`, with the same commit that both lines of the second give: another one means commits the pull
+request never had. The last two must print nothing. If any of them fails or says something else, stop and tell the user
+what is left. Otherwise:
 
 ```sh
 git worktree remove --force <worktree>
-git branch -d <branch>
+git branch -D <branch>
+git fetch --prune origin
 ```
 
-If either check prints anything, stop and tell the user what is left rather than forcing.
-
-The branch on GitHub is deleted when its pull request merges (the repo's `delete_branch_on_merge`), so there is nothing to delete there: after removing the local branch, `git fetch --prune origin` drops the stale ref. Don't offer to delete remote branches.
-
-### Worktrees an app made
-
-Whatever app made the worktree, it must be off `main` (see above). Before a live
-worktree goes, run `bin/dots dev live main` (see "Trying a change in the running shell").
-
-### Other agents and review
-
-Most tasks here are one connected area (the shell's QML, its services, the bar and sidebars), so do the
-work yourself. Hand implementation to another agent only for pieces that touch different files,
-each in a worktree set up as above, and do the live check and the wrap-up yourself.
-
-Before you finish, have the change reviewed by something that didn't write it, given only the task
-as the user stated it and `git diff main...`, not your reasoning. Fix what holds up, and
-tell the user what it found, and what you left and why. If your brief says the agent that started
-you does the review, test and commit instead, then stop before you push and report that the review
-is still to come; open the pull request once that agent or the user says to go on.
+`-D`, as git can't tell that a squashed branch was merged. GitHub deletes its own copy of the branch at the merge.
