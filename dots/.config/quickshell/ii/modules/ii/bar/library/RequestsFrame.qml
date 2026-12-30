@@ -9,12 +9,18 @@ import QtQuick.Layouts
 
 // A tab's Requests page, whatever is asked for in it (Watch's RequestsPage, Read's ReadRequestsPage, Music's
 // MusicRequestsPage): its back heading, a field that asks on Enter, then one list of groups by how each stands
-// (GroupedList), with what the page puts over them. Made as it opens and let go once it has slid away.
+// (GroupedList), with what the page puts over them. Made while its tab shows, over the frames after it (`ahead`), as making it on
+// the tap took the slide's first frames; back at its start once it has slid away, and let go with the tab.
 Item {
     id: root
     property bool open: false
+    property bool ahead: false // Its tab shows
+    property bool warm: false // And has slid in: the frames after are free to make this in
+    readonly property bool showing: root.open || root.visible // Till it has slid away
+    readonly property bool made: root.showing || root.warm
     property bool asks: true // The field shows
-    property real margin: Appearance.sizes.panelPageMargin // 0 in a tab whose own column has it
+    property real margin: Appearance.sizes.panelPageMargin
+    property real marginBelow: root.margin // 0 with something under the page
     property string placeholder
     property var groups: [] // GroupedList's
     property Component delegate // A GroupedRow
@@ -23,14 +29,29 @@ Item {
     readonly property Item focusStop: loader.item?.focusStop ?? null // Where the keys land as it opens
     signal back()
     signal asked(string words)
+    signal gone() // It has slid away: what was unfolded in it goes
     // Escape's first press clears what is asked for, its next leaves
     function clear() {
         return loader.item?.clear() ?? false;
     }
+    function rest() {
+        if (root.showing)
+            return;
+        loader.item?.toStart();
+        root.gone();
+    }
+    onShowingChanged: root.rest()
+    onAheadChanged: if (!root.ahead) root.warm = false
+    Timer {
+        running: root.ahead && !root.warm
+        interval: 2 * Tokens.motion.move.duration
+        onTriggered: root.warm = true
+    }
     Loader {
         id: loader
         anchors.fill: parent
-        active: root.open || root.visible
+        active: root.made
+        asynchronous: !root.open // Opened before it's made, the rest of it is made at once
         sourceComponent: page
     }
 
@@ -44,6 +65,10 @@ Item {
                 const typed = askField.text.length > 0;
                 askField.text = "";
                 return typed;
+            }
+            function toStart() {
+                column.clear();
+                list.positionViewAtBeginning();
             }
             spacing: 0
 
@@ -73,7 +98,7 @@ Item {
                 Layout.leftMargin: root.margin
                 Layout.rightMargin: root.margin
                 Layout.topMargin: askField.visible ? Appearance.sizes.panelBlockSpacing : 0
-                bottomMargin: root.margin
+                bottomMargin: root.marginBelow
                 groups: root.groups
                 delegate: root.delegate
                 header: Item {

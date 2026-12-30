@@ -224,6 +224,7 @@ TAB = WALK + '''
             item = item.parent;
         return item?.objectName ?? "";
     }
+    function still() { return !harness.here("musicPages").sliding; } // No page slides
     property bool told: true
     function tell(path) { // The stand-in, then what it says now
         harness.told = false;
@@ -320,7 +321,7 @@ PRESSES = TAB + '''
             content.pageTrail.back();
         }],
         [() => harness.here("requestsPage") === null, () => harness.here("requestsRow").tapped()],
-        [() => harness.line("Nobody shares them yet"), () => {
+        [() => harness.still() && harness.line("Nobody shares them yet"), () => {
             harness.say("folded again", [harness.song("nobody") === null, harness.place()]);
             harness.line("Nobody shares them yet").tapped();
         }],
@@ -648,27 +649,27 @@ class MusicRequestsUndoTest(MusicRequestsShell):
 
 WAYS = TAB + '''
     readonly property var steps: opening.concat([
-        [() => harness.followed("Morning"), () => {
+        [() => harness.still() && harness.followed("Morning"), () => {
             harness.say("in", harness.place());
             harness.followed("Morning").tapped();
         }],
-        [() => harness.here("playlistName"), () => {
+        [() => harness.still() && harness.here("playlistName"), () => {
             harness.say("a playlist", [harness.place(), harness.here("playlistName").text]);
             content.pageTrail.back();
         }],
-        [() => harness.here("requestsPage"), () => {
+        [() => harness.still() && harness.here("requestsPage"), () => {
             harness.say("back to the page", harness.place());
             content.pageTrail.back();
         }],
-        [() => harness.here("requestsPage") === null, () => {
+        [() => harness.still() && harness.here("requestsPage") === null, () => {
             harness.say("back to the tab", harness.place());
             content.pageTrail.forward();
         }],
-        [() => harness.here("requestsPage"), () => {
+        [() => harness.still() && harness.here("requestsPage"), () => {
             harness.say("forward", harness.place());
             harness.all("smart")[0].tapped();
         }],
-        [() => harness.here("playlistName"), () => {
+        [() => harness.still() && harness.here("playlistName"), () => {
             harness.say("one that fills itself", harness.here("playlistName").text);
             GlobalStates.sidebarLeftOpen = false;
         }],
@@ -676,13 +677,13 @@ WAYS = TAB + '''
         [() => harness.waited > 3, () => {
             Music.closePlaylist();
         }],
-        [() => harness.here("requestsRow"), () => {
+        [() => harness.still() && harness.here("requestsRow"), () => {
             harness.say("opens on the tab's own lists", harness.place());
             KeyNav.focus(harness.here("requestsRow").plate);
             keys.keyClick(Qt.Key_Return);
             harness.say("keys in", [harness.place(), harness.focused()]);
         }],
-        [() => harness.followed("Morning"), () => {
+        [() => harness.still() && harness.followed("Morning"), () => {
             KeyNav.focus(harness.followed("Morning").plate);
             keys.keyClick(Qt.Key_Return);
             harness.say("keys into a playlist", harness.place());

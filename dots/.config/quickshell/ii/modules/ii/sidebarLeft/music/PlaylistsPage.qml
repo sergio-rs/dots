@@ -25,7 +25,18 @@ import QtQuick.Layouts
 // says how it goes); one downloaded to the folder says whether that is up to date.
 ColumnLayout {
     id: root
-    readonly property var playlist: Music.playlist
+    // The one open (Music.playlist). Closed, it stays while this page slides away from it (`stays`, the tab's), until follow()
+    property var playlist: null
+    property var stays: () => false
+    function follow() {
+        if (Music.playlist !== null || !root.stays())
+            root.playlist = Music.playlist;
+    }
+    Connections {
+        target: Music
+        function onPlaylistChanged() { root.follow(); }
+    }
+    Component.onCompleted: root.follow()
     property bool editing: false
     property bool naming: false // The new playlist's name field
     property list<string> namingSongs: [] // What the new playlist starts with (a song's menu, "New playlist…")
@@ -188,7 +199,7 @@ ColumnLayout {
         id: playlistStep
         page: root
         shown: root.visible && Music.section === "playlists" // Not while it fades out for another section
-        open: root.playlist !== null
+        open: Music.playlist !== null
         place: root.playlist?.id
         back: () => Music.closePlaylist()
         reopen: id => root.listedById[id] || Music.playlists.some(playlist => playlist.id === id) ? Music.openPlaylist(id) : false

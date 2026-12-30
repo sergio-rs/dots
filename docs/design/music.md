@@ -123,7 +123,8 @@ The player, the music card and the Music tab. The rules every surface shares are
   lines, the back arrow and a search leaving it); the look by eye*
 - **What is asked of the music's requests service is a page of the tab, as Read's and Watch's (`RequestsFrame`, the three
   pages' shared parts), behind one row over the playlists that says how many songs and links need a look and how
-  many songs are on the way. The page's own field takes the search's place: it asks for a playlist's link, and the row
+  many songs are on the way. It comes in on the shared axis over the whole of the tab but the player, as the other two's do, and a playlist or
+  Up next opened from it comes over it the same way, with back to it. The page's own field asks for a playlist's link, and the row
   under it says what Enter will do before it is pressed: follow that playlist, or look for the words in Soulbeet, in the
   browser. With no Soulbeet set, words do nothing and the row says what to paste. Then Needs a look, only while something does: the songs that
   arrived wrong or couldn't be filed and the links refused, which are nowhere else, its count the outside row's. A link has one row, the last that came of it, and a refused one has a ✕ that
@@ -135,7 +136,7 @@ The player, the music card and the Music tab. The rules every surface shares are
   Why: the row outside said that two needed a look, and they were the last thing on the page. The service lists its last refusals
   and can't drop one, so without the ✕ something would always need a look. A playlist was followed from another app, and nothing said which of its songs never arrived; a list of 230
   songs that all say the same hides the five that don't. *checked: tests/test_music_requests_qml.py (each state's and
-  code's words, the order, the field with and without Soulbeet, the ways in, back and by keyboard, 235 songs); the look by
+  code's words, the order, the field with and without Soulbeet, the ways in, back and by keyboard, 235 songs), tests/test_requests_motion_qml.py (what slides, which way); the look by
   eye*
 - **A playlist followed says In step only when the last check went well, none of its songs is coming and none is
   missing; those are one row under it that unfolds. Its tap opens the tab's own page of it, and the way back is the
