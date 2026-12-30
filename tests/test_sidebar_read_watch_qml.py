@@ -90,6 +90,8 @@ ShellRoot {
             Library.calendar = {state: "ok", error: "", items: [{title: "La bola negra", subtitle: "Film", date: "2026-12-02T00:00:00Z", source: "radarr"}]};
             Library.requests = {state: "ok", error: "", items: [{id: 4, title: "Frieren", subtitle: "Pending", status: "pending", year: "2023", kind: "tv"},
                                                               {id: 5, title: "Night Train", subtitle: "Available", status: "available", year: "1977", kind: "movie"}]};
+            WatchRequests.load.succeed(true);
+            WatchRequests.items = [FixtureRequests.item({request: 4, title: "Frieren", state: "pending"}), FixtureRequests.item({request: 6, title: "Low Water", state: "missing"})];
             LeftSidebar.open("read");
             step.start();
         }
@@ -406,8 +408,9 @@ class SidebarReadWatchTest(ShellHarnessTest):
     def test_watch_shows_what_waits_then_the_rest(self):
         watch = self.values['watch']
         for text in ('Waiting for you', 'Frieren', 'Approve', 'Decline', 'Continue watching', 'Mindhunter', 'Next up',
-                     'This week', 'La bola negra', 'Requests', 'Night Train'):
+                     'This week', 'La bola negra', 'Requests', '1 not here yet · 1 waiting for you'):
             self.assertIn(text, watch)
+        self.assertNotIn('Night Train', watch, 'one answered is on the requests\' own page')
         self.assertLess(watch.index('Waiting for you'), watch.index('Continue watching'), 'what waits for a yes first')
         self.assertNotIn('Recently added', watch, 'an empty shelf hides')
         self.assertEqual(self.values['next up shelf'], ['Arcane'])

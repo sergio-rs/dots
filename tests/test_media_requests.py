@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""How each film and series asked for stands, scripts/homeserver/media_requests.py, against a fake Seerr, Sonarr, Radarr and
+Jellyfin and a fake keyring: a request in every state, judged by its own seasons; what is missing with no request; a
+request's steps and episodes; a search, its end and its failures; each server down; that list and page only read; and that
+no key leaves it. Nothing reaches the real servers, keyring or desktop.
+
+Run with: python3 tests/run.py media_requests
+"""
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from bar_fakes import JsonServer, install_secret_tool
+from shell_harness import SOURCE
+
+SCRIPT = SOURCE / 'scripts/homeserver/media_requests.py'
+KEYS = {app: f'{app}-test-key' for app in ('sonarr', 'radarr', 'seerr', 'jellyfin')}
+NOW = datetime.now(timezone.utc)
+
+
+def at(**offset):
+    return (NOW + timedelta(**offset)).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+LOOKED = at(hours=-2)
+
+
+def episode(series, season, number, state):
+    """An episode here, missing, not aired, with no date or not monitored."""
+    return {'id': series * 10000 + season * 100 + number, 'seriesId': series, 'seasonNumber': season, 'episodeNumber': number, 'title': f'Part {number}',
+            'hasFile': state == 'here', 'monitored': state != 'unmonitored',
+            **({'episodeFile': {'quality': {'quality': {'name': 'WEBDL-1080p', 'resolution': 1080}}, 'languages': [{'name': 'Spanish'}]}} if state == 'here' else {}),
+            **({} if state == 'undated' else {'airDateUtc': at(days=7 * number if state == 'unaired' else -30)}),
+            **({'lastSearchTime': LOOKED} if state == 'missing' else {})}
+
+
+def series(id, title, monitored=True, **seasons):
+    """A series and its episodes, `s1='here here missing'`: its figures as Sonarr counts them, where only what is monitored
+    and has aired, or is here, is in episodeCount."""
+    listed = [episode(id, int(name[1:]), number + 1, state) for name, states in seasons.items() for number, state in enumerate(states.split())]
+    figures = []
+    for name in seasons:
+        own = [one for one in listed if one['seasonNumber'] == int(name[1:])]
+        here = [one for one in own if one['hasFile']]
+        due = [one for one in own if one['hasFile'] or one['monitored'] and one.get('airDateUtc', at(days=1)) < at()]
+        figures.append({'seasonNumber': int(name[1:]), 'monitored': True, 'statistics': {'episodeFileCount': len(here), 'episodeCount': len(due), 'totalEpisodeCount': len(own)}})
+    return {'id': id, 'title': title, 'year': 2000 + id, 'tvdbId': id + 500, 'tmdbId': id + 900, 'monitored': monitored, 'added': at(days=-9), 'seasons': figures, 'images': []}, listed
+
+
+def film(id, title, **fields):
+    return {'id': id, 'title': title, 'year': 1990 + id, 'tmdbId': id, 'monitored': True, 'hasFile': False, 'isAvailable': True, 'added': at(days=-9), 'images': [], **fields}
+
+
+def asked(id, kind, media, status=2, seasons=(), **fields):
+    owner = {'id': 1, 'displayName': 'Owner', 'permissions': 2}
+    return {'id': id, 'type': kind, 'status': status, 'createdAt': at(days=-id), 'updatedAt': at(days=-id, minutes=5), 'requestedBy': owner, 'modifiedBy': owner,
+            'media': {'mediaType': kind, 'tmdbId': media, 'tvdbId': media - 400 if kind == 'tv' else None, 'status': 4}, 'seasons': [{'seasonNumber': n} for n in seasons], **fields}
+
+
+SERIES = [series(1, 'Whole', s1='here here', s2='here', s3='unmonitored unmonitored'),
+          series(2, 'Partly in', s1='here missing missing unaired'),
+          series(3, 'Same Name', s1='missing missing'),
+          series(4, 'Same Name', s1='here here'),
+          series(5, 'Airing', s1='here unaired unaired', s0='missing'),
+          series(6, 'Not followed', s1='unmonitored unmonitored'),
+          series(7, 'Rest not followed', s1='here unmonitored'),
+          series(8, 'Nobody asked', s1='here missing', s2='missing'),
+          series(9, 'Coming down', s1='here missing missing')]
+FILMS = [film(1, 'In', hasFile=True, movieFile={'dateAdded': at(days=-1), 'quality': {'quality': {'name': 'Bluray-1080p', 'resolution': 1080}}, 'languages': [{'name': 'English'}]}),
+         film(2, 'Nowhere', lastSearchTime=LOOKED), film(3, 'Digital soon', isAvailable=False, digitalRelease=at(days=9)),
+         film(4, 'No date', isAvailable=False), film(5, 'Failed'), film(6, 'Stuck'), film(7, 'Not followed film', monitored=False),
+         film(8, 'Nobody asked film', lastSearchTime=LOOKED), film(9, 'Cinemas', isAvailable=False, releaseDate=at(days=40)), film(10, 'Tried again')]
+REQUESTS = [asked(1, 'tv', 901, 5, (1, 2)), asked(2, 'tv', 902, 2, (1,)), asked(3, 'tv', 903, 2, (1,)), asked(4, 'tv', 904, 5, (1,)), asked(5, 'tv', 905, 2, (1,)),
+            asked(6, 'tv', 906, 2, (1,)), asked(7, 'tv', 907, 2, (1,)), asked(8, 'movie', 1, 5), asked(9, 'movie', 2), asked(10, 'movie', 3), asked(11, 'movie', 4),
+            asked(12, 'movie', 5), asked(13, 'movie', 6), asked(14, 'movie', 7), asked(15, 'movie', 77), asked(16, 'movie', 78, 1, modifiedBy=None), asked(17, 'movie', 79, 3),
+            asked(18, 'movie', 80, 4), asked(19, 'tv', 909, 2, (1,)), asked(20, 'tv', 905, 2, (0,)), asked(21, 'movie', 9)]
+SIZE = 4_000_000_000
+QUEUES = {'sonarr': [{'id': 1, 'seriesId': 9, 'seasonNumber': 1, 'episodeId': 90102, 'downloadId': 'pack', 'size': SIZE, 'sizeleft': SIZE / 4, 'timeleft': '00:04:00',
+                      'status': 'downloading', 'trackedDownloadState': 'downloading', 'trackedDownloadStatus': 'ok'},
+                     {'id': 2, 'seriesId': 9, 'seasonNumber': 1, 'episodeId': 90103, 'downloadId': 'pack', 'size': SIZE, 'sizeleft': SIZE / 4, 'timeleft': '00:04:00',
+                      'status': 'downloading', 'trackedDownloadState': 'downloading', 'trackedDownloadStatus': 'ok'}],
+          'radarr': [{'id': 3, 'movieId': 5, 'downloadId': 'a', 'size': SIZE, 'sizeleft': SIZE, 'status': 'failed', 'trackedDownloadState': 'failed', 'errorMessage': 'The archive is broken'},
+                     {'id': 4, 'movieId': 6, 'downloadId': 'b', 'size': SIZE, 'sizeleft': 0, 'status': 'completed', 'trackedDownloadState': 'importPending', 'trackedDownloadStatus': 'warning',
+                      'statusMessages': [{'title': 'x', 'messages': ['No files found']}]}]}
+
+
+def past(kind, episode=None, download='d1', when=None, **fields):
+    data = {key: fields.pop(key) for key in ('size', 'message', 'reason') if key in fields}
+    return {'id': hash((kind, episode, download)) % 10**9, 'eventType': kind, 'date': when or at(days=-1), 'downloadId': download, 'episodeId': episode, 'data': data,
+            'quality': {'quality': {'name': 'WEBDL-1080p', 'resolution': 1080}}, 'languages': [{'name': 'Spanish'}, {'name': 'English'}], **fields}
+
+
+EVENTS = {1: 'grabbed', 3: 'downloadFolderImported', 4: 'downloadFailed', 5: 'episodeFileDeleted', 6: 'movieFileDeleted'}
+HISTORY = {('series', '2'): [past('grabbed', 20101, 'one', at(days=-2), size='1500000000'), past('downloadFolderImported', 20101, 'one', at(days=-2, minutes=2), size='1400000000'),
+                             past('downloadFailed', 20102, 'two', at(days=-1), message='No such file'), past('grabbed', 99999, 'other', at(days=-3))],
+           ('movie', '1'): [past('grabbed', None, 'm', at(days=-1)), past('downloadFolderImported', None, 'm', at(days=-1, minutes=1), size='9000000000')]}
+
+
+class Arr:
+    def __init__(self, kind):
+        self.kind, self.status, self.commands, self.command_status, self.refuse = kind, 200, [], 'completed', False
+
+    def __call__(self, method, path, headers, body):
+        if headers.get('X-Api-Key') != KEYS[self.kind]:
+            return 401, {}
+        if self.status != 200:
+            return self.status, {}
+        parts = urlsplit(path)
+        query = {key: values[0] for key, values in parse_qs(parts.query).items()}
+        where = parts.path.removeprefix('/api/v3/').split('/')
+        if where == ['command'] and method == 'POST':
+            if self.refuse:
+                return 500, {}
+            self.commands.append(json.loads(body))
+            return 201, {'id': len(self.commands), 'status': 'queued'}
+        if where[0] == 'command':
+            return 200, {'id': int(where[1]), 'status': self.command_status, 'message': 'Search gave up' if self.command_status == 'failed' else ''}
+        if where[0] == 'queue':
+            return 200, {'records': QUEUES[self.kind]}
+        if where[0] == 'history':
+            key = query.get('seriesId') or query.get('movieId')
+            return 200, [record for record in HISTORY.get((where[1], key), []) if record['eventType'] == EVENTS[int(query['eventType'])]]
+        if where[0] == 'episode':
+            listed = next(listed for one, listed in SERIES if one['id'] == int(query['seriesId']))
+            return 200, [one for one in listed if query.get('seasonNumber') in (None, str(one['seasonNumber']))]
+        found = [one for one, _ in SERIES] if where[0] == 'series' else FILMS
+        if len(where) == 1:
+            return 200, found
+        one = next((one for one in found if one['id'] == int(where[1])), None)
+        return (200, one) if one else (404, {})
+
+
+class Seerr:
+    status = 200
+
+    def __call__(self, method, path, headers, body):
+        if headers.get('X-Api-Key') != KEYS['seerr'] or self.status != 200:
+            return self.status if self.status != 200 else 401, {}
+        where = urlsplit(path).path.removeprefix('/api/v1/').split('/')
+        if where == ['request']:
+            return 200, {'results': REQUESTS}
+        if where[0] == 'request':
+            one = next((one for one in REQUESTS if one['id'] == int(where[1])), None)
+            return (200, one) if one else (404, {})
+        return 200, {'title': f'Only Seerr knows {where[1]}', 'releaseDate': '2031-01-02'}
+
+
+def jellyfin(method, path, headers, body):
+    parts = urlsplit(path)
+    if parts.path == '/Users':
+        return 200, [{'Id': 'me', 'Policy': {'IsAdministrator': True}}]
+    if parts.path == '/Items':
+        return 200, {'Items': [{'Id': 'other', 'ProviderIds': {'Tmdb': '1'}}, {'Id': 'jf-2', 'ProviderIds': {'Tmdb': '902'}}, {'Id': 'jf-film', 'ProviderIds': {'Tmdb': '1'}}]}
+    if parts.path == '/Shows/jf-2/Episodes':
+        return 200, {'Items': [{'Id': 'jf-2-1', 'ParentIndexNumber': 1, 'IndexNumber': 1, 'DateCreated': at(days=-2), 'UserData': {'Played': False}, 'ServerId': 'home'},
+                               {'Id': 'jf-2-9', 'ParentIndexNumber': 3, 'IndexNumber': 1, 'DateCreated': at(days=-5)}]}
+    return (200, {'Id': parts.path.split('/')[-1], 'DateCreated': at(days=-1), 'ServerId': 'home'}) if parts.path.startswith('/Items/') else (404, {})
+
+
+class MediaRequestsTest(unittest.TestCase):
+    maxDiff = None
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix='media-requests-')
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        install_secret_tool(self.home / 'bin', self.home / 'secrets')
+        for app, key in KEYS.items():
+            (self.home / 'secrets' / app).write_text(key)
+        self.fakes = {'sonarr': Arr('sonarr'), 'radarr': Arr('radarr'), 'seerr': Seerr(), 'jellyfin': jellyfin}
+        self.servers = {app: JsonServer(fake) for app, fake in self.fakes.items()}
+        for server in self.servers.values():
+            self.addCleanup(server.close)
+        self.urls = [self.servers[app].url for app in ('sonarr', 'radarr', 'seerr')]
+
+    def run_script(self, *args):
+        env = dict(os.environ, PATH=f'{self.home / "bin"}:{os.environ["PATH"]}', XDG_CACHE_HOME=str(self.home / 'cache'))
+        result = subprocess.run(['python3', str(SCRIPT), *args], capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for key in KEYS.values():
+            self.assertNotIn(key, result.stdout + result.stderr)
+        return [json.loads(line) for line in result.stdout.splitlines()]
+
+    def list(self, urls=None):
+        answer = self.run_script('list', *(urls or self.urls))[0]
+        self.assertEqual(answer['state'], 'ok', answer)
+        return {item['key']: item for item in answer['items']}, answer['sources']
+
+    def page(self, key, jellyfin=None):
+        item = self.list()[0][key]
+        return self.run_script('page', *self.urls, self.servers['jellyfin'].url if jellyfin is None else jellyfin, json.dumps(item))[0]
+
+    def writes(self):
+        return [(method, path) for server in self.servers.values() for method, path, _, _ in server.requests if method != 'GET']
+
+    def test_each_request_stands_by_its_own_seasons(self):
+        items, sources = self.list()
+        self.assertEqual({key: item['state'] for key, item in items.items()}, {
+            'request:1': 'complete', 'request:2': 'missing', 'request:3': 'missing', 'request:4': 'complete', 'request:5': 'airing', 'request:6': 'unmonitored',
+            'request:7': 'partial', 'request:8': 'complete', 'request:9': 'missing', 'request:10': 'unaired', 'request:11': 'unaired', 'request:12': 'failed',
+            'request:13': 'stuck', 'request:14': 'unmonitored', 'request:15': 'gone', 'request:16': 'pending', 'request:17': 'declined', 'request:18': 'unsent',
+            'request:19': 'downloading', 'request:20': 'missing', 'request:21': 'unaired', 'series:8': 'missing', 'film:8': 'missing', 'film:10': 'missing'})
+        self.assertEqual({source['state'] for source in sources.values()}, {'ok'})
+        self.assertEqual(self.writes(), [], 'it only reads')
+        counts = lambda key: [items[key][field] for field in ('total', 'here', 'missing', 'unaired', 'unmonitored', 'coming')]
+        self.assertEqual(counts('request:1'), [3, 3, 0, 0, 0, 0], 'the season nobody asked for has no say')
+        self.assertEqual(counts('request:2'), [4, 1, 2, 1, 0, 0])
+        self.assertEqual(items['request:2']['looked'], LOOKED)
+        self.assertEqual(counts('request:6'), [2, 0, 0, 0, 2, 0], 'a season with nothing monitored in it misses nothing')
+        self.assertEqual(counts('request:20'), [1, 0, 1, 0, 0, 0], 'the specials, asked for by themselves')
+        self.assertEqual(items['request:5']['next'], at(days=14))
+
+    def test_two_series_of_one_name_are_told_by_their_ids(self):
+        items, _ = self.list()
+        self.assertEqual([[items[key][field] for field in ('title', 'year', 'arrId', 'here')] for key in ('request:3', 'request:4')],
+                         [['Same Name', '2003', 3, 0], ['Same Name', '2004', 4, 2]])
+
+    def test_what_a_film_waits_for(self):
+        items, _ = self.list()
+        self.assertEqual([[items[f'request:{id}'][field] for field in ('next', 'nextHow')] for id in (10, 11, 21)],
+                         [[at(days=9), 'digital'], ['', ''], [at(days=40), 'expected']])
+        self.assertEqual([items['request:12']['download'], items['request:13']['download']['error']],
+                         [{'progress': 0.0, 'state': 'failed', 'eta': None, 'error': 'The archive is broken'}, 'No files found'])
+        self.assertEqual([items['request:16'][field] for field in ('title', 'year', 'arrId', 'cover')], ['Only Seerr knows 78', '2031', None, ''],
+                         'one no server has yet: its name from Seerr, and no cover')
+
+    def test_a_pack_is_one_download(self):
+        item = self.list()[0]['request:19']
+        self.assertEqual([item['download']['progress'], item['download']['eta'], item['coming'], item['missing']], [0.75, 240, 2, 0])
+
+    def test_what_nobody_asked_for_is_there_by_series(self):
+        items, _ = self.list()
+        self.assertEqual([items['series:8'][field] for field in ('request', 'seasons', 'missing', 'looked')], [None, [1, 2], 2, LOOKED])
+        self.assertNotIn('series:2', items, 'a request names it already')
+        self.assertEqual(items['film:8']['looked'], LOOKED)
+
+    def test_a_server_down_empties_its_own_part(self):
+        self.fakes['sonarr'].status = 503
+        items, sources = self.list()
+        self.assertEqual([sources[app]['state'] for app in ('seerr', 'sonarr', 'radarr')], ['ok', 'unreachable', 'ok'])
+        self.assertEqual([items['request:1']['state'], items['request:2']['state'], items['request:9']['state']], ['complete', 'unknown', 'missing'],
+                         'Seerr says itself that one is whole')
+        self.fakes['sonarr'].status, self.fakes['seerr'].status = 200, 503
+        items, sources = self.list()
+        self.assertEqual(sources['seerr']['state'], 'unreachable')
+        self.assertTrue(all(item['request'] is None for item in items.values()))
+        self.assertIn('film:2', items, "what the others miss still shows")
+        items, sources = self.list([self.urls[0], '', self.urls[2]])
+        self.assertEqual(sources['radarr'], {'state': 'not_configured', 'error': 'no Radarr URL'})
+
+    def test_with_none_of_them_it_says_why(self):
+        for app in ('sonarr', 'radarr', 'seerr'):
+            self.fakes[app].status = 401
+        answer = self.run_script('list', *self.urls)[0]
+        self.assertEqual([answer['state'], sorted(answer['sources'])], ['rejected', ['radarr', 'seerr', 'sonarr']])
+
+    def test_a_series_page_tells_its_steps_and_episodes(self):
+        page = self.page('request:2')
+        self.assertEqual([(step['kind'], step['at']) for step in page['steps']], [
+            ('asked', at(days=-2)), ('approved', at(days=-2)), ('found', at(days=-2)), ('arrived', at(days=-2, minutes=2)), ('failed', at(days=-1)), ('watchable', at(days=-2))])
+        self.assertEqual([page['steps'][0]['by'], page['steps'][0]['you'], page['steps'][1]['itself']], ['Owner', True, True])
+        found, arrived, failed, watchable = page['steps'][2:]
+        self.assertEqual([found['quality'], found['languages'], found['size'], found['episodes']], [['1080p'], ['Spanish', 'English'], 1500000000, [[1, 1]]])
+        self.assertEqual([arrived['size'], failed['why'], failed['episodes'], watchable['count']], [1400000000, 'No such file', [[1, 2]], 1])
+        self.assertEqual([(row['number'], row['state'], row['jellyfinId']) for row in page['episodes']],
+                         [(1, 'here', 'jf-2-1'), (2, 'missing', ''), (3, 'missing', ''), (4, 'unaired', '')])
+        self.assertEqual([page['episodes'][0]['quality'], page['episodes'][1]['looked']], ['1080p', LOOKED])
+        self.assertEqual([page['play']['itemId'], page['item']['state']], ['jf-2-1', 'missing'])
+        self.assertEqual(self.writes(), [])
+
+    def test_a_film_page(self):
+        page = self.page('request:8')
+        self.assertEqual([step['kind'] for step in page['steps']], ['asked', 'approved', 'found', 'arrived', 'watchable'])
+        self.assertEqual([page['steps'][1]['at'], page['episodes'], page['play']['title'], page['item']['quality']], [at(days=-8), [], 'In', '1080p'])
+        self.assertEqual([step['kind'] for step in self.page('film:8')['steps']], ['added'], 'one nobody asked for')
+
+    def test_the_pages_of_what_went_no_further(self):
+        self.assertEqual([[step['kind'] for step in self.page(key)['steps']] for key in ('request:16', 'request:17', 'request:18')],
+                         [['asked'], ['asked', 'declined'], ['asked', 'approved', 'unsent']])
+        item = dict(self.list()[0]['request:16'], request=999, key='request:999')
+        page = self.run_script('page', *self.urls, '', json.dumps(item))[0]
+        self.assertEqual([page['item']['state'], page['steps']], ['gone', []], 'deleted from Seerr while its page was open')
+        item = dict(self.list()[0]['request:9'], arrId=404)
+        self.assertEqual(self.run_script('page', *self.urls, '', json.dumps(item))[0]['item']['state'], 'gone', 'and from Radarr')
+
+    def test_a_page_with_a_server_down_has_the_rest(self):
+        page = self.page('request:2', jellyfin='http://127.0.0.1:9')
+        self.assertEqual([page['sources']['jellyfin']['state'], page['play'], len(page['episodes'])], ['unreachable', None, 4])
+        item = self.list()[0]['request:2']
+        self.fakes['sonarr'].status = 503
+        page = self.run_script('page', *self.urls, self.servers['jellyfin'].url, json.dumps(item))[0]
+        self.assertEqual([page['sources']['sonarr']['state'], [step['kind'] for step in page['steps']], page['item']['here']],
+                         ['unreachable', ['asked', 'approved', 'watchable'], 1])
+
+    def test_a_search_asks_for_what_is_missing_alone(self):
+        self.assertEqual(self.run_script('look', 'sonarr', self.urls[0], '2', '1'), [{'step': 'looking'}, {'error': '', 'state': 'ok', 'looked': 2}])
+        self.assertEqual(self.run_script('look', 'sonarr', self.urls[0], '3', '1')[1]['looked'], 2)
+        self.run_script('look', 'sonarr', self.urls[0], '2', '1', '20103')
+        self.run_script('look', 'radarr', self.urls[1], '2')
+        self.assertEqual(self.fakes['sonarr'].commands, [{'name': 'EpisodeSearch', 'episodeIds': [20102, 20103]}, {'name': 'SeasonSearch', 'seriesId': 3, 'seasonNumber': 1},
+                                                         {'name': 'EpisodeSearch', 'episodeIds': [20103]}])
+        self.assertEqual(self.fakes['radarr'].commands, [{'name': 'MoviesSearch', 'movieIds': [2]}])
+
+    def test_a_search_with_nothing_missing_asks_nothing(self):
+        self.assertEqual(self.run_script('look', 'sonarr', self.urls[0], '1', '1,2'), [{'error': '', 'state': 'ok', 'looked': 0}])
+        self.assertEqual(self.run_script('look', 'radarr', self.urls[1], '1'), [{'error': '', 'state': 'ok', 'looked': 0}])
+        self.assertEqual(self.writes(), [])
+
+    def test_a_search_that_fails_says_why(self):
+        self.fakes['sonarr'].refuse = True
+        refused = self.run_script('look', 'sonarr', self.urls[0], '2', '1')
+        self.assertEqual([len(refused), refused[0]['state']], [1, 'unreachable'], 'never "looking": the server took nothing')
+        self.fakes['radarr'].command_status = 'failed'
+        self.assertEqual(self.run_script('look', 'radarr', self.urls[1], '2'), [{'step': 'looking'}, {'state': 'failed', 'error': 'Search gave up'}])
+
+
+if __name__ == '__main__':
+    unittest.main()

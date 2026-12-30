@@ -210,7 +210,7 @@ CACHE = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'quic
 COVER_CAP = 300 * 1024 * 1024  # Bytes of covers kept; past it the least recently used go
 ABANDONED = 3600  # Seconds after which a file still half written is one whose run was killed: each is written in one go
 COVER_BATCH = 0.5  # Seconds of covers landing that go to the shell as one line
-KEPT_ANSWERS = ('read', 'shelves', 'watch', 'photos', 'documents')  # Commands whose last good answer is kept for the shell's next start
+KEPT_ANSWERS = ('read', 'shelves', 'watch', 'photos', 'documents', 'requests')  # Commands (the last, media_requests.py's) whose last good answer is kept for the shell's next start
 used = set()  # The covers this run handed out, which pruning leaves
 awaited = {}  # The covers an answer went out without, by id: [fetch, the answer's items that wait for it] (covered, land)
 # Kavita's MangaFormat for the series whose reader is not the image one (src/app/_models/manga-format.ts).
@@ -593,7 +593,9 @@ def requests(base):
             except Failure:
                 details = {}
             date = details.get('releaseDate') or details.get('firstAirDate') or ''
-            status = SEERR_STATUS.get(media.get('status')) or REQUEST_STATUS.get(item.get('status'), 'requested')
+            asked = REQUEST_STATUS.get(item.get('status'), 'requested')
+            # One that waits for a yes does so whatever its series has already: another season's episodes, say
+            status = asked if asked == 'pending' else SEERR_STATUS.get(media.get('status')) or asked
             return {'id': item.get('id'), 'title': details.get('title') or details.get('name') or '', 'subtitle': STATUS_TEXT[status], 'status': status,
                     'year': date[:4], 'kind': kind}
 

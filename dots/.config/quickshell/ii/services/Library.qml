@@ -119,6 +119,7 @@ Singleton {
     property string seerrState: ""
     property bool seerrLoading: false // Its process sets it (onRunningChanged)
     property var seerrFound: []
+    signal requestSent() // An answer to a request, or a new one, has reached Seerr or failed to: what lists them asks again
 
     function refreshWatch() {
         if (Fixture.active || watcher.running)
@@ -358,13 +359,19 @@ Singleton {
         itemFetcher.running = false;
     }
 
-    // A Seerr request: "approve" or "decline".
-    function answerRequest(action, requestId) {
+    // A Seerr request: "approve" or "decline"; undone() if it doesn't go through.
+    function answerRequest(action, requestId, undone) {
         const before = root.requests.items.find(item => item.id === requestId)?.status;
         const mark = status => root.requests = Object.assign({}, root.requests, {items: root.requests.items.map(item => item.id === requestId
             ? Object.assign({}, item, {status: status}) : item)});
         mark(action === "approve" ? "requested" : "declined");
-        root.run(["request", ForkConfig.options.bar.jellyfin.seerrUrl, action, String(requestId)], root.refreshWatch, () => mark(before));
+        root.run(["request", ForkConfig.options.bar.jellyfin.seerrUrl, action, String(requestId)], () => {
+            root.refreshWatch();
+            root.requestSent();
+        }, () => {
+            mark(before);
+            undone?.();
+        });
     }
 
     function searchSeerr(words) {
@@ -372,6 +379,10 @@ Singleton {
         root.seerrState = "";
         root.seerrFound = [];
         seerrSearcher.running = false;
+        if (Fixture.active && words.length > 0) {
+            root.seerrState = "ok";
+            root.seerrFound = FixtureRequests.found(words);
+        }
         if (Fixture.active || words.length === 0)
             return;
         seerrSearcher.command = ["python3", Quickshell.shellPath("scripts/homeserver/library.py"), "seerr-search", ForkConfig.options.bar.jellyfin.seerrUrl, words];
@@ -386,6 +397,7 @@ Singleton {
         root.run(["ask", ForkConfig.options.bar.jellyfin.seerrUrl, kind, String(tmdbId)], () => {
             if (root.watchAsked)
                 root.refreshWatch();
+            root.requestSent();
         }, () => mark("failed"));
     }
 

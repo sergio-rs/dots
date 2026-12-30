@@ -419,6 +419,8 @@ Singleton {
         // A tooltip's text wraps at this width, and is cut at `maximumLines` (StyledToolTipContent).
         property real tooltipMaxWidth: 420
         property real schemeSwatchSize: 20 // A colour style's circle (ColorSchemeSwatch), an icon's slot
+        property real stepMarkSize: 12 // A request's step (StepList), and the line down to the next
+        property real stepLineWidth: 2
         property real rowIconSlot: 20 // Fits the icon for the largest row text (16px → 20px)
         // A segmented row's text after its leading icon, the line a heading over such rows starts on (the to-do's)
         readonly property real groupRowTextInset: groupRowSidePadding + rowIconSlot + groupRowIconGap

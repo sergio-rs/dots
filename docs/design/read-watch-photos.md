@@ -12,6 +12,25 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   item or a search result said nothing about itself. *checked: tests/test_watching_item_qml.py (a cover opens its page, Mark as watched sends the
   menu's write and the page reads again, another season, the requests' page), tests/test_library_fetcher.py (the
   page's read of a film, an episode and a series)*
+- **The films and series asked for are a page of the Watch tab, behind one row that says how many are on the way, not here
+  yet and waiting for a yes; the waiting ones keep Approve and Decline on the tab itself. The page has a field to ask for
+  another (Seerr's search, asked on Enter), then Waiting for you, On the way (approved, downloading, or a series that comes
+  in as it airs), Not here yet (what failed first, and what Sonarr and Radarr miss that nobody asked for), Arrived and
+  Declined, each with its count, in one list that builds only the rows in view (`GroupedList`). A tap on one opens its page
+  (`WatchingRequestPage`, the Watching card's too): how much of it is in, Play once something can be, what happened to it
+  step by step with its times (`StepList`), and the episodes of the seasons asked for. The card stays a glance: its waiting
+  rows open that page in it, and one row says what is on the way or missing and opens the tab's.**
+  Why: Seerr says a series is partly in for seasons nobody asked for, and nothing said what was missing or since when it
+  hadn't been looked for. *checked: tests/test_watch_requests_qml.py (each state's words and place, the steps, the ways in,
+  back and by keyboard, the card), tests/test_media_requests.py (each state from what the servers record); the look by eye*
+- **What a request says is only what Seerr, Sonarr, Radarr and Jellyfin record, judged by the seasons it asked for: a season
+  Sonarr doesn't watch for isn't missing, and none of them says why nobody has a copy, so neither does the shell. Search now
+  asks for all that is missing of it, or one episode's Search for that one: it says Asking until the server took it, then
+  Looking until it has looked, can't be sent twice meanwhile, and says why when it is refused. A server that is down or not
+  set up empties only its own part, with its name and the reason in a row over the list.**
+  Why: a search shown as sent that never was leaves someone waiting for nothing. *checked: tests/test_watch_requests_qml.py
+  (Search now sent once and refused, each server down, a late answer that lands on no other page),
+  tests/test_media_requests.py (what is asked of each server)*
 - **Play, wherever it is (a film's or series' page, one of its episodes, the item's menu, the launcher's row), starts
   the film or episode where it was left, in a window of its own: a Jellyfin player on mpv (jellyfin-mpv-shim), which
   keeps the progress in Jellyfin itself. The two or three seconds that takes show where it was asked, the loading
