@@ -122,13 +122,15 @@ Singleton {
     }
     // The demo's playlists and favourites, as song ids; a write changes them for the session, as Navidrome would. Each
     // changed `ago` days before the demo's clock (apply), and they last saw it (seePlaylists) as it is, never (`news`
-    // "new"), or before its last change with `news` songs fewer (Changed with 0). Set 143's five drafts fold into one row.
+    // "new"), or before its last change with `news` songs fewer (Changed with 0). Set 143's five drafts fold into one row. One with a
+    // `comment` fills itself.
     property var playlists: [{id: "focus", name: "Morning focus", songs: [0, 4, 13, 21, 5], ago: 9},
         {id: "late", name: "Late night techno", songs: [8, 9, 10, 11, 1, 3, 6, 7], ago: 0, news: 3},
         {id: "warmup", name: "Warm-up", songs: [2, 0, 15, 18], ago: 3}, {id: "peak", name: "Peak time", songs: [16, 17, 19, 22, 12, 14], ago: 0, news: "new"},
         {id: "set-143-a", name: "Set 143 A", songs: [2, 6, 10], ago: 6}, {id: "set-143-b", name: "Set 143 B", songs: [3, 7, 11, 15], ago: 5},
         {id: "set-143-c", name: "Set 143 C", songs: [5, 9, 13], ago: 1, news: 0}, {id: "set-143-d", name: "Set 143 D", songs: [1, 20, 23], ago: 4},
-        {id: "set-143-e", name: "Set 143 E", songs: [4, 8, 12, 16], ago: 2}]
+        {id: "set-143-e", name: "Set 143 E", songs: [4, 8, 12, 16], ago: 2},
+        {id: "new", name: "New here", songs: [23, 22, 21, 20], ago: 20, comment: "Added in the last 30 days"}, {id: "apart", name: "In no playlist", songs: [12, 14], ago: 20, comment: "Songs no playlist has"}]
         .map(p => Object.assign({}, p, {songs: p.songs.map(i => `song-${Math.floor(i / 4)}-${i % 4}`)}))
     property var favourites: ["song-0-3", "song-2-1", "song-4-0"]
     property var likedAlbums: ["album-0", "album-3", "album-4"] // Some liked, not all, so Albums' Liked and All differ
@@ -146,7 +148,7 @@ Singleton {
         return found ? {
             id: found.id,
             name: found.name,
-            readonly: false,
+            readonly: found.comment !== undefined,
             cover: root.song(found.songs[0])?.cover ?? "",
             songs: found.songs.map(root.song)
         } : null;
@@ -178,7 +180,7 @@ Singleton {
                 songCount: p.songs.length,
                 cover: root.song(p.songs[0])?.cover ?? "",
                 changed: p.changed ?? "",
-                duration: p.songs.reduce((sum, id) => sum + root.song(id).duration, 0), readonly: false}))});
+                duration: p.songs.reduce((sum, id) => sum + root.song(id).duration, 0), readonly: p.comment !== undefined, smart: p.comment !== undefined, comment: p.comment ?? ""}))});
         case "playlist":
             return root.playlist(args.playlistId) ? ok({playlist: root.playlist(args.playlistId)}) : {state: "rejected", error: "No such playlist"};
         case "search": {
@@ -393,6 +395,11 @@ Singleton {
         DateTime.uptime = worst ? "412d, 23h, 59m" : "2h, 14m";
         Cliphist.entries = empty ? [] : ["3\tgit switch -c feat/garden-sensor", "2\thttps://example.com/recipes/focaccia",
             "1\tMeet at the climbing gym at 18:30"];
+        // The playlists followed and the better copies looked for
+        MusicRequests.presses = {};
+        MusicRequests.returned = {};
+        MusicRequests.answers = FixtureMusicRequests.answer(mode, measuredAt);
+        MusicRequests.load.succeed(true, measuredAt);
         Music.state = empty ? "unreachable" : "ok";
         Music.error = "";
         root.playlists = root.playlists.map(p => p.ago === undefined ? p

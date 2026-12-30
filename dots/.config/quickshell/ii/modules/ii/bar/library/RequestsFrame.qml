@@ -7,13 +7,14 @@ import qs.services
 import QtQuick
 import QtQuick.Layouts
 
-// A tab's Requests page, whatever is asked for in it (Watch's RequestsPage, Read's ReadRequestsPage): its back heading, a
-// field that asks on Enter, then one list of groups by how each stands (GroupedList), with what the page puts over them.
-// Made as it opens and let go once it has slid away.
+// A tab's Requests page, whatever is asked for in it (Watch's RequestsPage, Read's ReadRequestsPage, Music's
+// MusicRequestsPage): its back heading, a field that asks on Enter, then one list of groups by how each stands
+// (GroupedList), with what the page puts over them. Made as it opens and let go once it has slid away.
 Item {
     id: root
     property bool open: false
     property bool asks: true // The field shows
+    property real margin: Appearance.sizes.panelPageMargin // 0 in a tab whose own column has it
     property string placeholder
     property var groups: [] // GroupedList's
     property Component delegate // A GroupedRow
@@ -50,7 +51,7 @@ Item {
                 id: heading
                 objectName: "requestsHeading"
                 Layout.fillWidth: true
-                Layout.margins: Appearance.sizes.panelPageMargin
+                Layout.margins: root.margin
                 Layout.bottomMargin: heading.gapBelow
                 label: Translation.tr("Requests")
                 onBack: root.back()
@@ -59,8 +60,8 @@ Item {
                 id: askField
                 objectName: "askField"
                 visible: root.asks
-                Layout.leftMargin: Appearance.sizes.panelPageMargin
-                Layout.rightMargin: Appearance.sizes.panelPageMargin
+                Layout.leftMargin: root.margin
+                Layout.rightMargin: root.margin
                 placeholderText: root.placeholder
                 onAccepted: if (column.words.length > 0) root.asked(column.words)
             }
@@ -69,10 +70,10 @@ Item {
                 objectName: "requestsList"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.leftMargin: Appearance.sizes.panelPageMargin
-                Layout.rightMargin: Appearance.sizes.panelPageMargin
+                Layout.leftMargin: root.margin
+                Layout.rightMargin: root.margin
                 Layout.topMargin: askField.visible ? Appearance.sizes.panelBlockSpacing : 0
-                bottomMargin: Appearance.sizes.panelPageMargin
+                bottomMargin: root.margin
                 groups: root.groups
                 delegate: root.delegate
                 header: Item {

@@ -12,7 +12,8 @@ was refused) or "unreachable".
     library                          {"songs": [song], "albums": [album], "artists": [artist]}
     search {"words", "from"}         {"words", "songs", "albums", "artists", "more": {"songs", "albums", "artists"}}
     playlists                        {"playlists": [{"id", "name", "songCount", "duration", "readonly", "cover", "changed"
-                                     (ISO)}]}
+                                     (ISO), "smart" (it fills itself: Navidrome says until when what it holds is good,
+                                     "validUntil", of no other), "comment"}]}
     playlist {"playlistId"}          {"playlist": {"id", "name", "readonly", "cover", "duration", "songs": [song]}}
     create {"name", "songs"}         {"playlist"}, a new playlist of yours with those song ids
     add {"playlistId", "songs"}      {"playlist", "added", "skipped", "previous"}, the songs it hasn't yet added
@@ -155,7 +156,8 @@ def search(navidrome, words, offsets):
 def playlists(navidrome):
     return {'playlists': [{'id': item.get('id', ''), 'name': item.get('name', ''), 'songCount': item.get('songCount') or 0,
                            'duration': item.get('duration') or 0, 'readonly': item.get('readonly', False) or item.get('owner') != navidrome.user,
-                           'cover': item.get('coverArt', ''), 'changed': item.get('changed', '')}
+                           'cover': item.get('coverArt', ''), 'changed': item.get('changed', ''),
+                           'smart': bool(item.get('validUntil')), 'comment': item.get('comment') or ''}
                           for item in navidrome.call('getPlaylists').get('playlists', {}).get('playlist', [])]}
 
 

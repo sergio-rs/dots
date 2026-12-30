@@ -121,3 +121,27 @@ The player, the music card and the Music tab. The rules every surface shares are
   *checked: tests/test_music_up_next_qml.py (the queue and the card's three following mpv, the chip opening the page
   and the card's doing nothing, a tap, the ✕ and Clear, the count, Save's songs, a set's tracks and its seek, the two
   lines, the back arrow and a search leaving it); the look by eye*
+- **What is asked of the music's requests service is a page of the tab, as Read's and Watch's (`RequestsFrame`, the three
+  pages' shared parts), behind one row over the playlists that says how many songs need a look, are on the way and how
+  many links were refused. The page's own field takes the search's place: it asks for a playlist's link, and the row
+  under it says what Enter will do before it is pressed: follow that playlist, or look for the words in Soulbeet, in the
+  browser. With no Soulbeet set, words do nothing and the row says what to paste. Then the links that wait or were
+  refused, the playlists followed, those that fill themselves (Navidrome's smart ones, never told by the service) and the
+  better copies: on the way, those that need a look, the last ones swapped. A group shows six at first and the rest unfold;
+  the many songs nobody shares are one row with their number, whatever it is.**
+  Why: a playlist was followed from another app, and nothing said which of its songs never arrived; a list of 230
+  songs that all say the same hides the five that don't. *checked: tests/test_music_requests_qml.py (each state's and
+  code's words, the order, the field with and without Soulbeet, the ways in, back and by keyboard, 235 songs); the look by
+  eye*
+- **A playlist followed says In step only when the last check went well, none of its songs is coming and none is
+  missing; those are one row under it that unfolds. Its tap opens the tab's own page of it, and the way back is the
+  requests. What the service says is as old as its last pass: each says when that was, and one that failed, or that
+  hasn't run for three of its turns, says so over the groups. A download's percent moves with the answers, once a minute, and isn't
+  animated.** Why: "In step" over a check that failed hides the failure. *checked: tests/test_music_requests_qml.py (in
+  step, failed, late and null passes)*
+- **What was pressed is said as pressed, "To be looked for again · waits for its turn", until the service says otherwise,
+  also after the shell starts again; one it took and didn't carry out says so. To stop looking for a better copy can't be
+  undone there, so it waits five seconds with Undo first, as Read's no (`RequestsLink`, the two services' shared
+  part).** Why: as for the books. *checked: tests/test_music_requests_qml.py (each act's body, once; the five seconds,
+  undone, closed and stopped in; 400, 403, 404, 409, 503 and down), tests/test_music_requests.py (the script against a
+  stand-in)*

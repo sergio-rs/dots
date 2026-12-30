@@ -3,6 +3,7 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.common.functions
 import qs.modules.ii.bar
 import qs.modules.ii.bar.library
 import qs.modules.ii.bar.music
@@ -12,7 +13,8 @@ import QtQuick.Layouts
 // The left sidebar's Music tab (HomeSidebarContent loads it): a search box, then Playlists, Albums, Songs or DJ sets
 // (Music.section), and the shell's player pinned at the bottom
 // (CoverPlayer, as on the music card), the lists scrolling above it. The player's where-from chip opens Up next
-// (UpNextPage) in the lists' place, until its back arrow or a search. A right click on a song or a set, or a set's ⋮,
+// (UpNextPage) in the lists' place, until its back arrow or a search, and a row over the playlists what was asked for
+// (MusicRequestsPage), in the search's place too, with an address of its service set. A right click on a song or a set, or a set's ⋮,
 // opens the shared item menu (ItemMenu) beside it.
 Item {
     id: root
@@ -22,10 +24,15 @@ Item {
         if (root.shown)
             Music.load();
         MprisController.watch(root, root.shown);
+        root.watchRequests(root.shown);
     }
-    Component.onDestruction: MprisController.watch(root, false)
+    Component.onDestruction: {
+        MprisController.watch(root, false);
+        root.watchRequests(false);
+    }
     onShownChanged: {
         MprisController.watch(root, root.shown); // A paused song stays while the player here shows
+        root.watchRequests(root.shown);
         if (root.shown)
             Music.load();
     }
@@ -35,6 +42,14 @@ Item {
         selection.clear();
         Music.change = null;
         Music.writeError = "";
+        root.requestsOpen = false; // It opens on the tab's own lists
+    }
+    property bool watchesRequests: false // Counted among those that show them: the row or the page
+    function watchRequests(shown) {
+        if (root.watchesRequests === shown)
+            return;
+        root.watchesRequests = shown;
+        MusicRequests.watchers += shown ? 1 : -1;
     }
 
     // The songs picked in the list shown (SongSelection), acted on from the selection bar in the chips' place. Picking
@@ -70,7 +85,51 @@ Item {
         back: () => root.upNextOpen = false
         reopen: () => root.upNextOpen = true
     }
-    readonly property bool deeper: root.upNextOpen || Music.section === "playlists" && Music.playlist !== null || Music.section === "albums" && albums.album !== null
+    // The requests' page (MusicRequests), and a playlist opened from it, over it: back from that is the page again
+    property bool requestsOpen: false
+    property string playlistOver
+    property Item requestsFrom: null // The row the keys opened it from, theirs again as it closes
+    readonly property bool requestsShown: root.requestsOpen && !(Music.section === "playlists" && Music.playlist !== null && Music.playlist.id === root.playlistOver)
+    function openRequests() {
+        menu.close();
+        root.requestsFrom = KeyNav.shown ? root.Window.activeFocusItem : null;
+        root.playlistOver = "";
+        root.upNextOpen = false;
+        root.requestsOpen = true;
+        MusicRequests.refreshStale();
+        if (KeyNav.shown)
+            KeyNav.focus(requestsPage.focusStop);
+    }
+    function closeRequests() {
+        root.requestsOpen = false;
+        if (KeyNav.shown && root.requestsFrom?.visible)
+            KeyNav.focus(root.requestsFrom);
+        root.requestsFrom = null;
+    }
+    PageStep {
+        id: requestsStep
+        page: root
+        open: root.requestsOpen
+        place: "requests"
+        back: () => root.closeRequests()
+        reopen: () => root.openRequests()
+    }
+    Connections {
+        target: MusicRequests
+        function onOnChanged() {
+            if (!MusicRequests.on)
+                root.requestsOpen = false;
+        }
+    }
+    Shortcut {
+        sequences: ["Escape"]
+        enabled: root.shown && root.requestsShown && !root.upNextOpen && !menu.shown // An open menu takes Escape first
+        onActivated: {
+            if (!requestsPage.clear())
+                requestsStep.leave(true);
+        }
+    }
+    readonly property bool deeper: root.upNextOpen || root.requestsShown || Music.section === "playlists" && Music.playlist !== null || Music.section === "albums" && albums.album !== null
     readonly property bool inOwnPlaylist: Music.playlist !== null && !Music.playlist.readonly && selection.scope === "playlist " + Music.playlist.id
     Shortcut {
         sequences: [StandardKey.SelectAll]
@@ -98,6 +157,7 @@ Item {
     }
     function newPlaylist(ids) { // Named in the playlists, starting with these songs
         root.upNextOpen = false;
+        root.requestsOpen = false;
         Music.section = "playlists";
         if (Music.playlist)
             Music.closePlaylist();
@@ -138,6 +198,7 @@ Item {
         MediaSearchField {
             id: search
             objectName: "musicSearch"
+            visible: pages.currentIndex !== requestsPage.StackLayout.index // Whose own field is in its place
             Layout.bottomMargin: selection.active ? 0 : column.noteGap
             placeholderText: root.filtering ? Translation.tr("Filter %1").arg(Music.playlist.name) : Translation.tr("Search songs, albums, artists")
             onTextChanged: {
@@ -280,7 +341,7 @@ Item {
                 Layout.fillHeight: true
                 id: pages
                 // The page asked for, and the one shown: it changes once the last has faded out (FadeThrough)
-                readonly property int wanted: root.upNextOpen ? upNext.StackLayout.index : search.text.length > 0 && !root.filtering ? 4
+                readonly property int wanted: root.upNextOpen ? upNext.StackLayout.index : root.requestsShown ? requestsPage.StackLayout.index : search.text.length > 0 && !root.filtering ? 4
                     : ["playlists", "albums", "songs", "sets"].indexOf(Music.section)
                 onWantedChanged: pages.wanted === 4 || pages.currentIndex === 4 ? pageChange.cut() : pageChange.change() // Typing swaps at once
                 Component.onCompleted: pages.currentIndex = pages.wanted
@@ -291,6 +352,22 @@ Item {
                 }
                 ColumnLayout {
                     spacing: 0
+                    PopupSection {
+                        Layout.bottomMargin: Appearance.sizes.panelBlockSpacing
+                        visible: MusicRequests.on && Music.playlist === null
+                        PopupRow {
+                            objectName: "requestsRow"
+                            label: Translation.tr("Requests")
+                            subtitle: MusicRequests.load.has ? MusicRequestWords.summary()
+                                : MusicRequests.load.status === "error" ? Translation.tr("Can't reach them now") : Translation.tr("Loading")
+                            subtitleLines: 2
+                            tappable: true
+                            onTapped: root.openRequests()
+                            leading: CoverTile {
+                                icon: "bookmark_manager"
+                            }
+                        }
+                    }
                     DownloadNotes {}
                     PlaylistsPage {
                         id: playlists
@@ -342,6 +419,18 @@ Item {
                     onBack: upNextStep.leave(false)
                     onSaveRequested: songIds => root.newPlaylist(songIds)
                     onSongMenuRequested: (song, from) => root.songMenu(song, from)
+                }
+                MusicRequestsPage {
+                    id: requestsPage
+                    objectName: "requestsPage"
+                    open: root.requestsOpen
+                    margin: 0
+                    onBack: requestsStep.leave(KeyNav.shown)
+                    onOpenedPlaylist: id => {
+                        root.playlistOver = id;
+                        Music.section = "playlists";
+                        Music.openPlaylist(id);
+                    }
                 }
             }
 

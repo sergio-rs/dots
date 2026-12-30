@@ -42,7 +42,7 @@ Singleton {
     property var albums: [] // Whole (album()): { id, name, artist, songCount, cover, created, year, genre }, each an album (isAlbum())
     property int albumlessSongs: 0 // The songs of the entries isAlbum() leaves out of the library's albums
     property var artists: [] // Whole (artist()): { id, name, songCount }
-    property var playlists: [] // Whole (listed()): { id, name, songCount, duration, readonly, cover, changed }
+    property var playlists: [] // Whole (listed()): { id, name, songCount, duration, readonly, cover, changed, smart (it fills itself), comment }
     readonly property var ownPlaylists: root.playlists.filter(playlist => !playlist.readonly)
     property var playlist: null // The one open: { id, name, readonly, songs }, or the favourites' (favouritesList)
     // Their favourites: the songs starred on Navidrome, which every Subsonic app on their login shares (Tempus on their phone).
@@ -221,7 +221,7 @@ Singleton {
         return ForkConfig.options.library.soulbeetUrl.replace(/\/+$/, "") + "/search?q=" + encodeURIComponent(words.trim());
     }
     function openSoulbeet(words) {
-        Qt.openUrlExternally(root.soulbeetSearch(words));
+        Quickshell.execDetached(["xdg-open", root.soulbeetSearch(words)]);
     }
 
     function refreshSets() {
@@ -423,7 +423,7 @@ Singleton {
         const id = Fields.text(item.id);
         return id.length === 0 ? null : Object.assign({}, item, { id: id, name: Fields.text(item.name, Translation.tr("Untitled")),
             songCount: Fields.number(item.songCount), duration: Fields.number(item.duration), readonly: item.readonly === true,
-            cover: Fields.text(item.cover), changed: Fields.date(item.changed) });
+            cover: Fields.text(item.cover), changed: Fields.date(item.changed), smart: item.smart === true, comment: Fields.text(item.comment) });
     }
     function whole(answer) { // Every answer passes here (ask())
         const made = Object.assign({}, answer, { songs: Fields.list(answer.songs, root.song), albums: Fields.list(answer.albums, root.album),
