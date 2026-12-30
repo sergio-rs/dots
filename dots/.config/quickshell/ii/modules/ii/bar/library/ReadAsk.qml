@@ -79,7 +79,7 @@ PopupSection {
                     visible: !match.askable
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    text: ({here: Translation.tr("In the library"), following: Translation.tr("Followed"), lost: Translation.tr("Not found")})[match.known?.state] ?? Translation.tr("Requested")
+                    text: ({here: Translation.tr("In the library"), following: Translation.tr("Followed"), lost: Translation.tr("Not found")})[match.known?.state] ?? Translation.tr("Already asked for")
                     font.pixelSize: Appearance.font.pixelSize.small
                     color: match.metaColor
                 }

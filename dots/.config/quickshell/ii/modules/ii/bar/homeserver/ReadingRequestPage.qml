@@ -133,7 +133,7 @@ GroupedList {
                         delegate: PopupChip {
                             required property var modelData
                             objectName: "copyChip"
-                            label: Translation.tr("Copy %1").arg(modelData.at + 1)
+                            label: Translation.tr("Copy %1 of %2").arg(modelData.at + 1).arg(root.copies.length)
                             toggled: root.copy?.md5 === modelData.md5
                             onClicked: ReadRequests.pick(root.item, modelData.copy)
                         }

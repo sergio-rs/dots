@@ -462,7 +462,7 @@ class ReadRequestsAnswersTest(ReadRequestsShell):
 
     def test_the_copies_to_choose_from(self):
         chips, refused, facts = self.values['copies']
-        self.assertEqual(chips, [['Copy 1', True], ['Copy 2', False]])
+        self.assertEqual(chips, [['Copy 1 of 2', True], ['Copy 2 of 2', False]])
         self.assertEqual(refused, ["1 copy was refused | It's very short: 4100 words"])
         self.assertIn('Copy c', facts[0])
         self.assertTrue(self.values['a refused copy'])
@@ -641,13 +641,13 @@ class ReadRequestsAskingTest(ReadRequestsShell):
 
     def test_what_is_known_of_each(self):
         self.assertEqual(self.values['known'], [['Low Water', '', 'Followed'], ['Shelved', '', 'In the library'], ['Fresh', '', 'Follow'], ['Ongoing', '', 'Follow'],
-                                                ['Queued', 'Ada Moor', 'Requested'], ['Queued', 'Tom Vale', 'Request'], ['Lost', 'Ada Moor', 'Not found'], ['Dracula', 'Bram Stoker', 'Request'], ['<b>Plain</b>', 'Lena Holt', 'Request']])
+                                                ['Queued', 'Ada Moor', 'Already asked for'], ['Queued', 'Tom Vale', 'Request'], ['Lost', 'Ada Moor', 'Not found'], ['Dracula', 'Bram Stoker', 'Request'], ['<b>Plain</b>', 'Lena Holt', 'Request']])
         self.assertIn('the library has one of this name', self.values['same name'])
 
     def test_a_book_is_asked_for_and_a_manga_followed_once_each(self):
         self.assertEqual(sorted(self.acts, key=lambda act: act.get('series', '')), [
             {'act': 'ask', 'title': 'Queued', 'author': 'Tom Vale', 'for': ''}, {'act': 'follow', 'series': 'Fresh', 'last': 12, 'for': ''}, {'act': 'follow', 'series': 'Ongoing', 'for': ''}])
-        self.assertEqual(self.values['asked'], ['Requested', 'Requested'])
+        self.assertEqual(self.values['asked'], ['Already asked for', 'Already asked for'])
         titles, said, opens = self.values['on its way']
         self.assertEqual((sorted(titles), said, opens), (['Fresh', 'Ongoing', 'Queued'], "Just asked for · the library hasn't read it yet", False))
 
