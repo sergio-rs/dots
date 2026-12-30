@@ -723,6 +723,12 @@ Singleton {
             error: worst ? "Fatal: unable to open the repository at the off-site storage: the lock is held by another host" : ""};
 
         // ---- Read and Watch (the Reading and Watching cards, the left sidebar's tabs) ----
+        // The books and manga asked for
+        ReadRequests.presses = {};
+        ReadRequests.returned = {};
+        ReadRequests.picks = {};
+        ReadRequests.answers = FixtureReadRequests.answer(mode, measuredAt);
+        ReadRequests.load.succeed(true, measuredAt);
         // Worst: 500 series in one library, a dozen half-read in "Continue reading", every title too
         // long for its cover; no covers, so each draws its placeholder. Empty: Kavita answered, with nothing.
         Library.read.succeed(true, measuredAt);
@@ -735,7 +741,7 @@ Singleton {
             ["Pride and Prejudice", "Jane Austen"], ["Dracula", "Bram Stoker"], ["The War of the Worlds", "H. G. Wells"],
             ["Alice's Adventures in Wonderland", "Lewis Carroll"], ["Treasure Island", "Robert Louis Stevenson"], ["Little Women", "Louisa May Alcott"],
             ["The Call of the Wild", "Jack London"], ["Twenty Thousand Leagues Under the Seas", "Jules Verne"], ["The Odyssey", "Homer"]];
-        const book = (i, title, author, libraryId = 1) => ({seriesId: i, libraryId, title, subtitle: worst ? "Vol. 1023 — " + series : author,
+        const book = (i, title, author, libraryId = 1) => ({seriesId: i, libraryId, kind: worst || one ? "manga" : "book", title, subtitle: worst ? "Vol. 1023 — " + series : author,
             cover: worst || one ? "" : root.cover(title),
             progress: worst ? (i % 10) / 9 : [0.42, 0.75, 0.1][i] ?? 0,
             url: "https://kavita.example/library/1/series/" + i});
@@ -797,6 +803,13 @@ Singleton {
                 kind: "movie"
             }]
                 .concat(one ? [] : [{id: 2, title: "Severance", subtitle: "Pending", status: "pending", year: "2022", kind: "tv"}])};
+        WatchRequests.answers = {};
+        WatchRequests.looks = {};
+        WatchRequests.apply(FixtureRequests.answer(mode, measuredAt));
+        WatchRequests.load.succeed(true, measuredAt);
+        if (mode === "demo" && Library.requests.items.length === 0)
+            Library.requests = {state: "ok", error: "", items: WatchRequests.groups.waiting.map(item => ({
+                id: item.request, title: item.title, subtitle: "Pending", status: "pending", year: item.year, kind: item.kind}))};
 
         // ---- Photos (the left sidebar's Photos tab): Immich's On this day, its latest photos and its albums ----
         // The pictures are invented landscapes (scripts/demo/covers.py), or the library's own photos; their dates, counts

@@ -8,7 +8,8 @@
         "bitwarden": {"enable": true},
         "github": {"enable": true},
         "googleCalendar": {"enable": true, "calendarId": "user@example.com"},
-        "jellyfin": {"enable": true, "url": "https://watch.example.com"},
+        "jellyfin": {"enable": true, "url": "https://watch.example.com",
+                     "seerrUrl": "https://requests.example.com"},
         "homeserver": {
             "enable": true,
             "statusUrl": "https://status.example.com",
@@ -47,6 +48,7 @@
         ]
     },
     "library": {"read": true, "music": true, "photos": true, "documents": true, "kavitaUrl": "https://read.example.com",
+                "requestsUrl": "https://library.example.com",
                 "navidromeUrl": "https://music.example.com", "immichUrl": "https://photos.example.com",
                 "paperlessUrl": "https://docs.example.com"},
     "todo": {"vikunja": {"enable": true, "baseUrl": "https://tasks.example.com"}}

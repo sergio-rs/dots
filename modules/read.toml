@@ -1,8 +1,8 @@
 title = "Read"
 icon = "📚"
-tagline = "Your books and manga, where you left off"
-summary = "The left sidebar's Read tab and the bar's Reading pill: what you're reading and what's new. Manga opens in the shell, books in KOReader. Uses Kavita."
-uses = "Kavita"
+tagline = "Your books and manga, where you left off, and what you asked for: waiting for you, on its way or here"
+summary = "The left sidebar's Read tab and the bar's Reading pill: what you're reading, what's new and what's asked for. Manga opens in the shell, books in KOReader. Uses Kavita."
+uses = "Kavita; a requests service of your own to ask for more"
 group = "Your media"
 on = "fork:library.read"
 # What a book opens in (koreader.py); from the AUR
@@ -21,6 +21,15 @@ name = "token"
 to = "keyring:kavita"
 label = "A Kavita API key"
 help = "In Kavita: your profile, Settings, API Key. It's kept in your keyring."
+
+[[ask]]
+name = "requests-url"
+to = "fork:library.requestsUrl"
+label = "Your library's requests service's address"
+help = "Where books and manga are asked for, if you run one: docs/library-requests.md says what it answers. It takes no key, as your network says who asks. Leave it empty if you have none."
+example = "https://library.example.com"
+pattern = "^https?://"
+optional = true
 
 [[ask]]
 name = "koreader-token"

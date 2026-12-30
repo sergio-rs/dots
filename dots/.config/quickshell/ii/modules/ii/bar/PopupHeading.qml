@@ -22,6 +22,7 @@ RowLayout {
         id: labelText
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignLeft
+        elide: Text.ElideRight // Not over its note
         text: root.label
         font.pixelSize: Appearance.font.pixelSize.small
         font.weight: Font.Medium

@@ -80,8 +80,8 @@ under what it's mainly for: `homeserver/library.py` also serves Films, Photos an
 
 | Area | Services | Scripts | Surfaces |
 | --- | --- | --- | --- |
-| Reading | `Library` `Reader` | `homeserver/library.py` `homeserver/kavita_reader.py` `homeserver/koreader.py` | `reader` `library` |
-| Films and series | `Jellyfin` `Downloads` | `homeserver/jellyfin_player.py` | |
+| Reading | `Library` `Reader` `ReadRequests` | `homeserver/library.py` `homeserver/book_requests.py` `homeserver/kavita_reader.py` `homeserver/koreader.py` | `reader` `library` |
+| Films and series | `Jellyfin` `Downloads` `WatchRequests` | `homeserver/jellyfin_player.py` `homeserver/media_requests.py` | |
 | Music | `Music` `DjMusic` `MprisController` `SongRec` | `music/navidrome.py` `music/djpull.py` `music/dj.py` `musicRecognition/recognize-music.sh` | |
 | Photos | `Immich` | | `photoFullscreen` |
 | Documents | `Documents` `DocumentReader` `DocumentDraft` | `homeserver/paperless_reader.py` | |

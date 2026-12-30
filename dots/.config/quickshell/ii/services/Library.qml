@@ -119,6 +119,7 @@ Singleton {
     property string seerrState: ""
     property bool seerrLoading: false // Its process sets it (onRunningChanged)
     property var seerrFound: []
+    signal requestSent() // An answer to a request, or a new one, has reached Seerr or failed to: what lists them asks again
 
     function refreshWatch() {
         if (Fixture.active || watcher.running)
@@ -358,13 +359,19 @@ Singleton {
         itemFetcher.running = false;
     }
 
-    // A Seerr request: "approve" or "decline".
-    function answerRequest(action, requestId) {
+    // A Seerr request: "approve" or "decline"; undone() if it doesn't go through.
+    function answerRequest(action, requestId, undone) {
         const before = root.requests.items.find(item => item.id === requestId)?.status;
         const mark = status => root.requests = Object.assign({}, root.requests, {items: root.requests.items.map(item => item.id === requestId
             ? Object.assign({}, item, {status: status}) : item)});
         mark(action === "approve" ? "requested" : "declined");
-        root.run(["request", ForkConfig.options.bar.jellyfin.seerrUrl, action, String(requestId)], root.refreshWatch, () => mark(before));
+        root.run(["request", ForkConfig.options.bar.jellyfin.seerrUrl, action, String(requestId)], () => {
+            root.refreshWatch();
+            root.requestSent();
+        }, () => {
+            mark(before);
+            undone?.();
+        });
     }
 
     function searchSeerr(words) {
@@ -372,6 +379,10 @@ Singleton {
         root.seerrState = "";
         root.seerrFound = [];
         seerrSearcher.running = false;
+        if (Fixture.active && words.length > 0) {
+            root.seerrState = "ok";
+            root.seerrFound = FixtureRequests.found(words);
+        }
         if (Fixture.active || words.length === 0)
             return;
         seerrSearcher.command = ["python3", Quickshell.shellPath("scripts/homeserver/library.py"), "seerr-search", ForkConfig.options.bar.jellyfin.seerrUrl, words];
@@ -379,14 +390,30 @@ Singleton {
     }
 
     // Asks Seerr for one of searchSeerr's matches: requested at once, failed (its button back) if it didn't go through.
-    function ask(tmdbId) {
-        const mark = status => root.seerrFound = root.seerrFound.map(item => item.tmdbId === tmdbId ? Object.assign({}, item, {status: status}) : item);
-        const kind = root.seerrFound.find(item => item.tmdbId === tmdbId)?.kind;
+    // `asking` holds those on their way, by kind and TMDB id, as another search may find them again meanwhile.
+    property var asking: []
+    function ask(tmdbId, kind) {
+        const key = `${kind}/${tmdbId}`;
+        if (root.asking.includes(key))
+            return;
+        const mark = status => root.seerrFound = root.seerrFound.map(item => item.tmdbId === tmdbId && item.kind === kind ? Object.assign({}, item, {status: status}) : item);
+        const over = () => {
+            root.asking = root.asking.filter(one => one !== key);
+            if (seerrSearcher.running) // It may have read this one from before
+                root.searchSeerr(root.seerrWords);
+        };
         mark("requested");
+        if (!Fixture.active)
+            root.asking = root.asking.concat([key]);
         root.run(["ask", ForkConfig.options.bar.jellyfin.seerrUrl, kind, String(tmdbId)], () => {
+            over();
             if (root.watchAsked)
                 root.refreshWatch();
-        }, () => mark("failed"));
+            root.requestSent();
+        }, () => {
+            over();
+            mark("failed");
+        });
     }
 
     // A write that doesn't go through is told in a notification, but for one with its own way to (tell, given the answer).
@@ -686,7 +713,7 @@ Singleton {
                 if (answer.state !== "ok")
                     console.warn(`Library: Seerr's search failed (${answer.state}): ${answer.error ?? ""}`);
                 root.seerrState = answer.state;
-                root.seerrFound = answer.items ?? [];
+                root.seerrFound = (answer.items ?? []).map(item => root.asking.includes(`${item.kind}/${item.tmdbId}`) ? Object.assign({}, item, {status: "requested"}) : item);
             }
         }
     }
