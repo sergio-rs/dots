@@ -797,6 +797,13 @@ Singleton {
                 kind: "movie"
             }]
                 .concat(one ? [] : [{id: 2, title: "Severance", subtitle: "Pending", status: "pending", year: "2022", kind: "tv"}])};
+        WatchRequests.answers = {};
+        WatchRequests.looks = {};
+        WatchRequests.apply(FixtureRequests.answer(mode, measuredAt));
+        WatchRequests.load.succeed(true, measuredAt);
+        if (mode === "demo" && Library.requests.items.length === 0)
+            Library.requests = {state: "ok", error: "", items: WatchRequests.groups.waiting.map(item => ({
+                id: item.request, title: item.title, subtitle: "Pending", status: "pending", year: item.year, kind: item.kind}))};
 
         // ---- Photos (the left sidebar's Photos tab): Immich's On this day, its latest photos and its albums ----
         // The pictures are invented landscapes (scripts/demo/covers.py), or the library's own photos; their dates, counts

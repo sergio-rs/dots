@@ -161,6 +161,11 @@ Singleton {
             requests: {state: "ok", error: "", items: five(i => ({id: i + 1, title: t(i), subtitle: t(i + 1), status: i % 2 ? "pending" : "requested",
                 year: t(i + 2), kind: i % 2 ? "tv" : "movie"}))}});
 
+        const states = ["pending", "failed", "missing", "complete", "gone"];
+        WatchRequests.apply({sources: {seerr: {state: "ok", error: ""}}, items: five(i => FixtureRequests.item({request: i + 1, arrId: i + 1, title: t(i), year: t(i + 1), state: states[i],
+            seasons: [i], total: 4, here: i === 3 ? 4 : 1, missing: i === 2 ? 3 : 0, quality: t(i + 2), languages: [t(i + 3)],
+            download: i === 1 ? {progress: 0.3, state: "failed", eta: null, error: t(i + 1)} : null}))});
+
         Immich.memories = five(i => ({
             id: "memory-" + i,
             year: 2025 - i,
@@ -291,6 +296,7 @@ Singleton {
             date: new Date(now + i * 3600000).toISOString(),
             source: "sonarr"
         }))};
+        WatchRequests.apply(FixtureRequests.answer("worst", now));
         Library.requests = {state: "ok", error: "", items: list(40, i => ({
             id: i + 1,
             title: "Film " + (i + 1),
@@ -444,6 +450,7 @@ Singleton {
         Music.error = error;
         Music.setsState = state || "ok";
         Music.setsError = error;
+        WatchRequests.sources = {seerr: {state: state || "ok", error}, sonarr: {state: state || "ok", error}, radarr: {state: state || "ok", error}};
         Library.requests = {state: state || "ok", error, items: held ? Library.requests.items : []};
         Library.calendar = {state: state || "ok", error, items: held ? Library.calendar.items : []};
         Downloads.sources = {sonarr: {state: state || "ok", error}, radarr: {state: state || "ok", error}, decypharr: {state: state || "ok", error}};
@@ -452,7 +459,7 @@ Singleton {
         SystemUpdates.aurAvailable = true;
         for (const load of [SystemUpdates.pacman, SystemUpdates.aur, Vikunja.load, GoogleCalendar.load, HomeAssistant.load,
                 Github.account, Github.review, Github.own, Github.minutes,
-                Jellyfin.load, Library.read, Library.shelves, Library.watch, Immich.load,
+                Jellyfin.load, Library.read, Library.shelves, Library.watch, WatchRequests.load, Immich.load,
                 Homeserver.machineLoad, Homeserver.historyLoad, Homeserver.statusLoad]) {
             if (!held)
                 load.clear();
@@ -465,6 +472,7 @@ Singleton {
         Jellyfin.watching = [];
         Jellyfin.added = [];
         Jellyfin.continuing = [];
+        WatchRequests.items = [];
         Library.libraries = [];
         Library.series = [];
         Library.continueReading = [];

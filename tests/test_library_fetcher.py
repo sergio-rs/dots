@@ -226,7 +226,7 @@ def seerr(method, path, headers, body):
     url = urllib.parse.urlsplit(path).path
     if url == '/api/v1/request':
         return 200, {'results': [{'status': 2, 'type': 'movie', 'media': {'tmdbId': 1, 'mediaType': 'movie', 'status': 5}},
-                                 {'status': 1, 'type': 'tv', 'media': {'tmdbId': 2, 'mediaType': 'tv', 'status': 1}}]}
+                                 {'status': 1, 'type': 'tv', 'media': {'tmdbId': 2, 'mediaType': 'tv', 'status': 4}}]}  # Another season of it is in
     return 200, {'/api/v1/movie/1': {'title': 'Night Train', 'releaseDate': '1977-05-01'},
                  '/api/v1/tv/2': {'name': 'One Piece', 'firstAirDate': '1999-10-20'}}[url]
 

@@ -82,7 +82,7 @@ ColumnLayout {
                     opacity: match.askable ? 1 : 0
                     enabled: match.askable
                     label: Translation.tr("Request")
-                    onClicked: Library.ask(match.modelData.tmdbId)
+                    onClicked: Library.ask(match.modelData.tmdbId, match.modelData.kind)
                 }
                 StyledText {
                     objectName: "asked"
