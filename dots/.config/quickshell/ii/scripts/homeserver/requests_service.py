@@ -2,6 +2,7 @@
 with no key and following no redirect, what each refusal is, the answer kept while it is the same, and each field of what
 it said taken as its type.
 """
+import http.client
 import json
 import sys
 import urllib.error
@@ -35,9 +36,9 @@ def ask(url, headers, data=None):
         with error:
             try:
                 return error.code, error.read(MOST), error.headers
-            except OSError:  # Its status is what counts
+            except (OSError, http.client.HTTPException):  # Cut short: its status is what counts
                 return error.code, b'', error.headers
-    except (urllib.error.URLError, OSError, ValueError):
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
         raise Failure('unreachable', 'no answer from ' + urllib.parse.urlsplit(url).netloc)
 
 

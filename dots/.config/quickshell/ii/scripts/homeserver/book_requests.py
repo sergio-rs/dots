@@ -16,7 +16,7 @@ said. A row is {"key" (its id there), "kind" ("book" or "manga"), "title" (a man
 "refused", "reasons" ([[code, fact...]])}. Covers the cache lacks come after it, as {"covers": {coverId: file}}.
 
 act sends one answer or request, as it is given and with whom it is for. "state" is "ok" once the service took it, which is
-not yet done; "invalid" (400), "rejected" (403), "mismatch" (409, somebody else is signed in), "busy" (503) or "unreachable",
+not yet done; "invalid" (400), "rejected" (403), "gone" (404), "mismatch" (409, somebody else is signed in), "busy" (503) or "unreachable",
 when it may have arrived all the same. It is the one command that writes, and nothing here sends it twice.
 
 find asks Open Library for books and AniList for manga, with the words and nothing else: {"items": [{"key", "kind",

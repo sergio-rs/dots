@@ -18,7 +18,10 @@ Singleton {
         return {key: `${artist}\n${title}`, artist, title, at};
     }
     function playlist(fields) {
-        return Object.assign({key: fields.url, name: "", url: "", playlist: "", tracks: null, coming: [], missing: []}, fields);
+        return Object.assign({key: fields.url, name: "", url: "", playlist: "", tracks: null, coming: [], missing: [], can: ["unfollow"], pending: ""}, fields);
+    }
+    function lacks(url, id, song) { // One that never arrived
+        return Object.assign(song, {key: `${url}\n${id}`, id, list: url, can: ["search"], pending: ""});
     }
     function link(url, at, why) {
         return {key: url, url, at, why: why ?? ""};
@@ -37,7 +40,7 @@ Singleton {
                 waiting: Array.from({length: 9}, (_, i) => root.link(`https://open.spotify.com/playlist/${"example".repeat(12)}${i}`, now - i * root.minute)),
                 refused: ["unreadable", "name", "followed", "a code newer than the shell"].map((why, i) => root.link("https://www.deezer.com/playlist/" + i, now - i * root.day, why)),
                 followed: Array.from({length: 12}, (_, i) => root.playlist({name: `${long} ${i}`, url: "https://music.youtube.com/playlist?list=PLexample-" + i, playlist: i === 0 ? "focus" : "", tracks: 12345,
-                    coming: Array.from({length: 40}, (_, n) => root.track(long, `${long} ${n}`, now - n * root.day)), missing: Array.from({length: 20}, (_, n) => root.track(long, `${long} ${n + 40}`, now - n * root.day))})),
+                    coming: Array.from({length: 40}, (_, n) => root.track(long, `${long} ${n}`, now - n * root.day)), missing: Array.from({length: 20}, (_, n) => root.lacks("https://music.youtube.com/playlist?list=PLexample-" + i, "m" + n, root.track(long, `${long} ${n + 40}`, now - n * root.day)))})),
                 counts: {downloading: 3, queued: 2, none: 225, unsearched: 2, wrong: 2, unfiled: 1},
                 songs: Array.from({length: 235}, (_, i) => root.song({key: "song-" + i, artist: i % 3 ? "The Quiet Engines" : long, title: i % 2 ? `${long} ${i}` : "Pressure Valve " + i, format: i % 4 ? "MP3" : "Opus",
                     state: states(i), percent: i < 3 ? i * 40 : null, searched: i < 10 ? 0 : now - i * 5 * root.minute, can: i < 5 ? ["forget"] : ["forget", "search"]})),
@@ -51,7 +54,8 @@ Singleton {
             followed: [focus,
                 root.playlist({name: "Late night techno", url: "https://music.youtube.com/playlist?list=PLexample-late", playlist: "late", tracks: 216,
                     coming: [root.track("The Quiet Engines", "Conveyor (Night Mix)", now - 40 * root.minute), root.track("Lumen Drift", "Return Window (Live)", now - 40 * root.minute)],
-                    missing: [root.track("Harbour Lights", "Fog Signal", now - 3 * root.day)]}),
+                    missing: [root.lacks("https://music.youtube.com/playlist?list=PLexample-late", "m1", root.track("Harbour Lights", "Fog Signal", now - 3 * root.day)),
+                        root.lacks("https://music.youtube.com/playlist?list=PLexample-late", "m2", root.track("Paper Satellites", "Ink and Rain", now - 4 * root.day))]}),
                 root.playlist({name: "Rainy tram rides", url: "https://open.spotify.com/playlist/example-rainy", playlist: "", tracks: 38})],
             counts: {downloading: 1, queued: 1, none: nobody.length, unsearched: 1, wrong: 1, unfiled: 1},
             songs: [

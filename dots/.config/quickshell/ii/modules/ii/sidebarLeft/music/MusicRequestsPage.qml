@@ -12,9 +12,9 @@ import QtQuick.Layouts
 import Quickshell
 
 // The Music tab's Requests page, as Read's and Watch's: a field for a playlist's link, or words for Soulbeet (MusicAsk), then
-// the links handed over that wait or were refused, the playlists followed, each with what it still lacks under it, those that
-// fill themselves (Navidrome's), and the better copies looked for: on their way, those that need a look, the last ones
-// swapped, and the many nobody shares behind one row. A tap on a playlist opens the tab's own page of it.
+// what needs a look (songs that arrived wrong or couldn't be filed, links refused), the links that wait, the playlists followed,
+// each with what it still lacks under it, those that fill themselves (Navidrome's), and the better copies looked for: on
+// their way, the last ones swapped, and the many nobody shares behind one row. A tap on a playlist opens the tab's own page of it.
 RequestsFrame {
     id: root
     signal openedPlaylist(string id)
@@ -38,19 +38,19 @@ RequestsFrame {
     function line(key, icon, label, more) {
         return root.row("line", key, Object.assign({key, icon, label, subtitle: "", value: "", at: 0}, more ?? {}));
     }
-    function some(key, rows, subtitle) {
+    function some(key, rows) {
         return root.unfolded[key] || rows.length <= root.first ? rows
-            : rows.slice(0, root.first).concat([root.line(key, "more_horiz", Translation.tr("See all %1").arg(rows.length), {subtitle: subtitle ?? ""})]);
+            : rows.slice(0, root.first).concat([root.line(key, "more_horiz", Translation.tr("See all %1").arg(rows.length))]);
     }
     function folded(key, icon, label, songs) {
         return songs.length === 0 ? [] : [root.line(key, icon, label, {value: String(songs.length), at: Math.max(...songs.map(song => song.searched))})]
             .concat(root.unfolded[key] ? songs.map(song => root.row("song", song.key, song)) : []);
     }
+    readonly property var needRows: MusicRequests.looked.map(song => root.row("song", song.key, song)).concat(MusicRequests.refused.map(one => root.row("link", one.key, one)))
     readonly property var linkRows: [].concat(
-        MusicRequests.handed.filter(press => press.state === "failed" || !root.answers.waiting.some(one => one.url === press.url))
-            .map(press => root.row("link", (press.state === "failed" ? "failed:" : "link:") + press.url, {state: press.state, url: press.url, at: 0, why: "", kind: press.kind})),
-        root.answers.waiting.map(one => root.row("link", "link:" + one.key, {state: "waiting", url: one.url, at: one.at, why: "", kind: ""})),
-        root.answers.refused.map(one => root.row("link", "refused:" + one.key, {state: "refused", url: one.url, at: one.at, why: one.why, kind: ""})))
+        MusicRequests.handed.filter(press => press.state !== "failed" && !root.answers.waiting.some(one => one.url === press.url))
+            .map(press => root.row("link", "link:" + press.url, {state: press.state, url: press.url, at: 0, why: "", kind: ""})),
+        root.answers.waiting.map(one => root.row("link", "link:" + one.key, {state: "waiting", url: one.url, at: one.at, why: "", kind: ""})))
     readonly property var followedRows: {
         const all = root.unfolded.followed || MusicRequests.followed.length <= root.first;
         const shown = all ? MusicRequests.followed : MusicRequests.followed.slice(0, root.first);
@@ -64,14 +64,13 @@ RequestsFrame {
     }
     readonly property var smart: root.settled ? Music.playlists.filter(playlist => playlist.smart) : []
     readonly property var betterRows: {
-        const songs = MusicRequests.way.concat(MusicRequests.look);
-        const hidden = songs.slice(root.first).filter(song => MusicRequests.look.includes(song)).length;
-        return root.some("better", songs.map(song => root.row("song", song.key, song)).concat((root.answers.swapped ?? []).map(song => root.row("track", "swapped:" + song.key, {state: "swapped", item: song}))),
-                hidden === 1 ? Translation.tr("1 needs a look") : hidden > 0 ? Translation.tr("%1 need a look").arg(hidden) : "")
+        const songs = MusicRequests.way.concat(MusicRequests.looked.length > 0 ? [] : MusicRequests.look); // Those all pressed on: they wait their turn
+        return root.some("better", songs.map(song => root.row("song", song.key, song)).concat((root.answers.swapped ?? []).map(song => root.row("track", "swapped:" + song.key, {state: "swapped", item: song}))))
             .concat(root.folded("none", "search_off", Translation.tr("Nobody shares them yet"), MusicRequests.none),
                 root.folded("unsearched", "schedule", Translation.tr("Not looked for yet"), MusicRequests.unsearched));
     }
     groups: [
+        {key: "need", label: Translation.tr("Needs a look"), note: String(MusicRequests.needed), rows: root.some("need", root.needRows)},
         {key: "links", label: Translation.tr("Links handed over"), note: String(root.linkRows.length), rows: root.some("links", root.linkRows)},
         {key: "follows", label: Translation.tr("Playlists you follow"), note: String(MusicRequests.followed.length), rows: root.followedRows},
         {key: "themselves", label: Translation.tr("They fill themselves"), note: String(root.smart.length), rows: root.some("smart", root.smart.map(playlist => root.row("smart", playlist.id, playlist)))},
@@ -161,12 +160,16 @@ RequestsFrame {
                 readonly property var here: Music.playlists.find(one => one.id === item.playlist) ?? null
                 label: item.name || MusicRequestWords.store(item.url)
                 subtitle: MusicRequestWords.playlist(item)
+                subtitleLines: 3
                 value: MusicRequests.inStep(item) ? Translation.tr("In step") : ""
                 tappable: here !== null
                 onTapped: root.openedPlaylist(item.playlist)
                 leading: CoverTile {
                     cover: here?.cover ?? ""
                     icon: "queue_music"
+                }
+                trailing: MusicRequestActions {
+                    thing: item
                 }
             }
         }
@@ -223,9 +226,12 @@ RequestsFrame {
                 objectName: "track"
                 label: MusicRequestWords.name(entry.told.track.item)
                 subtitle: MusicRequestWords.track(entry.told.track)
-                subtitleLines: 2
+                subtitleLines: 3
                 leading: CoverTile {
                     cover: root.covers.get(root.coverKey(entry.told.track.item)) ?? ""
+                }
+                trailing: MusicRequestActions {
+                    thing: entry.told.track.item // Only one missing takes anything
                 }
             }
         }

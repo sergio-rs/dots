@@ -54,6 +54,9 @@ class Service:
         self.server = JsonServer(self.handle)
         self.url = self.server.url
 
+    def follow(self, name, **fields):
+        return {'name': name.capitalize(), 'url': LISTS + name, 'playlist': name, 'tracks': 1, 'coming': [], 'missing': [], 'can': ['unfollow'], **fields}
+
     def posts(self):
         return [(path, json.loads(body)) for method, path, _, body in self.server.requests if method == 'POST']
 
@@ -64,11 +67,16 @@ class Service:
         if self.null:
             return {'version': 1, 'checked': {'followed': None, 'better': None}, 'followed': None, 'inbox': None, 'better': None}
         songs = [{**row, **({'pending': self.pending[row['id']]} if row['id'] in self.pending else {})} for row in self.songs]
-        return {'version': 1, 'checked': self.checked, 'followed': self.followed, 'inbox': {'waiting': self.waiting, 'refused': self.refused},
+        waits = lambda row, key: {**row, **({'pending': self.pending[key]} if key in self.pending else {})}
+        followed = [waits({**row, 'missing': [waits(one, one.get('id')) for one in row.get('missing', [])]}, row['url']) for row in self.followed]
+        return {'version': 1, 'checked': self.checked, 'followed': followed, 'inbox': {'waiting': self.waiting, 'refused': self.refused},
                 'better': {'counts': {}, 'songs': songs, 'swapped': self.swapped}}
 
     def carry_out(self):
         self.songs = [row for row in self.songs if self.pending.get(row['id']) != 'forget' or row['id'] == 'ignored']
+        self.followed = [{**row, 'missing': [one for one in row['missing'] if self.pending.get(one.get('id')) != 'search'],
+                          'coming': row['coming'] + [{**track(one['title']), 'since': self.now} for one in row['missing'] if self.pending.get(one.get('id')) == 'search']}
+                         for row in self.followed if self.pending.get(row['url']) != 'unfollow' or row['name'] == 'Ignored']
         self.pending, self.waiting = {}, []
         self.checked = {name: {'at': int(time.time()), 'ok': True} for name in self.checked}
 
@@ -78,6 +86,10 @@ class Service:
         elif path.startswith('/press/'):  # From elsewhere
             _, _, id, act = path.split('/')
             self.pending[id] = act
+        elif path == '/seen':  # Nothing is refused any more
+            self.refused = []
+        elif path.startswith('/lists/'):  # A link that was handed over from elsewhere
+            self.waiting = [*self.waiting, {'url': LISTS + path.rsplit('/', 1)[1], 'at': int(time.time())}]
         elif path.startswith('/change/'):  # What the next pass finds of one
             _, _, id, state = path.split('/')
             self.songs = [{**row, 'state': state} if row['id'] == id else row for row in self.songs]
@@ -98,6 +110,13 @@ class Service:
                 return REFUSED[name], {'error': 'link'}
             self.waiting = [*self.waiting, {'url': url, 'at': int(time.time())}]
             return (500, {}) if name == 'lost' else (204, b'')  # Taken, and its reply lost
+        elif path == '/api/followed':
+            act = json.loads(body)
+            name = act.get('id', act['url'].rsplit('/', 1)[1])
+            if name in REFUSED:
+                return REFUSED[name], {'error': 'busy' if REFUSED[name] == 409 else 'song' if 'id' in act else 'list'}
+            self.pending[act.get('id', act['url'])] = act['do']
+            return 204, b''
         elif path == '/api/better':
             act = json.loads(body)
             if act['id'] in REFUSED:
@@ -160,7 +179,7 @@ class MusicRequestWordsTest(ShellHarnessTest):
 
     def test_the_contract_lists_every_code(self):
         words = (SOURCE.parents[3] / 'docs/music-requests.md').read_text()
-        codes = ('downloading', 'queued', 'none', 'unsearched', 'wrong', 'unfiled', 'followed', 'name', 'unreadable', 'forget', 'search', '204', '400', '403', '404', '409', '503')
+        codes = ('unfollow', 'downloading', 'queued', 'none', 'unsearched', 'wrong', 'unfiled', 'followed', 'name', 'unreadable', 'forget', 'search', '204', '400', '403', '404', '409', '503')
         self.assertEqual([code for code in codes if f'`{code}`' not in words and code not in words.split()], [])
 
     def test_what_is_a_link(self):
@@ -181,7 +200,7 @@ TAB = WALK + '''
     function all(name) { return harness.findAll(harness.here("requestsPage"), name); }
     function song(key) { return harness.all("song").find(row => row.song.key === key) ?? null; }
     function said(key) { return harness.song(key)?.subtitle ?? null; }
-    function buttons(row) { return ["undo", "searchNow", "forget", "sendAgain", "dismiss"].filter(name => harness.find(row, name) !== null); }
+    function buttons(row) { return ["undo", "searchNow", "leave", "sendAgain", "dismiss"].filter(name => harness.find(row, name) !== null); }
     function state(key) { return [harness.said(key), harness.buttons(harness.song(key))]; }
     function press(key, name) { harness.find(harness.song(key), name).clicked(); }
     function line(label) { return harness.all("line").find(row => row.label === label) ?? null; }
@@ -301,7 +320,7 @@ PRESSES = TAB + '''
         }],
         [() => harness.song("nobody"), () => {
             harness.say("reopened", harness.state("nobody"));
-            harness.press("ignored", "forget");
+            harness.press("ignored", "leave");
         }],
         [() => harness.settled && harness.waits("ignored"), () => {
             harness.say("forget taken", harness.state("ignored"));
@@ -365,14 +384,14 @@ class MusicRequestsPressesTest(MusicRequestsShell):
         self.assertEqual(self.late(), [], self.values)
 
     def test_the_way_in_says_how_they_stand(self):
-        self.assertEqual(self.values['way in'], '2 need a look · 5 on the way · 4 links refused')
+        self.assertEqual(self.values['way in'], '6 need a look · 5 on the way')
 
     def test_the_page_in_its_order(self):
         waits, *refused = ['https://open.spotify.com/playlist/waits', *(f'https://www.deezer.com/playlist/{why}' for why in ('followed', 'name', 'unreadable', 'newer'))]
         self.assertEqual(self.values['page'], [
-            ['Links handed over', [waits, *refused]], ['Playlists you follow', ['<b>Night</b> Drive', '2 songs coming · 1 never arrived', 'Morning', 'Brand new']], ['They fill themselves', ['Recent']],
-            ['Better copies', ['Falling', 'Queued', 'Wrong', 'Unfiled', 'Early Light', 'Nobody shares them yet', 'Not looked for yet']]])
-        self.assertEqual(self.values['notes'], ['5', '3', '1', '14 · checked then'])
+            ['Needs a look', ['Wrong', 'Unfiled', *refused]], ['Links handed over', [waits]], ['Playlists you follow', ['<b>Night</b> Drive', '2 songs coming · 1 never arrived', 'Morning', 'Brand new']], ['They fill themselves', ['Recent']],
+            ['Better copies', ['Falling', 'Queued', 'Early Light', 'Nobody shares them yet', 'Not looked for yet']]])
+        self.assertEqual(self.values['notes'], ['6', '1', '3', '1', '12 · checked then'])
         self.assertEqual(self.values['nobody row'], ['8', 'last looked then'])
 
     def test_in_step_only_when_nothing_is_missing_and_the_pass_went_well(self):
@@ -388,14 +407,14 @@ class MusicRequestsPressesTest(MusicRequestsShell):
         self.assertEqual(self.values['smart'], [['Recent', '3 songs · Added lately']])
 
     def test_each_link_says_how_it_stands(self):
-        self.assertEqual([words for _, words, _ in self.values['links']], ['Waits for the next check of your playlists', 'You follow it already', 'Another playlist you follow has its name',
-                                                                           "It can't be read: it's private, gone or no playlist", 'newer'])
+        self.assertEqual([words for _, words, _ in self.values['links']], ['You follow it already', 'Another playlist you follow has its name',
+                                                                           "It can't be read: it's private, gone or no playlist", 'newer', 'Waits for the next check of your playlists'])
         self.assertEqual({tuple(buttons) for _, _, buttons in self.values['links']}, {()})
 
     def test_a_row_offers_what_it_can_and_nothing_while_one_waits(self):
-        both = ['searchNow', 'forget']
+        both = ['searchNow', 'leave']
         offered = {key: (words, buttons) for key, words, buttons in self.values['offered']}
-        self.assertEqual({key: buttons for key, (_, buttons) in offered.items()}, {'falling': ['forget'], 'queued': ['forget'], 'wrong': both, 'unfiled': both, 'nobody': both, 'waits': []})
+        self.assertEqual({key: buttons for key, (_, buttons) in offered.items()}, {'falling': ['leave'], 'queued': ['leave'], 'wrong': both, 'unfiled': both, 'nobody': both, 'waits': []})
         self.assertEqual((offered['falling'][0], offered['waits'][0]), ('Downloading · 41 % · Rowan', 'To be looked for again · waits for its turn · Rowan'))
         self.assertEqual(self.values['tags'], ['MP3', 'Opus'])
 
@@ -410,17 +429,17 @@ class MusicRequestsPressesTest(MusicRequestsShell):
         self.assertEqual(self.values['folded again'], [True, [True, False, False]])
 
     def test_each_refusal_says_why_and_can_be_pressed_again(self):
-        self.assertEqual(self.values['refused'], [[f'{words} · Rowan', ['searchNow', 'forget']] for words in (
+        self.assertEqual(self.values['refused'], [[f'{words} · Rowan', ['searchNow', 'leave']] for words in (
             "The server didn't understand it", 'The server takes nothing from this computer', "It isn't looked for any more", "It can't take that now", "The server couldn't save it. Try again")])
         self.assertEqual(self.values['a new pass clears a refusal'], [True, True])
 
     def test_a_forget_that_was_not_carried_out_says_so(self):
         self.assertEqual(self.values['forget taken'], ['No better copy wanted · waits for its turn · Rowan', []])
-        self.assertEqual(self.values['not carried out'], ["It's still looked for: that wasn't carried out · Rowan", ['searchNow', 'forget']])
+        self.assertEqual(self.values['not carried out'], ["It's still looked for: that wasn't carried out · Rowan", ['searchNow', 'leave']])
 
     def test_a_pass_that_failed_or_is_old_says_so(self):
         self.assertEqual(self.values['failed'][0], ['The last check of your playlists failed · then', 'The last look for better copies failed · then'])
-        self.assertEqual(self.values['failed'][3], ['searchNow', 'forget'], 'and takes what is pressed all the same')
+        self.assertEqual(self.values['failed'][3], ['searchNow', 'leave'], 'and takes what is pressed all the same')
         self.assertEqual(self.values['old pass'][0], ["Your playlists haven't been checked since then", "Better copies haven't been looked for since then"])
 
     def test_refusing_and_down_say_so_and_keep_what_was_last_said(self):
@@ -470,7 +489,7 @@ FIELD = TAB + '''
             harness.say("not twice", [harness.here("handLink").label, MusicRequests.hand("https://lists.example.com/mine?a=1")]);
             harness.type("");
         }],
-        [() => harness.settled && harness.line("See all 11"), () => harness.line("See all 11").tapped()],
+        [() => harness.settled && harness.line("See all 10"), () => harness.line("See all 10").tapped()],
         [() => harness.settled && harness.link("/busy") && harness.link("/mine?a=1"), () => {
             harness.say("said", ["mine?a=1", "badly", "barred", "mistaken", "busy", "lost"].map(name => [harness.all("link").filter(row => row.item.url.endsWith("/" + name)).length, harness.link("/" + name).subtitle.split(" · ")[0], harness.buttons(harness.link("/" + name))]));
             harness.find(harness.link("/badly"), "dismiss").clicked();
@@ -478,6 +497,10 @@ FIELD = TAB + '''
         }],
         [() => harness.settled && harness.link("/badly") === null && MusicRequests.presses[MusicRequests.linkKey("https://lists.example.com/busy")]?.state === "failed", () => {
             harness.say("dismissed", harness.all("link").filter(row => row.item.state === "failed").map(row => row.item.url.split("/").pop()));
+            harness.tell("/lists/mistaken"); // Its 409 was of a link handed over from elsewhere
+        }],
+        [() => harness.settled && MusicRequests.known("https://lists.example.com/mistaken") === "waiting", () => {
+            harness.say("listed", [harness.all("link").filter(row => row.item.url.endsWith("/mistaken")).map(row => row.item.state), Object.keys(MusicRequests.presses).map(key => key.split("/").pop())]);
         }]
     ])
 }
@@ -522,12 +545,15 @@ class MusicRequestsFieldTest(MusicRequestsShell):
                          'and one whose reply was lost is not said to have failed once it is there')
         self.assertEqual(sorted(self.values['dismissed']), ['barred', 'busy', 'mistaken'])
 
+    def test_a_link_refused_as_there_already_goes_once_an_answer_lists_it(self):
+        self.assertEqual([self.values['listed'][0], sorted(self.values['listed'][1])], [['waiting'], ['barred', 'busy']])
+
 
 UNDO = TAB + '''
     property real pressedAt
     readonly property var steps: opening.concat([
         [() => harness.song("wrong"), () => {
-            harness.press("wrong", "forget");
+            harness.press("wrong", "leave");
             harness.say("held back", harness.state("wrong"));
             harness.find(harness.song("wrong"), "undo").clicked(); // The double click that pressed it
             harness.say("not undone by a double click", MusicRequests.presses.wrong?.state);
@@ -535,8 +561,8 @@ UNDO = TAB + '''
         [() => harness.waited > 8, () => {
             harness.press("wrong", "undo");
             harness.say("undone", harness.state("wrong"));
-            harness.press("queued", "forget");
-            harness.press("unfiled", "forget");
+            harness.press("queued", "leave");
+            harness.press("unfiled", "leave");
             harness.tell("/change/queued/downloading"); // Refreshed in its five seconds
         }],
         [() => harness.settled && MusicRequests.find("queued").state === "downloading", () => {
@@ -548,7 +574,7 @@ UNDO = TAB + '''
         [() => harness.waited > 60, () => { // Past all their five seconds
             harness.say("nothing sent", [Object.keys(MusicRequests.presses), MusicRequests.senders.length]);
             harness.pressedAt = Date.now();
-            harness.press("wrong", "forget");
+            harness.press("wrong", "leave");
             GlobalStates.sidebarLeftOpen = false;
         }],
         [() => MusicRequests.presses.wrong?.state !== "undoing", () => {
@@ -558,7 +584,7 @@ UNDO = TAB + '''
         [() => harness.here("requestsRow"), () => harness.here("requestsRow").tapped()],
         [() => harness.settled && harness.waits("wrong") && harness.song("wrong"), () => {
             harness.say("reopened", harness.state("wrong"));
-            harness.press("falling", "forget"); // And the shell stops in its five seconds
+            harness.press("falling", "leave"); // And the shell stops in its five seconds
         }],
         [() => harness.waited > 3, () => {}]
     ])
@@ -593,11 +619,11 @@ class MusicRequestsUndoTest(MusicRequestsShell):
     def test_a_forget_waits_five_seconds_with_undo(self):
         self.assertEqual(self.values['held back'], ['No better copy wanted · Rowan', ['undo']])
         self.assertEqual(self.values['not undone by a double click'], 'undoing')
-        self.assertEqual(self.values['undone'], ['What arrived was another song · Rowan', ['searchNow', 'forget']])
+        self.assertEqual(self.values['undone'], ['What arrived was another song · Rowan', ['searchNow', 'leave']])
         self.assertEqual(self.values['nothing sent'], [[], 0])
 
     def test_a_song_that_changes_in_them_is_asked_about_again(self):
-        self.assertEqual(self.values['changed meanwhile'], ['Downloading · Rowan', ['forget']])
+        self.assertEqual(self.values['changed meanwhile'], ['Downloading · Rowan', ['leave']])
         self.assertEqual(self.values['the other goes on'], ['No better copy wanted · Rowan', ['undo']])
         self.assertEqual(self.values['pressed elsewhere'], ['To be looked for again · waits for its turn · Rowan', []])
 
@@ -607,7 +633,7 @@ class MusicRequestsUndoTest(MusicRequestsShell):
 
     def test_a_shell_that_stops_in_them_sends_nothing_and_offers_it_again(self):
         self.assertEqual(self.posts, [('/api/better', {'id': 'wrong', 'do': 'forget'})])
-        self.assertEqual(self.again['asks again'], ['Downloading · 41 % · Rowan', ['forget']])
+        self.assertEqual(self.again['asks again'], ['Downloading · 41 % · Rowan', ['leave']])
 
     def test_a_press_is_still_shown_after_the_shell_starts_again(self):
         self.assertEqual(self.again['pressed still'], ['No better copy wanted · waits for its turn · Rowan', []])
@@ -690,21 +716,153 @@ class MusicRequestsWaysTest(MusicRequestsShell):
         self.assertEqual(self.values['escape again'], [[False, False, True], 'requestsRow'])
 
 
+NEED = TAB + '''
+    function counts() { return [MusicRequestWords.summary(), harness.here("requestsList").groups.find(group => group.key === "need").note, harness.group("Needs a look"), harness.group("Better copies")]; }
+    readonly property var steps: opening.concat([
+        [() => harness.song("wrong"), () => {
+            harness.say("first", [harness.groups()[0][0], harness.counts()]);
+            harness.press("wrong", "searchNow");
+        }],
+        [() => harness.settled && harness.waits("wrong"), () => {
+            harness.say("one pressed", [harness.counts(), harness.state("wrong")]);
+            harness.press("unfiled", "leave");
+            harness.say("one in its five seconds", harness.counts());
+        }],
+        [() => harness.settled && harness.waits("unfiled"), () => {
+            harness.say("only links left", harness.counts());
+            harness.tell("/seen");
+        }],
+        [() => harness.settled && MusicRequests.refused.length === 0, () => harness.say("none left", [harness.counts(), harness.groups()[0][0]])]
+    ])
+}
+'''
+
+
+class MusicRequestsNeedTest(MusicRequestsShell):
+    SHELL = NEED
+
+    def test_what_needs_a_look_comes_first_and_is_counted_as_outside(self):
+        service = self.service()
+        service.songs = [song(id, state, 'forget', 'search') for id, state in (('unfiled', 'unfiled'), ('queued', 'queued'), ('wrong', 'wrong'))]
+        service.swapped, service.refused = [], service.refused[:2]
+        self.values = self.start(service)
+        links = ['https://www.deezer.com/playlist/followed', 'https://www.deezer.com/playlist/name']
+        rows = ['Wrong', 'Unfiled', *links]
+        self.assertEqual(self.late(), [], self.values)
+        self.assertEqual(self.values['first'], ['Needs a look', ['4 need a look · 4 on the way', '4', rows, ['Queued']]])
+        self.assertEqual(self.values['one pressed'], [['3 need a look · 4 on the way', '3', rows, ['Queued']], ['To be looked for again · waits for its turn · Rowan', []]], 'no row moves as it is pressed')
+        self.assertEqual(self.values['one in its five seconds'], self.values['one pressed'][0], 'it can still be undone')
+        self.assertEqual(self.values['only links left'], ['2 need a look · 4 on the way', '2', rows, ['Queued']])
+        self.assertEqual(self.values['none left'], [['4 on the way', '0', None, ['Queued', 'Wrong', 'Unfiled']], 'Links handed over'])
+
+
+FOLLOWS = TAB + '''
+    function track(title) { return harness.all("track").find(row => row.label === title) ?? null; }
+    function list(name) { return [harness.followed(name).subtitle.replace(/checked .*/, "checked then"), harness.followed(name).value, harness.buttons(harness.followed(name))]; }
+    function lacked(title) { return [harness.track(title).subtitle.replace(/[ ·]*\\d[^·]*:\\d\\d/, ""), harness.buttons(harness.track(title))]; }
+    function push(row, name) { harness.find(row, name).clicked(); }
+    readonly property var lists: ["Night", "Missing", "Mistaken", "Ignored", "Young", "Older"]
+    readonly property var lacks: ["Fog", "Ash", "Gone", "Unmade", "Unnamed"]
+    property real pressedAt
+    readonly property var steps: opening.concat([
+        [() => harness.followed("Night"), () => {
+            for (const label of ["5 never arrived"])
+                harness.line(label).tapped();
+        }],
+        [() => harness.track("Unnamed"), () => {
+            harness.say("offered", [harness.lists.map(name => harness.list(name)), harness.lacks.map(title => harness.lacked(title))]);
+            harness.say("tip", harness.find(harness.followed("Night"), "leave").tip);
+            harness.say("opens still", harness.followed("Night").tappable);
+            harness.push(harness.track("Fog"), "searchNow");
+            harness.say("sending", harness.lacked("Fog"));
+            harness.push(harness.track("Gone"), "searchNow");
+        }],
+        [() => harness.settled && harness.waits("https://lists.example.com/night\\nfog") && harness.failed("https://lists.example.com/night\\nmissing"), () => {
+            harness.say("searched", ["Fog", "Gone"].map(title => harness.lacked(title)));
+            harness.pressedAt = Date.now();
+            harness.push(harness.followed("Night"), "leave"); // With a search of its own waiting
+            harness.say("held", [harness.list("Night"), ["Fog", "Ash"].map(title => harness.lacked(title))]);
+            MusicRequests.press(MusicRequests.find("https://lists.example.com/night\\nash"), "search");
+        }],
+        [() => harness.waited > 8, () => {
+            harness.push(harness.followed("Night"), "undo");
+            harness.say("undone", [harness.list("Night"), harness.lacked("Ash")]);
+            harness.pressedAt = Date.now();
+            for (const name of ["Night", "Missing", "Mistaken", "Ignored"])
+                harness.push(harness.followed(name), "leave");
+        }],
+        [() => harness.waited > 30, () => harness.say("not sent yet", MusicRequests.senders.length)],
+        [() => harness.settled && harness.waits("https://lists.example.com/night") && harness.waits("https://lists.example.com/ignored") && ["missing", "mistaken"].every(name => harness.failed("https://lists.example.com/" + name)), () => {
+            harness.say("took", Date.now() - harness.pressedAt >= 4900);
+            harness.say("left", [["Night", "Missing", "Mistaken"].map(name => harness.list(name)), harness.lacked("Ash")]);
+            harness.tell("/pass");
+        }],
+        [() => harness.settled && harness.followed("Night") === null, () => harness.say("after", [harness.list("Ignored"), harness.list("Missing"), harness.followed("Night") === null])]
+    ])
+}
+'''
+
+
+class MusicRequestsFollowsTest(MusicRequestsShell):
+    """What a playlist followed and a song it lacks take: to be followed no more, and to be looked for again."""
+    SHELL = FOLLOWS
+
+    def run_once(self):
+        service = self.service()
+        lost = lambda title, id=None, *can: {**track(title, at=service.now - 9000), **({'id': id} if id else {}), 'can': list(can)}
+        older = service.follow('older')
+        del older['can']  # As a service that knows of none says it
+        service.songs, service.swapped, service.waiting, service.refused = [], [], [], []
+        service.followed = [service.follow('night', missing=[lost('Fog', 'fog', 'search'), lost('Ash', 'ash', 'search'), lost('Gone', 'missing', 'search'), lost('Unmade', 'unmade'), lost('Unnamed', None, 'search')]),
+                            service.follow('missing'), service.follow('mistaken'), service.follow('ignored'), service.follow('young', playlist=None), older]
+        self.values, self.posts = self.start(service), service.posts()
+
+    def test_no_step_waited_in_vain(self):
+        self.assertEqual(self.late(), [], self.values)
+
+    def test_what_each_offers(self):
+        lists, tracks = self.values['offered']
+        self.assertEqual([buttons for _, _, buttons in lists], [*[['leave']] * 5, []])
+        self.assertEqual(tracks, [['Never arrived · Vera Lund', buttons] for buttons in (['searchNow'], ['searchNow'], ['searchNow'], [], [])])
+        self.assertEqual(self.values['tip'], 'Stop following: no new songs, and it stays in Navidrome')
+
+    def test_a_song_it_lacks_is_looked_for_again(self):
+        self.assertEqual(self.values['sending'], ['To be looked for again · sending it… · Vera Lund', []])
+        self.assertEqual(self.values['searched'], [['To be looked for again · waits for its turn · Vera Lund', []], ["It isn't missing any more · Vera Lund", ['searchNow']]])
+
+    def test_leaving_one_waits_five_seconds_with_undo_and_says_what_stays(self):
+        stays = 'the playlist and its songs stay in Navidrome'
+        self.assertEqual(self.values['held'], [[f'No new songs · {stays}', '', ['undo']], [['To be looked for again · waits for its turn · Vera Lund', []], ['Never arrived · Vera Lund', []]]],
+                         'and nothing is looked for in it meanwhile')
+        self.assertEqual(self.values['undone'], [['1 song · checked then', '', ['leave']], ['Never arrived · Vera Lund', ['searchNow']]])
+        self.assertEqual([self.values['not sent yet'], self.values['took']], [0, True])
+        self.assertEqual(self.values['left'], [[[f'No new songs · waits for its turn · {stays}', '', []], ["You don't follow it any more", 'In step', ['leave']], ["It can't take that now", 'In step', ['leave']]],
+                                               ['Never arrived · Vera Lund', []]])
+
+    def test_each_act_is_sent_once_with_its_exact_body(self):
+        self.assertEqual({path for path, _ in self.posts}, {'/api/followed'})
+        self.assertEqual(sorted((body for _, body in self.posts), key=json.dumps),
+                         sorted([{'url': LISTS + 'night', 'do': 'search', 'id': 'fog'}, {'url': LISTS + 'night', 'do': 'search', 'id': 'missing'},
+                                 *({'url': LISTS + name, 'do': 'unfollow'} for name in ('night', 'missing', 'mistaken', 'ignored'))], key=json.dumps))
+
+    def test_one_carried_out_goes_and_one_that_was_not_says_so(self):
+        self.assertEqual(self.values['after'], [["You still follow it: that wasn't carried out", 'In step', ['leave']], ['1 song · checked then', 'In step', ['leave']], True])
+
+
 LONG = TAB + '''
     property real began
     readonly property var steps: opening.concat([
         [() => harness.line("Nobody shares them yet"), () => {
             harness.say("page", harness.groups());
-            harness.say("hidden", harness.line("See all 14").subtitle);
             harness.say("made", harness.all("song").length);
             harness.began = Date.now();
             harness.line("Nobody shares them yet").tapped();
         }],
         [() => harness.song("none0"), () => {
             harness.say("unfolded", [Date.now() - harness.began < 2000, harness.group("Better copies").length, harness.all("song").length < 150]);
-            harness.line("See all 14").tapped();
+            harness.line("See all 9").tapped();
         }],
-        [() => harness.song("unfiled1"), () => {
+        [() => harness.all("track").length === 4, () => {
             harness.say("all", harness.group("Better copies").length);
             harness.line("See all 8").tapped();
         }],
@@ -726,9 +884,9 @@ class MusicRequestsLongTest(MusicRequestsShell):
         self.values = self.start(service)
         self.assertEqual(self.late(), [], self.values)
         groups = dict(self.values['page'])
-        self.assertEqual(groups['Better copies'], [*(f'Queued{at}' for at in range(5)), 'Wrong0', 'See all 14', 'Nobody shares them yet'])
-        self.assertEqual(self.values['hidden'], '4 need a look', "what needs a look is said, though it's folded away")
-        self.assertEqual((self.values['made'], self.values['unfolded'], self.values['all']), (6, [True, 233, True], 240))
+        self.assertEqual(groups['Better copies'], [*(f'Queued{at}' for at in range(5)), 'Swapped 0', 'See all 9', 'Nobody shares them yet'])
+        self.assertEqual(groups['Needs a look'], ['Wrong0', 'Wrong1', 'Wrong2', 'Unfiled0', 'Unfiled1'])
+        self.assertEqual((self.values['made'], self.values['unfolded'], self.values['all']), (10, [True, 233, True], 235))
         self.assertEqual(groups['Playlists you follow'], [*(f'List {at}' for at in range(6)), 'See all 8'])
         self.assertEqual(self.values['lists'], [f'List {at}' for at in range(8)])
 
@@ -783,6 +941,18 @@ class MusicRequestsCutShortTest(MusicRequestsShell):
     ]
 }
 '''
+
+    def test_a_kept_answer_with_none_of_what_can_be_pressed_shows(self):
+        service = self.service()
+        service.status = 500
+        kept = self.home / 'cache/quickshell/media/library/music-requests.json'
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        lacked = {'key': 'Rowan\nFog', 'artist': 'Rowan', 'title': 'Fog', 'at': 0}
+        kept.write_text(json.dumps({'base': service.url, 'etag': '', 'checked': {'followed': None, 'better': None}, 'waiting': [], 'refused': [], 'counts': {}, 'songs': [], 'swapped': [],
+                                    'followed': [{'key': LISTS, 'name': 'Night', 'url': LISTS, 'playlist': '', 'tracks': 1, 'coming': [], 'missing': [lacked]}]}))
+        self.values = self.start(service)
+        self.assertEqual((self.late(), self.values['way in']), ([], '1 playlist followed'))
+        self.assertNotIn('TypeError', self.last_output)
 
     def test_a_kept_answer_cut_short_is_as_none(self):
         service = self.service()

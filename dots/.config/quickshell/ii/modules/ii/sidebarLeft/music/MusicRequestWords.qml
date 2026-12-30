@@ -41,6 +41,9 @@ Singleton {
 
     // ---- Playlists followed ----
     function playlist(item) {
+        const answer = root.answer(item);
+        if (answer.length > 0)
+            return answer;
         const last = MusicRequests.answers.checked.followed;
         return RequestWords.joined([item.tracks === null ? "" : Music.songCount(item.tracks), item.playlist.length === 0 ? Translation.tr("comes with the next check")
             : last?.ok && last.at > 0 ? Translation.tr("checked %1").arg(RequestWords.moment(last.at)) : ""]) || root.store(item.url);
@@ -52,8 +55,8 @@ Singleton {
     }
     function track(row) { // A song of one: `state` "coming", "missing" or "swapped"
         const at = row.item.at > 0 ? RequestWords.moment(row.item.at) : "";
-        return RequestWords.joined([row.state === "swapped" ? root.swap(row.item) : row.state === "missing" ? Translation.tr("Never arrived") : at ? Translation.tr("Coming since %1").arg(at) : Translation.tr("Coming"),
-            row.state === "coming" ? "" : at, row.item.title ? row.item.artist : ""]);
+        return RequestWords.joined([row.state === "swapped" ? root.swap(row.item) : row.state === "missing" ? root.answer(row.item) || Translation.tr("Never arrived") : at ? Translation.tr("Coming since %1").arg(at) : Translation.tr("Coming"),
+            row.state === "coming" || MusicRequests.inHand(row.item) ? "" : at, row.item.title ? row.item.artist : ""]);
     }
     function swap(item) {
         return item.from && item.to ? `${item.from} → ${item.to}` : item.to;
@@ -78,18 +81,23 @@ Singleton {
             return "";
         }
     }
-    // What came of a press: on its way, refused, or taken and not carried out. "" for a song nobody pressed on
-    function answer(song) {
-        const hand = MusicRequests.inHand(song);
+
+    // ---- What is pressed: a song looked for, a playlist followed or a song it lacks ----
+    readonly property string stays: Translation.tr("the playlist and its songs stay in Navidrome")
+    // What came of a press: on its way, refused, or taken and not carried out. "" for a thing nobody pressed on
+    function answer(thing) {
+        const hand = MusicRequests.inHand(thing);
         if (hand !== null) {
-            const said = hand.act === "forget" ? Translation.tr("No better copy wanted") : Translation.tr("To be looked for again");
-            return hand.state === "undoing" ? said : RequestWords.joined([said, hand.state === "sending" ? Translation.tr("sending it…") : Translation.tr("waits for its turn")]);
+            const said = ({forget: Translation.tr("No better copy wanted"), unfollow: Translation.tr("No new songs")})[hand.act] ?? Translation.tr("To be looked for again");
+            return RequestWords.joined([said, ({undoing: "", sending: Translation.tr("sending it…")})[hand.state] ?? Translation.tr("waits for its turn"), hand.act === "unfollow" ? root.stays : ""]);
         }
-        const press = MusicRequests.presses[song.key];
-        return press ? root.failure(press.kind) : MusicRequests.returned[song.key] ? Translation.tr("It's still looked for: that wasn't carried out") : "";
+        const press = MusicRequests.presses[thing.key];
+        return press ? root.failure(press.kind, thing) : ({forget: Translation.tr("It's still looked for: that wasn't carried out"),
+            unfollow: Translation.tr("You still follow it: that wasn't carried out")})[MusicRequests.returned[thing.key]] ?? "";
     }
-    function failure(kind) {
-        return ({invalid: Translation.tr("The server didn't understand it"), rejected: Translation.tr("The server takes nothing from this computer"), gone: Translation.tr("It isn't looked for any more"),
+    function failure(kind, thing) { // thing: what was pressed, or none for a link
+        return ({invalid: Translation.tr("The server didn't understand it"), rejected: Translation.tr("The server takes nothing from this computer"),
+            gone: thing?.missing ? Translation.tr("You don't follow it any more") : thing?.list ? Translation.tr("It isn't missing any more") : Translation.tr("It isn't looked for any more"),
             mismatch: Translation.tr("It can't take that now"), busy: Translation.tr("The server couldn't save it. Try again")})[kind] ?? Translation.tr("The server didn't reply, so it may not have arrived");
     }
 
@@ -103,16 +111,15 @@ Singleton {
         return trouble === "never" ? Translation.tr("Better copies haven't been looked for yet")
             : trouble === "failed" ? RequestWords.joined([Translation.tr("The last look for better copies failed"), when]) : Translation.tr("Better copies haven't been looked for since %1").arg(when);
     }
-    readonly property string betterNote: { // The songs, and as of when
+    readonly property string betterNote: { // The songs in that group, and as of when
         const last = MusicRequests.answers.checked.better;
-        return RequestWords.joined([String(MusicRequests.songs.length), last?.ok && last.at > 0 ? Translation.tr("checked %1").arg(RequestWords.moment(last.at)) : ""]);
+        return RequestWords.joined([String(MusicRequests.songs.length - MusicRequests.looked.length), last?.ok && last.at > 0 ? Translation.tr("checked %1").arg(RequestWords.moment(last.at)) : ""]);
     }
     function summary() {
-        const look = MusicRequests.look.filter(song => !MusicRequests.inHand(song)).length, refused = MusicRequests.answers.refused.length;
+        const need = MusicRequests.needed;
         const way = MusicRequests.way.length + MusicRequests.answers.waiting.length + MusicRequests.followed.reduce((sum, item) => sum + item.coming.length, 0);
         const many = MusicRequests.followed.length;
-        return RequestWords.joined([look === 1 ? Translation.tr("1 needs a look") : look > 0 ? Translation.tr("%1 need a look").arg(look) : "", way > 0 ? Translation.tr("%1 on the way").arg(way) : "",
-            refused === 1 ? Translation.tr("1 link refused") : refused > 0 ? Translation.tr("%1 links refused").arg(refused) : ""])
+        return RequestWords.joined([need === 1 ? Translation.tr("1 needs a look") : need > 0 ? Translation.tr("%1 need a look").arg(need) : "", way > 0 ? Translation.tr("%1 on the way").arg(way) : ""])
             || (many === 1 ? Translation.tr("1 playlist followed") : many > 0 ? Translation.tr("%1 playlists followed").arg(many) : Translation.tr("Follow a playlist by its link"));
     }
 }

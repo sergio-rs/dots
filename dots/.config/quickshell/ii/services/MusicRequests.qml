@@ -12,8 +12,11 @@ import qs.modules.common.functions
 // row holds. What they are called is MusicRequestWords'. RequestsLink asks and sends; with no address set, nothing is asked
 // and nothing shows.
 //
-// What the service took is only pressed: a pass of its own carries it out, minutes later, and until then a song has it as
-// `pending` and a link is in `waiting`. A song that was to be forgotten and is there again with nothing pending wasn't (`returned`).
+// Three things take a press: a song of the better copies (search, forget), a playlist followed (unfollow) and a song it
+// lacks (search). Each has its `key`, what it takes (`can`) and what waits (`pending`), and each is pressed the same way.
+//
+// What the service took is only pressed: a pass of its own carries it out, minutes later, and until then the thing has it
+// as `pending` and a link is in `waiting`. One that was to go and is there again with nothing pending wasn't (`returned`).
 Singleton {
     id: root
 
@@ -24,7 +27,7 @@ Singleton {
     readonly property alias load: link.load
     readonly property alias current: link.current
     property alias watchers: link.watchers
-    property alias presses: link.presses // By a song's key, or linkKey: RequestsLink's { state, kind, at, args }, with { act, was (the song's state), pass (the pass it was read from), url }
+    property alias presses: link.presses // By a thing's key, or linkKey: RequestsLink's { state, kind, at, args }, with { act, was (its state), pass (the pass it was read from), url (a link's) }
     readonly property alias senders: link.senders
     readonly property var blank: ({base: "", checked: {followed: null, better: null}, followed: null, waiting: [], refused: [], counts: {}, songs: null, swapped: null})
     property var answers: root.blank
@@ -42,8 +45,9 @@ Singleton {
         }
         onPretended: key => {
             const {act, url} = root.presses[key];
+            const waits = thing => thing.key === key ? Object.assign({}, thing, {pending: act}) : thing;
             root.answers = Object.assign({}, root.answers, url ? {waiting: root.answers.waiting.concat([{key: url, url, at: DateTime.clock.date.getTime(), why: ""}])}
-                : {songs: root.answers.songs.map(song => song.key === key ? Object.assign({}, song, {pending: act}) : song)});
+                : {songs: root.answers.songs.map(waits), followed: root.answers.followed.map(item => waits(Object.assign({}, item, {missing: item.missing.map(waits)})))});
             root.setPress(key, null);
         }
     }
@@ -67,10 +71,21 @@ Singleton {
     }
     readonly property var way: root.inState(["downloading", "queued"])
     readonly property var look: root.inState(["wrong", "unfiled"])
+    // The links that weren't taken: by the service since, or as they were handed over
+    readonly property var refused: root.handed.filter(press => press.state === "failed").map(press => ({key: "failed:" + press.url, state: "failed", url: press.url, at: 0, why: "", kind: press.kind}))
+        .concat(root.answers.refused.map(one => ({key: "refused:" + one.key, state: "refused", url: one.url, at: one.at, why: one.why, kind: ""})))
+    // How many need a look: the songs with nothing waiting for them, and those links. One pressed on stays beside them
+    // while there are any (`looked`), so no row moves under the pointer as the service takes a press.
+    readonly property int needed: root.look.filter(song => !song.pending).length + root.refused.length
+    readonly property var looked: root.needed > 0 ? root.look : []
     readonly property var none: root.inState(["none"])
     readonly property var unsearched: root.inState(["unsearched"])
+    function thingsOf(answer) { // All that take a press
+        const lists = answer.followed ?? [];
+        return [].concat(answer.songs ?? [], lists, ...lists.map(item => item.missing));
+    }
     function find(key) {
-        return root.songs.find(song => song.key === key) ?? null;
+        return root.thingsOf(root.answers).find(thing => thing.key === key) ?? null;
     }
     // How the last pass of one ("followed" or "better") went: "" when well, "never", "failed", or "late" with none for a while
     function trouble(name) {
@@ -80,26 +95,27 @@ Singleton {
     readonly property string followedTrouble: root.trouble("followed")
     readonly property string betterTrouble: root.trouble("better")
     function inStep(playlist) { // Nothing of it is missing, and the service has just made sure
-        return playlist.playlist.length > 0 && playlist.coming.length + playlist.missing.length === 0 && root.followedTrouble === "" && root.current;
+        return playlist.playlist.length > 0 && playlist.coming.length + playlist.missing.length === 0 && root.inHand(playlist) === null && root.followedTrouble === "" && root.current;
     }
 
     // ---- What it says ----
     function apply(answer) {
         const before = root.answers;
-        const was = new Map((before.songs ?? []).map(song => [song.key, song])), now = new Map((answer.songs ?? []).map(song => [song.key, song]));
+        const was = new Map(root.thingsOf(before).map(thing => [thing.key, thing])), now = new Map(root.thingsOf(answer).map(thing => [thing.key, thing]));
         const presses = Object.assign({}, root.presses), returned = {};
-        for (const song of now.values()) {
-            if (!song.pending && (root.returned[song.key] || presses[song.key]?.state === "sent" && presses[song.key].act === "forget" || was.get(song.key)?.pending === "forget"))
-                returned[song.key] = "forget";
+        for (const [key, thing] of now) {
+            const act = root.returned[key] || (presses[key]?.state === "sent" ? presses[key].act : was.get(key)?.pending);
+            if (!thing.pending && act && root.leaves(act))
+                returned[key] = act;
         }
         const links = new Set([].concat(answer.waiting, answer.followed ?? []).map(one => one.url));
         for (const key of Object.keys(presses)) {
             const press = presses[key];
-            const song = now.get(key) ?? null;
+            const thing = now.get(key) ?? null;
             const arrived = links.has(press.url) || answer.refused.some(one => one.url === press.url && one.at > press.at);
-            // Read since it was sent, so the answer has it; or its song has changed, is gone, or has something of its own waiting
-            if (press.state === "sent" || (press.url ? press.state === "failed" && press.kind !== "mismatch" && arrived
-                    : press.state !== "sending" && (!root.asks(song, press) || press.state === "failed" && answer.checked.better?.at !== press.pass)))
+            // Read since it was sent, so the answer has it; or what it was about has changed, is gone, or has something of its own waiting
+            if (press.state === "sent" || (press.url ? press.state === "failed" && arrived
+                    : press.state !== "sending" && (!root.asks(thing, press) || press.state === "failed" && answer.checked[press.args[0]]?.at !== press.pass)))
                 delete presses[key];
         }
         const lists = {};
@@ -112,30 +128,38 @@ Singleton {
 
     // ---- What is pressed ----
     property var returned: ({}) // By key, the act the service took and didn't carry out
-    function asks(song, press) { // It still stands as when it was pressed
-        return song !== null && song.state === press.was && !song.pending && song.can.includes(press.act);
+    function leaves(act) { // Done, it takes what it was pressed on off the list; the service has no way back from it
+        return act !== "search";
+    }
+    function takes(thing, act) { // With no `can`, as one kept from a service that said none, nothing
+        return (thing.can ?? []).includes(act);
+    }
+    function asks(thing, press) { // It still stands as when it was pressed
+        return thing !== null && thing.state === press.was && !thing.pending && root.takes(thing, press.act);
     }
     // The act on its way to being done, here or as the service has it: { act, state: "undoing", "sending", "sent" or "waiting" }
-    function inHand(song) {
-        const press = song ? root.presses[song.key] : undefined;
+    function inHand(thing) {
+        const press = thing ? root.presses[thing.key] : undefined;
         if (press && press.state !== "failed")
             return press;
-        return song?.pending ? {act: song.pending, state: "waiting"} : null;
+        return thing?.pending ? {act: thing.pending, state: "waiting"} : null;
     }
-    function offers(song, act) { // While what waits is there, whatever `can` says
-        return root.inHand(song) === null && song.can.includes(act);
+    // Not while something of its own waits, nor, for a song a playlist lacks, while that playlist is being left: whatever `can` says
+    function offers(thing, act) {
+        return root.inHand(thing) === null && root.takes(thing, act) && (!thing.list || root.inHand(root.find(thing.list)) === null);
     }
-    function press(song, act) {
-        if (!root.current || !root.offers(song, act))
+    function press(thing, act) {
+        if (!root.current || !root.offers(thing, act))
             return;
         const returned = Object.assign({}, root.returned);
-        delete returned[song.key];
+        delete returned[thing.key];
         root.returned = returned;
-        // The service has no way back from a forget
-        link.press(song.key, {act, args: ["better", JSON.stringify({id: song.key, do: act})], was: song.state, pass: root.answers.checked.better?.at}, act === "forget");
+        const of = root.songs.some(song => song.key === thing.key) ? "better" : "followed"; // Whose pass does it
+        const body = of === "better" ? {id: thing.key, do: act} : act === "unfollow" ? {url: thing.url, do: act} : {url: thing.list, do: act, id: thing.id};
+        link.press(thing.key, {act, args: [of, JSON.stringify(body)], was: thing.state, pass: root.answers.checked[of]?.at}, root.leaves(act));
     }
-    function undo(song) {
-        link.undo(song.key);
+    function undo(thing) {
+        link.undo(thing.key);
     }
 
     // ---- Links ----

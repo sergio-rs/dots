@@ -19,7 +19,7 @@ SCRIPT = Path(__file__).resolve().parent.parent / 'dots/.config/quickshell/ii/sc
 LIST = 'https://music.youtube.com/playlist?list=PLexample'
 SAID = {'version': 1, 'checked': {'followed': {'at': 1767200000, 'ok': True}, 'better': {'at': 1767200100, 'ok': False}},
         'followed': [{'name': 'Night Drive', 'url': LIST, 'playlist': 'aB3xYz', 'tracks': 216, 'coming': [{'artist': 'Rowan', 'title': 'Night Train', 'since': 1767199000}],
-                      'missing': [{'artist': 'Vera Lund', 'title': 'Low Tide', 'at': 1767100000}]}],
+                      'missing': [{'id': 'm1', 'artist': 'Vera Lund', 'title': 'Low Tide', 'at': 1767100000, 'can': ['search']}], 'can': ['unfollow']}],
         'inbox': {'waiting': [{'url': 'https://open.spotify.com/playlist/example', 'at': 1767200050}], 'refused': [{'url': 'https://www.deezer.com/playlist/1', 'at': 1767190000, 'why': 'unreadable'}]},
         'better': {'counts': {'downloading': 1, 'none': 1},
                    'songs': [{'id': '9f2c', 'artist': 'Rowan', 'title': 'Midnight Sun', 'format': 'MP3', 'state': 'downloading', 'percent': 41, 'can': ['forget']},
@@ -59,6 +59,7 @@ class MusicRequestsTest(unittest.TestCase):
         [followed] = said['followed']
         self.assertEqual((followed['key'], followed['name'], followed['playlist'], followed['tracks']), (LIST, 'Night Drive', 'aB3xYz', 216))
         self.assertEqual([(song['artist'], song['title'], song['at']) for song in followed['coming'] + followed['missing']], [('Rowan', 'Night Train', 1767199000000), ('Vera Lund', 'Low Tide', 1767100000000)])
+        self.assertEqual([followed['can'], followed['pending'], [followed['missing'][0][name] for name in ('key', 'id', 'list', 'can', 'pending')]], [['unfollow'], '', [LIST + '\nm1', 'm1', LIST, ['search'], '']])
         self.assertEqual([(one['url'], one['at'], one['why']) for one in said['waiting'] + said['refused']],
                          [('https://open.spotify.com/playlist/example', 1767200050000, ''), ('https://www.deezer.com/playlist/1', 1767190000000, 'unreadable')])
         self.assertEqual(said['songs'][0], {'key': '9f2c', 'artist': 'Rowan', 'title': 'Midnight Sun', 'format': 'MP3', 'state': 'downloading', 'percent': 41, 'searched': 0, 'can': ['forget'], 'pending': ''})
@@ -94,6 +95,17 @@ class MusicRequestsTest(unittest.TestCase):
                 self.said = {**SAID, name: value}
                 self.assertEqual(self.list()['state'], 'ok', (name, value))
 
+    def test_what_a_playlist_and_a_song_it_lacks_take(self):
+        def made(**fields):
+            self.said, self.etag = {**SAID, 'followed': [{**SAID['followed'][0], **fields}]}, self.etag + 'x'
+            [one] = self.list()['followed']
+            return [one['can'], one['pending'], [(song['can'], song['pending']) for song in one['missing']]]
+        song = SAID['followed'][0]['missing'][0]
+        self.assertEqual(made(pending='unfollow', missing=[{**song, 'pending': 'search'}]), [['unfollow'], 'unfollow', [(['search'], 'search')]])
+        self.assertEqual(made(can=['search', 'forget'], pending='search', missing=[{**song, 'can': ['unfollow', 'forget'], 'pending': 'forget'}]), [[], '', [([], '')]], "another's acts are none of theirs")
+        self.assertEqual(made(can=None, missing=[{name: value for name, value in song.items() if name not in ('can', 'id')}, {**song, 'id': None}]), [[], '', [([], '')] * 2], 'nor is there one with nothing to name it by')
+        self.assertEqual(made(url='file:///x'), [[], '', [([], '')]])
+
     def test_no_two_rows_have_one_key(self):
         track = {'artist': 'Rowan', 'title': 'Night Train'}
         self.said = {**SAID, 'followed': [{**SAID['followed'][0], 'coming': [track, track]}] * 2, 'better': {'songs': SAID['better']['songs'] * 2, 'swapped': [track] * 3}}
@@ -125,8 +137,9 @@ class MusicRequestsTest(unittest.TestCase):
         self.status = 204
         self.assertEqual(self.run_script('act', self.server.url + '/', 'links', json.dumps({'url': LIST})), {'error': '', 'state': 'ok'})
         self.assertEqual(self.run_script('act', self.server.url, 'better', '{"id": "77a0", "do": "forget"}')['state'], 'ok')
+        self.assertEqual(self.run_script('act', self.server.url, 'followed', json.dumps({'url': LIST, 'do': 'search', 'id': 'm1'}))['state'], 'ok')
         self.assertEqual([(method, path, json.loads(body)) for method, path, _, body in self.server.requests],
-                         [('POST', '/api/links', {'url': LIST}), ('POST', '/api/better', {'id': '77a0', 'do': 'forget'})])
+                         [('POST', '/api/links', {'url': LIST}), ('POST', '/api/better', {'id': '77a0', 'do': 'forget'}), ('POST', '/api/followed', {'url': LIST, 'do': 'search', 'id': 'm1'})])
         for _, _, headers, _ in self.server.requests:
             self.assertEqual((headers['Content-Type'], headers['Origin']), ('application/json', self.server.url))
             self.assertNotIn('Python', headers['User-Agent'])
@@ -137,6 +150,15 @@ class MusicRequestsTest(unittest.TestCase):
             self.status, self.refusal = status, said
             self.assertEqual(self.run_script('act', self.server.url, 'links', '{"url": "x"}')['state'], state, (status, said))
         self.assertEqual(len(self.server.requests), 10, 'none sent again, nor followed')
+
+    def test_an_answer_cut_short_is_still_an_answer_in_json(self):
+        cut = lambda *args: (self.status, b'ff\r\n{"error": "li', 'application/json', {'Transfer-Encoding': 'chunked'})
+        self.server.close()
+        self.server = JsonServer(cut)
+        self.status = 409
+        self.assertEqual(self.run_script('act', self.server.url, 'links', '{"url": "x"}')['state'], 'mismatch', 'its status is what counts')
+        self.status = 200
+        self.assertEqual(self.list()['state'], 'unreachable')
 
 
 if __name__ == '__main__':

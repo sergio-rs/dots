@@ -125,7 +125,8 @@ Singleton {
         Fixture.playlists = five(i => ({id: "break-" + i, name: t(i), songs: ["song-0-0", "song-1-1"]}));
         MusicRequests.answers = Object.assign(FixtureMusicRequests.answer("empty", now), {
             waiting: five(i => FixtureMusicRequests.link("https://example.com/" + i + (t(i) ?? "").replace(/\s/g, "-"), now)), refused: five(i => FixtureMusicRequests.link("https://example.org/" + i, now, t(i) ?? "")),
-            followed: five(i => FixtureMusicRequests.playlist({name: t(i) ?? "", url: "https://example.com/list/" + i, playlist: "break-" + i, tracks: i, coming: [FixtureMusicRequests.track(t(i) ?? "", t(i + 1) ?? "", now)]})),
+            followed: five(i => FixtureMusicRequests.playlist({name: t(i) ?? "", url: "https://example.com/list/" + i, playlist: "break-" + i, tracks: i, coming: [FixtureMusicRequests.track(t(i) ?? "", t(i + 1) ?? "", now)],
+                missing: [FixtureMusicRequests.lacks("https://example.com/list/" + i, "m", FixtureMusicRequests.track(t(i) ?? "", t(i + 1) ?? "", now))]})),
             songs: five(i => FixtureMusicRequests.song({key: "song-" + i, artist: t(i) ?? "", title: t(i + 1) ?? "", format: t(i + 2) ?? "", state: ["downloading", "queued", "wrong", "unfiled", "none"][i], percent: 100, can: ["forget", "search"]})),
             swapped: five(i => Object.assign(FixtureMusicRequests.track(t(i) ?? "", (t(i + 1) ?? "") + i, now), {from: t(i + 2) ?? "", to: t(i + 3) ?? ""}))});
         Music.refresh();

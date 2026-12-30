@@ -2355,8 +2355,6 @@
   "Better copies haven't been looked for since %1": "No se buscan copias mejores desde %1",
   "1 needs a look": "1 por revisar",
   "%1 need a look": "%1 por revisar",
-  "1 link refused": "1 enlace rechazado",
-  "%1 links refused": "%1 enlaces rechazados",
   "1 playlist followed": "Sigues 1 lista",
   "%1 playlists followed": "Sigues %1 listas",
   "Follow a playlist by its link": "Sigue una lista con su enlace",
@@ -2371,5 +2369,11 @@
   "In step": "Al día",
   "Send again": "Enviar otra vez",
   "not a link to a playlist": "no es el enlace de una lista",
-  "music_requests.py gave no answer": "music_requests.py no ha dado respuesta"
+  "music_requests.py gave no answer": "music_requests.py no ha dado respuesta",
+  "the playlist and its songs stay in Navidrome": "la lista y sus canciones se quedan en Navidrome",
+  "No new songs": "Sin canciones nuevas",
+  "You still follow it: that wasn't carried out": "La sigues todavía: eso no se ha aplicado",
+  "You don't follow it any more": "Ya no la sigues",
+  "It isn't missing any more": "Ya no falta",
+  "Stop following: no new songs, and it stays in Navidrome": "Dejar de seguirla: sin canciones nuevas, y se queda en Navidrome"
 }
