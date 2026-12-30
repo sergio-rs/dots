@@ -38,7 +38,7 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   pages' shared parts), behind one row that says how many need the user, are on the way or weren't found. The page has a
   field to ask, then Needs you (what somebody asked for, with Approve and Decline, and copies held for a yes, with Drop
   and Take it), On the way, Not found, By themselves (the series followed and the monthly lists, each unfolding in place)
-  and Arrived. Six need the user at first and the rest unfold, so what is under them stays near. A copy among several has
+  and Arrived. The first three show six at first and the rest unfold, so what is under them stays near. A copy among several has
   no yes on its row, as nobody has picked it: its page has them as chips, with why it was held, its facts, its pictures
   and its first words. The Reading card stays a glance: up to three that need the user, two that arrived in the last
   week, what is half read, and one row on what needs nobody.**

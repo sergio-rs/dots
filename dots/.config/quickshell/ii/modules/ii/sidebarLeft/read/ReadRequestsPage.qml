@@ -16,7 +16,7 @@ RequestsFrame {
     id: root
     signal opened(var item)
     signal openedBook(var series)
-    readonly property int first: 6 // Of those that need the user, so the rest of the page stays near: the others unfold
+    readonly property int first: 6 // Of a group of requests, so the groups after it stay near: the others unfold
     property var unfolded: ({}) // By a row's key
     function unfold(key) {
         root.unfolded = Object.assign({}, root.unfolded, {[key]: !root.unfolded[key]});
@@ -27,8 +27,10 @@ RequestsFrame {
     onOpenChanged: if (!root.open) root.unfolded = {}
 
     // Each row { key, row (what draws it), ... }: a request, or a line of its own
-    function requests(items) {
-        return items.map(item => ({key: item.key, kind: "request", item}));
+    function requests(key, items) {
+        const all = root.unfolded[key] || items.length <= root.first;
+        return (all ? items : items.slice(0, root.first)).map(item => ({key: item.key, kind: "request", item}))
+            .concat(all ? [] : [root.line(key, "", Translation.tr("See all %1").arg(items.length), "", {unfolds: true})]);
     }
     function line(key, icon, label, subtitle, more) {
         return Object.assign({key, kind: "line", icon, label, subtitle, unfolds: false, seriesId: null}, more ?? {});
@@ -41,11 +43,10 @@ RequestsFrame {
     readonly property int unseen: Math.max(0, ReadRequests.coming - root.answers.way.length)
     readonly property int titles: root.answers.lists.reduce((sum, list) => sum + list.titles, 0)
     groups: [
-        {key: "need", label: Translation.tr("Needs you"), note: String(ReadRequests.needed), rows: root.requests(root.unfolded.need ? root.need : root.need.slice(0, root.first))
-            .concat(root.need.length > root.first && !root.unfolded.need ? [root.line("need", "", Translation.tr("See all %1").arg(root.need.length), "", {unfolds: true})] : [])},
-        {key: "way", label: Translation.tr("On the way"), note: ReadRequestWords.count(Math.max(ReadRequests.coming, root.way.length)), rows: root.requests(root.way)
-            .concat(root.unseen > 0 ? [root.line("unseen", "more_horiz", Translation.tr("%1 more after them").arg(ReadRequestWords.count(root.unseen)), "")] : [])},
-        {key: "lost", label: Translation.tr("Not found"), note: String(root.answers.lost.length), rows: root.requests(root.answers.lost)},
+        {key: "need", label: Translation.tr("Needs you"), note: String(ReadRequests.needed), rows: root.requests("need", root.need)},
+        {key: "way", label: Translation.tr("On the way"), note: ReadRequestWords.count(Math.max(ReadRequests.coming, root.way.length)), rows: root.requests("way", root.way)
+            .concat(root.unseen > 0 && (root.unfolded.way || root.way.length <= root.first) ? [root.line("unseen", "more_horiz", Translation.tr("%1 more after them").arg(ReadRequestWords.count(root.unseen)), "")] : [])},
+        {key: "lost", label: Translation.tr("Not found"), note: String(root.answers.lost.length), rows: root.requests("lost", root.answers.lost)},
         {key: "themselves", label: Translation.tr("By themselves"), rows: [].concat(
             root.folded(root.line("followed", "auto_stories", Translation.tr("Series you follow"), root.answers.followed.length === 1 ? Translation.tr("1 series") : Translation.tr("%1 series").arg(root.answers.followed.length)),
                 root.answers.followed.map(series => root.line("followed:" + series.key, "", series.title, series.last > 0 ? Translation.tr("Up to volume %1").arg(series.last) : Translation.tr("Each volume as it comes out")))),

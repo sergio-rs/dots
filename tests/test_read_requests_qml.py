@@ -501,6 +501,41 @@ class ReadRequestsAnswersTest(ReadRequestsShell):
         self.assertEqual(self.values['closed'], 0)
 
 
+LONG = TAB + '''
+    readonly property var steps: [
+        [() => true, () => LeftSidebar.open("read")],
+        [() => ReadRequests.load.has && harness.here("requestsRow"), () => harness.here("requestsRow").tapped()],
+        [() => harness.findAll(content, "line").some(row => row.label === "See all 9"), () => {
+            harness.say("page", harness.groups());
+            harness.findAll(content, "line").find(row => row.label === "See all 8").tapped();
+        }],
+        [() => harness.request("Way7"), () => {
+            harness.say("way unfolded", harness.groups());
+            harness.findAll(content, "line").find(row => row.label === "See all 9").tapped();
+        }],
+        [() => harness.request("Lost8"), () => harness.say("both unfolded", harness.groups())],
+    ]
+}
+'''
+
+
+class ReadRequestsLongTest(ReadRequestsShell):
+    """Many on their way and not found: six of each at first, so what is under them stays near."""
+    SHELL = LONG
+
+    def test_long_groups_unfold(self):
+        service = Service()
+        self.addCleanup(service.server.close)
+        service.need, service.way, service.lost = [], [book(f'Way{at}', 'new', ahead=at) for at in range(8)], [book(f'Lost{at}', 'notfound') for at in range(9)]
+        self.values = self.start(service)
+        self.assertEqual(self.late(), [], self.values)
+        way, lost = [f'Way{at}' for at in range(8)], [f'Lost{at}' for at in range(9)]
+        groups = {step: dict(self.values[step][:2]) for step in ('page', 'way unfolded', 'both unfolded')}
+        self.assertEqual(groups['page'], {'On the way': [*way[:6], 'See all 8'], 'Not found': [*lost[:6], 'See all 9']})
+        self.assertEqual(groups['way unfolded'], {'On the way': [*way, '18 more after them'], 'Not found': [*lost[:6], 'See all 9']})
+        self.assertEqual(groups['both unfolded']['Not found'], lost)
+
+
 UNDO = TAB + '''
     property real droppedAt
     readonly property var steps: [
