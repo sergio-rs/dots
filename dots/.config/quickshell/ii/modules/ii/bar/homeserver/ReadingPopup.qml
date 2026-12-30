@@ -40,8 +40,7 @@ MediaCard {
     onActiveChanged: {
         if (root.active) {
             Library.refreshStaleRead();
-            ReadRequests.refreshStale();
-            root.settled = ReadRequests.answers.need.filter(item => ReadRequests.inHand(item) !== null).map(item => item.key);
+            root.settled = root.handled.filter(key => ReadRequests.presses[key]?.state !== "undoing");
             return;
         }
         if (root.askedBook !== null && Library.bookAsked === root.askedBook)
@@ -73,7 +72,13 @@ MediaCard {
     // What was asked for (ReadRequests): a request's page in the card, as the Read tab's
     readonly property int needShown: 3
     readonly property int arrivedShown: 2
-    property var settled: [] // Answered before the card opened. One answered on it keeps its row, so no other comes under the pointer
+    readonly property bool watching: root.active
+    onWatchingChanged: ReadRequests.watchers += root.watching ? 1 : -1
+    Component.onDestruction: if (root.watching) ReadRequests.watchers -= 1
+    readonly property var handled: ReadRequests.answers.need.filter(item => ReadRequests.inHand(item) !== null).map(item => item.key)
+    onHandledChanged: root.settled = root.settled.filter(key => root.handled.includes(key)) // One that asks again shows again
+    // Answered before the card opened, and past undoing. One answered on it keeps its row, so no other comes under the pointer
+    property var settled: []
     readonly property var need: ReadRequests.answers.need.filter(item => !root.settled.includes(item.key))
     readonly property var arrived: ReadRequests.answers.arrived.filter(item => DateTime.clock.date - Date.parse(item.added) < 7 * 24 * 3600000).slice(0, root.arrivedShown)
     function openRequests() {

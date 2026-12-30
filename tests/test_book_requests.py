@@ -6,6 +6,7 @@ act's exact body and what each refusal is called, and what the catalogues find. 
 Run with: python3 tests/run.py book_requests
 """
 import http.server
+import io
 import json
 import os
 import subprocess
@@ -13,7 +14,9 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.request
 from pathlib import Path
+from unittest import mock
 
 from shell_harness import SOURCE
 
@@ -117,6 +120,43 @@ class BookRequestsTest(unittest.TestCase):
         self.server.etag, self.server.desk = '"two"', {**DESK, 'need': [], 'waiting': []}
         self.assertEqual(self.list()['need'], [])
 
+    def test_a_list_that_is_none_is_empty(self):
+        for value in ('none', 3, True, {'a': 1}, None):
+            self.server.desk = {'need': [{'id': 'x', 'why': value, 'choices': [{'md5': 'a' * 32, 'reasons': value}]}]}
+            said = self.list()
+            self.assertEqual((said['state'], said['need'][0]['why'], said['need'][0]['choices'][0]['reasons']), ('ok', [], []), value)
+
+    def test_only_the_catalogues_covers_are_fetched(self):
+        good = 'https://covers.openlibrary.org/b/id/6-M.jpg', 'https://s4.anilist.co/file/cover/large/bx1-a.jpg'
+        bad = ('https://', 'https://covers.openlibrary.org', 'https://covers.openlibrary.org/', 'https://covers.openlibrary.org/a?b=c', 'https://covers.openlibrary.org.example.com/a.jpg',
+               'https://user@covers.openlibrary.org/a.jpg', 'https://192.168.1.1/a.jpg', 'http://covers.openlibrary.org/a.jpg', 'file:///etc/hostname', 'https://s4.anilist.co/' + 'a' * 201, 5)
+        self.server.desk = {'need': [{'id': str(at), 'cover': url} for at, url in enumerate(bad)]}
+        self.assertEqual([one['coverUrl'] for one in self.list()['need']], [''] * len(bad))
+        sys.path.insert(0, str(SCRIPTS))
+        import book_requests
+        self.assertEqual([book_requests.picture(url) for url in good], list(good))
+
+    def test_a_cover_is_followed_only_where_its_catalogue_keeps_it_and_has_a_size(self):
+        sys.path.insert(0, str(SCRIPTS))
+        import book_requests
+        ask = urllib.request.Request('https://covers.openlibrary.org/b/id/6-M.jpg')
+        follow = lambda url: book_requests.Covers().redirect_request(ask, None, 302, '', {}, url)
+        for url in ('https://archive.org/download/a.jpg', 'https://ia600505.us.archive.org/view_archive.php?file=a.jpg'):
+            self.assertEqual(follow(url).full_url, url)
+        for url in ('http://archive.org/a.jpg', 'https://notarchive.org/a.jpg', 'https://archive.org.example.com/a.jpg', 'https://192.168.1.1/a.jpg', 'file:///etc/hostname'):
+            self.assertIsNone(follow(url), url)
+        for size, fetched in ((book_requests.MOST, True), (book_requests.MOST + 1, False)):
+            with mock.patch.object(book_requests.covers, 'open', lambda *args, **options: io.BytesIO(b'x' * size)):
+                self.assertEqual(book_requests.fetch_cover('https://covers.openlibrary.org/b/id/6-M.jpg', {}) is not None, fetched)
+
+    def test_what_a_catalogue_says_is_checked(self):
+        volumes = (True, '12', 0, 1000, 2.5, 12)
+        self.server.manga = [{'id': at, 'title': {'romaji': f'Tide {at}'}, 'status': 'FINISHED', 'volumes': many, 'coverImage': {'large': 'file:///etc/hostname'}} for at, many in enumerate(volumes)]
+        self.server.books = [{'key': f'/works/{at}', 'title': f'Kite {at}', 'author_name': ['Ada Moor'], 'cover_i': cover} for at, cover in enumerate(('5/../../x', True, -1, 5))]
+        items = self.run_script('find', 'tide')['items']
+        self.assertEqual([one['last'] for one in items[:6]], [None] * 5 + [12])
+        self.assertEqual([one['cover'] for one in items], [''] * 9 + ['https://covers.openlibrary.org/b/id/5-M.jpg'])
+
     def test_what_waits_on_a_row(self):
         self.server.desk = {'need': [{'id': one, 'answered': one} for one in ('approve', 'drop', 'retry', 'newer')] + [{'id': 'none'}]}
         self.assertEqual([one['answered'] for one in self.list()['need']], ['approve', 'drop', 'retry', '', ''])
@@ -157,7 +197,7 @@ class BookRequestsTest(unittest.TestCase):
     # ---- find ----
     def test_what_the_catalogues_find(self):
         self.server.manga = [{'id': 1, 'title': {'english': 'Kite Days', 'romaji': 'Tako no Hi'}, 'synonyms': ['凧の日', 'Kites'], 'volumes': 12, 'status': 'FINISHED',
-                              'coverImage': {'large': 'https://covers.example/1.jpg'}, 'staff': {'nodes': [{'name': {'full': 'Mika Hollow'}}]}},
+                              'coverImage': {'large': 'https://s4.anilist.co/file/1.jpg'}, 'staff': {'nodes': [{'name': {'full': 'Mika Hollow'}}]}},
                              {'id': 2, 'title': {'english': None, 'romaji': 'Kaze'}, 'synonyms': [], 'volumes': None, 'status': 'RELEASING', 'coverImage': None, 'staff': {'nodes': []}}]
         self.server.books = [{'key': '/works/1', 'title': 'The Kite [Paperback]', 'author_name': ['Ada Moor'], 'cover_i': 5, 'editions': {'docs': [{'title': 'La cometa', 'language': ['spa'], 'cover_i': 6}]}},
                              {'key': '/works/2', 'title': 'Kites', 'author_name': ['Tom Vale']},

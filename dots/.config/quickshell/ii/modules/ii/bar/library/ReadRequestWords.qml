@@ -125,7 +125,7 @@ Singleton {
     })
     function reason(told) {
         const [code, ...facts] = told;
-        if (code === "language" && (facts[0] ?? "").length < 2)
+        if (code === "language" && /^(.?|und|mul|mis|zxx|not set)$/i.test(facts[0] ?? "")) // It names none
             return root.held.notSpanish;
         const said = ["languageSays", "notSpain", "language"].includes(code) ? facts.map(root.tongue) : facts;
         const words = root.held[code];

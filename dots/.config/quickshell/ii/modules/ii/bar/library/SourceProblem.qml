@@ -16,7 +16,7 @@ PopupRow {
     property bool retrying: false
     objectName: root.app.toLowerCase() + "Problem"
     icon: ({not_configured: "key", rejected: "lock"})[root.kind] ?? "cloud_off"
-    label: (({not_configured: Translation.tr("%1 isn't set up"), rejected: root.refused})[root.kind] ?? Translation.tr("Can't reach %1")).arg(root.app)
+    label: ({not_configured: Translation.tr("%1 isn't set up").arg(root.app), rejected: root.refused})[root.kind] ?? Translation.tr("Can't reach %1").arg(root.app)
     subtitle: root.kind === "not_configured" ? ForkConfig.setUp(root.app) : Translation.said(root.reason)
     muted: true
     trailing: TryAgainButton {

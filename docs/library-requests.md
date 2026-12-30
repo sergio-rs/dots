@@ -32,8 +32,8 @@ know is ignored, so either can be added.
 | `reading` | What is being read. The shell asks Kavita itself, so it doesn't use it |
 | `waiting` | The acts taken and not carried out yet, as they were sent, oldest first; an `ask` or `follow` with an `id`, and `by` when it is somebody else's |
 
-A request is `{"id", "kind" ("book" or "manga"), "title" and "author", or "series" and "volume", "state", "cover" (an https
-URL), "by" ([account]), "from" ("series" or "lists", when nobody asked)}`, with:
+A request is `{"id", "kind" ("book" or "manga"), "title" and "author", or "series" and "volume", "state", "cover" (an address
+at covers.openlibrary.org or s4.anilist.co, the only ones fetched), "by" ([account]), "from" ("series" or "lists", when nobody asked)}`, with:
 
 - answered by the owner and not carried out yet, `answered` (`approve`, `drop` or `retry`, the last one sent). The shell
   shows it as pressed, with nothing to press;

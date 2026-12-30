@@ -81,14 +81,20 @@ Singleton {
                 returned[item.key] = root.returned[item.key];
         }
         for (const key of Object.keys(presses)) {
-            const {state, asks} = presses[key];
-            if (!asks && (state === "sent" || state === "failed" && !asking.some(item => item.key === key && !item.answered)))
+            const {state, asks, was} = presses[key];
+            const row = asking.find(item => item.key === key && !item.answered);
+            // Read since it was sent, so the answer has it; or answered elsewhere, or about something else by now
+            if (state === "sent" || !asks && (state === "failed" && !row || state === "undoing" && row?.state !== was))
                 delete presses[key];
         }
         const lists = {};
         for (const name of ["need", "way", "lost", "arrived", "followed", "lists"])
             lists[name] = Paging.merged(before[name], answer[name], "key");
         root.answers = Object.assign({}, answer, lists);
+        for (const key of Object.keys(presses)) { // One whose reply was lost, and that arrived
+            if (presses[key].asks && presses[key].state === "failed" && !root.askable(root.known(presses[key].match)))
+                delete presses[key];
+        }
         root.presses = presses;
         root.returned = returned;
     }
@@ -101,6 +107,8 @@ Singleton {
         root.answers = root.blank;
         root.presses = {};
         root.returned = {};
+        root.picks = {};
+        root.search("");
         root.load.clear();
     }
     onUrlChanged: {
@@ -110,7 +118,8 @@ Singleton {
     }
     onWatchersChanged: if (root.watchers > 0) root.refreshStale()
     Timer { // A look that has nothing new costs a 304. Something just pressed is followed closer, as a pass follows it in moments
-        interval: root.answers.waiting.length > 0 || Object.values(root.presses).some(press => press.state === "sent" && !press.asks) ? root.staleAfter / 6 : root.staleAfter
+        readonly property bool pressed: root.answers.waiting.length > 0 || Object.values(root.presses).some(press => press.state === "sent")
+        interval: pressed && root.load.errorKind.length === 0 ? root.staleAfter / 6 : root.staleAfter
         running: root.watchers > 0 && root.on && !Fixture.active
         repeat: true
         onTriggered: root.refresh()
@@ -158,7 +167,12 @@ Singleton {
         onLoaded: {
             if (Fixture.active || root.load.has)
                 return;
-            const answer = JSON.parse(kept.text());
+            let answer;
+            try {
+                answer = JSON.parse(kept.text());
+            } catch (e) { // Cut short, as a full disk leaves it
+                return;
+            }
             if (!root.on || answer.base !== root.url)
                 return;
             root.apply(answer);
@@ -167,7 +181,7 @@ Singleton {
     }
 
     // ---- What is answered ----
-    property var presses: ({}) // By a row's key, or askKey: { act, state, kind (why it failed), at, body, was (the row's state), asks }
+    property var presses: ({}) // By a row's key, or askKey: { act, state, kind (why it failed), at, body, was (the row's state), asks, match (what it asks for) }
     property var returned: ({}) // By key, the act the service took and didn't carry out
     function setPress(key, press) {
         const next = Object.assign({}, root.presses);
@@ -239,7 +253,8 @@ Singleton {
             running: true
             onTriggered: {
                 const press = root.presses[wait.modelData];
-                if (root.find(wait.modelData)?.state !== press.was) // Answered elsewhere, or about something else by now
+                const row = root.find(wait.modelData);
+                if (row?.state !== press.was || row.answered) // As in apply
                     return root.setPress(wait.modelData, null);
                 root.setPress(wait.modelData, Object.assign({}, press, {state: "sending"}));
                 root.send(wait.modelData);
@@ -277,19 +292,27 @@ Singleton {
         delegate: Process {
             id: sender
             required property var modelData
+            property bool told: false
             command: sender.modelData.command
             running: true
-            stdout: StdioCollector {
-                id: said
-            }
-            onExited: {
+            function tell(text) {
+                if (sender.told)
+                    return;
+                sender.told = true;
                 const key = sender.modelData.key;
                 let answer = {state: "unreachable", error: "book_requests.py gave no answer"};
                 try {
-                    answer = JSON.parse(said.text);
+                    answer = JSON.parse(text);
                 } catch (e) {}
                 root.sent(key, answer);
                 Qt.callLater(() => root.senders = root.senders.filter(one => one.key !== key));
+            }
+            stdout: StdioCollector {
+                onStreamFinished: sender.tell(text)
+            }
+            onExited: {
+                if (!sender.told) // It gave nothing
+                    Qt.callLater(sender.tell, "");
             }
         }
     }
@@ -372,17 +395,20 @@ Singleton {
             return {state: "lost", item: null};
         return shelved ? {state: "same name", item: shelved} : null;
     }
+    function askable(known) { // A book's name on the shelf may be another's
+        return known === null || known.state === "same name";
+    }
     function askKey(match) {
         return `ask:${match.kind}:${root.plain(match.name)}:${root.plain(match.author)}`;
     }
     function ask(match) {
-        const key = root.askKey(match), known = root.known(match);
-        if (!root.current || known !== null && known.state !== "same name")
+        const key = root.askKey(match);
+        if (!root.current || !root.askable(root.known(match)))
             return;
         const cover = match.cover ? {cover: match.cover} : {};
         const body = match.kind === "manga" ? Object.assign({act: "follow", series: match.name}, match.last > 0 ? {last: match.last} : {}, cover)
             : Object.assign({act: "ask", title: match.name, author: match.author}, cover);
-        root.setPress(key, {act: body.act, state: "sending", kind: "", at: Date.now(), body, was: "", asks: true});
+        root.setPress(key, {act: body.act, state: "sending", kind: "", at: Date.now(), body, was: "", asks: true, match});
         root.send(key);
     }
 }

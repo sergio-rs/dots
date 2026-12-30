@@ -39,12 +39,15 @@ KEPT = 'read-requests'
 TIMEOUT = 15
 CLIENT = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64)'}  # Nothing of whose it is; AniList refuses Python's own
 MOST = 4 * 1024 * 1024  # Bytes of an answer read
+COVER = re.compile(r'https://(?:covers\.openlibrary\.org|s4\.anilist\.co)/[A-Za-z0-9_./-]{1,200}')  # The catalogues' own, where every cover is from
+KEEPER = re.compile(r'https://(?:[a-z0-9-]+\.)*archive\.org/.*')  # Open Library's covers are there, and it redirects to them
 MARK = re.compile(r'[0-9a-f]{32}')  # A copy, or its file, as the service names them
 REFUSALS = {400: 'invalid', 401: 'rejected', 403: 'rejected', 409: 'mismatch', 429: 'busy', 503: 'busy'}
 BOOKS, MANGA = 'https://openlibrary.org/search.json', 'https://graphql.anilist.co'
 EDITIONS = ('es', 'spa')  # The language whose editions are looked for first, by its two codes
 ANSWERS = ('approve', 'drop', 'retry')
 SEARCHED = 8  # Results of each catalogue
+VOLUMES = 999  # More is no count of a series'
 MANGA_QUERY = '''query($q:String){Page(perPage:%d){media(search:$q,type:MANGA,isAdult:false,format_in:[MANGA,ONE_SHOT],sort:SEARCH_MATCH){
 id title{romaji english} synonyms volumes status coverImage{large} staff(perPage:2,sort:RELEVANCE){nodes{name{full}}}}}}''' % SEARCHED
 
@@ -55,7 +58,23 @@ class Stays(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class Covers(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, asked, answer, code, message, headers, url):
+        return super().redirect_request(asked, answer, code, message, headers, url) if KEEPER.fullmatch(url) else None
+
+
 opener = urllib.request.build_opener(Stays)
+covers = urllib.request.build_opener(Covers)
+
+
+def fetch_cover(url, headers):
+    """The picture at a cover's address; None when it can't be had or is too large to be one."""
+    try:
+        with covers.open(urllib.request.Request(url, headers=headers), timeout=TIMEOUT) as response:
+            data = response.read(MOST + 1)
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    return data if len(data) <= MOST else None
 
 
 def ask(url, headers, data=None):
@@ -103,8 +122,20 @@ def number(value):
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
+def whole(value, most):
+    return value if type(value) is int and 0 < value <= most else None
+
+
+def listed(value):
+    return value if isinstance(value, list) else []
+
+
 def rows(value, make):
-    return [made for made in map(make, value if isinstance(value, list) else []) if made]
+    return [made for made in map(make, listed(value)) if made]
+
+
+def picture(value):
+    return value if isinstance(value, str) and COVER.fullmatch(value) else ''
 
 
 def mark(value):
@@ -114,7 +145,7 @@ def mark(value):
 def copy(raw):
     if not isinstance(raw, dict):
         return None
-    reasons = [[text(part) for part in reason] for reason in raw.get('reasons') or [] if isinstance(reason, list) and reason]
+    reasons = [[text(part) for part in reason] for reason in listed(raw.get('reasons')) if isinstance(reason, list) and reason]
     return {**{name: text(raw.get(name)) for name in ('title', 'publisher', 'format', 'size', 'px', 'translator', 'year', 'text')},
             **{name: number(raw.get(name)) for name in ('pages', 'words')}, 'md5': mark(raw.get('md5')), 'file': mark(raw.get('file')),
             'look': int(number(raw.get('look')) or 0), 'refused': raw.get('refused') is True, 'reasons': reasons}
@@ -124,12 +155,11 @@ def row(raw):
     if not isinstance(raw, dict) or not text(raw.get('id')):
         return None
     by = raw.get('by') if isinstance(raw.get('by'), list) else [raw.get('by')]
-    cover = text(raw.get('cover'))
     return {'key': text(raw['id']), 'kind': 'manga' if raw.get('kind') == 'manga' else 'book', 'title': text(raw.get('series')) or text(raw.get('title')),
             'volume': number(raw.get('volume')), 'author': text(raw.get('author')), 'state': text(raw.get('state')), 'answered': raw.get('answered') if raw.get('answered') in ANSWERS else '', 'cover': '',
-            'coverUrl': cover if cover.startswith('https://') else '', 'coverId': '', 'by': [who.split('@')[0] for who in map(text, by) if who],
+            'coverUrl': picture(raw.get('cover')), 'coverId': '', 'by': [who.split('@')[0] for who in map(text, by) if who],
             'from': text(raw.get('from')), **{name: number(raw.get(name)) for name in ('ahead', 'copy', 'copies')},
-            'why': [text(code) for code in raw.get('why') or [] if text(code)], 'tried': text(raw.get('tried')), 'choices': rows(raw.get('choices'), copy)}
+            'why': [text(code) for code in listed(raw.get('why')) if text(code)], 'tried': text(raw.get('tried')), 'choices': rows(raw.get('choices'), copy)}
 
 
 def arrival(raw):
@@ -197,7 +227,7 @@ def cover(one):
     one['coverId'] = one['coverUrl']  # Shared by the volumes of one series, so it's fetched once
 
     def fetch():
-        return library.cached(KEPT, name, one['coverUrl'], CLIENT)
+        return library.cached(KEPT, name, one['coverUrl'], CLIENT, fetch_cover)
     there = (library.CACHE / KEPT / library.filed(name)).exists()
     library.covered(one, one['coverId'], fetch() if there else '', None if there else fetch)
 
@@ -235,7 +265,7 @@ def manga(words):
         name = next((n for n in names if plain(n) == typed), None) or next((n for n in names if plain(n).startswith(typed)), names[0])
         staff = dict.fromkeys(node['name']['full'] for node in (media.get('staff') or {}).get('nodes') or [] if node['name'].get('full'))
         items.append({'key': f"m{media['id']}", 'kind': 'manga', 'name': name, 'names': names, 'author': ', '.join(staff),
-                      'last': media.get('volumes') if media.get('status') == 'FINISHED' else None, 'foreign': False, 'cover': (media.get('coverImage') or {}).get('large') or ''})
+                      'last': whole(media.get('volumes'), VOLUMES) if media.get('status') == 'FINISHED' else None, 'foreign': False, 'cover': picture((media.get('coverImage') or {}).get('large'))})
     return items
 
 
@@ -251,9 +281,9 @@ def books(words):
         author = next(filter(latin, authors), next(iter(authors), ''))
         if not author or not names or not latin(names[0]):
             continue
-        picture = (edition.get('cover_i') if ours else None) or work.get('cover_i')
+        cover = (edition.get('cover_i') if ours else None) or work.get('cover_i')
         items.append({'key': work['key'], 'kind': 'book', 'name': names[0], 'names': names, 'author': author, 'last': None, 'foreign': not ours,
-                      'cover': f'https://covers.openlibrary.org/b/id/{picture}-M.jpg' if picture else ''})
+                      'cover': f'https://covers.openlibrary.org/b/id/{cover}-M.jpg' if type(cover) is int and cover > 0 else ''})
     return items
 
 
