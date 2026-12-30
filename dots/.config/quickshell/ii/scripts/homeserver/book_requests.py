@@ -8,9 +8,9 @@ the Read tab's Requests page shows, as JSON on stdout.
 
 list only reads, and asks with If-None-Match: what was kept is the answer while the service says it is the same. Every
 answer has "state" and "error". list: {"base", "etag", "checked" (ISO, or ""), "counts" ({state: how many}), "need", "way",
-"lost" ([row] each, one just answered still in its place), "arrived", "followed", "lists", "waiting"}, each field there and of its type whatever the service
+"lost" ([row] each), "arrived", "followed", "lists", "waiting"}, each field there and of its type whatever the service
 said. A row is {"key" (its id there), "kind" ("book" or "manga"), "title" (a manga's series), "volume" (or null), "author",
-"state", "coverUrl", "coverId", "cover", "by" (names: an account's part before its @), "from" ("", "series" or "lists"),
+"state", "answered" (the act that waits for it, or ""), "coverUrl", "coverId", "cover", "by" (names: an account's part before its @), "from" ("", "series" or "lists"),
 "ahead", "copy", "copies" (numbers, or null), "why" ([code]), "tried" (ISO, or ""), "choices" ([copy])}, a copy {"md5", "file",
 "title", "publisher", "format", "size", "pages", "px", "words", "translator", "year", "text", "look" (how many pictures),
 "refused", "reasons" ([[code, fact...]])}. Covers the cache lacks come after it, as {"covers": {coverId: file}}.
@@ -43,7 +43,7 @@ MARK = re.compile(r'[0-9a-f]{32}')  # A copy, or its file, as the service names 
 REFUSALS = {400: 'invalid', 401: 'rejected', 403: 'rejected', 409: 'mismatch', 429: 'busy', 503: 'busy'}
 BOOKS, MANGA = 'https://openlibrary.org/search.json', 'https://graphql.anilist.co'
 EDITIONS = ('es', 'spa')  # The language whose editions are looked for first, by its two codes
-LISTS = ('need', 'way', 'lost')
+ANSWERS = ('approve', 'drop', 'retry')
 SEARCHED = 8  # Results of each catalogue
 MANGA_QUERY = '''query($q:String){Page(perPage:%d){media(search:$q,type:MANGA,isAdult:false,format_in:[MANGA,ONE_SHOT],sort:SEARCH_MATCH){
 id title{romaji english} synonyms volumes status coverImage{large} staff(perPage:2,sort:RELEVANCE){nodes{name{full}}}}}}''' % SEARCHED
@@ -126,7 +126,7 @@ def row(raw):
     by = raw.get('by') if isinstance(raw.get('by'), list) else [raw.get('by')]
     cover = text(raw.get('cover'))
     return {'key': text(raw['id']), 'kind': 'manga' if raw.get('kind') == 'manga' else 'book', 'title': text(raw.get('series')) or text(raw.get('title')),
-            'volume': number(raw.get('volume')), 'author': text(raw.get('author')), 'state': text(raw.get('state')), 'cover': '',
+            'volume': number(raw.get('volume')), 'author': text(raw.get('author')), 'state': text(raw.get('state')), 'answered': raw.get('answered') if raw.get('answered') in ANSWERS else '', 'cover': '',
             'coverUrl': cover if cover.startswith('https://') else '', 'coverId': '', 'by': [who.split('@')[0] for who in map(text, by) if who],
             'from': text(raw.get('from')), **{name: number(raw.get(name)) for name in ('ahead', 'copy', 'copies')},
             'why': [text(code) for code in raw.get('why') or [] if text(code)], 'tried': text(raw.get('tried')), 'choices': rows(raw.get('choices'), copy)}
@@ -157,7 +157,7 @@ def filled(raw):
 def desk(raw):
     counts = raw.get('counts') if isinstance(raw.get('counts'), dict) else {}
     return {'checked': text(raw.get('checked')), 'counts': {state: many for state, many in counts.items() if number(many) is not None},
-            **{name: rows(raw.get(name), row) for name in LISTS}, 'arrived': rows(raw.get('arrived'), arrival),
+            **{name: rows(raw.get(name), row) for name in ('need', 'way', 'lost')}, 'arrived': rows(raw.get('arrived'), arrival),
             'followed': rows(raw.get('followed'), followed), 'lists': rows(raw.get('lists'), filled), 'waiting': rows(raw.get('waiting'), press)}
 
 
@@ -182,24 +182,12 @@ def list_requests(base):
         found = parsed(body, url)
         if not isinstance(found.get('need'), list):  # A sign-in page's JSON, or another service's
             raise Failure('unreachable', 'no answer from ' + urllib.parse.urlsplit(url).netloc)
-        answer = carried({'base': base, 'etag': headers.get('ETag') or '', **desk(found)}, before)
+        answer = {'base': base, 'etag': headers.get('ETag') or '', **desk(found)}
     else:
         raise refusal(status, url)
     for one in answer['need'] + answer['way'] + answer['lost']:
         if one['coverUrl']:
             cover(one)
-    return answer
-
-
-def carried(answer, before):
-    """The answer with the requests just answered, which the service leaves out of its lists until a pass has read the
-    answer: each as it was last told, in its place. One never told has nothing to be named by, and stays out."""
-    listed = {one['key'] for name in LISTS for one in answer[name]}
-    waits = {one['id'] for one in answer['waiting'] if one['act'] in ('approve', 'drop', 'retry') and not one['by']} - listed
-    for name in LISTS:
-        for place, one in enumerate(before[name] if before else []):
-            if one['key'] in waits:
-                answer[name].insert(place, one)
     return answer
 
 
@@ -308,8 +296,6 @@ def main(args):
         answer = {'error': '', 'state': 'ok', **commands[args[0]][0](*args[1:])}
     except Failure as failure:
         answer = {'state': failure.state, 'error': failure.error}
-    if args[0] == 'list' and answer['state'] == 'ok':
-        library.keep(KEPT, answer)  # Before it is told: what the next answer leaves out is found here
     print(json.dumps(answer), flush=True)
     if args[0] != 'list' or answer['state'] != 'ok':
         return

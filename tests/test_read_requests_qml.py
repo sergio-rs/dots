@@ -65,8 +65,8 @@ class Service:
         return sum(path == '/api/desk' for _, path, _, _ in self.server.requests)
 
     def desk(self):
-        answered = {act.get('id') for act in self.waiting}  # Out of the lists until a pass has read the answer
-        need, way, lost = ([row for row in rows if row['id'] not in answered] for rows in (self.need, self.way, self.lost))
+        answered = {act['id']: {'answered': act['act']} for act in self.waiting}
+        need, way, lost = ([{**row, **answered.get(row['id'], {})} for row in rows] for rows in (self.need, self.way, self.lost))
         return {'checked': self.checked, 'counts': {'new': 24, 'downloading': 1, 'approved': 1, 'asked': 6, 'held': 5, 'notfound': 1}, 'need': need, 'way': way, 'lost': lost, 'arrived': self.arrived,
                 'followed': [{'series': 'Low Water', 'last': None}, {'series': 'Harbour', 'last': 12}], 'lists': [{'id': 'r1', 'name': 'Prize winners', 'titles': 1210}], 'reading': [], 'waiting': self.waiting}
 
@@ -238,7 +238,7 @@ TAB = WALK + '''
         call.send();
     }
     readonly property bool settled: harness.told && !ReadRequests.load.refreshing && ReadRequests.senders.length === 0
-    function waits(key) { return ReadRequests.answers.waiting.some(press => press.id === key); }
+    function waits(key) { return (ReadRequests.find(key)?.answered ?? "") !== ""; }
 '''
 
 

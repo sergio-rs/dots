@@ -117,15 +117,9 @@ class BookRequestsTest(unittest.TestCase):
         self.server.etag, self.server.desk = '"two"', {**DESK, 'need': [], 'waiting': []}
         self.assertEqual(self.list()['need'], [])
 
-    def test_one_just_answered_stays_in_its_place_as_it_was_last_told(self):
-        self.list()
-        answered = {'act': 'drop', 'id': 'paper-city'}, {'act': 'retry', 'id': 'quiet-hour'}, {'act': 'approve', 'id': 'never told'}, {'act': 'drop', 'id': 'tide-1', 'by': 'user@example.com'}
-        self.server.etag, self.server.desk = '"two"', {**DESK, 'need': DESK['need'][:1], 'way': [], 'lost': [], 'waiting': list(answered)}
-        for _ in range(2):  # The same again, from what was kept
-            said = self.list()
-            self.assertEqual([[one['title'] for one in said[name]] for name in ('need', 'way', 'lost')], [['Kite Days', 'The Paper City'], [], ['The Quiet Hour']])
-        self.server.etag, self.server.desk = '"three"', {**self.server.desk, 'waiting': []}
-        self.assertEqual([len(self.list()[name]) for name in ('need', 'lost')], [1, 0], 'done, so gone')
+    def test_what_waits_on_a_row(self):
+        self.server.desk = {'need': [{'id': one, 'answered': one} for one in ('approve', 'drop', 'retry', 'newer')] + [{'id': 'none'}]}
+        self.assertEqual([one['answered'] for one in self.list()['need']], ['approve', 'drop', 'retry', '', ''])
 
     def test_a_poor_answer_still_has_every_field(self):
         self.server.desk = {'need': [None, {'id': ''}, {'id': 'x', 'choices': 'none', 'by': None, 'volume': '3'}], 'way': None, 'counts': [], 'arrived': [{}], 'waiting': [1]}

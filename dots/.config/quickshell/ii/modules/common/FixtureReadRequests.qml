@@ -13,7 +13,7 @@ Singleton {
     readonly property int day: 24 * 60 * root.minute
 
     function item(fields) {
-        return Object.assign({key: "", kind: "book", title: "", volume: null, author: "", state: "", cover: "", coverUrl: "", coverId: "", by: [], from: "", ahead: null, copy: null,
+        return Object.assign({key: "", kind: "book", title: "", volume: null, author: "", state: "", answered: "", cover: "", coverUrl: "", coverId: "", by: [], from: "", ahead: null, copy: null,
             copies: null, why: [], tried: "", choices: []}, fields);
     }
     function copy(mark, fields) {

@@ -14,8 +14,8 @@ import qs.modules.common.functions
 // address set, nothing is asked and nothing shows.
 //
 // An answer the service took is only pressed: a pass of its own carries it out later, and until then it is among what the
-// service says is waiting. So an act goes through `presses` here (undoing, sending, sent, or failed and why), then
-// `answers.waiting`, and one that is in neither while its row still asks wasn't carried out (`returned`).
+// service says of its row (`answered`). So an act goes through `presses` here (undoing, sending, sent, or failed and why), then
+// the row's `answered`, and one that is in neither while its row still asks wasn't carried out (`returned`).
 Singleton {
     id: root
 
@@ -70,20 +70,19 @@ Singleton {
     }
     function apply(answer) {
         const before = root.answers;
-        const waiting = (from, key) => from.waiting.find(press => press.id === key && !press.by);
-        const waits = key => waiting(answer, key) !== undefined;
+        const asking = [].concat(answer.need, answer.lost);
         const presses = Object.assign({}, root.presses), returned = {};
-        for (const item of [].concat(answer.need, answer.lost)) {
+        for (const item of asking) {
             const was = [].concat(before.need, before.lost).find(one => one.key === item.key);
-            const act = presses[item.key]?.state === "sent" ? presses[item.key].act : waiting(before, item.key)?.act;
-            if (act !== undefined && !waits(item.key) && was?.state === item.state)
+            const act = presses[item.key]?.state === "sent" ? presses[item.key].act : was?.answered;
+            if (act && !item.answered && was?.state === item.state)
                 returned[item.key] = act;
-            else if (root.returned[item.key] && !waits(item.key))
+            else if (root.returned[item.key] && !item.answered)
                 returned[item.key] = root.returned[item.key];
         }
         for (const key of Object.keys(presses)) {
             const {state, asks} = presses[key];
-            if (!asks && (state === "sent" || state === "failed" && (waits(key) || ![].concat(answer.need, answer.lost).some(item => item.key === key))))
+            if (!asks && (state === "sent" || state === "failed" && !asking.some(item => item.key === key && !item.answered)))
                 delete presses[key];
         }
         const lists = {};
@@ -183,8 +182,7 @@ Singleton {
         const press = item ? root.presses[item.key] : undefined;
         if (press && press.state !== "failed")
             return press;
-        const taken = item ? root.answers.waiting.find(one => one.id === item.key && !one.by && ["approve", "drop", "retry"].includes(one.act)) : undefined;
-        return taken ? {act: taken.act, state: "waiting"} : null;
+        return item?.answered ? {act: item.answered, state: "waiting"} : null;
     }
     // What a double click's second press lands on, now that the first changed the row: nothing
     function justPressed(item) {
@@ -252,8 +250,10 @@ Singleton {
     function send(key) {
         const body = root.presses[key].body;
         if (Fixture.active) {
-            root.answers = Object.assign({}, root.answers, {waiting: root.answers.waiting.concat([{act: body.act, id: body.id ?? key, kind: body.series ? "manga" : "book",
-                title: body.series ?? body.title ?? "", author: body.author ?? "", by: ""}])});
+            const {need, way, lost, waiting} = root.answers;
+            const told = items => items.map(item => item.key === body.id ? Object.assign({}, item, {answered: body.act}) : item);
+            root.answers = Object.assign({}, root.answers, body.id ? {need: told(need), way: told(way), lost: told(lost)}
+                : {waiting: waiting.concat([{act: body.act, id: key, kind: body.series ? "manga" : "book", title: body.series ?? body.title, author: body.author ?? "", by: ""}])});
             root.setPress(key, body.id ? null : Object.assign({}, root.presses[key], {state: "sent"}));
             return;
         }

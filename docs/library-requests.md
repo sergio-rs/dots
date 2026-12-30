@@ -22,7 +22,7 @@ know is ignored, so either can be added.
 | Field | What it holds |
 | --- | --- |
 | `checked` | When the service last looked at its requests (ISO, with its zone), or null. After 90 minutes the shell says so |
-| `counts` | How many requests in each state, without those in `waiting`: `asked`, `held`, `new`, `downloading`, `approved`, `notfound`... |
+| `counts` | How many requests in each state: `asked`, `held`, `new`, `downloading`, `approved`, `notfound`... |
 | `need` | Those that wait for the owner's answer: `asked`, somebody in `by` wants it (a manga, the whole series); `held`, a copy is there and needs a yes |
 | `way` | Those on their way, `new`, `downloading` or `approved`, the first in line; `counts` has the total |
 | `lost` | Those not found |
@@ -30,11 +30,13 @@ know is ignored, so either can be added.
 | `followed` | The manga whose next volumes come by themselves: `series`, and `last`, the last volume wanted, or null |
 | `lists` | The lists that fill by themselves: `id`, `name`, `titles` (how many) |
 | `reading` | What is being read. The shell asks Kavita itself, so it doesn't use it |
-| `waiting` | The acts taken and not carried out yet, as they were sent, oldest first. A request with the owner's `approve`, `drop` or `retry` here (no `by`) is in no other field until the service has read it, so the shell keeps its row as it last was; an `ask` or `follow` with an `id`, and `by` when it is somebody else's |
+| `waiting` | The acts taken and not carried out yet, as they were sent, oldest first; an `ask` or `follow` with an `id`, and `by` when it is somebody else's |
 
 A request is `{"id", "kind" ("book" or "manga"), "title" and "author", or "series" and "volume", "state", "cover" (an https
 URL), "by" ([account]), "from" ("series" or "lists", when nobody asked)}`, with:
 
+- answered by the owner and not carried out yet, `answered` (`approve`, `drop` or `retry`, the last one sent). The shell
+  shows it as pressed, with nothing to press;
 - on its way, `ahead` (how many go before it) and, while it downloads, `copy` of `copies`;
 - not found, `copies` (how many turned up), `why` (codes, below) and `tried` (the last look, ISO);
 - held, `choices`, a copy each: `md5` (what names it, 32 hexadecimal digits), `file` (the same of its file, if there is
@@ -58,10 +60,10 @@ JSON, with `Content-Type: application/json` and an `Origin` of the service's own
 | Ask for a book | `{"act": "ask", "title": "...", "author": "...", "cover": "...", "for": ""}` |
 | Follow a manga | `{"act": "follow", "series": "...", "last": 12, "cover": "...", "for": ""}`, with `last` for a finished one and no `cover` when there is none |
 
-204 means it was taken, not done: it goes in `waiting` until the service carries it out, and by then the request has moved on.
-One that has left `waiting` with its request back in `need` or `lost`, asking the same, wasn't carried out (the copy had changed), and the shell
-says so on its row. 400 is a body it can't read, 403 somebody it doesn't let in or another origin, 409 a `for` that isn't
-who is signed in, and 503 try again.
+204 means it was taken, not done: it goes in `waiting` until the service carries it out, and until then its request
+stays where it was, with `answered`. A request that asks the same with its `answered` gone wasn't carried out (the copy
+had changed), and the shell says so on its row. 400 is a body it can't read, 403 somebody it doesn't let in or another
+origin, 409 a `for` that isn't who is signed in, and 503 try again.
 
 A no can't be undone there, so the shell waits five seconds with Undo before it sends one. They go on with the sidebar
 closed. If the shell stops or reloads in them, nothing is sent and the request asks again.
