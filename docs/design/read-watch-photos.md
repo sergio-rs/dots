@@ -25,7 +25,9 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   back and by keyboard, the card), tests/test_media_requests.py (each state from what the servers record); the look by eye*
 - **What a request says is only what Seerr, Sonarr, Radarr and Jellyfin record, judged by the seasons it asked for: a season
   Sonarr doesn't watch for isn't missing, and none of them says why nobody has a copy, so neither does the shell. One for a
-  4K copy is told as Seerr tells it, with no search, as the Sonarr and Radarr set up here are the plain copies'. Search now
+  4K copy is told as Seerr tells it, with no search, as the Sonarr and Radarr set up here are the plain copies'. Seerr alone
+  says what has a yes: while it can't, its last word stays and nothing is answered or looked for. A server that failed any
+  part of a read changes nothing it said before, and only a list begun since says a request is gone. Search now
   asks for all that is missing of it, or one episode's Search for that one: it says Asking until the server took it, then
   Looking until it has looked, can't be sent twice meanwhile, and says why when it is refused. A server that is down or not
   set up empties only its own part, with its name and the reason in a row over the list.**

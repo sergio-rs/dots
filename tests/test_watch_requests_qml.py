@@ -408,6 +408,7 @@ CHANGES_SCRIPT = SCRIPT.replace("ITEMS = [", """ITEMS = [item(7, 'Has some', 'pe
         sys.exit()
     bad = [""").replace("if one['title'] == 'Missing' else []", "if one['title'] in ('Missing', 'Has some', 'Not wanted') else []")
 CHANGES = TAB.split('    // Asked again with one server')[0] + '''
+    property var before
     readonly property var steps: [
         [() => true, () => LeftSidebar.open("watch")],
         [() => WatchRequests.load.has && harness.here("watchTab"), () => harness.here("watchTab").openRequest("request:7", "Has some", "tv")],
@@ -422,12 +423,13 @@ CHANGES = TAB.split('    // Asked again with one server')[0] + '''
         }],
         [() => WatchRequests.page.state === "ok" && WatchRequests.page.item.request === 2 && harness.find(harness.here("requestPage"), "searchEpisode"), () => {
             const page = harness.here("requestPage");
+            harness.before = WatchRequests.page;
             harness.find(page, "searchEpisode").clicked();
             harness.say("whole while one runs", [harness.find(page, "searchNow").enabled, harness.find(page, "searchNow").busy]);
             WatchRequests.look(WatchRequests.shelved); // The keys, or another surface
             harness.say("whole not sent", WatchRequests.looks["request:2"] === undefined);
         }],
-        [() => WatchRequests.looks["request:2/11"] === undefined, () => {
+        [() => WatchRequests.looks["request:2/11"] === undefined && WatchRequests.page !== harness.before, () => { // Read again after the list
             harness.say("whole again", harness.find(harness.here("requestPage"), "searchNow").enabled);
             WatchRequests.open("request:1");
         }],
@@ -511,6 +513,126 @@ class WatchRequestsChangesTest(ShellHarnessTest):
         self.assertEqual(self.values["not seerr's"], "Can't reach Sonarr")
 
 
+# Who decides what. 21 waits for a yes in the list and has it by its page, 99 reaches Seerr after the first list began;
+# a search in Radarr outlasts the time it is followed.
+DECISIONS_SCRIPT = SCRIPT.replace("ITEMS = [", "ITEMS = [item(21, 'Elsewhere', 'pending'), ").replace("elif args[0] == 'list':", """elif args[0] == 'seerr-search':
+    say({'words': args[2], 'state': 'ok', 'items': [{'tmdbId': 66, 'kind': kind, 'title': 'Unit', 'year': '2025', 'status': ''} for kind in ('movie', 'tv')]})
+elif args[0] == 'ask':
+    time.sleep(1)
+    say({'state': 'rejected', 'error': 'refused'} if args[2] == 'tv' else {'state': 'ok', 'error': ''})
+elif args[0] == 'list':
+    time.sleep(0.5)""").replace("    bad = [", """    if len([line for line in asked if line[0] == 'list']) > 1 and sources['seerr']['state'] == 'ok':
+        items.append(item(99, 'New', 'pending', arrId=None))
+    bad = [""").replace("    one = json.loads(args[5])\n", """    one = json.loads(args[5])
+    if one['title'] == 'Elsewhere':
+        one.update(state='missing', total=1, missing=1)
+""").replace("say({'state': 'rejected', 'error': 'refused its key'})", "say({'step': 'looking'}), say({'state': 'ok', 'looked': 1, 'still': True})")
+DECISIONS = TAB.split('    // Asked again with one server')[0] + '''
+    function offers(item) { return ["approve", "decline", "searchNow", "searchEpisode"].filter(name => harness.find(item, name) !== null); }
+    readonly property var steps: [
+        [() => true, () => { WatchRequests.watchers++; WatchRequests.refresh(); LeftSidebar.open("watch"); }],
+        [() => harness.here("watchTab"), () => {
+            harness.say("a list under way", WatchRequests.fetchedAt === 0);
+            harness.here("watchTab").openRequest("request:99", "New", "tv");
+        }],
+        [() => WatchRequests.page.state !== "loading", () => {
+            harness.say("came meanwhile", [WatchRequests.page.state, WatchRequests.page.item?.title]);
+            harness.say("waits in the list", WatchRequests.groups.waiting.map(item => item.title));
+            WatchRequests.open("request:21");
+        }],
+        [() => WatchRequests.page.state === "ok" && WatchRequests.page.item.title === "Elsewhere", () => {
+            harness.say("its yes came elsewhere", [WatchRequests.groups.waiting.map(item => item.title), WatchRequests.groups.missing.some(item => item.title === "Elsewhere"), harness.offers(harness.here("requestPage"))]);
+            WatchRequests.open("request:4");
+        }],
+        [() => WatchRequests.page.state === "ok" && WatchRequests.page.item.request === 4, () => harness.find(harness.here("requestPage"), "searchNow").clicked()],
+        [() => WatchRequests.looks["request:4"]?.state === "slow", () => {
+            const page = harness.here("requestPage");
+            harness.say("still looking", [harness.find(page, "looking").text, harness.find(page, "searchNow").enabled]);
+            WatchRequests.open("request:2");
+        }],
+        [() => WatchRequests.page.state === "ok" && WatchRequests.page.item.request === 2 && harness.find(harness.here("requestPage"), "searchEpisode"), () => {
+            harness.say("with seerr", harness.offers(harness.here("requestPage")));
+            harness.point("seerr", "http://down");
+            WatchRequests.open("request:2"); // Its page read alone, by the item the list has
+        }],
+        [() => WatchRequests.page.state === "ok" && WatchRequests.page.sources.seerr.state !== "ok", () => {
+            harness.say("page without seerr", [harness.offers(harness.here("requestPage")), WatchRequests.page.item.state]);
+            WatchRequests.open("request:6");
+        }],
+        [() => WatchRequests.page.state === "ok" && WatchRequests.page.item.request === 6, () => {
+            harness.say("waiting without seerr", [harness.offers(harness.here("requestPage")), WatchRequests.standing(WatchRequests.shelved)]);
+            WatchRequests.open("request:404"); // From an open page's episodes to one nobody has
+        }],
+        [() => WatchRequests.page.state !== "loading", () => {
+            harness.say("nobody to say it's gone", [WatchRequests.page.state, harness.find(harness.here("requestPage"), "requestState").label, harness.find(harness.here("requestPage"), "tryAgain") !== null]);
+            harness.say("still known", WatchRequests.groups.waiting.map(item => item.title));
+            content.pageTrail.back();
+            harness.here("watchTab").openRequests();
+        }],
+        [() => ["Refused", "Missing", "Unasked"].every(title => harness.request(title)?.subtitle), () => {
+            harness.say("rows without seerr", ["Refused", "Missing", "Unasked"].map(title => harness.offers(harness.request(title))));
+            harness.point("seerr", "http://seerr");
+            Library.searchSeerr("unit");
+        }],
+        [() => Library.seerrFound.length === 2, () => {
+            Library.ask(66, "movie");
+            Library.searchSeerr("unit 2025");
+        }],
+        [() => Library.seerrFound.length === 2, () => {
+            harness.say("asked already", Library.seerrFound.map(item => [item.kind, item.status]));
+            Library.ask(66, "movie");
+            Library.ask(66, "tv");
+        }],
+        [() => Library.seerrFound.some(item => item.status === "failed"), () => harness.say("refused", Library.seerrFound.map(item => [item.kind, item.status]))]
+    ]
+}
+'''
+
+
+class WatchRequestsDecisionsTest(ShellHarnessTest):
+    SHELL = DECISIONS
+    CONFIG = WatchRequestsChangesTest.CONFIG
+    KEPT_SERVICES = WatchRequestsChangesTest.KEPT_SERVICES
+
+    def run_once(self):
+        log = self.home / 'scripts.log'
+        for name in ('library.py', 'media_requests.py'):
+            (self.config / 'scripts/homeserver' / name).write_text(DECISIONS_SCRIPT % str(log))
+        self.values = {key: json.loads(value) for key, value in self.run_harness().items() if key != 'load ok'}
+        self.asked = [json.loads(line) for line in log.read_text().splitlines()]
+
+    def test_no_step_waited_in_vain(self):
+        self.assertEqual([key for key in self.values if key.startswith('late')], [], self.values)
+
+    def test_only_a_list_begun_since_says_one_is_gone(self):
+        self.assertTrue(self.values['a list under way'])
+        self.assertEqual(self.values['came meanwhile'], ['ok', 'New'])
+
+    def test_a_yes_the_page_learns_of_is_the_rows_too(self):
+        self.assertIn('Elsewhere', self.values['waits in the list'])
+        waiting, missing, offers = self.values['its yes came elsewhere']
+        self.assertNotIn('Elsewhere', waiting)
+        self.assertEqual([missing, offers], [True, ['searchNow']])
+
+    def test_nothing_is_answered_or_looked_for_without_seerr(self):
+        self.assertEqual(self.values['with seerr'], ['searchNow', 'searchEpisode'])
+        self.assertEqual(self.values['page without seerr'], [[], 'missing'])
+        self.assertEqual(self.values['waiting without seerr'], [[], 'pending'])
+        self.assertEqual(self.values['rows without seerr'], [[], [], []])
+        self.assertIn('Refused', self.values['still known'], 'its last word stays')
+
+    def test_without_seerr_nothing_is_gone(self):
+        self.assertEqual(self.values["nobody to say it's gone"], ['unreachable', "Can't reach Seerr", True])
+
+    def test_a_search_that_goes_on_says_so(self):
+        self.assertEqual(self.values['still looking'], ['Radarr was still looking after 3 minutes', True])
+
+    def test_a_request_is_sent_once_whatever_the_search_shows(self):
+        self.assertEqual(self.values['asked already'], [['movie', 'requested'], ['tv', '']], 'another of the same id is not it')
+        self.assertEqual([line[2:] for line in self.asked if line[0] == 'ask'], [['movie', '66'], ['tv', '66']])
+        self.assertIn(['tv', 'failed'], self.values['refused'])
+
+
 class WatchRequestsTabTest(ShellHarnessTest):
     SHELL = TAB
     CONFIG = {'bar': {'jellyfin': {'enable': True, 'seerrUrl': 'http://seerr'}, 'downloads': {'sonarrUrl': 'http://sonarr', 'radarrUrl': 'http://radarr'}}}
@@ -579,7 +701,9 @@ class WatchRequestsTabTest(ShellHarnessTest):
         self.assertEqual(problems, ['radarrProblem'])
         self.assertNotIn('Film', sum((rows for _, rows in groups), []))
         self.assertIn('Missing', dict(groups)['Not here yet'])
-        self.assertEqual(self.values['seerr down'], [['seerrProblem'], [['Not here yet', ['Unasked']]]])
+        problems, groups = self.values['seerr down']
+        self.assertEqual(problems, ['seerrProblem'])
+        self.assertLessEqual({'Unasked', 'Missing', 'Film'}, set(dict(groups)['Not here yet']), 'the requests as they were last known, and what the others miss')
         self.assertEqual(self.values['radarr not set up'][0], ['radarrProblem'])
         self.assertEqual(self.values['all down'][0], ['seerrProblem', 'sonarrProblem', 'radarrProblem'])
 

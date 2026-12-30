@@ -31,7 +31,7 @@ Singleton {
     }
 
     function source(key) { // Whose an item is, by its key: a request Seerr's, what nobody asked for its server's
-        return key.startsWith("series:") ? "Sonarr" : key.startsWith("film:") ? "Radarr" : "Seerr";
+        return ({sonarr: "Sonarr", radarr: "Radarr", seerr: "Seerr"})[WatchRequests.owner(key)];
     }
 
     // "Season 3", "Seasons 1 to 4", "Seasons 1, 3", with the specials (Sonarr's season 0) by their name
@@ -138,6 +138,11 @@ Singleton {
         default:
             return Translation.tr("Can't reach %1").arg(root.app(item));
         }
+    }
+    // What a search is doing (WatchRequests.looks), `busy` while it's followed; "" with none
+    function look(item, look, busy) {
+        return ({failed: Translation.tr("Couldn't look: %1").arg(Translation.said(look?.error ?? "")), looking: busy,
+            slow: Translation.tr("%1 was still looking after 3 minutes").arg(root.app(item))})[look?.state] ?? "";
     }
     function missing(count) {
         return count === 1 ? Translation.tr("1 episode missing") : Translation.tr("%1 episodes missing").arg(count);

@@ -20,10 +20,8 @@ PopupRow {
     progress: root.modelData.cover.length === 0 ? 0 // Its bar is the cover's
         : root.modelData.download?.progress ?? (root.modelData.here < root.modelData.total ? root.modelData.here / root.modelData.total : 0)
     label: RequestWords.title(root.modelData)
-    subtitle: root.look?.state === "failed" ? Translation.tr("Couldn't look: %1").arg(Translation.said(root.look.error))
-        : root.look?.state === "looking" ? Translation.tr("Looking for what's missing…")
-        : root.standing === "pending" ? RequestWords.standing(root.modelData)
-        : RequestWords.joined([RequestWords.seasons(root.modelData.seasons), RequestWords.standing(root.modelData)])
+    subtitle: RequestWords.look(root.modelData, root.look, Translation.tr("Looking for what's missing…"))
+        || (root.standing === "pending" ? RequestWords.standing(root.modelData) : RequestWords.joined([RequestWords.seasons(root.modelData.seasons), RequestWords.standing(root.modelData)]))
     subtitleLines: 3
     tappable: true
     showChevron: !answers.visible && !lookAgain.visible
@@ -31,7 +29,7 @@ PopupRow {
         spacing: Appearance.sizes.iconTextSpacingCompact
         RowLayout {
             id: answers
-            visible: root.standing === "pending"
+            visible: WatchRequests.canAnswer(root.modelData)
             spacing: Appearance.sizes.iconTextSpacingCompact
             PopupButton {
                 objectName: "decline"

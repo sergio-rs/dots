@@ -39,6 +39,15 @@ Singleton {
         Library.answerRequest(action, requestId, () => mark(undefined));
     }
 
+    // Seerr alone says what has a yes: while it can't, its last word stays, and nothing is answered or looked for on it.
+    // One not set up has no word to wait for.
+    function heard(server) {
+        return ["ok", "not_configured"].includes(root.sources[server]?.state);
+    }
+    function canAnswer(item) {
+        return root.standing(item) === "pending" && root.heard("seerr");
+    }
+
     // How an item stands (media_requests.py's STATES), or "approved" from the yes until its server has it. Answered on
     // the card or the tab, it is Library that knows first.
     function standing(item) {
@@ -97,10 +106,26 @@ Singleton {
             : Object.assign({}, item, {title: Fields.text(item.title, Translation.tr("Untitled")), at: Fields.text(item.at), next: Fields.text(item.next)}));
     }
     function apply(answer) {
-        const merged = Paging.merged(root.items, root.whole(answer.items), "key");
+        root.sources = answer.sources ?? {};
+        const known = root.heard("seerr") ? [] : root.items.filter(item => item.request !== null);
+        root.put(known.concat(root.whole(answer.items).filter(item => !known.some(one => one.app === item.app && one.arrId === item.arrId))));
+    }
+    function put(items) {
+        const merged = Paging.merged(root.items, items, "key");
         if (merged !== root.items)
             root.items = merged;
-        root.sources = answer.sources ?? {};
+    }
+    // A page's answer is newer than the list's: its row says the same, and a list still being read may be from before it
+    function learn(answer) {
+        const before = root.items.find(item => item.key === answer.item.key);
+        const told = ["seerr", "sonarr", "radarr"].filter(server => answer.sources[server]);
+        const news = before?.state !== answer.item.state || told.some(server => root.sources[server]?.state !== answer.sources[server].state);
+        root.sources = told.reduce((sources, server) => Object.assign(sources, {[server]: answer.sources[server]}), Object.assign({}, root.sources));
+        root.put(root.items.map(item => item === before ? Object.assign({}, answer.item, {cover: item.cover}) : item));
+        if (news)
+            lister.overtaken = lister.running && !lister.answered;
+        if (before?.state === "pending" && answer.item.state !== "pending")
+            Library.refreshWatch(); // The tab's own "Waiting for you"
     }
 
     // A request's page: the item asked for, by its key, and the answer, {state, item, steps, episodes, play, sources}.
@@ -113,8 +138,9 @@ Singleton {
         root.page = Object.assign({}, key === root.asked ? root.page : root.blank, {state: "loading"});
         root.asked = key;
         pager.running = false; // Another's
-        if (root.shelved === null && root.on && !Fixture.active)
-            root.refresh(); // The list may be from before it was asked for: only a new one says it's gone (settlePage)
+        root.pageWaits = false;
+        if (root.shelved === null)
+            root.renew(); // The list may be from before it was asked for: only one begun now says it's gone (settlePage)
         else
             root.refreshPage();
     }
@@ -123,15 +149,8 @@ Singleton {
         pager.running = false;
     }
     function refreshPage() {
-        if (root.asked.length === 0)
+        if (root.shelved === null) // None is open, or it waits for the list
             return;
-        if (root.shelved === null) { // Opened from the card before the list has come: once it has, or it can't
-            if (root.load.has && !lister.running && root.fetchedAt > 0)
-                root.page = Object.assign({}, root.page, {state: root.load.errorKind || "gone"});
-            else
-                root.refresh();
-            return;
-        }
         if (Fixture.active) {
             root.page = FixtureRequests.page(root.shelved);
             return;
@@ -142,7 +161,8 @@ Singleton {
         pager.running = true;
     }
 
-    // Something was written: the list is read again, then the page that is open, from what it says
+    // The list is read again, by a run begun now, then the page that is open from what it says: after a write, or to
+    // open what the list lacks
     property bool pageWaits: false
     function renew() {
         root.fetchedAt = 0;
@@ -150,17 +170,18 @@ Singleton {
             return root.refreshPage();
         root.pageWaits = root.asked.length > 0;
         lister.overtaken = lister.running && !lister.answered;
-        if (root.watchers > 0)
+        if (root.watchers > 0 || root.pageWaits)
             root.refresh();
     }
 
     // Asks Sonarr or Radarr to look again for what a request misses, or for one episode of it. `looks` says how each
     // stands, by lookKey: {state, error}, "asking" until the server has taken it, "looking" until it has looked, or
-    // "failed" and why. One under way isn't sent again.
+    // "failed" and why, or "slow" for one that went on past the minutes it's followed. One under way isn't sent again,
+    // nor a slow one while its server is still at it (media_requests.py).
     property var looks: ({})
     property var lookers: [] // { key, command }, a process each
     function lookKey(item, episode) {
-        return episode === undefined ? item.key : `${item.key}/${episode}`;
+        return episode === undefined ? item?.key ?? "" : `${item?.key ?? ""}/${episode}`;
     }
     function looking(item, episode) {
         const state = item ? root.looks[root.lookKey(item, episode)]?.state : "";
@@ -171,7 +192,7 @@ Singleton {
         return item !== null && Object.keys(root.looks).some(key => key.startsWith(item.key + "/") && ["asking", "looking"].includes(root.looks[key].state));
     }
     function canLook(item) {
-        return item !== null && item.arrId !== null && item.missing > 0 && !["pending", "approved", "declined"].includes(root.standing(item));
+        return item !== null && item.arrId !== null && item.missing > 0 && root.heard("seerr") && !["pending", "approved", "declined"].includes(root.standing(item));
     }
     function setLook(key, look) {
         const next = Object.assign({}, root.looks);
@@ -200,7 +221,7 @@ Singleton {
             console.warn(`WatchRequests: a search didn't go through (${answer.state}): ${answer.error ?? ""}`);
             return root.setLook(key, {state: "failed", error: answer.error || answer.state});
         }
-        root.setLook(key, null);
+        root.setLook(key, answer.still ? {state: "slow", error: ""} : null);
         root.renew();
     }
     Instantiator {
@@ -300,16 +321,19 @@ Singleton {
             }
         }
     }
-    // A page that waited for the list: to open on it, or to be read again after a write (renew)
+    // Whose word it is that something is there: Seerr's of a request, its server's of what nobody asked for
+    function owner(key) {
+        return key.startsWith("series:") ? "sonarr" : key.startsWith("film:") ? "radarr" : "seerr";
+    }
+    // A page that waited for the list (renew)
     function settlePage() {
-        const again = root.pageWaits;
-        root.pageWaits = false;
-        if (root.asked.length === 0 || !again && (root.page.state !== "loading" || pager.running))
+        if (!root.pageWaits)
             return;
+        root.pageWaits = false;
         if (root.shelved !== null)
-            root.refreshPage();
-        else
-            root.page = Object.assign({}, root.page, {state: root.load.errorKind || "gone"});
+            return root.refreshPage();
+        const told = root.sources[root.owner(root.asked)]?.state ?? "unreachable";
+        root.page = Object.assign({}, root.page, {state: root.load.errorKind || (told === "ok" ? "gone" : told)});
     }
 
     Process {
@@ -333,6 +357,8 @@ Singleton {
                 }
                 if (answer.item && answer.item.key !== root.asked)
                     return;
+                if (answer.state === "ok")
+                    root.learn(answer);
                 root.page = answer.state === "ok" ? answer : Object.assign({}, root.page, {state: answer.state});
             }
         }

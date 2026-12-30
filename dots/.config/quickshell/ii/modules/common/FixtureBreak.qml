@@ -162,7 +162,7 @@ Singleton {
                 year: t(i + 2), kind: i % 2 ? "tv" : "movie"}))}});
 
         const states = ["pending", "failed", "missing", "complete", "gone"];
-        WatchRequests.apply({sources: {}, items: five(i => FixtureRequests.item({request: i + 1, arrId: i + 1, title: t(i), year: t(i + 1), state: states[i],
+        WatchRequests.apply({sources: {seerr: {state: "ok", error: ""}}, items: five(i => FixtureRequests.item({request: i + 1, arrId: i + 1, title: t(i), year: t(i + 1), state: states[i],
             seasons: [i], total: 4, here: i === 3 ? 4 : 1, missing: i === 2 ? 3 : 0, quality: t(i + 2), languages: [t(i + 3)],
             download: i === 1 ? {progress: 0.3, state: "failed", eta: null, error: t(i + 1)} : null}))});
 

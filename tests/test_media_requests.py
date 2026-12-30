@@ -105,6 +105,7 @@ class Arr:
     def __init__(self, kind):
         self.kind, self.status, self.commands, self.command_status, self.refuse = kind, 200, [], 'completed', False
         self.broken = ()  # What it can't answer while the rest of it can
+        self.active = []  # Commands it is already at
 
     def __call__(self, method, path, headers, body):
         if headers.get('X-Api-Key') != KEYS[self.kind]:
@@ -121,6 +122,8 @@ class Arr:
                 return 500, {}
             self.commands.append(json.loads(body))
             return 201, {'id': len(self.commands), 'status': 'queued'}
+        if where == ['command']:
+            return 200, self.active + [{'id': 900, 'name': 'EpisodeSearch', 'status': 'completed', 'body': {'episodeIds': [20102]}}]
         if where[0] == 'command':
             return 200, {'id': int(where[1]), 'status': self.command_status, **({'message': 'Search gave up', 'exception': 'System.Exception: at line 1\n  at line 2'} if self.command_status == 'failed' else {})}
         if where[0] == 'queue':
@@ -420,6 +423,96 @@ class MediaRequestsTest(unittest.TestCase):
         item = dict(self.list()[0]['request:8'], here=0, missing=1, state='missing', jellyfinId='')
         page = self.run_script('page', *self.urls, self.servers['jellyfin'].url, json.dumps(item))[0]
         self.assertEqual([page['item']['here'], (page['play'] or {}).get('itemId'), page['steps'][-1]['kind']], [1, 'jf-film', 'watchable'])
+
+    def given(self, listed, **fields):
+        return json.dumps(dict(self.list()[0][listed], **fields))
+
+    def page_of(self, given):
+        return self.run_script('page', *self.urls, '', given)[0]
+
+    def test_seerr_alone_decides(self):
+        self.changed(REQUESTS, asked(71, 'tv', 902, 1, (1,)), asked(72, 'tv', 902, 3, (1,)))
+        for key, state in (('request:71', 'pending'), ('request:72', 'declined')):
+            with self.subTest(state=state):
+                given = self.given(key)
+                self.assertEqual(json.loads(given)['state'], state)
+                self.fakes['seerr'].status = 503
+                page = self.page_of(given)
+                self.assertEqual([page['item']['state'], page['item']['missing'], page['sources']['seerr']['state']], [state, 2, 'unreachable'], 'its counts change no decision')
+                self.fakes['seerr'].status = 200
+                self.fakes['sonarr'].status = 503
+                yes = dict(json.loads(given), request=2, key='request:2')  # Seerr gave its yes since
+                self.assertEqual(self.page_of(json.dumps(yes))['item']['state'], 'unknown')
+                self.fakes['sonarr'].status = 200
+                self.assertEqual(self.page_of(json.dumps(yes))['item']['state'], 'missing')
+        no = self.given('request:2', request=72, key='request:72')
+        self.fakes['sonarr'].status = 503
+        self.assertEqual(self.page_of(no)['item']['state'], 'declined', 'a no since, with Sonarr down')
+
+    def test_what_was_declined_is_not_there_as_unrequested(self):
+        self.changed(REQUESTS, asked(73, 'tv', 908, 3, (1,)), asked(74, 'movie', 8, 3))
+        items, _ = self.list()
+        self.assertEqual([items['series:8']['seasons'], 'film:8' in items], [[2], False])
+
+    def test_a_server_that_failed_any_part_changes_nothing(self):
+        for key, broken in (('series:8', 'episode'), ('series:8', 'queue'), ('request:2', 'history'), ('request:19', 'queue'), ('film:8', 'queue'), ('request:9', 'movie')):
+            with self.subTest(key=key, broken=broken):
+                given = self.given(key)
+                self.fakes['sonarr'].broken = self.fakes['radarr'].broken = (broken,)
+                page = self.page_of(given)
+                self.assertEqual([page['item'], page['episodes']], [json.loads(given), []])
+                self.fakes['sonarr'].broken = self.fakes['radarr'].broken = ()
+        self.fakes['sonarr'].broken = self.fakes['radarr'].broken = ('queue',)
+        items, _ = self.list()
+        self.assertEqual([[items[key][field] for field in ('title', 'state', 'missing', 'total')] for key in ('request:2', 'request:9')],
+                         [['Partly in', 'unknown', 0, 0], ['Nowhere', 'unknown', 0, 0]])
+
+    def test_a_page_has_the_seasons_seerr_says_now(self):
+        self.changed(REQUESTS, asked(75, 'tv', 908, seasons=(2,)))
+        given = self.given('request:75', seasons=[1], total=2, here=1, missing=1)
+        page = self.page_of(given)
+        self.assertEqual([page['item'][field] for field in ('seasons', 'total', 'here', 'missing')] + [[row['season'] for row in page['episodes']]], [[2], 1, 0, 1, [2]])
+        self.fakes['sonarr'].status = 503
+        self.assertEqual([self.page_of(given)['item'][field] for field in ('seasons', 'total', 'state')], [[2], 0, 'unknown'], 'the counts were of others')
+
+    def test_a_search_covers_no_more_than_is_missing(self):
+        for id, states in ((40, 'missing missing unmonitored'), (41, 'missing missing unaired'), (42, 'missing missing missing')):
+            self.changed(SERIES, series(id, f'Mixed {id}', s1=states))
+        self.changed(QUEUES['sonarr'], {'id': 9, 'seriesId': 42, 'seasonNumber': 1, 'episodeId': 420103, 'status': 'queued'})
+        for id in (40, 41, 42):
+            self.assertEqual(self.run_script('look', 'sonarr', self.urls[0], str(id), '1')[1]['looked'], 2)
+        self.assertEqual(self.fakes['sonarr'].commands, [{'name': 'EpisodeSearch', 'episodeIds': [id * 10000 + 101, id * 10000 + 102]} for id in (40, 41, 42)])
+        for id, why in ((5, 'queued'), (7, 'not monitored'), (3, 'not out'), (1, 'here')):
+            self.assertEqual(self.run_script('look', 'radarr', self.urls[1], str(id)), [{'error': '', 'state': 'ok', 'looked': 0}], why)
+        self.assertEqual(self.fakes['radarr'].commands, [])
+
+    def test_a_search_under_way_there_is_followed_and_not_sent_again(self):
+        self.fakes['sonarr'].active = [{'id': 5, 'name': 'EpisodeSearch', 'status': 'started', 'body': {'episodeIds': [20102]}}]
+        self.assertEqual(self.run_script('look', 'sonarr', self.urls[0], '2', '1', '20102'), [{'step': 'looking'}, {'error': '', 'state': 'ok', 'looked': 1}])
+        self.assertEqual(self.fakes['sonarr'].commands, [])
+        self.run_script('look', 'sonarr', self.urls[0], '2', '1')
+        self.assertEqual(self.fakes['sonarr'].commands, [{'name': 'EpisodeSearch', 'episodeIds': [20103]}], 'the rest alone')
+        self.fakes['sonarr'].active = [{'id': 6, 'name': 'SeasonSearch', 'status': 'queued', 'body': {'seriesId': 3, 'seasonNumber': 1}}]
+        self.run_script('look', 'sonarr', self.urls[0], '3', '1')
+        self.assertEqual(len(self.fakes['sonarr'].commands), 1)
+        self.fakes['radarr'].active = [{'id': 7, 'name': 'MoviesSearch', 'status': 'started', 'body': {'movieIds': [2]}}]
+        self.run_script('look', 'radarr', self.urls[1], '2')
+        self.assertEqual(self.fakes['radarr'].commands, [])
+
+    def test_a_search_past_the_time_it_is_followed_is_still_looking(self):
+        self.fakes['radarr'].command_status = 'started'
+        env = dict(os.environ, PATH=f'{self.home / "bin"}:{os.environ["PATH"]}', XDG_CACHE_HOME=str(self.home / 'cache'))
+        code = f"import sys; sys.path.insert(0, {str(SCRIPT.parent)!r}); import media_requests as m; m.LOOK_WAIT = m.LOOK_EVERY = 0.1; m.main(['look', 'radarr', {self.urls[1]!r}, '2'])"
+        result = subprocess.run(['python3', '-c', code], capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual([json.loads(line) for line in result.stdout.splitlines()], [{'step': 'looking'}, {'error': '', 'state': 'ok', 'looked': 1, 'still': True}], result.stderr)
+
+    def test_the_answer_kept_is_never_one_without_the_requests(self):
+        self.list()
+        kept = next(self.home.rglob('requests.json'))
+        before = kept.read_text()
+        self.fakes['seerr'].status = 503
+        self.list()
+        self.assertEqual(kept.read_text(), before)
 
 
 if __name__ == '__main__':

@@ -24,6 +24,7 @@ GroupedList {
     property var item: null
     onKnownChanged: if (root.known !== null || WatchRequests.asked.length > 0) root.item = root.known // Closed, it slides away still itself
     readonly property string standing: WatchRequests.standing(root.item)
+    readonly property bool answerable: WatchRequests.canAnswer(root.item)
     readonly property bool told: root.page.item !== null
     readonly property var look: root.item ? WatchRequests.looks[root.item.key] ?? null : null
     readonly property var problems: [["seerr", "Seerr"], ["sonarr", "Sonarr"], ["radarr", "Radarr"], ["jellyfin", "Jellyfin"]]
@@ -76,7 +77,7 @@ GroupedList {
                 PopupButton {
                     objectName: "play"
                     visible: root.page.play !== null
-                    variant: root.standing === "pending" ? "tonal" : "filled" // Approve is the filled one then
+                    variant: root.answerable ? "tonal" : "filled" // Approve is the filled one then
                     symbol: "play_arrow"
                     label: Translation.tr("Play")
                     busy: root.page.play !== null && Library.starting === root.page.play.itemId
@@ -95,14 +96,14 @@ GroupedList {
                 }
                 PopupButton {
                     objectName: "decline"
-                    visible: root.standing === "pending"
+                    visible: root.answerable
                     label: Translation.tr("Decline")
                     opens: false
                     onClicked: WatchRequests.answer("decline", root.item.request)
                 }
                 PopupButton {
                     objectName: "approve"
-                    visible: root.standing === "pending"
+                    visible: root.answerable
                     label: Translation.tr("Approve")
                     variant: "filled"
                     opens: false
@@ -112,12 +113,11 @@ GroupedList {
             PopupCallout { // What a search asked for here is doing: asked, taken, or why it wasn't
                 objectName: "looking"
                 visible: root.look !== null
-                busy: root.look !== null && root.look.state !== "failed"
+                busy: ["asking", "looking"].includes(root.look?.state)
                 error: root.look?.state === "failed"
-                icon: "error"
-                text: !root.look ? "" : root.look.state === "failed" ? Translation.tr("Couldn't look: %1").arg(Translation.said(root.look.error))
-                    : root.look.state === "asking" ? Translation.tr("Asking %1 to look…").arg(RequestWords.app(root.item))
-                    : Translation.tr("%1 is looking for what's missing…").arg(RequestWords.app(root.item))
+                icon: root.look?.state === "slow" ? "schedule" : "error"
+                text: root.look?.state === "asking" ? Translation.tr("Asking %1 to look…").arg(RequestWords.app(root.item))
+                    : root.look ? RequestWords.look(root.item, root.look, Translation.tr("%1 is looking for what's missing…").arg(RequestWords.app(root.item))) : ""
             }
 
             PopupSection { // Its answer on its way, or the reason there's none, whole or of one server
@@ -169,11 +169,8 @@ GroupedList {
             icon: ({here: "check_circle", coming: "downloading", unaired: "schedule"})[episode.told.state] ?? "radio_button_unchecked"
             dotColor: episode.told.state === "missing" ? Tokens.color.warning : "transparent"
             label: [episode.told.number, episode.told.name].filter(part => String(part ?? "").length > 0).join(". ")
-            subtitle: {
-                const look = WatchRequests.looks[WatchRequests.lookKey(root.item, episode.told.id)];
-                return look?.state === "failed" ? Translation.tr("Couldn't look: %1").arg(Translation.said(look.error))
-                    : look?.state === "looking" ? Translation.tr("Looking for it…") : RequestWords.episode(episode.told);
-            }
+            subtitle: RequestWords.look(root.item, WatchRequests.looks[WatchRequests.lookKey(root.item, episode.told.id)], Translation.tr("Looking for it…"))
+                || RequestWords.episode(episode.told)
             tappable: episode.here && episode.told.jellyfinId.length > 0
             busy: episode.tappable && Library.starting === episode.told.jellyfinId
             onTapped: Library.play({itemId: episode.told.jellyfinId, title: episode.told.name,

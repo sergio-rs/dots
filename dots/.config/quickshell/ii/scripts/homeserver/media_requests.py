@@ -32,7 +32,8 @@ told as one); and "watchable" (in Jellyfin, with "count"). What it lacks now is 
 
 look asks Sonarr or Radarr to search again for what is missing of a request (or one episode of it), and follows it to
 its end: {"step": "looking"} once the server took it, then {"state": "ok", "looked": how many, 0 when nothing is missing
-any more}. It is the one command that writes, and runs only when Search now is chosen.
+any more}, with "still": true where the server is at it yet after LOOK_WAIT. What a search there already covers is followed,
+not asked for again. It is the one command that writes, and runs only when Search now is chosen.
 
 The keys come from the keyring as library.py's do, and stay in this process.
 """
@@ -58,7 +59,7 @@ EVENTS = {'sonarr': (1, 3, 4, 5), 'radarr': (1, 3, 4, 6)}  # Each one's numbers 
 STEP_OF = {'grabbed': 'found', 'downloadFolderImported': 'arrived', 'downloadFailed': 'failed',
            'episodeFileDeleted': 'removed', 'movieFileDeleted': 'removed'}
 SENDING = timedelta(minutes=10)  # After its yes, in which Seerr may not have told Sonarr or Radarr yet
-LOOK_WAIT = 180  # Seconds a search is followed: one of a long season asks every indexer
+LOOK_WAIT = 180  # Seconds a search is followed, as one of a long season asks every indexer; RequestWords.look says how many
 LOOK_EVERY = 2
 # How something asked for stands. The shell groups them: Requests.sections
 STATES = ('pending', 'approved', 'declined', 'unsent', 'gone', 'failed', 'stuck', 'downloading', 'complete', 'partial', 'airing',
@@ -234,12 +235,15 @@ def release(film):
     return {'next': at, 'nextHow': how}
 
 
+# What an item says of what is in and what isn't, before its server has said
+NOTHING = {'total': 0, 'here': 0, 'missing': 0, 'unaired': 0, 'unmonitored': 0, 'coming': 0, 'next': '', 'nextHow': '', 'looked': '', 'download': None}
+
+
 def entry(app, **fields):
     """An item with every field, those it has none of empty."""
     return {'request': None, 'app': app, 'kind': 'tv' if app == 'sonarr' else 'movie', 'arrId': None, 'tmdbId': None,
-            'fourK': '', 'jellyfinId': '', 'title': '', 'year': '', 'cover': '', 'coverId': '', 'seasons': [], 'state': 'unknown', 'total': 0, 'here': 0,
-            'missing': 0, 'unaired': 0, 'unmonitored': 0, 'coming': 0, 'next': '', 'nextHow': '', 'looked': '', 'at': '',
-            'asked': '', 'quality': '', 'languages': [], 'download': None, **fields}
+            'fourK': '', 'jellyfinId': '', 'title': '', 'year': '', 'cover': '', 'coverId': '', 'seasons': [], 'state': 'unknown', 'at': '',
+            'asked': '', 'quality': '', 'languages': [], **NOTHING, **fields}
 
 
 def poster(server, found, item):
@@ -347,11 +351,10 @@ def request_item(asked, arrs, seerr):
     found = arrs.find(kind, media)
     item = entry(server.name, key=f'request:{asked["id"]}', request=asked['id'], tmdbId=media.get('tmdbId'), asked=asked.get('createdAt') or '',
                  jellyfinId=media.get('jellyfinMediaId') or '', seasons=asked_seasons(asked) if kind == 'tv' else [])
-    if found and asked.get('is4k'):
+    if found:
         item.update(title=found.get('title') or '', year=str(found.get('year') or ''))
-        poster(server, found, item)
-    elif found:
-        item.update(arrs.series_item(found, item['seasons']) if kind == 'tv' else arrs.film_item(found))
+        if server.state == 'ok' and not asked.get('is4k'):
+            item.update(arrs.series_item(found, item['seasons']) if kind == 'tv' else arrs.film_item(found))
         poster(server, found, item)
     else:  # Its name is only Seerr's to give
         details = seerr.detail(f'/{kind}/{media.get("tmdbId")}')
@@ -369,8 +372,8 @@ def request_item(asked, arrs, seerr):
 
 
 def unrequested(arrs, items):
-    """What Sonarr and Radarr miss that no request asked for: what their Wanted lists hold, by series."""
-    asked = {(item['app'], item['arrId'], season) for item in items if item['state'] != 'declined' for season in item['seasons'] or [None]}
+    """What Sonarr and Radarr miss that no request names, one that got a no included: what their Wanted lists hold, by series."""
+    asked = {(item['app'], item['arrId'], season) for item in items for season in item['seasons'] or [None]}
     wanted = []
     for series in arrs.series:
         seasons = [season['seasonNumber'] for season in series.get('seasons') or [] if series.get('monitored')
@@ -504,19 +507,25 @@ def page(sonarr, radarr, seerr, jellyfin_url, given):
     sonarr, radarr, seerr = servers(sonarr, radarr, seerr)
     item = entry(**json.loads(given))
     series = item['kind'] == 'tv'
-    server, id = sonarr if series else radarr, item['arrId']
+    server = sonarr if series else radarr
     now = datetime.now(timezone.utc)
     told = {'state': 'ok', 'error': ''}
+    # Seerr first: whether it has its yes, for which seasons and of what is its to say
+    asked = seerr.ask(f'/request/{item["request"]}', {}, True) if item['request'] else {}
+    if asked and series and asked_seasons(asked) != item['seasons']:
+        item.update(NOTHING, seasons=asked_seasons(asked), state='unknown')
+    id, seasons = item['arrId'], item['seasons']
+    if asked.get('is4k'):
+        item.update(told_4k(asked))
+    elif asked:
+        item['jellyfinId'] = (asked.get('media') or {}).get('jellyfinMediaId') or item['jellyfinId']
+        if not id and asked.get('status') not in UNANSWERED:
+            id = held_id(server, item['kind'], asked.get('media') or {})
     with ThreadPoolExecutor(WORKERS) as pool:
         def ask(path, empty):
             return pool.submit(server.ask, path, empty, True) if id else None
-        asked = pool.submit(seerr.ask, f'/request/{item["request"]}', {}, True) if item['request'] else None
-        waited = not id and asked is not None  # Its server may have it since the list was read: a yes given elsewhere
-        if waited and (since := asked.result()) and since.get('status') not in UNANSWERED and not since.get('is4k'):
-            id = held_id(server, item['kind'], since.get('media') or {})
         found = ask(f'/series/{id}' if series else f'/movie/{id}', {})
         queue = ask('/queue?pageSize=1000', {})
-        seasons = item['seasons']
         listed = [ask(f'/episode?seriesId={id}&includeEpisodeFile=true{path}', []) for path in
                   ([f'&seasonNumber={season}' for season in seasons] if len(seasons) < WHOLE_SERIES else [''])] if series and id else []
         # The history of the events it tells alone: with those it ignored, a long series' takes seconds
@@ -526,7 +535,8 @@ def page(sonarr, radarr, seerr, jellyfin_url, given):
         found, queue = (one.result() if one else {} for one in (found, queue))
         episodes = [episode for one in listed for episode in one.result() if episode['seasonNumber'] in seasons]
         records = [record for one in events for record in one.result()]
-        asked = asked.result() if asked else {}
+    if server.state != 'ok':  # Part of an answer decides nothing: what was known stays
+        found = {}
     queue = queue.get('records') or []
     queued = {}  # An episode's downloads, by its id: one that failed stays beside its next try
     if found and series:
@@ -541,20 +551,22 @@ def page(sonarr, radarr, seerr, jellyfin_url, given):
         mine = [record for record in queue if record.get('movieId') == id]
         counts, download = film_counts(found, {id} if mine else set()), downloaded(mine)
         file = found.get('movieFile') or {}
-        item.update(quality=quality(file), languages=names(file.get('languages')))
+        item.update(at=file.get('dateAdded') or item['at'], quality=quality(file), languages=names(file.get('languages')))
     if found:
-        item.update(counts, arrId=id, download=download, state=standing(counts, download))
-    elif item['request'] and not asked and seerr.state == 'ok':
+        item.update(counts, arrId=id, download=download)
+    known = item['state'] in UNANSWERED.values()  # Seerr's own word, when the list was read
+    if item['request'] and not asked and seerr.state == 'ok':
         item['state'] = 'gone'
-    elif asked and (waited or server.state == 'ok'):
+    elif asked.get('status') in UNANSWERED:
+        item['state'] = UNANSWERED[asked['status']]
+    elif not asked and known or asked.get('is4k'):
+        pass
+    elif found:
+        item['state'] = standing(counts, download)
+    elif asked and (server.state == 'ok' or known or item['state'] == 'unknown'):
         item['state'] = not_found(asked, server, now)
     elif id and server.state == 'ok':
         item['state'] = 'gone'
-    if asked.get('is4k'):
-        item.update(told_4k(asked))
-    else:
-        item['state'] = UNANSWERED.get(asked.get('status'), item['state'])
-        item['jellyfinId'] = item['jellyfinId'] or (asked.get('media') or {}).get('jellyfinMediaId') or ''
     in_jellyfin, play = watching.result() if watching else watchable(jellyfin_url, item, told)  # It may have come since the list was read
     steps = told_steps(asked) if asked else []
     if found and not item['request']:
@@ -588,32 +600,54 @@ def episode_row(series, episode, queued, ids, now):
             'jellyfinId': ids.get((episode['seasonNumber'], episode['episodeNumber']), '')}
 
 
+def covers(command, id, season, one):
+    """Whether a search asks for that episode or film, by itself or with its season or series."""
+    body, name = command.get('body') or {}, command.get('name')
+    return one in (body.get('episodeIds') or body.get('movieIds') or []) or body.get('seriesId') == id and (
+        name == 'SeriesSearch' or name == 'SeasonSearch' and body.get('seasonNumber') == season)
+
+
 def look(app, base, id, seasons='', episode=None):
     server = Server(app, base, '/api/v3')
     if server.state != 'ok':
         raise Failure(server.state, server.error)
-    commands, looked = [], 0
+    queue = server.get('/queue?pageSize=1000').get('records') or []
+    active = [command for command in server.get('/command') if command.get('status') in ('queued', 'started')]
+    commands, running, looked = [], [], 0
+
+    def wanted(ids, season=None):
+        """Those no search it is at already covers; that one is followed instead."""
+        nonlocal looked
+        looked += len(ids)
+        left = []
+        for one in ids:
+            at_it = next((command['id'] for command in active if covers(command, int(id), season, one)), None)
+            if at_it is None:
+                left.append(one)
+            elif at_it not in running:
+                running.append(at_it)
+        return left
+
     if app == 'radarr':
-        if not server.get(f'/movie/{id}').get('hasFile'):
-            commands, looked = [{'name': 'MoviesSearch', 'movieIds': [int(id)]}], 1
+        film = server.get(f'/movie/{id}')
+        if left := wanted([film['id']] if film_counts(film, {record.get('movieId') for record in queue})['missing'] else []):
+            commands.append({'name': 'MoviesSearch', 'movieIds': left})
     else:
         series, now = server.get(f'/series/{id}'), datetime.now(timezone.utc)
-        queue = server.get('/queue?pageSize=1000').get('records') or []
         queued = {record.get('episodeId') for record in queue}
         one_by_one = []
         for season in (int(season) for season in seasons.split(',')):
             episodes = server.get(f'/episode?seriesId={id}&seasonNumber={season}')
-            missing = [one['id'] for one in episodes if episode_state(series, one, queued, now) == 'missing' and episode in (None, str(one['id']))]
-            looked += len(missing)
-            # A season with nothing in it is looked for whole, as packs are; else Sonarr would look for better copies of what's here
-            if len(missing) > 1 and not any(one.get('hasFile') for one in episodes):
+            left = wanted([one['id'] for one in episodes if episode_state(series, one, queued, now) == 'missing' and episode in (None, str(one['id']))], season)
+            # A season missing whole is looked for as one, as packs are; else Sonarr would look for more than what's missing
+            if len(left) == len(episodes) > 1:
                 commands.append({'name': 'SeasonSearch', 'seriesId': int(id), 'seasonNumber': season})
             else:
-                one_by_one += missing
+                one_by_one += left
         if one_by_one:
             commands.append({'name': 'EpisodeSearch', 'episodeIds': one_by_one})
     headers = {**server.headers, 'Content-Type': 'application/json'}
-    running = [request(f'{server.base}/api/v3/command', headers, json.dumps(command).encode())['id'] for command in commands]
+    running += [request(f'{server.base}/api/v3/command', headers, json.dumps(command).encode())['id'] for command in commands]
     if not running:
         return {'looked': 0}
     print(json.dumps({'step': 'looking'}), flush=True)
@@ -629,7 +663,7 @@ def look(app, base, id, seasons='', episode=None):
             running.pop(0)
         else:
             time.sleep(LOOK_EVERY)
-    return {'looked': looked}
+    return {'looked': looked, **({'still': True} if running else {})}
 
 
 def digits(text):
@@ -652,7 +686,8 @@ def main(args):
         return
     library.land()
     sys.stdout.close()
-    library.keep('requests', answer)
+    if answer['sources']['seerr']['state'] in ('ok', 'not_configured'):  # Else it lacks every request
+        library.keep('requests', answer)
     if library.used:
         library.prune()
 
