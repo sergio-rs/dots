@@ -14,14 +14,11 @@ Item {
     required property color overlayColor
     property bool showAimLines: Config.options.regionSelector.rect.showAimLines
 
-    property bool borderOnly: false
-
     // Overlay to darken screen
     // Base dark overlay around region
     Rectangle {
         id: darkenOverlay
         z: 1
-        visible: !root.borderOnly
         anchors {
             left: parent.left
             top: parent.top
@@ -57,7 +54,6 @@ Item {
 
     StyledText {
         z: 2
-        visible: !root.borderOnly
         anchors {
             top: selectionBorder.bottom
             right: selectionBorder.right
@@ -69,7 +65,7 @@ Item {
 
     // Coord lines
     Rectangle { // Vertical
-        visible: root.showAimLines && !root.borderOnly
+        visible: root.showAimLines
         opacity: 0.2
         z: 2
         x: root.mouseX
@@ -81,7 +77,7 @@ Item {
         color: root.color
     }
     Rectangle { // Horizontal
-        visible: root.showAimLines && !root.borderOnly
+        visible: root.showAimLines
         opacity: 0.2
         z: 2
         y: root.mouseY

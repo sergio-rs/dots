@@ -2,7 +2,8 @@
 shell whole, in bin/dots demo's sandbox (demo/sandbox.sh), out of the session's reach. The picture they show is the screen
 as it was, without themselves in it, also the first time after the shell starts: Quickshell's first copy of a screen waits
 for a window to draw, which may be theirs (28 Dec 2026). A copy that never comes is waited for only a moment, and they
-work without it. Escape closes them. Skipped where the demo can't run (CI) or
+work without it. Escape closes them. An area being recorded has an outline, and the selector is gone from every screen; the
+outline goes when the recorder does, whatever ended it, so the next capture opens (30 Dec 2026). Skipped where the demo can't run (CI) or
 there is little memory.
 Run with: python3 tests/run.py capture_nested
 """
@@ -48,6 +49,39 @@ sleep 1
 hyprctl layers | grep -c quickshell:regionSelector >> "$out/left" || true
 '''
 
+# With a second screen: an area recorded, a screenshot opened meanwhile, the recorder ended from outside the selector,
+# then another recording, ended by its key
+RECORDING = '''
+layers() { echo "$1 $(hyprctl layers | grep -c quickshell:regionSelector)" >> "$out/left"; }
+drag="move 1300 500 ; down ; move 1400 600 ; move 1500 700 ; up"
+hyprctl output create headless SECOND > /dev/null
+sleep 2
+call region record
+sleep 2
+layers selecting
+echo "$drag" > "$pointer_in"
+sleep 2
+pgrep -x wf-recorder > /dev/null && layers recording
+call region screenshot
+sleep 1
+layers screenshot
+echo "key escape" > "$pointer_in"
+sleep 1
+layers escaped
+pkill -INT -x wf-recorder
+sleep 1
+layers stopped
+call region record
+sleep 2
+layers again
+echo "$drag" > "$pointer_in"
+sleep 2
+pgrep -x wf-recorder > /dev/null && layers recording
+call region record
+sleep 2
+pgrep -x wf-recorder > /dev/null || layers key
+'''
+
 
 def light(shot):
     """How light the shot is, 0 to 1, over a piece of the wallpaper that nothing is drawn on."""
@@ -58,7 +92,7 @@ def light(shot):
 class Captures(unittest.TestCase):
     """The STEPS in the sandbox, on a shell with CHANGED made to its FrozenScreen.qml."""
     STEPS = ''
-    CHANGED = ('', '')
+    CHANGED = None
 
     @classmethod
     def setUpClass(cls):
@@ -117,6 +151,15 @@ class NoCopyTest(Captures):
     def test_an_area_dragged_over_is_copied_and_each_closes(self):
         self.assertTrue([call for call in self.calls if call.startswith('wl-copy')], self.calls)
         self.assertEqual(self.left, ['0', '0'])
+
+
+class RecordingTest(Captures):
+    STEPS = RECORDING
+    CHANGED = SelectorTest.CHANGED
+
+    def test_the_outline_is_all_there_is_while_it_records_and_goes_with_it(self):
+        self.assertEqual(self.left, ['selecting', '2', 'recording', '1', 'screenshot', '3', 'escaped', '1', 'stopped', '0',
+                                     'again', '2', 'recording', '1', 'key', '0'])
 
 
 if __name__ == '__main__':

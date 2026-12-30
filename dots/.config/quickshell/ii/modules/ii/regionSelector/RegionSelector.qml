@@ -26,10 +26,26 @@ Scope {
             sourceComponent: RegionSelection {
                 screen: regionSelectorLoader.modelData
                 onDismiss: root.dismiss()
+                onRecordingStarted: area => {
+                    outline.screen = regionSelectorLoader.modelData;
+                    outline.area = area;
+                    recorderProc.running = true;
+                }
                 action: root.action
                 selectionMode: root.selectionMode
             }
         }
+    }
+
+    // The outline of the area being recorded, for as long as the recorder runs, whatever ends it
+    RecordingOutline {
+        id: outline
+        visible: recorderProc.running
+    }
+    Process {
+        id: recorderProc
+        // The record script takes a moment to start it
+        command: ["bash", "-c", "for _ in {1..30}; do pidof wf-recorder > /dev/null && exec pidwait -x wf-recorder; sleep 0.1; done"]
     }
 
     function screenshot() {

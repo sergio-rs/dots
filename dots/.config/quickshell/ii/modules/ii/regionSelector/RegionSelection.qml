@@ -30,11 +30,10 @@ PanelWindow {
     // TODO: Ask: sidebar AI
     enum SnipAction { Copy, Edit, Search, CharRecognition, Record, RecordWithSound } 
     enum SelectionMode { RectCorners, Circle }
-    enum Phase { Select, Post }
     property var action: RegionSelection.SnipAction.Copy
     property var selectionMode: RegionSelection.SelectionMode.RectCorners
-    property var phase: RegionSelection.Phase.Select
     signal dismiss()
+    signal recordingStarted(rect area)
 
     // Styles
     property string screenshotDir: Directories.screenshotTemp
@@ -202,8 +201,8 @@ PanelWindow {
         running: isRecording
         command: ["pidof", "wf-recorder"]
         onExited: (exitCode, exitStatus) => {
+            root.recordingShouldStop = (exitCode === 0); // First: the next line acts on it
             root.preparationDone = !screenshotProc.running
-            root.recordingShouldStop = (exitCode === 0);
         }
     }
     property bool preparationDone: false
@@ -262,6 +261,7 @@ PanelWindow {
         if (root.regionWidth <= 0 || root.regionHeight <= 0) {
             console.warn("[Region Selector] Invalid region size, skipping snip.");
             root.dismiss();
+            return;
         }
 
         // Clamp region to screen bounds
@@ -288,27 +288,20 @@ PanelWindow {
             screenshotDir
         )
         Quickshell.execDetached(command);
-        if (root.action == RegionSelection.SnipAction.Record || root.action == RegionSelection.SnipAction.RecordWithSound) {
-            root.phase = RegionSelection.Phase.Post
-            root.selectionMode = RegionSelection.SelectionMode.RectCorners
-        } else {
-            root.dismiss();
-        }
+        if (root.isRecording)
+            root.recordingStarted(Qt.rect(root.regionX, root.regionY, root.regionWidth, root.regionHeight));
+        root.dismiss();
     }
 
-    // Only clickable in Selection phase, once it shows
+    // Only clickable once it shows
     mask: Region {
-        item: switch(root.phase) {
-            case RegionSelection.Phase.Select: return mouseArea.visible ? mouseArea : null;
-            case RegionSelection.Phase.Post: return null;
-        }
+        item: mouseArea.visible ? mouseArea : null
     }
 
     FrozenScreen {
         id: frozen
         anchors.fill: parent
         captureSource: root.screen
-        visible: root.phase === RegionSelection.Phase.Select
 
         focus: root.visible
         Keys.onPressed: (event) => { // Esc to close
@@ -380,7 +373,6 @@ PanelWindow {
                 mouseY: mouseArea.mouseY
                 color: root.selectionBorderColor
                 overlayColor: root.overlayColor
-                borderOnly: root.phase === RegionSelection.Phase.Post
             }
         }
 
@@ -398,7 +390,6 @@ PanelWindow {
         // The thing to the bottom-right with an icon
         CursorGuide {
             z: 9999
-            visible: root.phase === RegionSelection.Phase.Select
             x: root.dragging ? root.regionX + root.regionWidth : mouseArea.mouseX
             y: root.dragging ? root.regionY + root.regionHeight : mouseArea.mouseY
             action: root.action
@@ -409,7 +400,7 @@ PanelWindow {
         Repeater {
             model: ScriptModel {
                 values: {
-                    if (root.phase === RegionSelection.Phase.Select && root.enableWindowRegions) {
+                    if (root.enableWindowRegions) {
                         return root.windowRegions
                     } else {
                         return []
@@ -440,7 +431,7 @@ PanelWindow {
         Repeater {
             model: ScriptModel {
                 values: {
-                    if (root.phase === RegionSelection.Phase.Select && root.enableLayerRegions) {
+                    if (root.enableLayerRegions) {
                         return root.layerRegions
                     } else {
                         return []
@@ -469,7 +460,7 @@ PanelWindow {
         Repeater {
             model: ScriptModel {
                 values: {
-                    if (root.phase === RegionSelection.Phase.Select && root.enableContentRegions) {
+                    if (root.enableContentRegions) {
                         return root.imageRegions
                     } else {
                         return []
@@ -497,7 +488,6 @@ PanelWindow {
         Row {
             id: regionSelectionControls
             z: 10
-            visible: root.phase === RegionSelection.Phase.Select
             anchors {
                 horizontalCenter: parent.horizontalCenter
                 bottom: parent.bottom
