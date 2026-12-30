@@ -93,6 +93,16 @@ SHELL = WALK + '''
         ];
     }
     property real playerY
+    function focusedRow() {
+        let item = content.Window.activeFocusItem;
+        while (item && !item.plate)
+            item = item.parent;
+        return item?.label ?? "";
+    }
+    readonly property Item playlists: harness.findNamed(harness.axis?.pages[0] ?? null, "page-playlists")
+    function findNamed(item, name) { // Shown or not
+        return item === null || item.objectName === name ? item : item.children.reduce((found, child) => found ?? harness.findNamed(child, name), null);
+    }
     readonly property var over: [
         [() => harness.still, () => {
             Music.playlists = [{id: "drive", name: "Night Drive", songCount: 2, duration: 0, readonly: false, cover: "", changed: "", smart: false, comment: ""}];
@@ -118,6 +128,23 @@ SHELL = WALK + '''
             harness.find(harness.axis.pages[0], "upNextHeading").back();
             harness.note("up next out", [harness.pages(), harness.lists("page-upNext"), harness.lists("sections")]);
         }],
+        [() => harness.still, () => harness.requests.openedPlaylist(Music.playlists[0].id)],
+        [() => harness.still, () => {
+            const search = harness.find(harness.axis.pages[0], "musicSearch");
+            search.text = "tide";
+            const filter = search.placeholderText;
+            content.pageTrail.back();
+            harness.here("musicTabPlayer").queueRequested(); // While the playlist is still leaving
+            harness.note("up next over a playlist that leaves", [filter, search.placeholderText, search.text, harness.lists("page-upNext")]);
+        }],
+        [() => harness.still, () => harness.find(harness.axis.pages[0], "upNextHeading").back()],
+        [() => harness.still, () => harness.requests.openedPlaylist(Music.playlists[0].id)],
+        [() => harness.still, () => {
+            harness.playlists.askDelete();
+            harness.playlists.answerDelete(true);
+            Music.playlist = null; // As the server's yes does
+        }],
+        [() => harness.still && harness.waited > 1, () => harness.note("deleted", [harness.pages(), harness.playlists.playlist === null, harness.focusedRow()])],
         [() => harness.still, () => {
             harness.back();
             harness.note("the lists again", [harness.pages(), harness.lists("page-playlists"), harness.lists("sections"), harness.lists("requestsRow"), harness.lists("playlistName")]);
@@ -186,6 +213,12 @@ class RequestsMotionTest(ShellHarnessTest):
         self.assertEqual(self.values['music up next in'], [[[0, 30, 0], ['requests', 0, 1]], True, False])
         self.assertEqual(self.values['music up next out'], [[[0, 0, 1], ['requests', -30, 0]], True, False])
 
+    def test_up_next_opened_as_a_playlist_leaves_is_not_filtered_by_it(self):
+        self.assertEqual(self.values['music up next over a playlist that leaves'], ['Filter Night Drive', 'Search songs, albums, artists', '', True])
+
+    def test_a_playlist_deleted_over_the_requests_puts_no_focus_on_the_lists_first_row_behind_them(self):
+        self.assertEqual(self.values['music deleted'], [self.REQUESTS, True, ''])
+
     def test_the_lists_are_back_as_they_were_and_the_player_never_moves(self):
         self.assertEqual(self.values['music the lists again'], [[[0, -30, 0], ['requests', 0, 1]], True, True, True, False])
         self.assertEqual(self.values['music the last'], [self.LISTS, True])
@@ -193,6 +226,79 @@ class RequestsMotionTest(ShellHarnessTest):
 
     def test_it_is_let_go_with_the_sidebar(self):
         self.assertTrue(self.values['music let go'])
+
+
+# Read and Watch turned on, and picked, in a sidebar that is open already
+MADE = SHELL[:SHELL.index('    readonly property var steps: ')] + '''
+    property var seen: []
+    function saw(what) { harness.seen.push(what); }
+    Connections { target: ReadRequests; function onWatchersChanged() { harness.saw(ReadRequests.watchers); } }
+    Connections { target: WatchRequests; function onWatchersChanged() { harness.saw(WatchRequests.watchers); } }
+    Connections {
+        target: harness.requests
+        function onMadeChanged() { harness.saw(harness.requests.made ? "made" : "let go"); }
+        function onWarmChanged() { if (harness.requests.warm) harness.saw(harness.sliding() ? "as the tab comes in" : "once it has"); }
+    }
+    function sliding() { // The tabs' own pages
+        let item = harness.axis.parent;
+        while (item.sliding === undefined)
+            item = item.parent;
+        return item.sliding;
+    }
+    function told(key) {
+        harness.note(key, harness.seen);
+        harness.seen = [];
+    }
+    function making(tab, turnOn) {
+        return [
+            [() => true, () => {
+                harness.seen = [];
+                turnOn();
+                harness.tab = tab;
+                content.pointerSwitch = true; // As a click on it, so it comes in on the shared axis
+                LeftSidebar.open(tab);
+                harness.saw(harness.sliding());
+                Qt.callLater(() => content.pointerSwitch = false);
+            }],
+            [() => harness.still && harness.row() && harness.requests.warm && harness.requests.focusStop, () => {
+                harness.told("made");
+                harness.row().tapped();
+            }],
+            [() => harness.still, () => {
+                harness.told("opened");
+                harness.back();
+            }],
+            [() => harness.still, () => harness.told("closed")]
+        ];
+    }
+    readonly property var steps: [].concat([[() => true, () => LeftSidebar.open("music")]],
+        harness.making("read", () => ForkConfig.options.library.read = true),
+        harness.making("watch", () => ForkConfig.options.bar.jellyfin.enable = true))
+}
+'''
+
+
+class RequestsMadeTest(ShellHarnessTest):
+    SHELL = MADE
+    TIMEOUT = 60
+    KEPT_SERVICES = RequestsMotionTest.KEPT_SERVICES
+    CONFIG = {'appearance': {'reducedMotion': True}, 'library': dict(RequestsMotionTest.CONFIG['library'], read=False),
+              'bar': {'jellyfin': dict(RequestsMotionTest.CONFIG['bar']['jellyfin'], enable=False)}}
+
+    def run_once(self):
+        with mock.patch.dict(os.environ, {'QS_FIXTURE': 'demo'}):
+            self.values = {key: json.loads(value) for key, value in self.run_harness().items() if key != 'load ok'}
+
+    def test_only_the_page_open_has_its_service_watched(self):
+        for tab in ('read', 'watch'):
+            told = {key: [one for one in self.values[f'{tab} {key}'] if type(one) is int] for key in ('made', 'opened', 'closed')}
+            self.assertEqual(told, {'made': [], 'opened': [1], 'closed': [0]}, (tab, self.values))
+
+    def test_it_is_made_once_and_after_its_tab_has_come_in_with_reduce_motion_too(self):
+        for tab in ('read', 'watch'):  # Reduce motion drops the slide and keeps the fade
+            told = self.values[f'{tab} made']
+            self.assertIs(next(one for one in told if type(one) is not int), True, ('the tab slides in', tab, self.values))
+            self.assertEqual(sorted(one for one in told if isinstance(one, str)), ['made', 'once it has'], (tab, self.values))
 
 
 if __name__ == '__main__':

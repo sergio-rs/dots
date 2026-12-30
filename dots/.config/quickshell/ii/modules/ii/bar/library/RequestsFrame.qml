@@ -13,6 +13,7 @@ import QtQuick.Layouts
 // the tap took the slide's first frames; back at its start once it has slid away, and let go with the tab.
 Item {
     id: root
+    visible: false // Till its SharedAxisPages shows it: born visible, it was made and its service watched for an instant
     property bool open: false
     property bool ahead: false // Its tab shows
     property bool warm: false // And has slid in: the frames after are free to make this in
@@ -44,7 +45,7 @@ Item {
     onAheadChanged: if (!root.ahead) root.warm = false
     Timer {
         running: root.ahead && !root.warm
-        interval: 2 * Tokens.motion.move.duration
+        interval: 2 * Tokens.motion.move.settle // Not its duration, 0 with Reduce motion, which keeps the fade
         onTriggered: root.warm = true
     }
     Loader {

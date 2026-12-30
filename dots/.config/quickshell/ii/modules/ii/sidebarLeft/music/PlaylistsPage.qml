@@ -109,7 +109,7 @@ ColumnLayout {
     spacing: Appearance.sizes.panelBlockSpacing
 
     onPlaylistChanged: {
-        if (!root.playlist && root.deleted)
+        if (!root.playlist && root.deleted && root.visible) // Not behind the requests it was opened from
             Qt.callLater(KeyNav.focus, newRow.plate, !KeyNav.shown); // Later: the row shows once the playlist has gone
         root.deleted = false;
         if ((root.playlist?.id ?? "") !== root.openId) { // Another playlist, not this one written again

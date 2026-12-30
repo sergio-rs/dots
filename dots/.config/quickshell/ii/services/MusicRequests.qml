@@ -197,11 +197,11 @@ Singleton {
     function dismiss(one) { // One of `refused`, and what else was said of its link before
         if (root.presses[root.linkKey(one.url)]?.state === "failed")
             root.setPress(root.linkKey(one.url), null);
-        const all = root.answers.refused ?? [], marks = all.filter(other => other.url === one.url).map(root.refusal).filter(mark => !root.dismissed.includes(mark));
+        const all = root.answers.refused ?? [], marks = all.filter(other => other.url === one.url).map(root.refusal);
         if (Fixture.active)
             root.answers = Object.assign({}, root.answers, {refused: all.filter(other => other.url !== one.url)});
         else if (marks.length > 0)
-            root.remember(root.dismissed.concat(marks));
+            root.remember([...new Set(root.dismissed.concat(marks))]);
     }
     // The service lists the last ones it refused and has no way to drop one, so those dismissed are remembered on this
     // computer, beside its last answer: each by its address and when, as one refused again is news.

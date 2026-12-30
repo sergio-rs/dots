@@ -850,6 +850,7 @@ TWICE = TAB + '''
             harness.say("its row", harness.group("Needs a look"));
             MusicRequests.dismiss(MusicRequests.refused[0]);
             harness.say("dismissed", harness.rows());
+            harness.say("remembered", MusicRequests.dismissed.map(mark => mark.split("/").pop()));
             harness.tell("/lists/twice"); // Handed over again from elsewhere
         }],
         [() => harness.settled && MusicRequests.known("https://lists.example.com/twice") === "waiting", () => harness.say("waits", harness.rows())]
@@ -864,7 +865,7 @@ class MusicRequestsTwiceTest(MusicRequestsShell):
     def test_a_link_has_one_row_the_newest_of_it(self):
         service = self.service()
         service.songs, service.swapped, service.waiting = [], [], []
-        service.refused = [{'url': LISTS + name, 'at': service.now - ago, 'why': 'unreadable'} for name, ago in (('twice', 5000), ('busy', 900), ('twice', 60))]
+        service.refused = [{'url': LISTS + name, 'at': service.now - ago, 'why': 'unreadable'} for name, ago in (('twice', 5000), ('busy', 900), ('busy', 900), ('twice', 60))]
         self.values = self.start(service)
         self.assertEqual(self.late(), [], self.values)
         busy, twice = ['refused', 'busy', False], ['refused', 'twice', True]
@@ -873,6 +874,7 @@ class MusicRequestsTwiceTest(MusicRequestsShell):
         self.assertEqual(self.values['failed'], ['2 need a look · 2 on the way', [['failed', 'busy', False], twice], ['failed']])
         self.assertEqual(self.values['its row'], [LISTS + 'busy', LISTS + 'twice'])
         self.assertEqual(self.values['dismissed'], ['1 needs a look · 2 on the way', [twice], []], 'and its older refusal does not take its place')
+        self.assertEqual(self.values['remembered'], ['busy'], 'once, though the service lists it twice')
         self.assertEqual(self.values['waits'], ['3 on the way', [], []])
 
 

@@ -104,7 +104,7 @@ Item {
         if (pages.currentIndex !== pages.wanted)
             pageChange.change(true);
     }
-    onRequestsOpenChanged: if (!root.requestsOpen) root.settleLists()
+    onRequestsShownChanged: if (!root.requestsShown) root.settleLists() // Called back on their way out
     function openRequests() {
         menu.close();
         root.requestsFrom = KeyNav.shown ? root.Window.activeFocusItem : null;
