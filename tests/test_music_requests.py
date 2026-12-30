@@ -150,6 +150,9 @@ class MusicRequestsTest(unittest.TestCase):
             self.status, self.refusal = status, said
             self.assertEqual(self.run_script('act', self.server.url, 'links', '{"url": "x"}')['state'], state, (status, said))
         self.assertEqual(len(self.server.requests), 10, 'none sent again, nor followed')
+        for said, state in (({'error': 'list'}, 'list'), ({'error': 'song'}, 'gone')):
+            self.status, self.refusal = 404, said
+            self.assertEqual(self.run_script('act', self.server.url, 'followed', '{"url": "x", "do": "search", "id": "m1"}')['state'], state, said)
 
     def test_an_answer_cut_short_is_still_an_answer_in_json(self):
         cut = lambda *args: (self.status, b'ff\r\n{"error": "li', 'application/json', {'Transfer-Encoding': 'chunked'})

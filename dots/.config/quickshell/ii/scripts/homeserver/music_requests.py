@@ -18,7 +18,7 @@ or null), "followed" ([{"key", "name", "url", "playlist" (Navidrome's id, or "")
 null before their pass has written anything; every other field is there and of its type whatever the service said.
 
 act sends one link or one act, as it is given. "state" is "ok" once the service took it, which is not yet done; "link" (400,
-not a playlist's), "invalid" (400), "rejected" (403), "gone" (404), "mismatch" (409), "busy" (503) or "unreachable", when it may
+not a playlist's), "invalid" (400), "rejected" (403), "gone" (404), "list" (404 to a missing song's search: its playlist isn't followed), "mismatch" (409), "busy" (503) or "unreachable", when it may
 have arrived all the same. It is the one command that writes, and nothing here sends it twice.
 """
 import json
@@ -140,6 +140,8 @@ def act(base, where, given):
     status, said = post(base, PATHS[where], json.loads(given))
     if status == 400 and b'"link"' in said:
         raise Failure('link', 'not a link to a playlist')
+    if status == 404 and where == 'followed' and 'id' in json.loads(given) and b'"list"' in said:
+        raise Failure('list', 'the playlist is not followed')
     if status != 204:
         raise refusal(status, base)
     return {}

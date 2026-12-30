@@ -126,7 +126,7 @@ The player, the music card and the Music tab. The rules every surface shares are
   many songs are on the way. The page's own field takes the search's place: it asks for a playlist's link, and the row
   under it says what Enter will do before it is pressed: follow that playlist, or look for the words in Soulbeet, in the
   browser. With no Soulbeet set, words do nothing and the row says what to paste. Then Needs a look, only while something does: the songs that
-  arrived wrong or couldn't be filed and the links refused, which are nowhere else, its count the outside row's. A refused link has a ✕ that
+  arrived wrong or couldn't be filed and the links refused, which are nowhere else, its count the outside row's. A link has one row, the last that came of it, and a refused one has a ✕ that
   dismisses it on this computer, for good unless it is refused again. One pressed
   on is no longer counted but keeps its place while others need a look, so no row moves under the pointer. Then the
   links that wait, the playlists followed, those that fill themselves (Navidrome's smart ones, never told by the service) and the

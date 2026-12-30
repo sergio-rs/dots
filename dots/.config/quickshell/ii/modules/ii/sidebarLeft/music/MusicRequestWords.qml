@@ -97,6 +97,7 @@ Singleton {
     }
     function failure(kind, thing) { // thing: what was pressed, or none for a link
         return ({invalid: Translation.tr("The server didn't understand it"), rejected: Translation.tr("The server takes nothing from this computer"),
+            list: Translation.tr("You don't follow this playlist any more"), // Said of a song in it
             gone: thing?.missing ? Translation.tr("You don't follow it any more") : thing?.list ? Translation.tr("It isn't missing any more") : Translation.tr("It isn't looked for any more"),
             mismatch: Translation.tr("It can't take that now"), busy: Translation.tr("The server couldn't save it. Try again")})[kind] ?? Translation.tr("The server didn't reply, so it may not have arrived");
     }

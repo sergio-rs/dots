@@ -73,8 +73,15 @@ Singleton {
     readonly property var way: root.inState(["downloading", "queued"])
     readonly property var look: root.inState(["wrong", "unfiled"])
     // The links that weren't taken: by the service since, or as they were handed over
-    readonly property var refused: root.handed.filter(press => press.state === "failed").map(press => ({key: "failed:" + press.url, state: "failed", url: press.url, at: 0, why: "", kind: press.kind}))
-        .concat((root.answers.refused ?? []).filter(one => !root.dismissed.includes(root.refusal(one))).map(one => ({key: "refused:" + one.key, state: "refused", url: one.url, at: one.at, why: one.why, kind: ""})))
+    // One for each link, the newest: one handed over since says how it stands there
+    readonly property var refused: {
+        const since = root.handed.concat(root.answers.waiting).map(one => one.url), last = new Map();
+        for (const one of root.answers.refused ?? [])
+            if (!since.includes(one.url) && !(last.get(one.url)?.at >= one.at))
+                last.set(one.url, one);
+        return root.handed.filter(press => press.state === "failed").map(press => ({key: "failed:" + press.url, state: "failed", url: press.url, at: 0, why: "", kind: press.kind}))
+            .concat((root.answers.refused ?? []).filter(one => last.get(one.url) === one && !root.dismissed.includes(root.refusal(one))).map(one => ({key: "refused:" + one.key, state: "refused", url: one.url, at: one.at, why: one.why, kind: ""})));
+    }
     // How many need a look: the songs with nothing waiting for them, and those links. One pressed on stays beside them
     // while there are any (`looked`), so no row moves under the pointer as the service takes a press.
     readonly property int needed: root.look.filter(song => !song.pending).length + root.refused.length
@@ -187,16 +194,14 @@ Singleton {
         link.press(root.linkKey(url), {act: "follow", args: ["links", JSON.stringify({url})], url}, false);
         return true;
     }
-    function dismiss(one) { // One of `refused`
-        const mark = root.refusal(one);
-        if (one.state === "failed") {
-            if (root.presses[root.linkKey(one.url)]?.state === "failed")
-                root.setPress(root.linkKey(one.url), null);
-        } else if (Fixture.active) {
-            root.answers = Object.assign({}, root.answers, {refused: root.answers.refused.filter(other => root.refusal(other) !== mark)});
-        } else if (!root.dismissed.includes(mark)) {
-            root.remember(root.dismissed.concat([mark]));
-        }
+    function dismiss(one) { // One of `refused`, and what else was said of its link before
+        if (root.presses[root.linkKey(one.url)]?.state === "failed")
+            root.setPress(root.linkKey(one.url), null);
+        const all = root.answers.refused ?? [], marks = all.filter(other => other.url === one.url).map(root.refusal).filter(mark => !root.dismissed.includes(mark));
+        if (Fixture.active)
+            root.answers = Object.assign({}, root.answers, {refused: all.filter(other => other.url !== one.url)});
+        else if (marks.length > 0)
+            root.remember(root.dismissed.concat(marks));
     }
     // The service lists the last ones it refused and has no way to drop one, so those dismissed are remembered on this
     // computer, beside its last answer: each by its address and when, as one refused again is news.

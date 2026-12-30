@@ -119,6 +119,8 @@ class Service:
             name = act.get('id', act['url'].rsplit('/', 1)[1])
             if name in REFUSED:
                 return REFUSED[name], {'error': 'busy' if REFUSED[name] == 409 else 'song' if 'id' in act else 'list'}
+            if act.get('id') == 'left':  # Its playlist was left from elsewhere
+                return 404, {'error': 'list'}
             self.pending[act.get('id', act['url'])] = act['do']
             return 204, b''
         elif path == '/api/better':
@@ -834,17 +836,56 @@ class MusicRequestsDismissTest(MusicRequestsShell):
         self.assertEqual(self.again['remembered'], ['followed'])
 
 
+TWICE = TAB + '''
+    function rows() { return [MusicRequestWords.summary(), MusicRequests.refused.map(one => [one.state, one.url.split("/").pop(), one.at > Date.now() - 600000]), MusicRequests.handed.map(press => press.state)]; }
+    readonly property var steps: opening.concat([
+        [() => harness.link("/busy"), () => {
+            harness.say("before", harness.rows());
+            MusicRequests.hand("https://lists.example.com/busy");
+            harness.say("on its way", harness.rows());
+        }],
+        [() => harness.settled && harness.failed(MusicRequests.linkKey("https://lists.example.com/busy")), () => {
+            harness.say("failed", harness.rows());
+            harness.say("its row", harness.group("Needs a look"));
+            MusicRequests.dismiss(MusicRequests.refused[0]);
+            harness.say("dismissed", harness.rows());
+            harness.tell("/lists/twice"); // Handed over again from elsewhere
+        }],
+        [() => harness.settled && MusicRequests.known("https://lists.example.com/twice") === "waiting", () => harness.say("waits", harness.rows())]
+    ])
+}
+'''
+
+
+class MusicRequestsTwiceTest(MusicRequestsShell):
+    SHELL = TWICE
+
+    def test_a_link_has_one_row_the_newest_of_it(self):
+        service = self.service()
+        service.songs, service.swapped, service.waiting = [], [], []
+        service.refused = [{'url': LISTS + name, 'at': service.now - ago, 'why': 'unreadable'} for name, ago in (('twice', 5000), ('busy', 900), ('twice', 60))]
+        self.values = self.start(service)
+        self.assertEqual(self.late(), [], self.values)
+        busy, twice = ['refused', 'busy', False], ['refused', 'twice', True]
+        self.assertEqual(self.values['before'], ['2 need a look · 2 on the way', [busy, twice], []])
+        self.assertEqual(self.values['on its way'], ['1 needs a look · 2 on the way', [twice], ['sending']])
+        self.assertEqual(self.values['failed'], ['2 need a look · 2 on the way', [['failed', 'busy', False], twice], ['failed']])
+        self.assertEqual(self.values['its row'], [LISTS + 'busy', LISTS + 'twice'])
+        self.assertEqual(self.values['dismissed'], ['1 needs a look · 2 on the way', [twice], []], 'and its older refusal does not take its place')
+        self.assertEqual(self.values['waits'], ['3 on the way', [], []])
+
+
 FOLLOWS = TAB + '''
     function track(title) { return harness.all("track").find(row => row.label === title) ?? null; }
     function list(name) { return [harness.followed(name).subtitle.replace(/checked .*/, "checked then"), harness.followed(name).value, harness.buttons(harness.followed(name))]; }
     function lacked(title) { return [harness.track(title).subtitle.replace(/[ ·]*\\d[^·]*:\\d\\d/, ""), harness.buttons(harness.track(title))]; }
     function push(row, name) { harness.find(row, name).clicked(); }
     readonly property var lists: ["Night", "Missing", "Mistaken", "Ignored", "Young", "Older"]
-    readonly property var lacks: ["Fog", "Ash", "Gone", "Unmade", "Unnamed"]
+    readonly property var lacks: ["Fog", "Ash", "Gone", "Left", "Unmade", "Unnamed"]
     property real pressedAt
     readonly property var steps: opening.concat([
         [() => harness.followed("Night"), () => {
-            for (const label of ["5 never arrived"])
+            for (const label of ["6 never arrived"])
                 harness.line(label).tapped();
         }],
         [() => harness.track("Unnamed"), () => {
@@ -854,9 +895,10 @@ FOLLOWS = TAB + '''
             harness.push(harness.track("Fog"), "searchNow");
             harness.say("sending", harness.lacked("Fog"));
             harness.push(harness.track("Gone"), "searchNow");
+            harness.push(harness.track("Left"), "searchNow");
         }],
-        [() => harness.settled && harness.waits("https://lists.example.com/night\\nfog") && harness.failed("https://lists.example.com/night\\nmissing"), () => {
-            harness.say("searched", ["Fog", "Gone"].map(title => harness.lacked(title)));
+        [() => harness.settled && harness.waits("https://lists.example.com/night\\nfog") && ["missing", "left"].every(id => harness.failed("https://lists.example.com/night\\n" + id)), () => {
+            harness.say("searched", ["Fog", "Gone", "Left"].map(title => harness.lacked(title)));
             harness.pressedAt = Date.now();
             harness.push(harness.followed("Night"), "leave"); // With a search of its own waiting
             harness.say("held", [harness.list("Night"), ["Fog", "Ash"].map(title => harness.lacked(title))]);
@@ -891,7 +933,7 @@ class MusicRequestsFollowsTest(MusicRequestsShell):
         older = service.follow('older')
         del older['can']  # As a service that knows of none says it
         service.songs, service.swapped, service.waiting, service.refused = [], [], [], []
-        service.followed = [service.follow('night', missing=[lost('Fog', 'fog', 'search'), lost('Ash', 'ash', 'search'), lost('Gone', 'missing', 'search'), lost('Unmade', 'unmade'), lost('Unnamed', None, 'search')]),
+        service.followed = [service.follow('night', missing=[lost('Fog', 'fog', 'search'), lost('Ash', 'ash', 'search'), lost('Gone', 'missing', 'search'), lost('Left', 'left', 'search'), lost('Unmade', 'unmade'), lost('Unnamed', None, 'search')]),
                             service.follow('missing'), service.follow('mistaken'), service.follow('ignored'), service.follow('young', playlist=None), older]
         self.values, self.posts = self.start(service), service.posts()
 
@@ -901,12 +943,13 @@ class MusicRequestsFollowsTest(MusicRequestsShell):
     def test_what_each_offers(self):
         lists, tracks = self.values['offered']
         self.assertEqual([buttons for _, _, buttons in lists], [*[['leave']] * 5, []])
-        self.assertEqual(tracks, [['Never arrived · Vera Lund', buttons] for buttons in (['searchNow'], ['searchNow'], ['searchNow'], [], [])])
+        self.assertEqual(tracks, [['Never arrived · Vera Lund', buttons] for buttons in (*[['searchNow']] * 4, [], [])])
         self.assertEqual(self.values['tip'], 'Stop following: no new songs, and it stays in Navidrome')
 
     def test_a_song_it_lacks_is_looked_for_again(self):
         self.assertEqual(self.values['sending'], ['To be looked for again · sending it… · Vera Lund', []])
-        self.assertEqual(self.values['searched'], [['To be looked for again · waits for its turn · Vera Lund', []], ["It isn't missing any more · Vera Lund", ['searchNow']]])
+        self.assertEqual(self.values['searched'], [['To be looked for again · waits for its turn · Vera Lund', []], ["It isn't missing any more · Vera Lund", ['searchNow']],
+                                                   ["You don't follow this playlist any more · Vera Lund", ['searchNow']]])
 
     def test_leaving_one_waits_five_seconds_with_undo_and_says_what_stays(self):
         stays = 'the playlist and its songs stay in Navidrome'
@@ -920,7 +963,7 @@ class MusicRequestsFollowsTest(MusicRequestsShell):
     def test_each_act_is_sent_once_with_its_exact_body(self):
         self.assertEqual({path for path, _ in self.posts}, {'/api/followed'})
         self.assertEqual(sorted((body for _, body in self.posts), key=json.dumps),
-                         sorted([{'url': LISTS + 'night', 'do': 'search', 'id': 'fog'}, {'url': LISTS + 'night', 'do': 'search', 'id': 'missing'},
+                         sorted([{'url': LISTS + 'night', 'do': 'search', 'id': 'fog'}, {'url': LISTS + 'night', 'do': 'search', 'id': 'missing'}, {'url': LISTS + 'night', 'do': 'search', 'id': 'left'},
                                  *({'url': LISTS + name, 'do': 'unfollow'} for name in ('night', 'missing', 'mistaken', 'ignored'))], key=json.dumps))
 
     def test_one_carried_out_goes_and_one_that_was_not_says_so(self):
