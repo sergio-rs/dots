@@ -10,11 +10,11 @@ wait 900
 mark open
 click
 wait 1300
-to 132 775 600
+to 132 863 600
 mark filter
 click
 wait 700
-to 227 312 550
+to 227 400 550
 mark book
 click
 wait 1200

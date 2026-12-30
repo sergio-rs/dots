@@ -10,8 +10,9 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 
-// The Reading pill's card, the left sidebar's Read at a glance: a search over the books, what to pick up again (a
-// row of covers with how far in, scrolling sideways as the tab's) and what you saved for later. A click on a cover or a
+// The Reading pill's card, the left sidebar's Read at a glance: a search over the books, what was asked for and needs the
+// user, answered on its row, what arrived this week, what to pick up again (a row of covers with how far in, scrolling
+// sideways as the tab's), one row for the series followed and what is on its way, and what you saved for later. A click on a cover or a
 // search result opens its page in the card (ReadingBookPage); a right click on a cover opens its menu beside it.
 // Kavita's on-deck is fetched as it opens unless something just did.
 MediaCard {
@@ -26,7 +27,7 @@ MediaCard {
     searchable: root.kavitaOn
     readonly property var foundBooks: Library.found.filter(item => item.kind === "manga" || item.kind === "book")
     foundCount: root.foundBooks.length
-    showsSections: root.searching ? root.foundBooks.length > 0 : root.kavitaOn
+    showsSections: root.searching ? root.foundBooks.length > 0 : root.kavitaOn || ReadRequests.on
     readonly property var laterSeries: Library.later.map(id => Library.seriesById.get(id)).filter(item => item !== undefined)
 
     function bookEntries(item, onDeck) {
@@ -39,6 +40,8 @@ MediaCard {
     onActiveChanged: {
         if (root.active) {
             Library.refreshStaleRead();
+            ReadRequests.refreshStale();
+            root.settled = ReadRequests.answers.need.filter(item => ReadRequests.inHand(item) !== null).map(item => item.key);
             return;
         }
         if (root.askedBook !== null && Library.bookAsked === root.askedBook)
@@ -67,6 +70,36 @@ MediaCard {
         }
     }
 
+    // What was asked for (ReadRequests): a request's page in the card, as the Read tab's
+    readonly property int needShown: 3
+    readonly property int arrivedShown: 2
+    property var settled: [] // Answered before the card opened. One answered on it keeps its row, so no other comes under the pointer
+    readonly property var need: ReadRequests.answers.need.filter(item => !root.settled.includes(item.key))
+    readonly property var arrived: ReadRequests.answers.arrived.filter(item => DateTime.clock.date - Date.parse(item.added) < 7 * 24 * 3600000).slice(0, root.arrivedShown)
+    function openRequests() {
+        ReadRequests.wanted = true;
+        root.openSidebar();
+    }
+    function openRequest(item) {
+        requestSource.request = item.key;
+        requestSource.pageTitle = ReadRequestWords.title(item);
+        requestSource.pageNote = ReadRequestWords.kind(item);
+        root.pages.openPage(requestSource);
+    }
+    readonly property QtObject requestSource: QtObject {
+        id: requestSource
+        property string request
+        property string pageTitle
+        property string pageNote
+        readonly property Component pageView: Component {
+            ReadingRequestPage {
+                host: root
+                room: root.pages.room
+                request: requestSource.request
+            }
+        }
+    }
+
     // A book as a row, with its cover: a search's result, here or on its See all page. A tap opens its page.
     component BookRow: MediaResult {
         id: bookRow
@@ -87,6 +120,46 @@ MediaCard {
     }
 
     sections: [
+        PopupSection {
+            visible: !root.searching && ReadRequests.on && (root.need.length > 0 || ReadRequests.doubtful)
+            label: Translation.tr("Needs you")
+            note: String(ReadRequests.needed)
+            Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
+            ReadRequestsProblem {}
+            Repeater {
+                model: ScriptModel {
+                    values: root.need.slice(0, root.needShown)
+                    objectProp: "key"
+                }
+                delegate: ReadRequestRow {
+                    id: needRow
+                    onTapped: if (!ReadRequests.justPressed(needRow.modelData)) root.openRequest(needRow.modelData)
+                }
+            }
+            PopupRow {
+                objectName: "needMore"
+                visible: root.need.length > root.needShown
+                posterSlot: true // Its words in line with theirs
+                label: Translation.tr("See all %1").arg(root.need.length)
+                tappable: true
+                onTapped: root.openRequests()
+            }
+        },
+        PopupSection {
+            visible: !root.searching && ReadRequests.on && root.arrived.length > 0
+            label: Translation.tr("Arrived")
+            Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
+            Repeater {
+                model: ScriptModel {
+                    values: root.arrived
+                    objectProp: "key"
+                }
+                delegate: ArrivedRow {
+                    id: arrivedRow
+                    onTapped: root.openBook(arrivedRow.modelData.seriesId, arrivedRow.modelData.title)
+                }
+            }
+        },
         PopupSection {
             visible: !root.searching && root.kavitaOn
             label: Translation.tr("Continue reading")
@@ -115,6 +188,18 @@ MediaCard {
                 count: Library.continueReading.length
                 emptyIcon: MediaKinds.readIcon
                 emptyText: Translation.tr("Nothing half read")
+            }
+        },
+        PopupSection {
+            visible: !root.searching && ReadRequests.on && ReadRequests.load.has
+            Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
+            PopupRow { // What needs nobody, at a glance: the sidebar's page has it all
+                objectName: "requestsRow"
+                icon: "bookmark_manager"
+                label: Translation.tr("Requests")
+                subtitle: ReadRequestWords.way()
+                tappable: true
+                onTapped: root.openRequests()
             }
         },
         PopupSection {

@@ -10,12 +10,13 @@ PopupRow {
     id: root
     required property string app
     required property string kind // A LoadState's errorKind
+    property string refused: Translation.tr("%1 refused its key").arg(root.app) // Said another way by one that asks for none
     property string reason
     property var retry: null
     property bool retrying: false
     objectName: root.app.toLowerCase() + "Problem"
     icon: ({not_configured: "key", rejected: "lock"})[root.kind] ?? "cloud_off"
-    label: (({not_configured: Translation.tr("%1 isn't set up"), rejected: Translation.tr("%1 refused its key")})[root.kind] ?? Translation.tr("Can't reach %1")).arg(root.app)
+    label: (({not_configured: Translation.tr("%1 isn't set up"), rejected: root.refused})[root.kind] ?? Translation.tr("Can't reach %1")).arg(root.app)
     subtitle: root.kind === "not_configured" ? ForkConfig.setUp(root.app) : Translation.said(root.reason)
     muted: true
     trailing: TryAgainButton {

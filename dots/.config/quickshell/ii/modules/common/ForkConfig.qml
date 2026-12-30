@@ -364,6 +364,9 @@ Singleton {
                 // The Documents module (bin/dots): Paperless-ngx's inbox and latest documents
                 property bool documents: false
                 property string kavitaUrl: ""
+                // The library's requests service, where books and manga are asked for and answered (docs/library-requests.md):
+                // "https://library.example.com"; empty, nothing of it shows and nothing is asked.
+                property string requestsUrl: ""
                 property string immichUrl: ""
                 property string paperlessUrl: ""
                 property string navidromeUrl: ""

@@ -16,7 +16,7 @@ import QtQuick.Layouts
 import Quickshell
 
 // The left sidebar's Read tab, Kavita's whole list where the media card has a glance: a search over the series,
-// Continue reading as a shelf of covers, Read later, the collections, then every series as covers, by library or
+// the way in to what was asked for (ReadRequestsPage), Continue reading as a shelf of covers, Read later, the collections, then every series as covers, by library or
 // collection. A click on a cover or a row opens the series' page in the tab (SidebarItemPage over the Reading card's own
 // ReadingBookPage), under a back heading that returns to the list where it was, as Escape does; a right click on a
 // cover, or a row's ⋮, opens its menu beside it (ItemMenu, MediaMenus). The card's "See all" leaves its words in
@@ -145,6 +145,89 @@ Item {
         }
     }
 
+    // The requests' page, and one request's over it (ReadRequests), as Watch's
+    property bool requestsOpen: false
+    property bool requestOpen: false
+    property string askedRequest
+    property Item requestsFrom: null // As openedFrom, a page each
+    property Item requestFrom: null
+    function openRequests() {
+        menu.close();
+        root.requestsFrom = KeyNav.shown ? root.Window.activeFocusItem : null;
+        root.requestsOpen = true;
+        ReadRequests.refreshStale();
+        if (KeyNav.shown) {
+            pages.show(4, true);
+            KeyNav.focus(requestsPage.focusStop);
+        }
+    }
+    function closeRequests(atOnce) {
+        if (!root.requestsOpen)
+            return;
+        root.requestsOpen = false;
+        if (atOnce)
+            pages.show(pages.current, true);
+        if (KeyNav.shown && root.requestsFrom?.visible)
+            KeyNav.focus(root.requestsFrom);
+        root.requestsFrom = null;
+    }
+    function openRequest(key) {
+        menu.close();
+        root.requestFrom = KeyNav.shown ? root.Window.activeFocusItem : null;
+        root.askedRequest = key;
+        requestPage.show();
+        root.requestOpen = true;
+        if (KeyNav.shown) {
+            pages.show(5, true);
+            KeyNav.focus(requestPage.heading.button);
+        }
+    }
+    function closeRequest(atOnce) {
+        if (!root.requestOpen)
+            return;
+        root.requestOpen = false;
+        if (atOnce)
+            pages.show(pages.current, true);
+        if (KeyNav.shown && root.requestFrom?.visible)
+            KeyNav.focus(root.requestFrom);
+        root.requestFrom = null;
+    }
+    PageStep {
+        id: requestsStep
+        page: root
+        open: root.requestsOpen
+        place: "requests"
+        back: atOnce => root.closeRequests(atOnce)
+        reopen: () => root.openRequests()
+    }
+    PageStep {
+        id: requestStep
+        page: root
+        open: root.requestOpen
+        place: root.askedRequest
+        back: atOnce => root.closeRequest(atOnce)
+        reopen: key => root.openRequest(key)
+    }
+    function takeWanted() { // The Reading card's way in to the requests' page
+        if (!root.shown || !ReadRequests.wanted)
+            return;
+        ReadRequests.wanted = false;
+        root.closePages();
+        root.openRequests();
+    }
+    Connections {
+        target: ReadRequests
+        function onWantedChanged() {
+            root.takeWanted();
+        }
+        function onOnChanged() {
+            if (!ReadRequests.on) {
+                root.closeRequest(true);
+                root.closeRequests(true);
+            }
+        }
+    }
+
     // From the keys (Escape), and as the tab goes, at once: an action from the keyboard doesn't animate
     function closeCollections(atOnce) {
         if (!root.collectionsOpen)
@@ -270,6 +353,8 @@ Item {
     }
     function closePages() {
         root.closeBook(true);
+        root.closeRequest(true);
+        root.closeRequests(true);
         root.closeCollections(true);
     }
 
@@ -280,7 +365,9 @@ Item {
             return;
         }
         Library.refreshStaleRead();
+        ReadRequests.refreshStale();
         root.takeQuery();
+        root.takeWanted();
         if (root.bookOpen && Library.bookPage.state === "loading") // Opened again before the sidebar was gone
             Library.refreshBook();
     }
@@ -302,7 +389,17 @@ Item {
         enabled: root.shown && root.bookOpen && !root.reading && !menu.shown
         onActivated: bookStep.leave(true)
     }
-    Shortcut { // From the keys, at once, as the two above
+    Shortcut {
+        sequences: ["Escape"]
+        enabled: root.shown && (root.requestsOpen || root.requestOpen) && !root.bookOpen && !root.reading && !menu.shown
+        onActivated: {
+            if (root.requestOpen)
+                requestStep.leave(true);
+            else if (!requestsPage.clear())
+                requestsStep.leave(true);
+        }
+    }
+    Shortcut { // From the keys, at once, as those above
         sequences: ["Escape"]
         enabled: root.shown && root.reading
         onActivated: readerStep.leave(true)
@@ -328,7 +425,9 @@ Item {
         root.showGrid();
         if (root.shown) {
             Library.refreshStaleRead();
+            ReadRequests.refreshStale();
             root.takeQuery();
+            root.takeWanted();
         }
     }
     Connections {
@@ -397,7 +496,7 @@ Item {
     SharedAxisPages {
         id: pages
         anchors.fill: parent
-        current: root.reading ? 3 : root.bookOpen ? 2 : root.collectionsOpen ? 1 : 0
+        current: root.reading ? 3 : root.bookOpen ? 2 : root.requestOpen ? 5 : root.requestsOpen ? 4 : root.collectionsOpen ? 1 : 0
 
         Item { // Its own, as the list's edge fades sit beside it
             height: pages.height
@@ -460,6 +559,20 @@ Item {
                                 icon: "search_off"
                                 label: Translation.tr("Nothing called “%1”").arg(root.words)
                                 muted: true
+                            }
+                        }
+
+                        PopupSection {
+                            visible: !root.searching && ReadRequests.on
+                            posterColumn: true
+                            PopupRow {
+                                objectName: "requestsRow"
+                                icon: "bookmark_manager"
+                                label: Translation.tr("Requests")
+                                subtitle: ReadRequests.load.has ? ReadRequestWords.summary()
+                                    : ReadRequests.load.status === "error" ? Translation.tr("Can't reach them now") : Translation.tr("Loading")
+                                tappable: true
+                                onTapped: root.openRequests()
                             }
                         }
 
@@ -682,6 +795,35 @@ Item {
                         if (root.shown)
                             readerPage.forceActiveFocus();
                     }
+                }
+            }
+        }
+
+        ReadRequestsPage {
+            id: requestsPage
+            objectName: "requestsPage"
+            height: pages.height
+            open: root.requestsOpen
+            onBack: requestsStep.leave(KeyNav.shown)
+            onOpened: item => root.openRequest(item.key)
+            onOpenedBook: series => root.openBook(series)
+        }
+        SidebarItemPage {
+            id: requestPage
+            objectName: "requestPage"
+            readonly property var asked: ReadRequests.find(root.askedRequest)
+            open: root.requestOpen
+            height: pages.height
+            onAskedChanged: if (requestPage.asked !== null) requestPage.known = requestPage.asked
+            property var known: null // As it last was: it may go while it shows
+            title: requestPage.known ? ReadRequestWords.title(requestPage.known) : ""
+            note: requestPage.known ? ReadRequestWords.kind(requestPage.known) : ""
+            onBack: requestStep.leave(KeyNav.shown)
+            view: Component {
+                ReadingRequestPage {
+                    host: root
+                    room: requestPage.room
+                    request: root.askedRequest
                 }
             }
         }

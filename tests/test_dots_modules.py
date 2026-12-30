@@ -156,7 +156,7 @@ class DotsModulesTest(unittest.TestCase):
         self.keyring('jellyfin')
         report = self.json('init', '--modules', 'watch,read')
         self.assertEqual([q['key'] for q in report['unanswered']], ['read.token'])
-        self.assertEqual({q['key'] for q in report['optional']}, {'watch.seerr-url', 'watch.seerr-token', 'read.koreader-token'})
+        self.assertEqual({q['key'] for q in report['optional']}, {'watch.seerr-url', 'watch.seerr-token', 'read.requests-url', 'read.koreader-token'})
         written = self.read('fork.json')
         self.assertEqual(written['bar']['jellyfin']['url'], 'https://jf.example.com')
         self.assertEqual(written['library']['kavitaUrl'], 'https://kavita.example.com')
@@ -377,7 +377,7 @@ class DotsModulesTest(unittest.TestCase):
 
     def test_in_a_terminal_init_asks_what_is_open_and_never_shows_a_secret(self):
         shown, out, code = self.answer(*self.in_terminal('init', '--modules', 'read'),
-                                       (b"Kavita's address", 'https://kavita.example.com'), (b'Kavita API key', SECRET), (b'for KOReader', ''))
+                                       (b"Kavita's address", 'https://kavita.example.com'), (b'Kavita API key', SECRET), (b"requests service's address", ''), (b'for KOReader', ''))
         self.assertEqual(code, 0, shown.decode(errors='replace'))
         self.assertNotIn(SECRET.encode(), shown + out)
         self.assertEqual(self.read('fork.json')['library']['kavitaUrl'], 'https://kavita.example.com')
@@ -385,7 +385,7 @@ class DotsModulesTest(unittest.TestCase):
 
     def test_a_keyring_that_refuses_leaves_the_question_open_and_keeps_the_rest(self):
         shown, out, code = self.answer(*self.in_terminal('init', '--modules', 'read', FAKE_STORE_FAILS='1'),
-                                       (b"Kavita's address", 'https://kavita.example.com'), (b'Kavita API key', SECRET), (b'for KOReader', ''))
+                                       (b"Kavita's address", 'https://kavita.example.com'), (b'Kavita API key', SECRET), (b"requests service's address", ''), (b'for KOReader', ''))
         self.assertEqual(code, 0, shown.decode(errors='replace'))
         self.assertIn(b'A Kavita API key: not set yet', out)
         self.assertEqual(self.read('fork.json')['library']['kavitaUrl'], 'https://kavita.example.com')

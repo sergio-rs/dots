@@ -48,6 +48,7 @@
         ]
     },
     "library": {"read": true, "music": true, "photos": true, "documents": true, "kavitaUrl": "https://read.example.com",
+                "requestsUrl": "https://library.example.com",
                 "navidromeUrl": "https://music.example.com", "immichUrl": "https://photos.example.com",
                 "paperlessUrl": "https://docs.example.com"},
     "todo": {"vikunja": {"enable": true, "baseUrl": "https://tasks.example.com"}}

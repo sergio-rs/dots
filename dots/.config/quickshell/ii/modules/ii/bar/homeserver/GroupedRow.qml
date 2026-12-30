@@ -7,8 +7,16 @@ import QtQuick
 MediaPageRow {
     id: root
     required property var modelData
-    readonly property var item: root.modelData.item
-    readonly property bool heads: root.item === null
+    // The row's; a heading keeps the last one it was told, if any: the list can tell a row another entry than its own, and
+    // the row it had still reads its item until it is deleted, a little later
+    property var item: null
+    function take() {
+        if (root.modelData.item !== null)
+            root.item = root.modelData.item;
+    }
+    onModelDataChanged: root.take()
+    Component.onCompleted: root.take()
+    readonly property bool heads: root.modelData.item === null
     property Component row
     first: root.modelData.first === true
     last: root.modelData.last === true
