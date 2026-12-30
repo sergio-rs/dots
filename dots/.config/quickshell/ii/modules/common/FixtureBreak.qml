@@ -166,6 +166,13 @@ Singleton {
             seasons: [i], total: 4, here: i === 3 ? 4 : 1, missing: i === 2 ? 3 : 0, quality: t(i + 2), languages: [t(i + 3)],
             download: i === 1 ? {progress: 0.3, state: "failed", eta: null, error: t(i + 1)} : null}))});
 
+        ReadRequests.answers = Object.assign({}, ReadRequests.blank, {checked: new Date(now).toISOString(), counts: {asked: 2, held: 3},
+            need: five(i => FixtureReadRequests.item({key: "need-" + i, title: t(i) ?? "", author: t(i + 1) ?? "", state: i % 2 ? "asked" : "held", by: [t(i + 2) ?? ""], choices: i % 2 ? []
+                : [FixtureReadRequests.copy("a", {title: t(i + 1) ?? "", publisher: t(i + 2) ?? "", translator: t(i + 3) ?? "", text: t(i) ?? "", reasons: [["title", t(i + 1) ?? ""]]})]})),
+            lost: five(i => FixtureReadRequests.item({key: "lost-" + i, title: t(i) ?? "", state: "notfound", why: [t(i) ?? ""], tried: t(i + 1) ?? ""})),
+            arrived: five(i => ({key: String(i), seriesId: i, kind: "book", title: t(i) ?? "", author: t(i + 1) ?? "", newest: null, added: new Date(now).toISOString()})),
+            followed: five(i => ({key: "f" + i, title: t(i) ?? "", last: null})), lists: five(i => ({key: "r" + i, title: t(i) ?? "", titles: i}))});
+
         Immich.memories = five(i => ({
             id: "memory-" + i,
             year: 2025 - i,
@@ -297,6 +304,7 @@ Singleton {
             source: "sonarr"
         }))};
         WatchRequests.apply(FixtureRequests.answer("worst", now));
+        ReadRequests.answers = FixtureReadRequests.answer("worst", now);
         Library.requests = {state: "ok", error: "", items: list(40, i => ({
             id: i + 1,
             title: "Film " + (i + 1),
@@ -459,7 +467,7 @@ Singleton {
         SystemUpdates.aurAvailable = true;
         for (const load of [SystemUpdates.pacman, SystemUpdates.aur, Vikunja.load, GoogleCalendar.load, HomeAssistant.load,
                 Github.account, Github.review, Github.own, Github.minutes,
-                Jellyfin.load, Library.read, Library.shelves, Library.watch, WatchRequests.load, Immich.load,
+                Jellyfin.load, Library.read, Library.shelves, Library.watch, WatchRequests.load, ReadRequests.load, Immich.load,
                 Homeserver.machineLoad, Homeserver.historyLoad, Homeserver.statusLoad]) {
             if (!held)
                 load.clear();
@@ -473,6 +481,7 @@ Singleton {
         Jellyfin.added = [];
         Jellyfin.continuing = [];
         WatchRequests.items = [];
+        ReadRequests.answers = ReadRequests.blank;
         Library.libraries = [];
         Library.series = [];
         Library.continueReading = [];

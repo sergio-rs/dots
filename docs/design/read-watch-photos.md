@@ -34,6 +34,26 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   Why: a search shown as sent that never was leaves someone waiting for nothing. *checked: tests/test_watch_requests_qml.py
   (Search now sent once and refused, each server down, a late answer that lands on no other page),
   tests/test_media_requests.py (what is asked of each server)*
+- **The books and manga asked for are a page of the Read tab, as Watch's films and series (`RequestsFrame`, the two
+  pages' shared parts), behind one row that says how many need the user, are on the way or weren't found. The page has a
+  field to ask, then Needs you (what somebody asked for, with Approve and Decline, and copies held for a yes, with Drop
+  and Take it), On the way, Not found, By themselves (the series followed and the monthly lists, each unfolding in place)
+  and Arrived. The first three show six at first and the rest unfold, so what is under them stays near. A copy among several has
+  no yes on its row, as nobody has picked it: its page has them as chips, with why it was held, its facts, its pictures
+  and its first words. The Reading card stays a glance: up to three that need the user, two that arrived in the last
+  week, what is half read, and one row on what needs nobody.**
+  Why: a held copy waited in a page of its own nobody opened, and nothing said what was still being looked for.
+  *checked: tests/test_read_requests_qml.py (each state's and code's words, the order, the ways in, back and by keyboard,
+  the copies, the card); the look by eye*
+- **An answer the library's requests service took is said as pressed, "You said yes · the library hasn't read it yet",
+  and its row stays where it was until the service says otherwise, also after the shell starts again. One it took and
+  didn't carry out comes back and says so, and each refusal has words of its own. A no can't be taken back there, so it
+  waits five seconds with Undo first: they go on with the sidebar closed, and a shell that stops in them sends nothing.
+  While the service can't be reached, its last word stays and nothing is answered. It says nothing of how long
+  something takes or why nobody has it beyond its own codes, and neither does the shell.**
+  Why: a yes shown as done that never was leaves someone waiting for nothing. *checked: tests/test_read_requests_qml.py
+  (each act's body, once; the five seconds, undone, closed and stopped in; pressed, carried out and not; 400, 403, 409,
+  503 and down), tests/test_book_requests.py (the script against a stand-in)*
 - **Play, wherever it is (a film's or series' page, one of its episodes, the item's menu, the launcher's row), starts
   the film or episode where it was left, in a window of its own: a Jellyfin player on mpv (jellyfin-mpv-shim), which
   keeps the progress in Jellyfin itself. The two or three seconds that takes show where it was asked, the loading
