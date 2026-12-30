@@ -76,7 +76,7 @@ GroupedList {
                 PopupButton {
                     objectName: "play"
                     visible: root.page.play !== null
-                    variant: "filled"
+                    variant: root.standing === "pending" ? "tonal" : "filled" // Approve is the filled one then
                     symbol: "play_arrow"
                     label: Translation.tr("Play")
                     busy: root.page.play !== null && Library.starting === root.page.play.itemId
@@ -90,7 +90,7 @@ GroupedList {
                     label: Translation.tr("Search now")
                     opens: false
                     busy: WatchRequests.looking(root.item)
-                    enabled: !searchNow.busy
+                    enabled: !searchNow.busy && !WatchRequests.lookingWithin(root.item)
                     onClicked: WatchRequests.look(root.item)
                 }
                 PopupButton {
@@ -128,7 +128,7 @@ GroupedList {
                     busy: root.page.state === "loading"
                     icon: root.page.state === "gone" ? "search_off" : "cloud_off"
                     label: root.page.state === "loading" ? Translation.tr("Loading") : root.page.state === "gone" ? Translation.tr("It isn't among the requests any more")
-                        : Translation.tr("Can't reach %1").arg("Seerr")
+                        : Translation.tr("Can't reach %1").arg(RequestWords.source(WatchRequests.asked))
                     muted: true
                     showsBelow: !["loading", "gone"].includes(root.page.state)
                     below: PopupRowActions {
@@ -153,7 +153,7 @@ GroupedList {
                 objectName: "steps"
                 Layout.fillWidth: true
                 visible: root.told
-                steps: root.told ? RequestWords.steps(root.item, root.page.steps) : []
+                steps: root.told && root.item ? RequestWords.steps(root.item, root.page.steps) : []
             }
         }
     }
@@ -181,7 +181,7 @@ GroupedList {
             trailing: PopupButton {
                 id: searchOne
                 objectName: "searchEpisode"
-                visible: episode.told.state === "missing"
+                visible: episode.told.state === "missing" && WatchRequests.canLook(root.item)
                 label: Translation.tr("Search")
                 opens: false
                 busy: WatchRequests.looking(root.item, episode.told.id)

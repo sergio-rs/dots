@@ -12,7 +12,7 @@ list and page only read. Every answer has library.py's "state" and "error", and 
 list: {"items": [item]}, Seerr's latest REQUESTS requests, newest first, then what Sonarr and Radarr miss with no
 request behind it, a series each. An item is {"key" ("request:<id>", "series:<Sonarr's id>" or "film:<Radarr's id>"),
 "request" (Seerr's id, or null), "app" ("sonarr" or "radarr"), "kind" ("tv" or "movie"), "arrId" (its id there, or null
-where it isn't), "tmdbId", "jellyfinId" ("" when Seerr knows none), "title", "year", "cover", "coverId", "seasons" (those asked for;
+where it isn't), "tmdbId", "fourK" (for a 4K copy, library.py's SEERR_STATUS of it, else ""), "jellyfinId" ("" when Seerr knows none), "title", "year", "cover", "coverId", "seasons" (those asked for;
 with no request, those that miss something), "state", "total", "here", "missing", "unaired", "unmonitored" (episodes of those
 seasons, or the one film), "next" (when the next one airs or the film comes out, ISO or ""), "nextHow" ("digital", "disc" or
 "expected", Radarr's own estimate, for a film), "looked" (when what is missing was last looked for), "at" (when it
@@ -41,7 +41,7 @@ import sys
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import library
 from homeserver import Failure, arr_seconds, arr_state, request, secret
@@ -57,10 +57,11 @@ UNANSWERED = {PENDING: 'pending', DECLINED: 'declined', UNSENT: 'unsent'}  # Tho
 EVENTS = {'sonarr': (1, 3, 4, 5), 'radarr': (1, 3, 4, 6)}  # Each one's numbers for those a step tells: grabbed, imported, failed, deleted
 STEP_OF = {'grabbed': 'found', 'downloadFolderImported': 'arrived', 'downloadFailed': 'failed',
            'episodeFileDeleted': 'removed', 'movieFileDeleted': 'removed'}
+SENDING = timedelta(minutes=10)  # After its yes, in which Seerr may not have told Sonarr or Radarr yet
 LOOK_WAIT = 180  # Seconds a search is followed: one of a long season asks every indexer
 LOOK_EVERY = 2
 # How something asked for stands. The shell groups them: Requests.sections
-STATES = ('pending', 'declined', 'unsent', 'gone', 'failed', 'stuck', 'downloading', 'complete', 'partial', 'airing',
+STATES = ('pending', 'approved', 'declined', 'unsent', 'gone', 'failed', 'stuck', 'downloading', 'complete', 'partial', 'airing',
           'missing', 'unaired', 'unmonitored', 'unknown')
 QUEUE_STATE = {'failed': 'failed', 'warning': 'stuck'}  # homeserver.py's arr_state, where it isn't on its way
 
@@ -122,8 +123,13 @@ def moment(text):
     return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
 
 
+def order(text):
+    """What sorts times as the moments they are: as text, one with a fraction of its second comes before the whole one."""
+    return moment(text) or datetime.min.replace(tzinfo=timezone.utc)
+
+
 def latest(times):
-    return max((time for time in times if time), key=lambda text: moment(text) or datetime.min.replace(tzinfo=timezone.utc), default='')
+    return max((time for time in times if time), key=order, default='')
 
 
 def names(languages):
@@ -133,7 +139,7 @@ def names(languages):
 def quality(entry):
     """1080p from Sonarr's and Radarr's quality, or its own name (SDTV) where it has no lines."""
     found = (entry.get('quality') or {}).get('quality') or {}
-    return f'{found["resolution"]}p' if found.get('resolution') else found.get('name', '')
+    return f'{found["resolution"]}p' if found.get('resolution') else found.get('name') or ''
 
 
 def episode_state(series, episode, queued, now):
@@ -162,17 +168,17 @@ def count(series, seasons, episodes, queued, now):
             state = episode_state(series, episode, queued, now)
             counts['total'] += 1
             counts[state] += 1
-            if state == 'unaired' and episode.get('airDateUtc'):
+            if state == 'unaired' and moment(episode.get('airDateUtc')):
                 waits.append(episode['airDateUtc'])
             if state == 'missing':
                 looked.append(episode.get('lastSearchTime'))
-    return {**counts, 'next': min(waits, default=''), 'looked': latest(looked)}
+    return {**counts, 'next': min(waits, key=order, default=''), 'looked': latest(looked)}
 
 
 def figures(series, season):
     """Sonarr's figures of a season; one it doesn't have holds none."""
-    found = next((entry for entry in series.get('seasons', []) if entry['seasonNumber'] == season), {})
-    return {'episodeFileCount': 0, 'episodeCount': 0, 'totalEpisodeCount': 0, **(found.get('statistics') or {})}
+    found = next((entry for entry in series.get('seasons') or [] if entry['seasonNumber'] == season), {})
+    return {name: (found.get('statistics') or {}).get(name) or 0 for name in ('episodeFileCount', 'episodeCount', 'totalEpisodeCount')}
 
 
 def lacks(series, season):
@@ -224,14 +230,14 @@ def release(film):
     dates = [(film[field], how) for field, how in (('digitalRelease', 'digital'), ('physicalRelease', 'disc')) if film.get(field)]
     if not dates and film.get('releaseDate'):
         dates = [(film['releaseDate'], 'expected')]
-    at, how = min(dates, default=('', ''))
+    at, how = min(dates, key=lambda date: order(date[0]), default=('', ''))
     return {'next': at, 'nextHow': how}
 
 
 def entry(app, **fields):
     """An item with every field, those it has none of empty."""
     return {'request': None, 'app': app, 'kind': 'tv' if app == 'sonarr' else 'movie', 'arrId': None, 'tmdbId': None,
-            'jellyfinId': '', 'title': '', 'year': '', 'cover': '', 'coverId': '', 'seasons': [], 'state': 'unknown', 'total': 0, 'here': 0,
+            'fourK': '', 'jellyfinId': '', 'title': '', 'year': '', 'cover': '', 'coverId': '', 'seasons': [], 'state': 'unknown', 'total': 0, 'here': 0,
             'missing': 0, 'unaired': 0, 'unmonitored': 0, 'coming': 0, 'next': '', 'nextHow': '', 'looked': '', 'at': '',
             'asked': '', 'quality': '', 'languages': [], 'download': None, **fields}
 
@@ -253,6 +259,15 @@ def poster(server, found, item):
     return covered(item, item['coverId'], '', fetch)
 
 
+def find(held, kind, media):
+    """The series or film Seerr's media is: by the ids the databases give it, never by its name, which two can share."""
+    for field in ('tvdbId', 'tmdbId') if kind == 'tv' else ('tmdbId',):
+        found = next((item for item in held if media.get(field) and item.get(field) == media[field]), None)
+        if found:
+            return found
+    return None
+
+
 class Arrs:
     """What Sonarr and Radarr hold, read once for every item."""
     def __init__(self, pool, sonarr, radarr, now):
@@ -266,14 +281,7 @@ class Arrs:
         self.episodes = {}  # By series and season, those of the seasons that lack some
 
     def find(self, kind, media):
-        """The series or film Seerr's media is: by the ids the databases give it, never by its name, which two can share."""
-        ids = ('tvdbId', 'tmdbId') if kind == 'tv' else ('tmdbId',)
-        for field in ids:
-            if media.get(field):
-                found = next((item for item in (self.series if kind == 'tv' else self.films) if item.get(field) == media[field]), None)
-                if found:
-                    return found
-        return None
+        return find(self.series if kind == 'tv' else self.films, kind, media)
 
     def read_episodes(self, wanted):
         """The episodes of those (series, season) that lack some, in as few answers as that takes."""
@@ -298,14 +306,14 @@ class Arrs:
         episodes = {season: self.episodes[(series['id'], season)] for season in seasons if (series['id'], season) in self.episodes}
         counts = count(series, seasons, episodes, {record.get('episodeId') for record in records}, self.now)
         download = downloaded(records)
-        return {'arrId': series['id'], 'title': series.get('title', ''), 'year': str(series.get('year') or ''),
+        return {'arrId': series['id'], 'title': series.get('title') or '', 'year': str(series.get('year') or ''),
                 'tmdbId': series.get('tmdbId'), 'seasons': seasons, **counts, 'download': download, 'state': standing(counts, download)}
 
     def film_item(self, film):
         records = [record for record in self.queues[1] if record.get('movieId') == film['id']]
         counts, download, file = film_counts(film, {film['id']} if records else set()), downloaded(records), film.get('movieFile') or {}
-        return {'arrId': film['id'], 'title': film.get('title', ''), 'year': str(film.get('year') or ''), 'tmdbId': film.get('tmdbId'), **counts,
-                'download': download, 'state': standing(counts, download), 'at': file.get('dateAdded', ''),
+        return {'arrId': film['id'], 'title': film.get('title') or '', 'year': str(film.get('year') or ''), 'tmdbId': film.get('tmdbId'), **counts,
+                'download': download, 'state': standing(counts, download), 'at': file.get('dateAdded') or '',
                 'quality': quality(file), 'languages': names(file.get('languages'))}
 
 
@@ -317,26 +325,44 @@ def kind_of(asked):
     return (asked.get('media') or {}).get('mediaType') or asked.get('type') or 'movie'
 
 
+def told_4k(asked):
+    """What Seerr says of a request for a 4K copy, its only judge: the Sonarr and Radarr here hold the plain ones."""
+    media, status = asked.get('media') or {}, asked.get('status')
+    said = library.SEERR_STATUS.get(media.get('status4k'), 'requested')
+    return {'fourK': said, 'jellyfinId': media.get('jellyfinMediaId4k') or '',
+            'state': UNANSWERED.get(status) or ('complete' if said == 'available' or status == COMPLETED else 'approved')}
+
+
+def not_found(asked, server, now):
+    """The state of a request with its yes that its server doesn't have, or can't say."""
+    if server.state != 'ok':  # Seerr closes a request once what it asked for has come
+        return 'complete' if asked.get('status') == COMPLETED else 'unknown'
+    return 'approved' if asked.get('status') == APPROVED and now - order(asked.get('updatedAt')) < SENDING else 'gone'
+
+
 def request_item(asked, arrs, seerr):
-    """How a request stands: Seerr's word while it waits for a yes or got a no, Sonarr's or Radarr's from then on."""
+    """How a request stands: Seerr's word while it waits for a yes, got a no or is for 4K, else Sonarr's or Radarr's."""
     media, kind, status = asked.get('media') or {}, kind_of(asked), asked.get('status')
     server = arrs.sonarr if kind == 'tv' else arrs.radarr
     found = arrs.find(kind, media)
     item = entry(server.name, key=f'request:{asked["id"]}', request=asked['id'], tmdbId=media.get('tmdbId'), asked=asked.get('createdAt') or '',
                  jellyfinId=media.get('jellyfinMediaId') or '', seasons=asked_seasons(asked) if kind == 'tv' else [])
-    if found:
+    if found and asked.get('is4k'):
+        item.update(title=found.get('title') or '', year=str(found.get('year') or ''))
+        poster(server, found, item)
+    elif found:
         item.update(arrs.series_item(found, item['seasons']) if kind == 'tv' else arrs.film_item(found))
         poster(server, found, item)
     else:  # Its name is only Seerr's to give
         details = seerr.detail(f'/{kind}/{media.get("tmdbId")}')
         item.update(title=details.get('title') or details.get('name') or '',
                     year=(details.get('releaseDate') or details.get('firstAirDate') or '')[:4])
-    if status in UNANSWERED:
+    if asked.get('is4k'):
+        item.update(told_4k(asked))
+    elif status in UNANSWERED:
         item['state'] = UNANSWERED[status]
-    elif server.state != 'ok':  # Seerr closes a request once what it asked for has come
-        item['state'] = 'complete' if status == COMPLETED else 'unknown'
-    elif not found:
-        item['state'] = 'gone'
+    elif server.state != 'ok' or not found:
+        item['state'] = not_found(asked, server, arrs.now)
     if item['state'] in ('complete', 'partial') and not item['at'] and status == COMPLETED:
         item['at'] = asked.get('updatedAt') or ''
     return item
@@ -347,16 +373,17 @@ def unrequested(arrs, items):
     asked = {(item['app'], item['arrId'], season) for item in items if item['state'] != 'declined' for season in item['seasons'] or [None]}
     wanted = []
     for series in arrs.series:
-        seasons = [season['seasonNumber'] for season in series.get('seasons', []) if series.get('monitored')
+        seasons = [season['seasonNumber'] for season in series.get('seasons') or [] if series.get('monitored')
                    and figures(series, season['seasonNumber'])['episodeFileCount'] < figures(series, season['seasonNumber'])['episodeCount']
                    and ('sonarr', series['id'], season['seasonNumber']) not in asked]
         if seasons:
             wanted.append((series, seasons))
     arrs.read_episodes([(series, season) for series, seasons in wanted for season in seasons])
+    # One that answered only in part can't say what it misses
     found = [poster(arrs.sonarr, series, entry('sonarr', key=f'series:{series["id"]}', asked=series.get('added') or '',
-                                               **arrs.series_item(series, seasons))) for series, seasons in wanted]
+                                               **arrs.series_item(series, seasons))) for series, seasons in wanted if arrs.sonarr.state == 'ok']
     return found + [poster(arrs.radarr, film, entry('radarr', key=f'film:{film["id"]}', asked=film.get('added') or '', **arrs.film_item(film)))
-                    for film in arrs.films if film.get('monitored') and not film.get('hasFile') and ('radarr', film['id'], None) not in asked]
+                    for film in arrs.films if arrs.radarr.state == 'ok' and film.get('monitored') and not film.get('hasFile') and ('radarr', film['id'], None) not in asked]
 
 
 def list_items(sonarr, radarr, seerr):
@@ -366,7 +393,7 @@ def list_items(sonarr, radarr, seerr):
         asked = pool.submit(seerr.ask, f'/request?take={REQUESTS}&skip=0&sort=added', {})
         arrs = Arrs(pool, sonarr, radarr, now)
         asked = asked.result().get('results') or []
-        series = [(arrs.find('tv', one.get('media') or {}), one) for one in asked if kind_of(one) == 'tv']
+        series = [(arrs.find('tv', one.get('media') or {}), one) for one in asked if kind_of(one) == 'tv' and not one.get('is4k')]
         arrs.read_episodes([(found, season) for found, one in series if found for season in asked_seasons(one)])
         items = list(pool.map(lambda one: request_item(one, arrs, seerr), asked))
         items += unrequested(arrs, items)
@@ -405,9 +432,9 @@ def history_steps(records, numbers):
         if not kind or (kind == 'removed' and data.get('reason') == 'Upgrade'):  # Its better copy says so
             continue
         step = downloads.setdefault((kind, record.get('downloadId') or record['id']), {
-            'kind': kind, 'at': record.get('date', ''), 'episodes': [], 'quality': [], 'languages': [], 'size': 0, 'copies': 1,
+            'kind': kind, 'at': record.get('date') or '', 'episodes': [], 'quality': [], 'languages': [], 'size': 0, 'copies': 1,
             'why': data.get('message') or ''})
-        step['at'] = max(step['at'], record.get('date', ''))
+        step['at'] = latest((step['at'], record.get('date')))
         # A pack's records each carry the pack's size; each file it leaves, its own
         size = int(data['size']) if str(data.get('size') or '').isdigit() else 0
         step['size'] = step['size'] + size if kind == 'arrived' else max(step['size'], size)
@@ -416,7 +443,7 @@ def history_steps(records, numbers):
         if record.get('episodeId') in numbers:
             add(step['episodes'], [numbers[record['episodeId']]])
     days = {}
-    for step in sorted(downloads.values(), key=lambda step: step['at']):
+    for step in sorted(downloads.values(), key=lambda step: order(step['at'])):
         told = days.setdefault((step['kind'], local_day(step['at'])), step)
         if told is not step:
             for field in ('episodes', 'quality', 'languages'):
@@ -425,7 +452,7 @@ def history_steps(records, numbers):
     for step in days.values():
         step['episodes'].sort()
         step['quality'] = [name for name in step['quality'] if name]
-    return sorted(days.values(), key=lambda step: step['at'])
+    return sorted(days.values(), key=lambda step: order(step['at']))
 
 
 def add(held, new):
@@ -484,6 +511,9 @@ def page(sonarr, radarr, seerr, jellyfin_url, given):
         def ask(path, empty):
             return pool.submit(server.ask, path, empty, True) if id else None
         asked = pool.submit(seerr.ask, f'/request/{item["request"]}', {}, True) if item['request'] else None
+        waited = not id and asked is not None  # Its server may have it since the list was read: a yes given elsewhere
+        if waited and (since := asked.result()) and since.get('status') not in UNANSWERED and not since.get('is4k'):
+            id = held_id(server, item['kind'], since.get('media') or {})
         found = ask(f'/series/{id}' if series else f'/movie/{id}', {})
         queue = ask('/queue?pageSize=1000', {})
         seasons = item['seasons']
@@ -492,48 +522,66 @@ def page(sonarr, radarr, seerr, jellyfin_url, given):
         # The history of the events it tells alone: with those it ignored, a long series' takes seconds
         events = [ask(f'/history/{"series?seriesId" if series else "movie?movieId"}={id}&eventType={event}', [])
                   for event in EVENTS[item['app']]] if id else []
-        watching = pool.submit(watchable, jellyfin_url, item, told)
+        watching = pool.submit(watchable, jellyfin_url, dict(item), told) if item['jellyfinId'] or item['here'] else None
         found, queue = (one.result() if one else {} for one in (found, queue))
         episodes = [episode for one in listed for episode in one.result() if episode['seasonNumber'] in seasons]
         records = [record for one in events for record in one.result()]
         asked = asked.result() if asked else {}
-        in_jellyfin, play = watching.result()
+    queue = queue.get('records') or []
+    queued = {}  # An episode's downloads, by its id: one that failed stays beside its next try
+    if found and series:
+        by_season = {season: [] for season in seasons}
+        for episode in episodes:
+            by_season[episode['seasonNumber']].append(episode)
+        mine = [record for record in queue if record.get('seriesId') == id and record.get('seasonNumber') in seasons]
+        for record in mine:
+            queued.setdefault(record.get('episodeId'), []).append(record)
+        counts, download = count(found, seasons, by_season, queued, now), downloaded(mine)
+    elif found:
+        mine = [record for record in queue if record.get('movieId') == id]
+        counts, download = film_counts(found, {id} if mine else set()), downloaded(mine)
+        file = found.get('movieFile') or {}
+        item.update(quality=quality(file), languages=names(file.get('languages')))
+    if found:
+        item.update(counts, arrId=id, download=download, state=standing(counts, download))
+    elif item['request'] and not asked and seerr.state == 'ok':
+        item['state'] = 'gone'
+    elif asked and (waited or server.state == 'ok'):
+        item['state'] = not_found(asked, server, now)
+    elif id and server.state == 'ok':
+        item['state'] = 'gone'
+    if asked.get('is4k'):
+        item.update(told_4k(asked))
+    else:
+        item['state'] = UNANSWERED.get(asked.get('status'), item['state'])
+        item['jellyfinId'] = item['jellyfinId'] or (asked.get('media') or {}).get('jellyfinMediaId') or ''
+    in_jellyfin, play = watching.result() if watching else watchable(jellyfin_url, item, told)  # It may have come since the list was read
     steps = told_steps(asked) if asked else []
     if found and not item['request']:
         steps.append({'kind': 'added', 'at': found.get('added') or ''})
     rows = []
     if found and series:
-        by_season = {season: [] for season in seasons}
-        for episode in episodes:
-            by_season[episode['seasonNumber']].append(episode)
-        queued = {record.get('episodeId'): record for record in queue.get('records') or [] if record.get('seriesId') == id}
-        mine = [record for record in queued.values() if record.get('seasonNumber') in seasons]
-        counts, download = count(found, seasons, by_season, queued, now), downloaded(mine)
         ids = {(one.get('ParentIndexNumber'), one.get('IndexNumber')): one['Id'] for one in in_jellyfin}
         rows = [episode_row(found, episode, queued, ids, now) for episode in sorted(episodes, key=lambda one: (one['seasonNumber'], one['episodeNumber']))]
         numbers = {episode['id']: [episode['seasonNumber'], episode['episodeNumber']] for episode in episodes}
         steps += history_steps([record for record in records if record.get('episodeId') in numbers], numbers)
     elif found:
-        mine = [record for record in queue.get('records') or [] if record.get('movieId') == id]
-        counts, download = film_counts(found, {id} if mine else set()), downloaded(mine)
-        file = found.get('movieFile') or {}
-        item.update(quality=quality(file), languages=names(file.get('languages')))
         steps += history_steps(records, {})
-    if found:
-        item.update(counts, download=download, state=standing(counts, download))
-    elif id and server.state == 'ok' or item['request'] and not asked and seerr.state == 'ok':
-        item['state'] = 'gone'
-    if asked.get('status') in UNANSWERED:
-        item['state'] = UNANSWERED[asked['status']]
     if in_jellyfin:
         steps.append({'kind': 'watchable', 'at': latest(one.get('DateCreated') for one in in_jellyfin), 'count': len(in_jellyfin)})
     return {'item': item, 'steps': steps, 'episodes': rows, 'play': play,
             'sources': {**{one.name: one.told() for one in (seerr, server)}, 'jellyfin': told}}
 
 
+def held_id(server, kind, media):
+    """Sonarr's or Radarr's id of Seerr's media, or None where it isn't there."""
+    field = 'tvdbId' if kind == 'tv' and media.get('tvdbId') else 'tmdbId'
+    path = f'/{"series" if kind == "tv" else "movie"}' + (f'?{field}={media[field]}' if media.get(field) and (kind, field) != ('tv', 'tmdbId') else '')
+    return (find(server.ask(path, []), kind, media) or {}).get('id')
+
+
 def episode_row(series, episode, queued, ids, now):
-    file, record = episode.get('episodeFile') or {}, queued.get(episode['id'])
-    download = downloaded([record]) if record else None
+    file, download = episode.get('episodeFile') or {}, downloaded(queued.get(episode['id']))
     return {'id': episode['id'], 'season': episode['seasonNumber'], 'number': episode['episodeNumber'], 'name': episode.get('title') or '',
             'state': episode_state(series, episode, queued, now), 'airs': episode.get('airDateUtc') or '', 'looked': episode.get('lastSearchTime') or '',
             'quality': quality(file), 'languages': names(file.get('languages')), 'progress': download['progress'] if download else 0,
@@ -576,7 +624,7 @@ def look(app, base, id, seasons='', episode=None):
         except Failure:  # It was taken: one unread answer doesn't undo it
             command = {}
         if command.get('status') in ('failed', 'aborted', 'cancelled', 'orphaned') or command.get('result') == 'unsuccessful':
-            raise Failure('failed', command.get('exception') or command.get('message') or f'{app.capitalize()} stopped looking')
+            raise Failure('failed', command.get('message') or f'{app.capitalize()} stopped looking')
         if command.get('status') == 'completed':
             running.pop(0)
         else:

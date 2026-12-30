@@ -104,6 +104,7 @@ HISTORY = {('series', '2'): [past('grabbed', 20101, 'one', at(days=-2), size='15
 class Arr:
     def __init__(self, kind):
         self.kind, self.status, self.commands, self.command_status, self.refuse = kind, 200, [], 'completed', False
+        self.broken = ()  # What it can't answer while the rest of it can
 
     def __call__(self, method, path, headers, body):
         if headers.get('X-Api-Key') != KEYS[self.kind]:
@@ -113,13 +114,15 @@ class Arr:
         parts = urlsplit(path)
         query = {key: values[0] for key, values in parse_qs(parts.query).items()}
         where = parts.path.removeprefix('/api/v3/').split('/')
+        if where[0] in self.broken:
+            return 503, {}
         if where == ['command'] and method == 'POST':
             if self.refuse:
                 return 500, {}
             self.commands.append(json.loads(body))
             return 201, {'id': len(self.commands), 'status': 'queued'}
         if where[0] == 'command':
-            return 200, {'id': int(where[1]), 'status': self.command_status, 'message': 'Search gave up' if self.command_status == 'failed' else ''}
+            return 200, {'id': int(where[1]), 'status': self.command_status, **({'message': 'Search gave up', 'exception': 'System.Exception: at line 1\n  at line 2'} if self.command_status == 'failed' else {})}
         if where[0] == 'queue':
             return 200, {'records': QUEUES[self.kind]}
         if where[0] == 'history':
@@ -155,7 +158,7 @@ def jellyfin(method, path, headers, body):
     if parts.path == '/Users':
         return 200, [{'Id': 'me', 'Policy': {'IsAdministrator': True}}]
     if parts.path == '/Items':
-        return 200, {'Items': [{'Id': 'other', 'ProviderIds': {'Tmdb': '1'}}, {'Id': 'jf-2', 'ProviderIds': {'Tmdb': '902'}}, {'Id': 'jf-film', 'ProviderIds': {'Tmdb': '1'}}]}
+        return 200, {'Items': [{'Id': 'other', 'ProviderIds': {'Tmdb': '55'}}, {'Id': 'jf-2', 'ProviderIds': {'Tmdb': '902'}}, {'Id': 'jf-film', 'ProviderIds': {'Tmdb': '1'}}]}
     if parts.path == '/Shows/jf-2/Episodes':
         return 200, {'Items': [{'Id': 'jf-2-1', 'ParentIndexNumber': 1, 'IndexNumber': 1, 'DateCreated': at(days=-2), 'UserData': {'Played': False}, 'ServerId': 'home'},
                                {'Id': 'jf-2-9', 'ParentIndexNumber': 3, 'IndexNumber': 1, 'DateCreated': at(days=-5)}]}
@@ -317,6 +320,106 @@ class MediaRequestsTest(unittest.TestCase):
         self.assertEqual([len(refused), refused[0]['state']], [1, 'unreachable'], 'never "looking": the server took nothing')
         self.fakes['radarr'].command_status = 'failed'
         self.assertEqual(self.run_script('look', 'radarr', self.urls[1], '2'), [{'step': 'looking'}, {'state': 'failed', 'error': 'Search gave up'}])
+
+    def changed(self, listed, *new):
+        """Those servers' lists with more in them, until the test ends."""
+        before = listed[:]
+        self.addCleanup(lambda: listed.__setitem__(slice(None), before))
+        listed.extend(new)
+
+    # There is one Sonarr and one Radarr, not those of the 4K copies
+    def test_a_4k_request_stands_as_seerr_says(self):
+        def uhd(id, kind, media, status4k, status=2, seasons=()):
+            one = asked(id, kind, media, status, seasons, is4k=True)
+            one['media'].update(status=5, status4k=status4k, jellyfinMediaId='plain', jellyfinMediaId4k='uhd' if status4k == 5 else None)
+            return one
+        self.changed(REQUESTS, uhd(41, 'movie', 1, 3), uhd(42, 'movie', 77, 3), uhd(43, 'movie', 2, 5, 5), uhd(44, 'tv', 902, 4, seasons=(1,)), uhd(45, 'movie', 8, 1, 1))
+        items, _ = self.list()
+        told = {key: [items[f'request:{key}'][field] for field in ('state', 'fourK', 'arrId', 'total', 'quality', 'jellyfinId')] for key in range(41, 46)}
+        self.assertEqual(told, {41: ['approved', 'requested', None, 0, '', ''], 42: ['approved', 'requested', None, 0, '', ''], 43: ['complete', 'available', None, 0, '', 'uhd'],
+                                44: ['approved', 'partial', None, 0, '', ''], 45: ['pending', 'requested', None, 0, '', '']})
+        self.assertEqual([items['request:41']['title'], items['request:42']['title']], ['In', 'Only Seerr knows 77'])
+        self.assertIn('film:8', items, 'the plain copy is still missed')
+        for server in self.servers.values():
+            server.requests.clear()
+        page = self.page('request:41')
+        self.assertEqual([page['item']['state'], page['item']['arrId'], page['episodes'], [step['kind'] for step in page['steps']]], ['approved', None, [], ['asked', 'approved']])
+        self.assertFalse([path for _, path, _, _ in self.servers['radarr'].requests if '/history' in path or '/movie/' in path], 'nor its page judged there')
+
+    def test_a_page_of_one_approved_elsewhere_since(self):
+        waiting = dict(self.list()[0]['request:16'])
+        for media, state, here in ((2, 'missing', 0), (1, 'complete', 1), (78, 'gone', 0)):
+            with self.subTest(media=media):
+                self.changed(REQUESTS, asked(50 + media, 'movie', media))
+                item = dict(waiting, request=50 + media, key=f'request:{50 + media}', tmdbId=media)
+                page = self.run_script('page', *self.urls, '', json.dumps(item))[0]
+                self.assertEqual([page['item']['state'], page['item']['here']], [state, here])
+                self.assertEqual([step['kind'] for step in page['steps']][:2], ['asked', 'approved'])
+        self.changed(REQUESTS, asked(61, 'tv', 902, seasons=(1,)))
+        item = dict(waiting, request=61, key='request:61', app='sonarr', kind='tv', tmdbId=902, seasons=[1])
+        page = self.run_script('page', *self.urls, '', json.dumps(item))[0]
+        self.assertEqual([page['item']['state'], page['item']['arrId'], len(page['episodes'])], ['missing', 2, 4])
+        self.fakes['sonarr'].status = 503
+        self.assertEqual(self.run_script('page', *self.urls, '', json.dumps(item))[0]['item']['state'], 'unknown')
+
+    def test_one_approved_a_moment_ago_is_on_its_way(self):
+        self.changed(REQUESTS, asked(60, 'movie', 78, updatedAt=at(seconds=-20)))
+        self.assertEqual(self.list()[0]['request:60']['state'], 'approved', "not gone from Radarr, which Seerr hasn't told yet")
+        self.assertEqual(self.page('request:60')['item']['state'], 'approved')
+
+    def test_a_server_that_answers_by_halves_has_nothing_unrequested(self):
+        for broken in ('queue', 'episode'):
+            with self.subTest(broken=broken):
+                self.fakes['sonarr'].broken = self.fakes['radarr'].broken = (broken,)
+                items, sources = self.list()
+                self.assertEqual(sources['sonarr']['state'], 'unreachable')
+                self.assertEqual([key for key in items if key.startswith('series:')], [])
+                self.assertEqual([key for key in items if key.startswith('film:')], [] if broken == 'queue' else ['film:8', 'film:10'])
+
+    def test_the_page_judges_an_episodes_downloads_as_the_list(self):
+        failed = {'id': 7, 'seriesId': 9, 'seasonNumber': 1, 'episodeId': 90102, 'downloadId': 'first', 'size': SIZE, 'sizeleft': SIZE, 'status': 'failed',
+                  'trackedDownloadState': 'failed', 'errorMessage': 'The archive is broken'}
+        self.changed(QUEUES['sonarr'])
+        QUEUES['sonarr'].insert(0, failed)  # Its second try comes after it
+        listed, page = self.list()[0]['request:19'], self.page('request:19')
+        self.assertEqual(listed['state'], 'failed')
+        self.assertEqual([page['item'][field] for field in ('state', 'download', 'coming')], [listed[field] for field in ('state', 'download', 'coming')])
+        self.assertEqual([row['state'] for row in page['episodes']], ['here', 'coming', 'coming'])
+
+    def test_nothing_where_a_server_should_say_something(self):
+        bare, listed = series(30, 'Bare', s1='missing')
+        bare.update(seasons=None, images=None)
+        empty, more = series(31, 'Empty', s1='missing')
+        empty['seasons'][0]['statistics'] = {'episodeFileCount': None, 'episodeCount': None, 'totalEpisodeCount': None}
+        self.changed(SERIES, (bare, listed), (empty, more))
+        self.changed(FILMS, film(30, None, hasFile=True, movieFile={'dateAdded': None, 'quality': {'quality': {'name': None}}, 'languages': None}))
+        self.changed(REQUESTS, asked(30, 'tv', 930, seasons=(1,)), asked(31, 'tv', 931, seasons=(1,)), asked(32, 'movie', 30, seasons=(), requestedBy=None))
+        REQUESTS[-1]['seasons'] = None
+        HISTORY[('series', '31')] = [past('grabbed', 310101, 'one', size=None), dict(past('grabbed', 310101, 'one'), date=None), dict(past('downloadFailed', 310101, 'two'), date=None)]
+        self.addCleanup(HISTORY.pop, ('series', '31'))
+        items, sources = self.list()
+        self.assertEqual([sources['sonarr']['state'], items['request:30']['state'], items['request:31']['state'], items['request:32']['state'], items['request:32']['at']],
+                         ['ok', 'missing', 'missing', 'complete', ''])
+        self.assertEqual([step['kind'] for step in self.page('request:31')['steps']], ['asked', 'approved', 'failed', 'found'])
+        self.assertEqual(self.page('request:32')['item']['state'], 'complete')
+
+    def test_times_are_compared_as_moments(self):
+        whole, part = '2031-01-01T00:00:00Z', '2031-01-01T00:00:00.5Z'  # As text, the later one comes first
+        one, listed = series(33, 'Fractions', s1='unaired unaired')
+        listed[0]['airDateUtc'], listed[1]['airDateUtc'] = part, whole
+        self.changed(SERIES, (one, listed))
+        self.changed(FILMS, film(33, 'Fractions film', isAvailable=False, digitalRelease=part, physicalRelease=whole))
+        self.changed(REQUESTS, asked(33, 'tv', 933, seasons=(1,)), asked(34, 'movie', 33))
+        HISTORY[('series', '33')] = [past('downloadFailed', 330101, 'a', '2026-01-01T12:00:00.5Z'), past('grabbed', 330101, 'b', '2026-01-01T12:00:00Z')]
+        self.addCleanup(HISTORY.pop, ('series', '33'))
+        items, _ = self.list()
+        self.assertEqual([items['request:33']['next'], items['request:34']['next'], items['request:34']['nextHow']], [whole, whole, 'disc'])
+        self.assertEqual([step['kind'] for step in self.page('request:33')['steps']][2:], ['found', 'failed'])
+
+    def test_a_page_plays_what_came_since_the_list(self):
+        item = dict(self.list()[0]['request:8'], here=0, missing=1, state='missing', jellyfinId='')
+        page = self.run_script('page', *self.urls, self.servers['jellyfin'].url, json.dumps(item))[0]
+        self.assertEqual([page['item']['here'], (page['play'] or {}).get('itemId'), page['steps'][-1]['kind']], [1, 'jf-film', 'watchable'])
 
 
 if __name__ == '__main__':

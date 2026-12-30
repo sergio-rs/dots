@@ -54,7 +54,7 @@ PopupRow {
             label: Translation.tr("Search now")
             opens: false
             busy: WatchRequests.looking(root.modelData)
-            enabled: !lookAgain.busy
+            enabled: !lookAgain.busy && !WatchRequests.lookingWithin(root.modelData)
             onClicked: WatchRequests.look(root.modelData)
         }
     }

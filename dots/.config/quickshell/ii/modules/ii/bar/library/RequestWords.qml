@@ -30,6 +30,10 @@ Singleton {
         return item.app === "radarr" ? "Radarr" : "Sonarr";
     }
 
+    function source(key) { // Whose an item is, by its key: a request Seerr's, what nobody asked for its server's
+        return key.startsWith("series:") ? "Sonarr" : key.startsWith("film:") ? "Radarr" : "Seerr";
+    }
+
     // "Season 3", "Seasons 1 to 4", "Seasons 1, 3", with the specials (Sonarr's season 0) by their name
     function seasons(numbers) {
         const own = numbers.filter(number => number > 0);
@@ -106,7 +110,8 @@ Singleton {
         case "pending":
             return root.joined([item.year, root.kind(item), root.seasons(item.seasons)]);
         case "approved":
-            return Translation.tr("Approved, on its way to %1").arg(root.app(item));
+            return item.fourK === "partial" ? Translation.tr("Partly here, in 4K") : item.fourK ? Translation.tr("Approved, in 4K")
+                : Translation.tr("Approved, on its way to %1").arg(root.app(item));
         case "declined":
             return Translation.tr("Declined");
         case "unsent":
@@ -129,7 +134,7 @@ Singleton {
         case "partial":
             return root.joined([inside, Translation.tr("%1 isn't watching for the rest").arg(root.app(item))]);
         case "complete":
-            return root.joined([item.at.length > 0 ? root.moment(item.at) : "", item.kind === "tv" ? root.here(item) : "", root.copy(item)]);
+            return root.joined([item.at.length > 0 ? root.moment(item.at) : "", item.kind === "tv" ? root.here(item) : "", item.fourK ? Translation.tr("In 4K") : root.copy(item)]);
         default:
             return Translation.tr("Can't reach %1").arg(root.app(item));
         }
@@ -176,8 +181,8 @@ Singleton {
                 else
                     runs.push([number, number]);
             }
-            const said = runs.map(run => run[0] === run[1] ? String(run[0]) : `${run[0]}–${run[1]}`).join(", ");
-            return seasons.length > 1 ? root.joined([root.seasons([Number(season)]), Translation.tr("Episodes %1").arg(said)]) : Translation.tr("Episodes %1").arg(said);
+            const episodes = (bySeason[season].length === 1 ? Translation.tr("Episode %1") : Translation.tr("Episodes %1")).arg(runs.map(run => run[0] === run[1] ? String(run[0]) : `${run[0]}–${run[1]}`).join(", "));
+            return seasons.length > 1 ? root.joined([root.seasons([Number(season)]), episodes]) : episodes;
         }).join("; ");
     }
     function step(item, step) {
@@ -202,6 +207,8 @@ Singleton {
     }
     function now(item) { // null once nothing is left to come
         const state = WatchRequests.standing(item);
+        if (state === "approved" && item.fourK) // Seerr says no more of it
+            return null;
         const looked = item.looked.length > 0 ? root.looked(item.looked) : "";
         const next = item.kind === "tv" && item.next.length > 0 ? Translation.tr("Next episode %1").arg(root.day(item.next)) : "";
         const say = ({

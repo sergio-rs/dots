@@ -59,7 +59,10 @@ WORDS = HEAD + '''
                 unsent: harness.item({state: "unsent", kind: "movie"}),
                 declined: harness.item({state: "declined"}),
                 airing: harness.item({state: "airing", total: 8, here: 5, unaired: 3}),
-                unknown: harness.item({state: "unknown", kind: "movie"})
+                unknown: harness.item({state: "unknown", kind: "movie"}),
+                fourK: harness.item({state: "approved", kind: "movie", fourK: "requested"}),
+                fourKPartly: harness.item({state: "approved", fourK: "partial"}),
+                fourKHere: harness.item({state: "complete", kind: "movie", fourK: "available"})
             };
             const said = {}, heads = {}, last = {};
             for (const name of Object.keys(samples)) {
@@ -84,6 +87,10 @@ WORDS = HEAD + '''
             WatchRequests.items = [harness.item({tmdbId: 5, title: "Twin", year: "1998"}), harness.item({request: 2, tmdbId: 6, title: "Twin", year: "2021"}),
                 harness.item({request: 3, tmdbId: 7, title: "Alone"}), harness.item({request: 4, tmdbId: 7, title: "Alone", seasons: [2]})];
             harness.say("twins", WatchRequests.items.map(RequestWords.title));
+            // As text, one with a fraction of its second comes before the whole one
+            WatchRequests.items = [harness.item({request: 1, state: "complete", at: "2026-01-01T00:00:00Z"}), harness.item({request: 2, state: "complete", at: "2026-01-01T00:00:00.5Z"}),
+                harness.item({request: 3, state: "airing", next: "2031-01-01T00:00:00.5Z"}), harness.item({request: 4, state: "airing", next: "2031-01-01T00:00:00Z"}), harness.item({request: 5, state: "airing"})];
+            harness.say("order", [WatchRequests.groups.arrived.map(item => item.request), WatchRequests.groups.coming.map(item => item.request)]);
             console.log("TEST load ok: true");
             Qt.quit();
         }
@@ -107,7 +114,8 @@ class RequestWordsTest(ShellHarnessTest):
             'stuck': 'The download needs a look: no files found', 'undated': 'No release date yet', 'disc': 'Out on disc May 3, 2020',
             'unmonitored': "Sonarr isn't watching for it", 'partial': "2 of 4 episodes in · Sonarr isn't watching for the rest",
             'gone': 'No longer in Sonarr', 'unsent': "Seerr couldn't send it to Radarr", 'declined': 'Declined',
-            'airing': '5 of 8 episodes in · No air date yet', 'unknown': "Can't reach Radarr"})
+            'airing': '5 of 8 episodes in · No air date yet', 'unknown': "Can't reach Radarr", 'fourK': 'Approved, in 4K',
+            'fourKPartly': 'Partly here, in 4K', 'fourKHere': 'In 4K'})
 
     def test_a_season_nobody_watches_for_is_not_called_missing(self):
         self.assertNotIn('missing', self.values['said']['unmonitored'] + self.values['last']['unmonitored'])
@@ -116,7 +124,7 @@ class RequestWordsTest(ShellHarnessTest):
         self.assertEqual(dict(self.values['places']), {
             'pending': 'waiting', 'complete': 'arrived', 'partly': 'missing', 'film': 'missing', 'downloading': 'coming', 'failed': 'missing',
             'stuck': 'missing', 'undated': 'missing', 'disc': 'missing', 'unmonitored': 'missing', 'partial': 'missing', 'gone': 'missing',
-            'unsent': 'missing', 'declined': 'declined', 'airing': 'coming', 'unknown': None})
+            'unsent': 'missing', 'declined': 'declined', 'airing': 'coming', 'unknown': None, 'fourK': 'coming', 'fourKPartly': 'coming', 'fourKHere': 'arrived'})
 
     def test_the_page_says_how_much_is_in_and_what_is_left(self):
         heads, last = self.values['heads'], self.values['last']
@@ -133,10 +141,13 @@ class RequestWordsTest(ShellHarnessTest):
             ['Asked for', 'By User', False, ''], ['Approved', 'By itself', False, ''], ['Approved', 'By you', False, ''],
             ['Copy found', 'Episodes 1–3, 6 · 1080p · Spanish, English · 4.2 GB', False, ''],
             ['2 episodes arrived', 'Episodes 1–2 · 1080p · Spanish, English · 4.2 GB', False, ''],
-            ['The download failed', 'Episodes 4 · Not enough articles', False, 'error'],
+            ['The download failed', 'Episode 4 · Not enough articles', False, 'error'],
             ['2 episodes in Jellyfin', '', False, ''], ["Seerr couldn't send it to Sonarr", '', False, ''],
             ['newer than the shell', '', False, ''],
             ['3 episodes missing', 'Not looked for yet', True, 'warning']])
+
+    def test_times_are_compared_as_moments(self):
+        self.assertEqual(self.values['order'], [[2, 1], [4, 3, 5]])
 
     def test_two_series_of_one_name_show_their_year(self):
         self.assertEqual(self.values['twins'], ['Twin (1998)', 'Twin (2021)', 'Alone', 'Alone'], 'two requests for one series are no twins')
@@ -385,6 +396,119 @@ TAB = WALK + '''
     ]
 }
 '''
+
+
+# What changes while a page is open. 7 waits for a yes with its season already in Sonarr, 8 is declined so, 99 reached
+# Seerr after the list was read; "unlisted" in Seerr's URL is a list that fails while its other answers come.
+CHANGES_SCRIPT = SCRIPT.replace("ITEMS = [", """ITEMS = [item(7, 'Has some', 'pending', total=2, here=1, missing=1), item(8, 'Not wanted', 'declined', total=2, here=1, missing=1),
+         """).replace("    bad = [", """    if len([line for line in asked if line[0] == 'list']) > 1:
+        items.append(item(99, 'New', 'pending', arrId=None))
+    if 'unlisted' in args[3]:
+        say({'state': 'unreachable', 'error': 'no answer', 'sources': sources})
+        sys.exit()
+    bad = [""").replace("if one['title'] == 'Missing' else []", "if one['title'] in ('Missing', 'Has some', 'Not wanted') else []")
+CHANGES = TAB.split('    // Asked again with one server')[0] + '''
+    readonly property var steps: [
+        [() => true, () => LeftSidebar.open("watch")],
+        [() => WatchRequests.load.has && harness.here("watchTab"), () => harness.here("watchTab").openRequest("request:7", "Has some", "tv")],
+        [() => WatchRequests.page.state === "ok" && harness.findAll(content, "episode").length > 1, () => {
+            const page = harness.here("requestPage");
+            harness.say("waiting", [harness.find(page, "searchNow") !== null, harness.findAll(page, "searchEpisode").length, harness.find(page, "play").variant, harness.find(page, "approve").variant]);
+            WatchRequests.open("request:8");
+        }],
+        [() => WatchRequests.page.state === "ok" && WatchRequests.page.item.request === 8 && harness.findAll(content, "episode").length > 1, () => {
+            harness.say("declined", [harness.findAll(harness.here("requestPage"), "searchEpisode").length, harness.find(harness.here("requestPage"), "play").variant]);
+            WatchRequests.open("request:2");
+        }],
+        [() => WatchRequests.page.state === "ok" && WatchRequests.page.item.request === 2 && harness.find(harness.here("requestPage"), "searchEpisode"), () => {
+            const page = harness.here("requestPage");
+            harness.find(page, "searchEpisode").clicked();
+            harness.say("whole while one runs", [harness.find(page, "searchNow").enabled, harness.find(page, "searchNow").busy]);
+            WatchRequests.look(WatchRequests.shelved); // The keys, or another surface
+            harness.say("whole not sent", WatchRequests.looks["request:2"] === undefined);
+        }],
+        [() => WatchRequests.looks["request:2/11"] === undefined, () => {
+            harness.say("whole again", harness.find(harness.here("requestPage"), "searchNow").enabled);
+            WatchRequests.open("request:1");
+        }],
+        [() => WatchRequests.page.state === "ok" && WatchRequests.page.item.request === 1, () => harness.find(harness.here("requestPage"), "approve").clicked()],
+        [() => WatchRequests.page.item.state === "unaired", () => {
+            harness.say("read again", harness.find(harness.here("requestPage"), "approve") === null);
+            WatchRequests.open("request:100");
+            harness.say("unknown one", WatchRequests.page.state);
+        }],
+        [() => WatchRequests.page.state !== "loading", () => {
+            harness.say("no such one", WatchRequests.page.state);
+            // As the list was before 99 came, and read just now
+            WatchRequests.items = WatchRequests.items.filter(item => item.request !== 99);
+            WatchRequests.open("request:99");
+            harness.say("new one", WatchRequests.page.state);
+        }],
+        [() => WatchRequests.page.state !== "loading", () => {
+            harness.say("new one read", [WatchRequests.page.state, WatchRequests.page.item?.title]);
+            WatchRequests.items = WatchRequests.items.filter(item => item.request !== 99);
+            WatchRequests.open("request:2"); // Opened again, it would keep what it shows
+            harness.point("seerr", "http://unlisted");
+            WatchRequests.open("request:99");
+        }],
+        [() => WatchRequests.page.state !== "loading", () => {
+            harness.say("list failed", [WatchRequests.page.state, harness.find(harness.here("requestPage"), "requestState").label]);
+            harness.point("seerr", "http://seerr");
+            harness.find(harness.here("requestPage"), "tryAgain").clicked();
+        }],
+        [() => WatchRequests.page.state !== "loading", () => {
+            harness.say("tried again", WatchRequests.page.state);
+            WatchRequests.open("series:404");
+            WatchRequests.page = Object.assign({}, WatchRequests.page, {state: "unreachable"});
+            harness.say("not seerr's", harness.find(harness.here("requestPage"), "requestState").label);
+        }]
+    ]
+}
+'''
+
+
+class WatchRequestsChangesTest(ShellHarnessTest):
+    SHELL = CHANGES
+    CONFIG = {'bar': {'jellyfin': {'enable': True, 'seerrUrl': 'http://seerr'}, 'downloads': {'sonarrUrl': 'http://sonarr', 'radarrUrl': 'http://radarr'}}}
+    KEPT_SERVICES = ShellHarnessTest.KEPT_SERVICES + ('LeftSidebar.qml', 'Library.qml', 'Jellyfin.qml', 'Downloads.qml', 'DjMusic.qml', 'Vikunja.qml',
+                                                      'Music.qml', 'MprisController.qml')
+
+    def run_once(self):
+        log = self.home / 'scripts.log'
+        for name in ('library.py', 'media_requests.py'):
+            (self.config / 'scripts/homeserver' / name).write_text(CHANGES_SCRIPT % str(log))
+        self.values = {key: json.loads(value) for key, value in self.run_harness().items() if key != 'load ok'}
+        self.asked = [json.loads(line) for line in log.read_text().splitlines()]
+
+    def test_no_step_waited_in_vain(self):
+        self.assertEqual([key for key in self.values if key.startswith('late')], [], self.values)
+
+    def test_nothing_is_looked_for_without_a_yes(self):
+        self.assertEqual(self.values['waiting'], [False, 0, 'tonal', 'filled'], 'one filled button, its yes')
+        self.assertEqual(self.values['declined'], [0, 'filled'])
+
+    def test_the_whole_waits_for_one_episodes_search(self):
+        self.assertEqual(self.values['whole while one runs'], [False, False])
+        self.assertTrue(self.values['whole not sent'])
+        self.assertTrue(self.values['whole again'])
+        self.assertEqual([line[3:] for line in self.asked if line[0] == 'look'], [['2', '1', '11']])
+
+    def test_an_open_page_is_read_again_once_the_list_has_the_answer(self):
+        self.assertTrue(self.values['read again'])
+        pages = [json.loads(line[5]) for line in self.asked if line[0] == 'page']
+        self.assertEqual([item['state'] for item in pages if item['request'] == 1], ['pending', 'unaired'], 'from the new list')
+        self.assertEqual([item['request'] for item in pages].count(2), 2, 'and once after a search')
+
+    def test_one_the_list_lacks_is_asked_for_before_it_is_called_gone(self):
+        self.assertEqual([self.values['unknown one'], self.values['no such one']], ['loading', 'gone'])
+        self.assertEqual([self.values['new one'], self.values['new one read']], ['loading', ['ok', 'New']])
+
+    def test_try_again_asks_again(self):
+        self.assertEqual(self.values['list failed'], ['unreachable', "Can't reach Seerr"])
+        self.assertEqual(self.values['tried again'], 'ok')
+
+    def test_what_nobody_asked_for_is_not_seerrs(self):
+        self.assertEqual(self.values["not seerr's"], "Can't reach Sonarr")
 
 
 class WatchRequestsTabTest(ShellHarnessTest):

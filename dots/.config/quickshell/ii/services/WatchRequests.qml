@@ -62,10 +62,11 @@ Singleton {
             found[root.places[root.standing(item)]]?.push(item);
         const order = Object.keys(root.places);
         const rank = item => order.indexOf(root.standing(item));
-        const soonest = item => item.next || "9";
-        found.coming.sort((a, b) => rank(a) - rank(b) || soonest(a).localeCompare(soonest(b)));
-        found.missing.sort((a, b) => rank(a) - rank(b) || soonest(a).localeCompare(soonest(b)));
-        found.arrived.sort((a, b) => b.at.localeCompare(a.at));
+        const time = (at, none) => at ? Date.parse(at) : none; // Not as text: only some have a fraction of their second
+        const sooner = (a, b) => rank(a) - rank(b) || time(a.next, Number.MAX_VALUE) - time(b.next, Number.MAX_VALUE);
+        found.coming.sort(sooner);
+        found.missing.sort(sooner);
+        found.arrived.sort((a, b) => time(b.at, 0) - time(a.at, 0));
         return found;
     }
 
@@ -111,7 +112,11 @@ Singleton {
     function open(key) {
         root.page = Object.assign({}, key === root.asked ? root.page : root.blank, {state: "loading"});
         root.asked = key;
-        root.refreshPage();
+        pager.running = false; // Another's
+        if (root.shelved === null && root.on && !Fixture.active)
+            root.refresh(); // The list may be from before it was asked for: only a new one says it's gone (settlePage)
+        else
+            root.refreshPage();
     }
     function close() { // Its answer stays until another opens, as the page slides away still showing it
         root.asked = "";
@@ -137,6 +142,18 @@ Singleton {
         pager.running = true;
     }
 
+    // Something was written: the list is read again, then the page that is open, from what it says
+    property bool pageWaits: false
+    function renew() {
+        root.fetchedAt = 0;
+        if (Fixture.active)
+            return root.refreshPage();
+        root.pageWaits = root.asked.length > 0;
+        lister.overtaken = lister.running && !lister.answered;
+        if (root.watchers > 0)
+            root.refresh();
+    }
+
     // Asks Sonarr or Radarr to look again for what a request misses, or for one episode of it. `looks` says how each
     // stands, by lookKey: {state, error}, "asking" until the server has taken it, "looking" until it has looked, or
     // "failed" and why. One under way isn't sent again.
@@ -148,6 +165,10 @@ Singleton {
     function looking(item, episode) {
         const state = item ? root.looks[root.lookKey(item, episode)]?.state : "";
         return state === "asking" || state === "looking";
+    }
+    // The whole's search asks for each episode, so neither starts while the other runs
+    function lookingWithin(item) {
+        return item !== null && Object.keys(root.looks).some(key => key.startsWith(item.key + "/") && ["asking", "looking"].includes(root.looks[key].state));
     }
     function canLook(item) {
         return item !== null && item.arrId !== null && item.missing > 0 && !["pending", "approved", "declined"].includes(root.standing(item));
@@ -162,7 +183,7 @@ Singleton {
     }
     function look(item, episode) {
         const key = root.lookKey(item, episode);
-        if (root.looking(item, episode))
+        if (root.looking(item, episode) || (episode === undefined ? root.lookingWithin(item) : root.looking(item)))
             return;
         root.setLook(key, {state: "asking", error: ""});
         if (Fixture.active) {
@@ -180,9 +201,7 @@ Singleton {
             return root.setLook(key, {state: "failed", error: answer.error || answer.state});
         }
         root.setLook(key, null);
-        root.fetchedAt = 0;
-        root.refresh();
-        root.refreshPage();
+        root.renew();
     }
     Instantiator {
         model: ScriptModel {
@@ -219,16 +238,13 @@ Singleton {
     Connections {
         target: Library
         function onRequestSent() {
-            root.fetchedAt = 0;
-            lister.overtaken = lister.running && !lister.answered;
-            if (root.watchers > 0)
-                root.refresh();
+            root.renew();
         }
     }
     onOnChanged: if (root.watchers > 0) root.refresh()
     Timer { // Something on its way is followed while a page shows it
         interval: Math.max(10, ForkConfig.options.bar.downloads.fetchInterval) * 1000
-        running: root.watchers > 0 && !Fixture.active && root.items.some(item => item.download !== null)
+        running: root.watchers > 0 && !Fixture.active && root.items.some(item => item.download !== null || item.state === "approved" && !item.fourK)
         repeat: true
         onTriggered: {
             root.refresh();
@@ -284,9 +300,11 @@ Singleton {
             }
         }
     }
-    // A page that waited for the list
+    // A page that waited for the list: to open on it, or to be read again after a write (renew)
     function settlePage() {
-        if (root.asked.length === 0 || root.page.state !== "loading" || pager.running)
+        const again = root.pageWaits;
+        root.pageWaits = false;
+        if (root.asked.length === 0 || !again && (root.page.state !== "loading" || pager.running))
             return;
         if (root.shelved !== null)
             root.refreshPage();

@@ -16,7 +16,7 @@ Singleton {
     readonly property string longTitle: "Die unendliche Geschichte der nordatlantischen Infrastrukturmigration und ihrer Folgen"
 
     function item(fields) {
-        return Object.assign({key: "request:" + fields.request, request: null, app: fields.kind === "movie" ? "radarr" : "sonarr", kind: "tv", arrId: null, tmdbId: null,
+        return Object.assign({key: "request:" + fields.request, request: null, app: fields.kind === "movie" ? "radarr" : "sonarr", kind: "tv", arrId: null, tmdbId: null, fourK: "",
             jellyfinId: "", title: "", year: "", cover: "", coverId: "", seasons: [], state: "unknown", total: 0, here: 0, missing: 0, unaired: 0, unmonitored: 0,
             coming: 0, next: "", nextHow: "", looked: "", at: "", asked: "", quality: "", languages: [], download: null}, fields);
     }
