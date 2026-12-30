@@ -169,7 +169,7 @@ GroupedList {
             icon: ({here: "check_circle", coming: "downloading", unaired: "schedule"})[episode.told.state] ?? "radio_button_unchecked"
             dotColor: episode.told.state === "missing" ? Tokens.color.warning : "transparent"
             label: [episode.told.number, episode.told.name].filter(part => String(part ?? "").length > 0).join(". ")
-            subtitle: RequestWords.look(root.item, WatchRequests.looks[WatchRequests.lookKey(root.item, episode.told.id)], Translation.tr("Looking for it…"))
+            subtitle: (episode.told.state === "missing" ? RequestWords.look(root.item, WatchRequests.looks[WatchRequests.lookKey(root.item, episode.told.id)], Translation.tr("Looking for it…")) : "")
                 || RequestWords.episode(episode.told)
             tappable: episode.here && episode.told.jellyfinId.length > 0
             busy: episode.tappable && Library.starting === episode.told.jellyfinId

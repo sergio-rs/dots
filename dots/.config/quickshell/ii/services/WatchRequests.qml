@@ -222,7 +222,7 @@ Singleton {
             console.warn(`WatchRequests: a search didn't go through (${answer.state}): ${answer.error ?? ""}`);
             return root.setLook(key, {state: "failed", error: answer.error || answer.state});
         }
-        root.setLook(key, answer.still ? {state: "slow", error: ""} : answer.found === 0 && answer.looked > 0 ? {state: "none", error: ""} : null);
+        root.setLook(key, answer.still ? {state: "slow", error: ""} : answer.found === 0 && answer.looked > 0 && root.watchers > 0 ? {state: "none", error: ""} : null);
         root.renew();
     }
     Instantiator {

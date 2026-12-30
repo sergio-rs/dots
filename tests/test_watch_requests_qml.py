@@ -409,6 +409,7 @@ CHANGES_SCRIPT = SCRIPT.replace("ITEMS = [", """ITEMS = [item(7, 'Has some', 'pe
     bad = [""").replace("if one['title'] == 'Missing' else []", "if one['title'] in ('Missing', 'Has some', 'Not wanted') else []")
 CHANGES = TAB.split('    // Asked again with one server')[0] + '''
     property var before
+    function second() { return harness.findAll(content, "episode").find(row => row.label === "2. Second"); }
     readonly property var steps: [
         [() => true, () => LeftSidebar.open("watch")],
         [() => WatchRequests.load.has && harness.here("watchTab"), () => harness.here("watchTab").openRequest("request:7", "Has some", "tv")],
@@ -431,6 +432,16 @@ CHANGES = TAB.split('    // Asked again with one server')[0] + '''
         }],
         [() => WatchRequests.looks["request:2/11"]?.state === "none" && WatchRequests.page !== harness.before, () => { // Read again after the list
             harness.say("whole again", harness.find(harness.here("requestPage"), "searchNow").enabled);
+            harness.say("no copy of it", harness.second().subtitle);
+            WatchRequests.page = Object.assign({}, WatchRequests.page, {episodes: WatchRequests.page.episodes.map(one => one.id === 11 ? Object.assign({}, one, {state: "here", quality: "720p"}) : one)});
+        }],
+        [() => harness.second()?.icon === "check_circle", () => {
+            harness.say("it came since", harness.second().subtitle);
+            const watchers = WatchRequests.watchers;
+            WatchRequests.watchers = 0;
+            WatchRequests.looked("request:2", {state: "ok", looked: 2, found: 0});
+            harness.say("said to nobody", Object.keys(WatchRequests.looks));
+            WatchRequests.watchers = watchers;
             WatchRequests.open("request:1");
         }],
         [() => WatchRequests.page.state === "ok" && WatchRequests.page.item.request === 1, () => harness.find(harness.here("requestPage"), "approve").clicked()],
@@ -492,6 +503,8 @@ class WatchRequestsChangesTest(ShellHarnessTest):
     def test_the_whole_waits_for_one_episodes_search(self):
         self.assertEqual(self.values['whole while one runs'], [False, False])
         self.assertTrue(self.values['whole not sent'])
+        self.assertEqual(self.values['no copy of it'], 'Sonarr has just looked and found no copy')
+        self.assertEqual((self.values['it came since'], self.values['said to nobody']), ('720p', []))
         self.assertTrue(self.values['whole again'])
         self.assertEqual([line[3:] for line in self.asked if line[0] == 'look'], [['2', '1', '11']])
 
