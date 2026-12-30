@@ -43,7 +43,7 @@ either can be added.
 | --- | --- |
 | `checked` | When the last pass of each ended, and `ok`, false for one that failed |
 | `followed` | The playlists followed: `name`, `url`, `tracks` (how many it has where it comes from), `playlist` (Navidrome's id, null until the first pass makes it), `coming` (songs on their way, `since` when) and `missing` (the last that never arrived, each with its `id`). What can be asked of it is its `can`, `["unfollow"]` or `[]`, and of a song it lacks that song's, `["search"]` or `[]` (as while the playlist isn't made yet), each with its `pending` |
-| `inbox` | The links handed over that no pass has read yet, `waiting`, and the last ones `refused`, with `why`: `followed` (it is already), `name` (another playlist followed has its name) or `unreadable` (private, gone or no playlist) |
+| `inbox` | The links handed over that no pass has read yet, `waiting`, and the last ones `refused`, with `why`: `followed` (it is already), `name` (another playlist followed has its name) or `unreadable` (private, gone or no playlist). A refused one can be dismissed in the shell, which tells the service nothing: it remembers its `url` and `at` on that computer while they are listed, so the same link refused again needs a new `at` |
 | `better` | The songs a better copy is looked for, those last `swapped`, newest first, and `counts`, how many in each state |
 
 A song's `id` is the service's own. Its `format` is the file's there is, and its `state` one of:

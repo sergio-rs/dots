@@ -210,12 +210,12 @@ RequestsFrame {
                     }
                     PopupButton {
                         objectName: "dismiss"
-                        visible: item.state === "failed"
+                        visible: item.state === "failed" || item.state === "refused"
                         variant: "icon"
                         symbol: "close"
                         tint: Tokens.color.onSurfaceVariant
                         tip: Translation.tr("Dismiss")
-                        onClicked: MusicRequests.dismiss(item.url)
+                        onClicked: MusicRequests.dismiss(item)
                     }
                 }
             }

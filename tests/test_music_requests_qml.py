@@ -88,6 +88,10 @@ class Service:
             self.pending[id] = act
         elif path == '/seen':  # Nothing is refused any more
             self.refused = []
+        elif path == '/again':  # The first of them handed over and refused once more
+            self.refused = [{**self.refused[0], 'at': self.now - 30}, *self.refused[1:]]
+        elif path == '/drop':  # Newer ones pushed the last out
+            self.refused = self.refused[:-1]
         elif path.startswith('/lists/'):  # A link that was handed over from elsewhere
             self.waiting = [*self.waiting, {'url': LISTS + path.rsplit('/', 1)[1], 'at': int(time.time())}]
         elif path.startswith('/change/'):  # What the next pass finds of one
@@ -409,7 +413,8 @@ class MusicRequestsPressesTest(MusicRequestsShell):
     def test_each_link_says_how_it_stands(self):
         self.assertEqual([words for _, words, _ in self.values['links']], ['You follow it already', 'Another playlist you follow has its name',
                                                                            "It can't be read: it's private, gone or no playlist", 'newer', 'Waits for the next check of your playlists'])
-        self.assertEqual({tuple(buttons) for _, _, buttons in self.values['links']}, {()})
+        self.assertEqual({tuple(buttons) for _, _, buttons in self.values['links']}, {(), ('dismiss',)})
+        self.assertEqual(self.values['links'][-1][2], [], 'one that waits has nothing to dismiss')
 
     def test_a_row_offers_what_it_can_and_nothing_while_one_waits(self):
         both = ['searchNow', 'leave']
@@ -754,6 +759,79 @@ class MusicRequestsNeedTest(MusicRequestsShell):
         self.assertEqual(self.values['one in its five seconds'], self.values['one pressed'][0], 'it can still be undone')
         self.assertEqual(self.values['only links left'], ['2 need a look · 4 on the way', '2', rows, ['Queued']])
         self.assertEqual(self.values['none left'], [['4 on the way', '0', None, ['Queued', 'Wrong', 'Unfiled']], 'Links handed over'])
+
+
+DISMISS = TAB + '''
+    function refused() { return [MusicRequestWords.summary(), (harness.group("Needs a look") ?? []).map(url => url.split("/").pop())]; }
+    function dismiss(name) { harness.find(harness.link("/" + name), "dismiss").clicked(); }
+    readonly property var steps: opening.concat([
+        [() => harness.link("/followed"), () => {
+            harness.say("before", [harness.refused(), harness.buttons(harness.link("/followed"))]);
+            harness.dismiss("followed");
+            harness.say("one", harness.refused());
+            harness.dismiss("name");
+            harness.say("both", [harness.refused(), harness.groups().map(group => group[0])]);
+            harness.tell("/pass");
+        }],
+        [() => harness.settled, () => {
+            harness.say("asked again", harness.refused());
+            harness.tell("/null");
+        }],
+        [() => harness.settled && MusicRequests.answers.refused === null, () => {}]
+    ])
+}
+'''
+DISMISSED = TAB + '''
+    function refused() { return [MusicRequestWords.summary(), (harness.group("Needs a look") ?? []).map(url => url.split("/").pop())]; }
+    readonly property var steps: opening.concat([
+        [() => harness.here("requestsPage") && harness.settled && MusicRequests.current, () => {
+            harness.say("restarted", harness.refused());
+            harness.tell("/again");
+        }],
+        [() => harness.settled && harness.link("/followed"), () => {
+            harness.say("refused again", harness.refused());
+            harness.find(harness.link("/followed"), "dismiss").clicked();
+            harness.say("dismissed again", [harness.refused(), MusicRequests.dismissed.length]);
+            harness.tell("/drop");
+        }],
+        [() => harness.settled && MusicRequests.answers.refused.length === 1, () => harness.say("remembered", MusicRequests.dismissed.map(mark => mark.split("/").pop()))]
+    ])
+}
+'''
+
+
+class MusicRequestsDismissTest(MusicRequestsShell):
+    SHELL = DISMISS
+
+    def run_once(self):
+        service = self.service()
+        service.songs, service.swapped, service.waiting, service.refused = [], [], [], service.refused[:2]
+        self.values = self.start(service)
+        service.null = False
+        (self.config / 'shell.qml').write_text(DISMISSED)
+        self.again = self.start(service)
+        self.posts = service.posts()
+
+    def test_no_step_waited_in_vain(self):
+        self.assertEqual(self.late() + [key for key in self.again if key.startswith('late')], [], (self.values, self.again))
+
+    def test_a_refused_link_dismissed_leaves_the_group_and_the_count(self):
+        coming = '2 on the way'
+        self.assertEqual(self.values['before'], [[f'2 need a look · {coming}', ['followed', 'name']], ['dismiss']])
+        self.assertEqual(self.values['one'], [f'1 needs a look · {coming}', ['name']])
+        self.assertEqual(self.values['both'], [[coming, []], ['Playlists you follow', 'They fill themselves']])
+        self.assertEqual(self.values['asked again'], [coming, []])
+        self.assertEqual(self.posts, [], 'and the service is told nothing')
+
+    def test_it_stays_away_after_the_shell_starts_again(self):
+        self.assertEqual(self.again['restarted'], ['2 on the way', []], 'also after an answer that said nothing of the links')
+
+    def test_the_same_link_refused_again_shows_again(self):
+        self.assertEqual(self.again['refused again'], ['1 needs a look · 2 on the way', ['followed']])
+        self.assertEqual(self.again['dismissed again'], [['2 on the way', []], 2], 'its older refusal is forgotten')
+
+    def test_one_the_service_no_longer_lists_is_forgotten(self):
+        self.assertEqual(self.again['remembered'], ['followed'])
 
 
 FOLLOWS = TAB + '''

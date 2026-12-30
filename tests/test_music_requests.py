@@ -78,7 +78,7 @@ class MusicRequestsTest(unittest.TestCase):
     def test_a_block_whose_pass_has_written_nothing_is_none(self):
         self.said = {'version': 1, 'checked': {'followed': None, 'better': None}, 'followed': None, 'inbox': None, 'better': None}
         said = self.list()
-        self.assertEqual([said[name] for name in ('followed', 'songs', 'swapped', 'waiting', 'refused', 'counts', 'checked')], [None, None, None, [], [], {}, {'followed': None, 'better': None}])
+        self.assertEqual([said[name] for name in ('followed', 'songs', 'swapped', 'waiting', 'refused', 'counts', 'checked')], [None, None, None, [], None, {}, {'followed': None, 'better': None}])
 
     def test_a_field_of_the_wrong_type_is_none(self):
         for value in ('text', 3, -1, 2.5, True, {'a': 1}, [1], None, float('nan'), 1e400, 10 ** 30):

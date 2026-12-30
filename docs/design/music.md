@@ -126,12 +126,14 @@ The player, the music card and the Music tab. The rules every surface shares are
   many songs are on the way. The page's own field takes the search's place: it asks for a playlist's link, and the row
   under it says what Enter will do before it is pressed: follow that playlist, or look for the words in Soulbeet, in the
   browser. With no Soulbeet set, words do nothing and the row says what to paste. Then Needs a look, only while something does: the songs that
-  arrived wrong or couldn't be filed and the links refused, which are nowhere else, its count the outside row's. One pressed
+  arrived wrong or couldn't be filed and the links refused, which are nowhere else, its count the outside row's. A refused link has a ✕ that
+  dismisses it on this computer, for good unless it is refused again. One pressed
   on is no longer counted but keeps its place while others need a look, so no row moves under the pointer. Then the
   links that wait, the playlists followed, those that fill themselves (Navidrome's smart ones, never told by the service) and the
   better copies: on the way, the last ones swapped. A group shows six at first and the rest unfold;
   the many songs nobody shares are one row with their number, whatever it is.**
-  Why: the row outside said that two needed a look, and they were the last thing on the page. A playlist was followed from another app, and nothing said which of its songs never arrived; a list of 230
+  Why: the row outside said that two needed a look, and they were the last thing on the page. The service lists its last refusals
+  and can't drop one, so without the ✕ something would always need a look. A playlist was followed from another app, and nothing said which of its songs never arrived; a list of 230
   songs that all say the same hides the five that don't. *checked: tests/test_music_requests_qml.py (each state's and
   code's words, the order, the field with and without Soulbeet, the ways in, back and by keyboard, 235 songs); the look by
   eye*

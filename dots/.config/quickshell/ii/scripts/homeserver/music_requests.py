@@ -14,8 +14,8 @@ or null), "followed" ([{"key", "name", "url", "playlist" (Navidrome's id, or "")
 "waiting" ([{"key", "url", "at"}]), "refused" (the same with "why"), "counts" ({state: how many}), "songs" ([{"key" (its id there), "artist",
 "title", "format", "state", "percent" (or null), "searched", "can" ([act]), "pending" (the act that waits for it, or "")}]), "swapped"
 ([song with "from", "to"])}. A song is {"key", "artist", "title", "at"}, and a missing one has its "id" there, the "list" it is of,
-"can" and "pending" too. A time is in milliseconds, 0 when there is none. "followed", "songs" and "swapped" are null
-before their pass has written anything; every other field is there and of its type whatever the service said.
+"can" and "pending" too. A time is in milliseconds, 0 when there is none. "followed", "refused", "songs" and "swapped" are
+null before their pass has written anything; every other field is there and of its type whatever the service said.
 
 act sends one link or one act, as it is given. "state" is "ok" once the service took it, which is not yet done; "link" (400,
 not a playlist's), "invalid" (400), "rejected" (403), "gone" (404), "mismatch" (409), "busy" (503) or "unreachable", when it may
@@ -123,7 +123,7 @@ def whole_answer(raw):
     counts = table(table(better).get('counts'))
     return {'checked': {name: last(checked.get(name)) for name in ('followed', 'better')},
             'followed': once(rows(raw['followed'], followed)) if isinstance(raw['followed'], list) else None,
-            'waiting': once(rows(inbox.get('waiting'), handed)), 'refused': once(rows(inbox.get('refused'), handed)),
+            'waiting': once(rows(inbox.get('waiting'), handed)), 'refused': once(rows(inbox.get('refused'), handed)) if isinstance(raw.get('inbox'), dict) else None,
             'counts': {state: many for state, many in counts.items() if type(many) is int and 0 <= many <= MANY},
             'songs': list({one['key']: one for one in rows(better.get('songs'), wanted)}.values()) if isinstance(better, dict) else None,
             'swapped': once(rows(better.get('swapped'), swapped)) if isinstance(better, dict) else None}

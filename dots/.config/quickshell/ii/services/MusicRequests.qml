@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 
 import qs.modules.common
 import qs.modules.common.functions
@@ -73,7 +74,7 @@ Singleton {
     readonly property var look: root.inState(["wrong", "unfiled"])
     // The links that weren't taken: by the service since, or as they were handed over
     readonly property var refused: root.handed.filter(press => press.state === "failed").map(press => ({key: "failed:" + press.url, state: "failed", url: press.url, at: 0, why: "", kind: press.kind}))
-        .concat(root.answers.refused.map(one => ({key: "refused:" + one.key, state: "refused", url: one.url, at: one.at, why: one.why, kind: ""})))
+        .concat((root.answers.refused ?? []).filter(one => !root.dismissed.includes(root.refusal(one))).map(one => ({key: "refused:" + one.key, state: "refused", url: one.url, at: one.at, why: one.why, kind: ""})))
     // How many need a look: the songs with nothing waiting for them, and those links. One pressed on stays beside them
     // while there are any (`looked`), so no row moves under the pointer as the service takes a press.
     readonly property int needed: root.look.filter(song => !song.pending).length + root.refused.length
@@ -112,7 +113,7 @@ Singleton {
         for (const key of Object.keys(presses)) {
             const press = presses[key];
             const thing = now.get(key) ?? null;
-            const arrived = links.has(press.url) || answer.refused.some(one => one.url === press.url && one.at > press.at);
+            const arrived = links.has(press.url) || (answer.refused ?? []).some(one => one.url === press.url && one.at > press.at);
             // Read since it was sent, so the answer has it; or what it was about has changed, is gone, or has something of its own waiting
             if (press.state === "sent" || (press.url ? press.state === "failed" && arrived
                     : press.state !== "sending" && (!root.asks(thing, press) || press.state === "failed" && answer.checked[press.args[0]]?.at !== press.pass)))
@@ -122,6 +123,11 @@ Singleton {
         for (const name of ["followed", "waiting", "refused", "songs", "swapped"])
             lists[name] = answer[name] && Paging.merged(before[name] ?? [], answer[name], "key");
         root.answers = Object.assign({}, answer, lists);
+        if (answer.refused) { // What it lists no more needs no remembering
+            const listed = answer.refused.map(root.refusal), still = root.dismissed.filter(mark => listed.includes(mark));
+            if (still.length < root.dismissed.length)
+                root.remember(still);
+        }
         root.presses = presses;
         root.returned = returned;
     }
@@ -181,8 +187,38 @@ Singleton {
         link.press(root.linkKey(url), {act: "follow", args: ["links", JSON.stringify({url})], url}, false);
         return true;
     }
-    function dismiss(url) { // One that wasn't taken
-        if (root.presses[root.linkKey(url)]?.state === "failed")
-            root.setPress(root.linkKey(url), null);
+    function dismiss(one) { // One of `refused`
+        const mark = root.refusal(one);
+        if (one.state === "failed") {
+            if (root.presses[root.linkKey(one.url)]?.state === "failed")
+                root.setPress(root.linkKey(one.url), null);
+        } else if (Fixture.active) {
+            root.answers = Object.assign({}, root.answers, {refused: root.answers.refused.filter(other => root.refusal(other) !== mark)});
+        } else if (!root.dismissed.includes(mark)) {
+            root.remember(root.dismissed.concat([mark]));
+        }
+    }
+    // The service lists the last ones it refused and has no way to drop one, so those dismissed are remembered on this
+    // computer, beside its last answer: each by its address and when, as one refused again is news.
+    property var dismissed: []
+    function refusal(one) {
+        return `${one.at}\n${one.url}`;
+    }
+    function remember(marks) {
+        root.dismissed = marks;
+        dismissedFile.setText(JSON.stringify(marks));
+    }
+    FileView {
+        id: dismissedFile
+        path: `${Library.keptFolder}/music-requests-dismissed.json`
+        blockLoading: true // Before the kept answer shows them
+        blockWrites: true
+        printErrors: false // There is none until the first
+    }
+    Component.onCompleted: {
+        try {
+            const marks = JSON.parse(dismissedFile.text());
+            root.dismissed = Array.isArray(marks) ? marks : [];
+        } catch (e) {} // None, or cut short
     }
 }
