@@ -213,7 +213,7 @@ elif args[0] == 'look':
     else:
         say({'step': 'looking'})
         time.sleep(1.2)
-        say({'state': 'ok', 'looked': 2})
+        say({'state': 'ok', 'looked': 2, 'found': 0})
 else:  # Watch's own read: out of reach here, so what the tab shows stays
     say({'state': 'unreachable', 'error': 'not in this test'})
 '''
@@ -342,8 +342,8 @@ TAB = WALK + '''
             harness.say("looking", [harness.find(page, "looking").text, harness.find(page, "searchNow").enabled]);
             harness.find(page, "searchNow").clicked();
         }],
-        [() => WatchRequests.looks["request:2"] === undefined, () => {
-            harness.say("looked", [harness.find(harness.here("requestPage"), "looking") === null, harness.here("searchNow").enabled]);
+        [() => WatchRequests.looks["request:2"]?.state === "none", () => {
+            harness.say("looked", [harness.find(harness.here("requestPage"), "looking").text, harness.here("searchNow").enabled]);
             harness.find(harness.here("requestPage"), "searchEpisode").clicked();
         }],
         [() => WatchRequests.looks["request:2/11"]?.state === "looking", () => {
@@ -429,7 +429,7 @@ CHANGES = TAB.split('    // Asked again with one server')[0] + '''
             WatchRequests.look(WatchRequests.shelved); // The keys, or another surface
             harness.say("whole not sent", WatchRequests.looks["request:2"] === undefined);
         }],
-        [() => WatchRequests.looks["request:2/11"] === undefined && WatchRequests.page !== harness.before, () => { // Read again after the list
+        [() => WatchRequests.looks["request:2/11"]?.state === "none" && WatchRequests.page !== harness.before, () => { // Read again after the list
             harness.say("whole again", harness.find(harness.here("requestPage"), "searchNow").enabled);
             WatchRequests.open("request:1");
         }],
@@ -669,7 +669,7 @@ class WatchRequestsTabTest(ShellHarnessTest):
         self.assertEqual(self.values['asking'], ['asking', False, 'Asking Sonarr to look…'], 'nothing said as done before it was taken')
         self.assertEqual(self.values['looking'], ["Sonarr is looking for what's missing…", False])
         self.assertTrue(self.values['at its top'], 'what it says goes in over the rows, and is in view')
-        self.assertEqual(self.values['looked'], [True, True])
+        self.assertEqual(self.values['looked'], ['Sonarr has just looked and found no copy', True])
         self.assertEqual(self.values['one episode'], 'Looking for it…')
         self.assertEqual([line[1:] for line in self.asked if line[0] == 'look'],
                          [['sonarr', 'http://sonarr', '2', '1'], ['sonarr', 'http://sonarr', '2', '1', '11'], ['radarr', 'http://radarr', '4']])

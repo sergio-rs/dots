@@ -112,10 +112,10 @@ GroupedList {
             }
             PopupCallout { // What a search asked for here is doing: asked, taken, or why it wasn't
                 objectName: "looking"
-                visible: root.look !== null
+                visible: text.length > 0
                 busy: ["asking", "looking"].includes(root.look?.state)
                 error: root.look?.state === "failed"
-                icon: root.look?.state === "slow" ? "schedule" : "error"
+                icon: ({slow: "schedule", none: "search_off"})[root.look?.state] ?? "error"
                 text: root.look?.state === "asking" ? Translation.tr("Asking %1 to look…").arg(RequestWords.app(root.item))
                     : root.look ? RequestWords.look(root.item, root.look, Translation.tr("%1 is looking for what's missing…").arg(RequestWords.app(root.item))) : ""
             }

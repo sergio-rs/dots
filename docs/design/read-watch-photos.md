@@ -29,7 +29,7 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   says what has a yes: while it can't, its last word stays and nothing is answered or looked for. A server that failed any
   part of a read changes nothing it said before, and only a list begun since says a request is gone. Search now
   asks for all that is missing of it, or one episode's Search for that one: it says Asking until the server took it, then
-  Looking until it has looked, can't be sent twice meanwhile, and says why when it is refused. A server that is down or not
+  Looking until it has looked, says when it found no copy, can't be sent twice meanwhile, and says why when it is refused. A server that is down or not
   set up empties only its own part, with its name and the reason in a row over the list.**
   Why: a search shown as sent that never was leaves someone waiting for nothing. *checked: tests/test_watch_requests_qml.py
   (Search now sent once and refused, each server down, a late answer that lands on no other page),

@@ -177,7 +177,8 @@ Singleton {
     // Asks Sonarr or Radarr to look again for what a request misses, or for one episode of it. `looks` says how each
     // stands, by lookKey: {state, error}, "asking" until the server has taken it, "looking" until it has looked, or
     // "failed" and why, or "slow" for one that went on past the minutes it's followed. One under way isn't sent again,
-    // nor a slow one while its server is still at it (media_requests.py).
+    // nor a slow one while its server is still at it (media_requests.py). "none" is one that found no copy: it is said until
+    // the pages close.
     property var looks: ({})
     property var lookers: [] // { key, command }, a process each
     function lookKey(item, episode) {
@@ -221,7 +222,7 @@ Singleton {
             console.warn(`WatchRequests: a search didn't go through (${answer.state}): ${answer.error ?? ""}`);
             return root.setLook(key, {state: "failed", error: answer.error || answer.state});
         }
-        root.setLook(key, answer.still ? {state: "slow", error: ""} : null);
+        root.setLook(key, answer.still ? {state: "slow", error: ""} : answer.found === 0 && answer.looked > 0 ? {state: "none", error: ""} : null);
         root.renew();
     }
     Instantiator {
@@ -263,6 +264,7 @@ Singleton {
         }
     }
     onOnChanged: if (root.watchers > 0) root.refresh()
+    onWatchersChanged: if (root.watchers === 0) Object.keys(root.looks).filter(key => root.looks[key].state === "none").forEach(key => root.setLook(key, null))
     Timer { // Something on its way is followed while a page shows it
         interval: Math.max(10, ForkConfig.options.bar.downloads.fetchInterval) * 1000
         running: root.watchers > 0 && !Fixture.active && root.items.some(item => item.download !== null || item.state === "approved" && !item.fourK)

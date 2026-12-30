@@ -103,6 +103,7 @@ HISTORY = {('series', '2'): [past('grabbed', 20101, 'one', at(days=-2), size='15
 
 class Arr:
     def __init__(self, kind):
+        self.command_message = 'Completed'
         self.kind, self.status, self.commands, self.command_status, self.refuse = kind, 200, [], 'completed', False
         self.broken = ()  # What it can't answer while the rest of it can
         self.active = []  # Commands it is already at
@@ -125,7 +126,7 @@ class Arr:
         if where == ['command']:
             return 200, self.active + [{'id': 900, 'name': 'EpisodeSearch', 'status': 'completed', 'body': {'episodeIds': [20102]}}]
         if where[0] == 'command':
-            return 200, {'id': int(where[1]), 'status': self.command_status, **({'message': 'Search gave up', 'exception': 'System.Exception: at line 1\n  at line 2'} if self.command_status == 'failed' else {})}
+            return 200, {'id': int(where[1]), 'status': self.command_status, **({'message': 'Search gave up', 'exception': 'System.Exception: at line 1\n  at line 2'} if self.command_status == 'failed' else {'message': self.command_message})}
         if where[0] == 'queue':
             return 200, {'records': QUEUES[self.kind]}
         if where[0] == 'history':
@@ -302,6 +303,13 @@ class MediaRequestsTest(unittest.TestCase):
         page = self.run_script('page', *self.urls, self.servers['jellyfin'].url, json.dumps(item))[0]
         self.assertEqual([page['sources']['sonarr']['state'], [step['kind'] for step in page['steps']], page['item']['here']],
                          ['unreachable', ['asked', 'approved', 'watchable'], 1])
+
+    def test_a_search_says_how_many_copies_it_took(self):
+        for message, found in [('Season search completed. 0 reports downloaded.', {'found': 0}), ('Season search completed. 1 report downloaded.', {'found': 1}),
+                               ('Completed', {})]:
+            with self.subTest(message):
+                self.fakes['sonarr'].command_message = message
+                self.assertEqual(self.run_script('look', 'sonarr', self.urls[0], '2', '1')[1], {'error': '', 'state': 'ok', 'looked': 2, **found})
 
     def test_a_search_asks_for_what_is_missing_alone(self):
         self.assertEqual(self.run_script('look', 'sonarr', self.urls[0], '2', '1'), [{'step': 'looking'}, {'error': '', 'state': 'ok', 'looked': 2}])

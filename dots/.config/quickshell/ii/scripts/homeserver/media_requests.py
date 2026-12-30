@@ -32,12 +32,13 @@ told as one); and "watchable" (in Jellyfin, with "count"). What it lacks now is 
 
 look asks Sonarr or Radarr to search again for what is missing of a request (or one episode of it), and follows it to
 its end: {"step": "looking"} once the server took it, then {"state": "ok", "looked": how many, 0 when nothing is missing
-any more}, with "still": true where the server is at it yet after LOOK_WAIT. What a search there already covers is followed,
+any more}, with "still": true where the server is at it yet after LOOK_WAIT, else "found": how many copies it took, where it says. What a search there already covers is followed,
 not asked for again. It is the one command that writes, and runs only when Search now is chosen.
 
 The keys come from the keyring as library.py's do, and stay in this process.
 """
 import json
+import re
 import sys
 import time
 import urllib.parse
@@ -651,7 +652,7 @@ def look(app, base, id, seasons='', episode=None):
     if not running:
         return {'looked': 0}
     print(json.dumps({'step': 'looking'}), flush=True)
-    until = time.monotonic() + LOOK_WAIT
+    found, until = 0, time.monotonic() + LOOK_WAIT
     while running and time.monotonic() < until:
         try:
             command = server.get(f'/command/{running[0]}')
@@ -661,9 +662,11 @@ def look(app, base, id, seasons='', episode=None):
             raise Failure('failed', command.get('message') or f'{app.capitalize()} stopped looking')
         if command.get('status') == 'completed':
             running.pop(0)
+            took = re.search(r'(\d+) reports? downloaded', command.get('message') or '')
+            found = None if found is None or took is None else found + int(took[1])
         else:
             time.sleep(LOOK_EVERY)
-    return {'looked': looked, **({'still': True} if running else {})}
+    return {'looked': looked, **({'still': True} if running else {} if found is None else {'found': found})}
 
 
 def digits(text):

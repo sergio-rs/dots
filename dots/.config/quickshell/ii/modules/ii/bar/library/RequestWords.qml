@@ -139,9 +139,10 @@ Singleton {
             return Translation.tr("Can't reach %1").arg(root.app(item));
         }
     }
-    // What a search is doing (WatchRequests.looks), `busy` while it's followed; "" with none
+    // What a search is doing or found (WatchRequests.looks), `busy` while it's followed; "" with none
     function look(item, look, busy) {
         return ({failed: Translation.tr("Couldn't look: %1").arg(Translation.said(look?.error ?? "")), looking: busy,
+            none: item?.missing > 0 && item.download === null ? Translation.tr("%1 has just looked and found no copy").arg(root.app(item)) : "",
             slow: Translation.tr("%1 was still looking after 3 minutes").arg(root.app(item))})[look?.state] ?? "";
     }
     function missing(count) {
