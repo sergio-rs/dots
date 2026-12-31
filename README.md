@@ -131,7 +131,7 @@ These work on their own:
 | Video player | A fast player (mpv) that can cut a clip or save a frame |
 | Weather | The temperature in the bar, and the forecast in its card |
 | Coding agents | Keep the machine awake while coding agents work |
-| Updates | The Arch and AUR updates waiting, with the kernel and drivers flagged |
+| Updates | The Arch and AUR updates waiting, with the kernel and drivers flagged; how the last one ended, whether the PC needs a restart, and settings files to review |
 
 These need an account or a server of yours:
 

@@ -52,6 +52,17 @@ Singleton {
 }
 '''
 
+# Asks for no password, unless a test says that something does: the real one registers with the session's polkit.
+POLKIT_STUB = '''pragma Singleton
+import QtQuick
+import Quickshell
+
+Singleton {
+    property bool active: false
+    property var flow: null
+}
+'''
+
 # A bar popup is a PanelWindow, which needs Wayland: this one lays its content out in place, so the
 # pill and its popup's bindings still load and run.
 POPUP_STUB = '''import QtQuick
@@ -250,6 +261,8 @@ class ShellHarnessTest(unittest.TestCase):
             path.write_text(text)
         (services / 'KeyringStorage.qml').write_text(KEYRING_STUB)
         (services / 'Translation.qml').write_text((SOURCE / 'services/Translation.qml').read_text() if self.LANGUAGE else TRANSLATION_STUB)
+        if 'SystemUpdates.qml' in self.KEPT_SERVICES:  # It says when an upgrade waits for the password
+            (services / 'PolkitService.qml').write_text(POLKIT_STUB)
         (services / 'Battery.qml').write_text('''pragma Singleton
 import QtQuick
 import Quickshell

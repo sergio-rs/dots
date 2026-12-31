@@ -88,7 +88,7 @@ under what it's mainly for: `homeserver/library.py` also serves Films, Photos an
 | Home and server | `HomeAssistant` `Homeserver` | `homeserver/homeserver.py` | `home` |
 | Tasks and calendar | `Vikunja` `Agenda` `GoogleCalendar` `EventDraft` `TimerService` `DateTime` | `todo/vikunja.py` `todo/save-image.py` `homeserver/caldav.py` `homeserver/caldav_write.py` | |
 | Passwords and keys | `Bitwarden` `KeyringStorage` `GoogleCloud` `PolkitService` | `vault/bw.sh` `keyring/try_lookup.sh` `keyring/is_unlocked.sh` `keyring/unlock.sh` | `polkit` |
-| Coding and updates | `Github` `GithubPull` `Agents` `SystemUpdates` | `agents/pc-agents.py` | |
+| Coding and updates | `Github` `GithubPull` `Agents` `SystemUpdates` | `agents/pc-agents.py` `updates/apply.sh` `updates/system-signs.sh` | |
 | Bar and sidebars | `LeftSidebar` `TrayService` `Weather` | | `bar` `sidebarLeft` `sidebarRight` |
 | Launcher and windows | `LauncherSearch` `AppSearch` `TaskbarApps` `ShellPicker` `Emojis` `Cliphist` `HyprlandData` | | `overview` `dock` `filePicker` |
 | Sound, screen, network | `Audio` `EasyEffects` `Brightness` `DisplaySize` `Hyprsunset` `HyprlandAntiFlashbangShader` `Network` `BluetoothStatus` | | `onScreenDisplay` |

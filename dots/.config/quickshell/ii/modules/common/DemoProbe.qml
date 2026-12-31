@@ -168,6 +168,11 @@ Singleton {
             return "applied " + name;
         }
 
+        // Where an update stands, for its card and pill: one of FixtureUpdates.states
+        function updates(state: string): string {
+            return FixtureUpdates.show(state) ? "showing " + state : "no " + state;
+        }
+
         function closeAll(): void {
             for (const popup of GlobalStates.barPopups)
                 if (popup.active)

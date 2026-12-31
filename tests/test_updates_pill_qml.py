@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The bar's Updates pill in isolated, offscreen Quickshell (tests/shell_harness.py): there only while updates wait or
 are being applied, how many, neutral, amber or red by how much they press (SystemUpdates.severity), and gone when turned
-off in Settings. A click pins its card, a right click checks again. No package manager is asked.
+off in Settings. It says too what an update left behind: a key while it waits for the password, a failure, a restart, and
+a check until its card has shown what was updated. A click pins its card, a right click checks again. No package manager is asked.
 Run with: python3 tests/run.py updates_pill
 """
 import json
@@ -13,6 +14,7 @@ HARNESS = '''//@ pragma UseQApplication
 //@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.ii.bar.updates
 import QtQuick
 import Quickshell
@@ -36,11 +38,14 @@ ShellRoot {
     function say(key) {
         const colour = item => ["error", "warning", "onSurfaceVariant"].find(name => String(item.color) === String(Tokens.color[name])) ?? String(item.color);
         const count = harness.find(pill, "updates:count");
-        console.log("TEST " + key + ": " + JSON.stringify({ visible: pill.visible, ring: harness.find(pill, "updates:ring").visible, count: count.text, icon: colour(harness.find(pill, "updates:icon")),
+        console.log("TEST " + key + ": " + JSON.stringify({ visible: pill.visible, ring: harness.find(pill, "updates:ring").visible, symbol: harness.find(pill, "updates:icon").icon, count: count.visible ? count.text : "", icon: colour(harness.find(pill, "updates:icon")),
             text: colour(count) }));
     }
     function updates(names) {
         return names.map(name => ({ name, oldVer: "1-1", newVer: "2-1" }));
+    }
+    function end(kind, seen) {
+        SystemUpdates.outcome = { kind, seen, at: 1, packages: [], left: [], why: { kind: "", name: "", other: "" } };
     }
     function many(count) {
         return harness.updates(Array.from({ length: count }, (_, i) => "pkg" + i));
@@ -63,14 +68,15 @@ ShellRoot {
                 SystemUpdates.pacman.succeed(harness.updates(["linux"]));
             } else if (step === 3) {
                 harness.say("a kernel");
-                SystemUpdates.applying = true;
+                SystemUpdates.run = { at: 1, packages: [], checked: {} };
+                SystemUpdates.alive = true;
                 SystemUpdates.pacman.succeed([]);
                 SystemUpdates.aur.succeed([]);
             } else if (step === 4) {
                 harness.say("being applied, none left to list");
-                SystemUpdates.step = { kind: "installing", name: "linux", done: 12, total: 53 };
+                SystemUpdates.step = Object.assign({}, UpdateLog.start, { kind: "installing", name: "linux", done: 12, total: 53 });
                 harness.say("installing the twelfth of 53");
-                SystemUpdates.applying = false;
+                SystemUpdates.run = null;
             } else if (step === 5) {
                 harness.say("applied");
                 SystemUpdates.pacman.succeed(harness.many(1200));
@@ -83,8 +89,38 @@ ShellRoot {
                 console.log("TEST pinned: " + JSON.stringify(pinned));
                 pill.altAction();
                 console.log("TEST checks asked: " + SystemUpdates.asked);
-                ForkConfig.options.bar.updates.enable = false; // Settings → Bar → System updates
+                SystemUpdates.pacman.succeed([]);
+                harness.end("failed", false);
             } else if (step === 7) {
+                harness.say("failed");
+                SystemUpdates.outcome = null;
+                SystemUpdates.restart = { kind: "kernel", running: "1", installed: "" };
+            } else if (step === 8) {
+                harness.say("a restart needed");
+                SystemUpdates.pacman.succeed(harness.many(2));
+                harness.say("a restart needed with updates waiting");
+                SystemUpdates.pacman.succeed([]);
+                SystemUpdates.restart = null;
+                harness.end("done", false);
+            } else if (step === 9) {
+                harness.say("done");
+                harness.card.active = true;
+                SystemUpdates.outcome = null;
+            } else if (step === 10) {
+                harness.say("nothing left, its card still open");
+                harness.card.active = false;
+                harness.end("done", true);
+            } else if (step === 11) {
+                harness.say("done and seen");
+                SystemUpdates.settingsFiles = ["/etc/a.pacnew"];
+                SystemUpdates.pacman.clear();
+                SystemUpdates.pacman.fail("unreachable", "");
+            } else if (step === 12) {
+                harness.say("only settings files and a failed check");
+                SystemUpdates.settingsFiles = [];
+                SystemUpdates.pacman.succeed(harness.many(3));
+                ForkConfig.options.bar.updates.enable = false; // Settings → Bar → System updates
+            } else if (step === 13) {
                 harness.say("turned off");
                 console.log("TEST load ok: true");
                 Qt.quit();
@@ -101,11 +137,10 @@ class UpdatesPillTest(ShellHarnessTest):
     KEPT_SERVICES = ShellHarnessTest.KEPT_SERVICES + ('SystemUpdates.qml',)
 
     def run_once(self):
-        # Nothing here may upgrade or ask this machine: applying is a plain flag, and a check only counts
+        # Nothing here may ask this machine: a check only counts
         service = self.config / 'services/SystemUpdates.qml'
         text = service.read_text()
-        for old, new in (('property alias applying: applyProc.running', 'property bool applying: false\n    property int asked: 0'),
-                         ('        root.refreshPacman();\n        root.refreshAur();\n    }\n\n    // Runs the actual', '        root.asked++;\n    }\n\n    // Runs the actual')):
+        for old, new in (('    function refresh() {\n', '    property int asked: 0\n    function refresh() {\n        root.asked++;\n        return;\n'),):
             self.assertEqual(text.count(old), 1, old)
             text = text.replace(old, new)
         service.write_text(text)
@@ -118,7 +153,7 @@ class UpdatesPillTest(ShellHarnessTest):
     def test_how_many_wait_coloured_by_how_much_they_press(self):
         for state, count, colour in (('a few', '3', 'onSurfaceVariant'), ('one from the AUR', '4', 'warning'), ('a kernel', '2', 'error')):
             with self.subTest(state):
-                self.assertEqual(self.values[state], {'visible': True, 'ring': False, 'count': count, 'icon': colour, 'text': colour})
+                self.assertEqual(self.values[state], {'visible': True, 'ring': False, 'symbol': 'deployed_code_update', 'count': count, 'icon': colour, 'text': colour})
 
     def test_it_stays_while_they_are_applied_and_goes_once_done(self):
         applying = self.values['being applied, none left to list']
@@ -130,6 +165,21 @@ class UpdatesPillTest(ShellHarnessTest):
         step = self.values['installing the twelfth of 53']
         self.assertEqual((step['ring'], step['count'], step['text']), (True, '12/53', 'onSurfaceVariant'))
         self.assertFalse(self.values['applied']['ring'])
+
+    def test_with_none_waiting_it_says_what_an_update_left(self):
+        for state, symbol, colour in (('failed', 'deployed_code_alert', 'error'), ('a restart needed', 'restart_alt', 'warning'), ('done', 'check', 'onSurfaceVariant'),
+                                      ('nothing left, its card still open', 'deployed_code_update', 'onSurfaceVariant')):
+            with self.subTest(state):
+                self.assertEqual({key: self.values[state][key] for key in ('visible', 'symbol', 'icon', 'count')}, {'visible': True, 'symbol': symbol, 'icon': colour, 'count': ''})
+
+    def test_updates_waiting_go_before_a_restart(self):
+        state = self.values['a restart needed with updates waiting']
+        self.assertEqual((state['symbol'], state['count']), ('deployed_code_update', '2'))
+
+    def test_it_goes_with_nothing_left_to_say(self):
+        for state in ('done and seen', 'only settings files and a failed check'):
+            with self.subTest(state):
+                self.assertFalse(self.values[state]['visible'])
 
     def test_past_999_it_says_999_plus(self):
         self.assertEqual(self.values['many']['count'], '999+')
