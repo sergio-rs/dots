@@ -79,8 +79,8 @@ ShellRoot {
         interval: 400
         running: Config.ready
         onFired: {
-            if (!harness.done || Weather.load.status === "idle")
-                return;
+            if (!harness.done || Weather.load.status === "idle" || harness.steps[harness.step][0] === "hours old" && !Weather.load.error)
+                return; // An old reading asks again by itself, and the reading put in here ends that wait before its answer comes
             const [key, then] = harness.steps[harness.step++];
             harness.say(key);
             then();
