@@ -106,6 +106,7 @@ ShellRoot {
 class FixtureSourcesHarness(ShellHarnessTest):
     SHELL = HARNESS
     SAMPLE = None
+    CONFIG = {'bar': {'weather': {'city': 'Paris'}}}  # With none, only a position starts a fetch
 
     def install_services(self):
         super().install_services()

@@ -153,7 +153,9 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   and the chance of rain once there is one), the next seven days (Today, then the weekday's short name, in the shell's
   language; each its sky, chance of rain, and low and high), then one Details row. A day opens its hours on a page in
   the card, Details the eight tiles (UV, wind, precipitation, humidity, visibility, pressure, sunrise and sunset), each
-  under the back heading. Hours are 24-hour figures. One read of open-meteo brings it all, no key and no writes.**
+  under the back heading. Hours are 24-hour figures. One read of open-meteo brings it all, no key and no writes. After a
+  refresh that failed, "Couldn't refresh · from 14:02" takes the place's line under the figure, and what failed the
+  "Updated" line at the end, so the card keeps its height; Today's weather line has the note as its heading.**
   Why: the card had only now, so the next hours and days took a weather site or the phone; the tiles, read less
   often, went one tap away rather than doubling the card's height. Day names come from the shell's translations, not
   the locale, whose LC_TIME here is Spanish. *checked: tests/test_weather_card_qml.py (now, the hours from this one,

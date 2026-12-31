@@ -149,12 +149,15 @@ Its pills, their groups and the island. The cards they open are in [cards.md](ca
   *checked: tests/test_updates_pill_qml.py, tests/test_bar_regroup_qml.py (the updates come and go without moving the
   status icons), tests/test_live_island_qml.py (the load and the swap)*
 - **The day is the group before the system's in the bar's corner: the date ("Mon 1 Dec", `ForkConfig bar.dateFormat`)
-  and the time, then the weather now (its icon and temperature; the today icon alone until there is a reading, so the
-  day's card stays in reach), as Pixel's At a Glance has them. The day's next item is the island's. Nothing on the right gives way: the
+  and the time, then the weather now (its icon and temperature; the today icon alone with no reading, or once it is three
+  hours old and says the present no more, `Weather.current`, so the day's card stays in reach), as Pixel's At a Glance has them. The day's next item is the island's. Nothing on the right gives way: the
   island leaves room instead.**
   Why: the day read as part of the server while it sat at the end of the homeserver's group, far from the date it
   belongs with; with the next item's title in the pill, a crowded right had to hide it, then the pill, a frame late.
-  *checked: tests/test_bar_regroup_qml.py, tests/test_today_pill_qml.py (the weather)*
+  Why an old reading goes: the pill has no room to say from when it is, and a mark on it would be one more thing to
+  learn; the lock screen's date line drops it the same way, and the cards keep it with its time.
+  *checked: tests/test_bar_regroup_qml.py, tests/test_today_pill_qml.py (the weather), tests/test_weather_states_qml.py
+  (a reading four hours old)*
 - **The bar is horizontal only: at the top, or at the bottom (`bar.bottom`). There is no vertical bar and no Left or
   Right position; a config that still says `bar.vertical` gets the top bar, or the bottom one with `bar.bottom`. The
   island leaves the screen's middle rather than run into the groups after it, and on a bar too short for it, it gives

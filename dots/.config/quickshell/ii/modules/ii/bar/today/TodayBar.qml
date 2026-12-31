@@ -9,8 +9,8 @@ import qs.services
 import QtQuick
 import QtQuick.Layouts
 
-// The day's weather beside the clock: its icon and the temperature now, or the "today" icon alone until there is a
-// reading, so the day's card stays in reach. The card is the day: the weather, then the calendar's events, due tasks and
+// The day's weather beside the clock: its icon and the temperature now, or the "today" icon alone with no
+// reading of this hour or the last few (Weather.current), so the day's card stays in reach. The card is the day: the weather, then the calendar's events, due tasks and
 // a feeder's meals in one popup (the next of them is the bar's island's). Click pins the popup, right click refreshes.
 // An event's or a task's row opens its full popup in the same card; a meal's are in the Home pill's.
 BarPill {
@@ -19,7 +19,7 @@ BarPill {
     reading: root.showsWeather ? weatherText.text : ""
     implicitWidth: rowLayout.pillWidth
     implicitHeight: rowLayout.pillHeight
-    readonly property bool showsWeather: Config.options.bar.weather.enable && !!Weather.data.lastRefresh
+    readonly property bool showsWeather: Config.options.bar.weather.enable && Weather.current
 
     hoverEnabled: !Config.options.bar.tooltips.clickToShow
 

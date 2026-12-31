@@ -72,7 +72,7 @@ What a reading looks like, what red and amber mean, and how loading, empty and f
   cannot say loading and empty at once; rows that stay through a failure lose nothing the shell still knows; and a
   row a load keeps room for moves nothing when it arrives. A loop on the rows would redraw on the shared clock for
   every card that waits, so the placeholders are plain. On it are Updates, GitHub, the calendars, to-dos and
-  Today, Home Assistant, Reading, Watching and Photos and the homeserver's checks, figures and last day; the other services move one at a
+  Today, Home Assistant, Reading, Watching and Photos, the weather and the homeserver's checks, figures and last day; the other services move one at a
   time. What only holds now (who is watching, whether anything at home needs a look, the bar's CO₂) isn't kept: it
   goes when its server does. *checked: tests/test_load_state_qml.py (each rule above on the type, that a view
   cannot write it, the room of N waiting rows against N real ones, each state's words and the heading's time, the

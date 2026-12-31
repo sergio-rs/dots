@@ -19,11 +19,11 @@ Singleton {
 
     readonly property var compassPoints: Translation.tr("N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW").split(" ")
 
-    onUseUSCSChanged: {
-        root.getData();
-    }
+    onUseUSCSChanged: root.askAgain()
     onCityChanged: {
-        root.getData();
+        if (!(root.gpsActive && root.location.valid))
+            root.load.clear(); // Another place's reading
+        root.askAgain();
     }
 
     property var location: ({
@@ -32,22 +32,13 @@ Singleton {
         lon: 0
     })
 
-    property var data: ({
-        uv: 0,
-        humidity: 0,
-        sunrise: 0,
-        sunset: 0,
-        windDir: 0,
-        wCode: 0,
-        city: 0,
-        wind: 0,
-        precip: 0,
-        visib: 0,
-        press: 0,
-        temp: 0,
-        tempFeelsLike: 0,
-        lastRefresh: 0,
-    })
+    // How the forecast stands, with the last reading in it (docs/design/data-states.md)
+    readonly property LoadState load: LoadState {}
+    readonly property var data: root.load.value ?? root.whole({wCode: 0})
+    // Whether that reading still says the weather now, which the pill and the lock screen have no room to date: three
+    // hours, a few refreshes that failed, change it more than its figure shows. The cards keep it, with its time.
+    readonly property bool current: root.load.has && (DateTime.clock.date?.getTime() ?? 0) - root.load.updatedAt < Math.max(3 * 3600000, 2 * root.fetchInterval)
+    onCurrentChanged: if (!root.current && root.load.has) root.getData() // As after a night asleep, before its timer comes round
 
     function degreesToCompass(deg) {
         const index = Math.round((deg % 360) / 22.5) % 16;
@@ -105,8 +96,7 @@ Singleton {
     property var answer: null
     onConditionsChanged: Qt.callLater(root.reword) // The language changed, once all that reads it has
     function reword() {
-        if (root.answer)
-            root.refineData(root.answer, Date.now(), root.data.lastRefresh);
+        root.load.change(root.reading(root.answer, Date.now()));
     }
     property int cutHour: -1
     Connections {
@@ -116,7 +106,7 @@ Singleton {
             if (!root.answer || hour === root.cutHour)
                 return;
             root.cutHour = hour;
-            root.data = Object.assign({}, root.data, root.ahead(root.answer, Date.now()));
+            root.load.change(Object.assign({}, root.data, root.ahead(root.answer, Date.now())));
         }
     }
     function ahead(data, now) {
@@ -124,14 +114,16 @@ Singleton {
         return { hours: cut.hours, days: cut.days, high: cut.days[0]?.high ?? "", low: cut.days[0]?.low ?? "" };
     }
 
-    // `lastRefresh`: when it was fetched, for an answer said again in another language
-    function refineData(data, now, lastRefresh) {
-        let temp = {};
-        const current = data?.current || {};
-        const daily = data?.daily || {};
+    function refineData(data, now) {
         root.answer = data;
         root.cutHour = Math.floor(Date.now() / 3600000); // The clock's hour: it cuts again when this one ends
-        Object.assign(temp, root.ahead(data, now ?? Date.now()));
+        root.load.succeed(root.reading(data, now));
+    }
+    // An answer as the views read it
+    function reading(data, now) {
+        const temp = root.ahead(data, now);
+        const current = data?.current || {};
+        const daily = data?.daily || {};
         // A reading with its unit, or nothing where the answer has no figure for it: `whole` puts a dash there
         const figure = (value, unit, shape) => typeof value === "number" && Number.isFinite(value) ? (shape ? shape(value) : Number.isInteger(value) ? value : Translation.number(value, String(value).split(".")[1].length)) + unit : "";
         temp.condition = root.conditions[current.weather_code ?? 0] ?? "";
@@ -159,8 +151,7 @@ Singleton {
             temp.temp = figure(current.temperature_2m, "°C");
             temp.tempFeelsLike = figure(current.apparent_temperature, "°C");
         }
-        temp.lastRefresh = lastRefresh ?? DateTime.time + " • " + DateTime.date;
-        root.data = root.whole(temp);
+        return root.whole(temp);
     }
     // A reading, whole (Fields): each figure it lacks is a dash, as a forecast's missing temperature is; a place with
     // no name is "Current Location"; the sky's words and the day's high and low are "", and their line shows without
@@ -180,27 +171,54 @@ Singleton {
         return `current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure,visibility,uv_index&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=7&timezone=auto&temperature_unit=${tempUnit}&wind_speed_unit=${windUnit}&precipitation_unit=${precipUnit}`;
     }
 
+    readonly property int unknownPlace: 64 // The script's exit code for a city Open-Meteo doesn't know
+    // For what the setting has just changed: an answer already on its way is to the old one
+    function askAgain() {
+        fetcher.again = fetcher.running;
+        root.getData();
+    }
     function getData() {
-        if (Fixture.active)
+        if (Fixture.active || fetcher.running)
             return;
         if (root.gpsActive && root.location.valid) {
             const url = `https://api.open-meteo.com/v1/forecast?latitude=${root.location.lat}&longitude=${root.location.lon}&${root.forecastQuery()}`;
-            fetcher.command = ["bash", "-c", `curl -s "${url}"`];
-        } else {
+            fetcher.command = ["curl", "-sf", "--max-time", "30", url];
+        } else if (root.city.length > 0) {
             const script = `
-                set -e
-                GEO=$(curl -s --get --data-urlencode "name=$1" "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json")
-                LAT=$(echo "$GEO" | jq -r '.results[0].latitude')
-                LON=$(echo "$GEO" | jq -r '.results[0].longitude')
-                NAME=$(echo "$GEO" | jq -r '.results[0].name')
-                if [ "$LAT" = "null" ] || [ -z "$LAT" ]; then
-                    exit 0
+                set -eo pipefail
+                PLACE=$(curl -sf --max-time 30 --get --data-urlencode "name=$1" "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json" |
+                    jq -er '(.results // [])[0] | if . then "\\(.latitude) \\(.longitude) \\(.name)" else "none" end')
+                if [ "$PLACE" = none ]; then
+                    exit ${root.unknownPlace}
                 fi
-                curl -s "https://api.open-meteo.com/v1/forecast?latitude=$LAT&longitude=$LON&${root.forecastQuery()}" | jq --arg name "$NAME" '. + {resolvedCity: $name}'
+                read -r LAT LON NAME <<< "$PLACE"
+                curl -sf --max-time 30 "https://api.open-meteo.com/v1/forecast?latitude=$LAT&longitude=$LON&${root.forecastQuery()}" | jq --arg name "$NAME" '. + {resolvedCity: $name}'
             `;
             fetcher.command = ["bash", "-c", script, "weather-fetch", root.city];
+        } else if (root.gpsActive) {
+            root.load.begin(); // The position asks for it as it comes (positionWait)
+            return;
+        } else {
+            root.load.fail("not_configured", Translation.tr("Weather needs a place: run %1").arg(root.setUp));
+            return;
         }
+        root.load.begin();
         fetcher.running = true;
+    }
+    readonly property string setUp: "bin/dots config set weather.city <city>"
+    // What a fetch that ended came to. Its text may name the place, so none of it is logged.
+    function finish(exitCode, text) {
+        if (exitCode === root.unknownPlace)
+            return root.load.fail("not_configured", Translation.tr("Open-Meteo doesn't know the city set for the weather: run %1").arg(root.setUp));
+        if (exitCode !== 0)
+            return root.load.fail("unreachable", Translation.tr("Can't reach %1").arg("Open-Meteo"));
+        let answer = null;
+        try {
+            answer = JSON.parse(text);
+        } catch (e) {} // Said below, as an answer with no reading in it is
+        if (typeof answer?.current?.temperature_2m !== "number")
+            return root.load.fail("unreachable", Translation.tr("Open-Meteo's answer couldn't be read"));
+        root.refineData(answer, Date.now());
     }
 
     Component.onCompleted: {
@@ -211,20 +229,22 @@ Singleton {
 
     Process {
         id: fetcher
-        command: ["bash", "-c", ""]
+        property bool again: false
         stdout: StdioCollector {
-            onStreamFinished: {
-                if (text.length === 0)
-                    return;
-                try {
-                    const parsedData = JSON.parse(text);
-                    root.refineData(parsedData);
-                    // console.info(`[ data: ${JSON.stringify(parsedData)}`);
-                } catch (e) {
-                    console.error(`[WeatherService] ${e.message}`);
-                }
-            }
+            id: fetched
         }
+        onExited: exitCode => {
+            if (!fetcher.again)
+                return root.finish(exitCode, fetched.text);
+            fetcher.again = false;
+            Qt.callLater(root.getData); // Once this one no longer runs
+        }
+    }
+    Timer { // A position that never comes is a failure too
+        id: positionWait
+        interval: 60000
+        running: !Fixture.active && !fetcher.running && (root.load.status === "loading" || root.load.retrying)
+        onTriggered: root.load.fail("unreachable", Translation.tr("This computer's position didn't come"))
     }
 
     PositionSource {
@@ -235,14 +255,17 @@ Singleton {
             // update the location if the given location is valid
             // if it fails getting the location, use the last valid location
             if (position.latitudeValid && position.longitudeValid) {
+                const first = !root.location.valid;
                 root.location.lat = position.coordinate.latitude;
                 root.location.lon = position.coordinate.longitude;
                 root.location.valid = true;
                 // console.info(`📍 Location: ${position.coordinate.latitude}, ${position.coordinate.longitude}`);
-                root.getData();
+                if (first) // The timer asks for the next ones, where it is by then
+                    root.askAgain();
                 // if can't get initialized with valid location deactivate the GPS
             } else {
                 root.gpsActive = root.location.valid ? true : false;
+                root.getData();
                 console.error("[WeatherService] Failed to get the GPS location.");
             }
         }
@@ -252,6 +275,7 @@ Singleton {
                 positionSource.stop();
                 root.location.valid = false;
                 root.gpsActive = false;
+                root.getData();
                 Quickshell.execDetached(["notify-send", Translation.tr("Weather Service"), Translation.tr("Cannot find a GPS service. Using the fallback method instead."), "-a", "Shell"]);
                 console.error("[WeatherService] Could not aquire a valid backend plugin.");
             }
@@ -259,10 +283,10 @@ Singleton {
     }
 
     Timer {
-        running: !root.gpsActive
+        running: Config.ready
         repeat: true
         interval: root.fetchInterval
-        triggeredOnStart: !root.gpsActive
+        triggeredOnStart: true
         onTriggered: root.getData()
     }
 }

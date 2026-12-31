@@ -139,11 +139,18 @@ PopupFrame {
 
         PopupSection {
             visible: Config.options.bar.weather.enable
+            PopupStateRows {
+                source: Weather.load
+                count: 1
+                errorIcon: Weather.load.errorKind === "not_configured" ? "location_on" : "cloud_off"
+                errorText: Weather.load.errorKind === "not_configured" ? Weather.load.error : Translation.tr("Weather unavailable") + " · " + Weather.load.error
+                retry: Weather.getData
+            }
             PopupRow {
-                readonly property bool hasReading: !!Weather.data.lastRefresh
-                icon: hasReading ? Icons.getWeatherIcon(Weather.data.wCode) ?? "cloud" : "cloud"
-                label: hasReading ? Weather.data.temp : Translation.tr("Weather unavailable")
-                value: hasReading ? Translation.tr("Feels like %1").arg(Weather.data.tempFeelsLike) : ""
+                visible: Weather.load.has
+                icon: Icons.getWeatherIcon(Weather.data.wCode) ?? "cloud"
+                label: Weather.data.temp
+                value: Translation.tr("Feels like %1").arg(Weather.data.tempFeelsLike)
                 strong: true
                 tappable: true
                 onTapped: root.hoverTarget.openDetail("weather", root)
