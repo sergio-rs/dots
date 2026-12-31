@@ -140,7 +140,7 @@ These need an account or a server of yours:
 | DJ | Your playlists on a drive for rekordbox, and your recorded sets | The Music module |
 | Documents | Your paperwork: what waits in the inbox and what came in lately | Paperless-ngx |
 | Downloads | What's downloading, and when it's ready to watch | Sonarr and Radarr; Decypharr optional |
-| Music | Your own music library, played from the sidebar | Navidrome; Soulbeet to ask for more |
+| Music | Your own music library, played from the sidebar, and the playlists and better copies on their way to it | Navidrome; Soulbeet to ask for more; a requests service of your own to follow playlists |
 | Photos | Your photo library's memories, latest photos and albums | Immich |
 | Read | Your books and manga, where you left off, and what you asked for: waiting for you, on its way or here | Kavita; a requests service of your own to ask for more |
 | Watch | Your films and series, who's watching, and what you asked for: on its way, missing or here | Jellyfin; Seerr to ask for more; Sonarr and Radarr to say where it is |

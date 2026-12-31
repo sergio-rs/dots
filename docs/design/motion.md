@@ -44,7 +44,7 @@ Every duration, curve and transition. A change to motion is also reviewed with t
   and from the left coming back, as a page's does. The last stays whole until the next has drawn its first
   frame, so no frame shows neither (a card passed over on a quick sweep, before it drew, never shows), and a card stays open while the pointer moves along the bar between its widgets, as a menu
   bar's menu does, going once the pointer leaves that bar (`GlobalStates.hoveredBar`). Inside a card or a tab, one list giving way to another in the
-  same place (Music's pages, Music's albums under their chips and order, a calendar's day and its events, Read's and
+  same place (Music's sections, search and Up next, Music's albums under their chips and order, a calendar's day and its events, Read's and
   Watch's search results and shelves, Read's grid under its chips, the right
   sidebar's tools: calendar, to-do and timer) fades through (`FadeThrough`): the last fades out in 100 ms (`Tokens.motion.fadeThroughOut`), then the next fades in over
   180 ms rising 8 px to its place (`fadeThroughIn`, `fadeThroughRise`), 280 ms in all, the offset on it only while that runs; what typing changes (the search's results coming
@@ -53,14 +53,17 @@ Every duration, curve and transition. A change to motion is also reviewed with t
   once, with no fade, as an action from the keyboard doesn't wait on motion (`FadeThrough.change`, which asks `KeyNav.drives`). The chip or day picked answers at once; none of the last list's rows slides away, which says
   dismissed (`StyledListView`'s `remove`, null there). A card's "See all" (every capped list's end, `PopupSeeAll`) opens a page of its own in the card (`PopupPages`), as Android's Settings does, and so does a right-sidebar tile's
   setting, in the sidebar, the Read tab's "See all" collections, in the tab (`SidebarDetailPage`), an item's page in
-  Read or Watch (`SidebarItemPage`), and a left-sidebar
+  Read or Watch (`SidebarItemPage`), what was asked for in Read, Watch and Music (`RequestsFrame`: in Music all but the player
+  goes as one page, the search and the section buttons with the lists), and a left-sidebar
   tab picked with the pointer (a page or tab from the keys or a shortcut is there at once),
   on Material's shared axis X (`SharedAxisPages`): the page shown fades out (`fadeThroughOut`) sliding 30 px left as
   the next comes in from as far right, fading in as it slides (`standard.defaultEffects`), both sliding on
   `Tokens.motion.move`, about 220 ms in all, as the Pixel's Settings drills into a page (230 ms, measured); the next
   fades in from the start, as on `move`'s ease-out a page that waited for the last to go would spend its slide unseen;
   a settings subpage (`ContentPage`) does the same;
-  its back arrow or Escape runs it the other way, and a list in it is a list view whose rows show
+  its back arrow or Escape runs it the other way, a page opened over another (a playlist or Up next over Music's requests)
+  coming from the right as well, and what changes in the page that leaves changes once it has gone. A page whose making would take the slide's first frames is made
+  before the tap, once its tab has slid in (`RequestsFrame.ahead`), and a list in it is a list view whose rows show
   as they're scrolled to, with no fade of their own. Then a new track's title and artist fade in where the last were, its time turning on the
   second while it plays and its slider's fill gliding with it (one clock, `MprisController.position`; with Reduce
   motion the fill steps each second), both from 0 at once on a new track; its play button morphs between the
@@ -80,7 +83,7 @@ Every duration, curve and transition. A change to motion is also reviewed with t
   transform left on at rest took text off the pixel grid. *by eye; a menu's and a card's origin and their turn on the
   way out in tests/test_item_menu_qml.py and tests/test_bar_popup_window_qml.py, a run of tooltips in
   tests/test_tooltip_run_qml.py, the shrink's target in
-  tests/test_press_feedback_qml.py, the fade through's order and its rest, and a cut's swap at once and its fade kept with Reduce motion, in tests/test_fade_through_qml.py, a new title in place at once, the time on the second and from 0 on a new track, and the next cover over the
+  tests/test_press_feedback_qml.py, the way into the requests and back in each tab, turned mid-way and from the keys, in tests/test_requests_motion_qml.py, the fade through's order and its rest, and a cut's swap at once and its fade kept with Reduce motion, in tests/test_fade_through_qml.py, a new title in place at once, the time on the second and from 0 on a new track, and the next cover over the
   last with its colours kept meanwhile, in tests/test_music_player_qml.py, the Read tab's rest after a chip and the
   search in tests/test_sidebar_read_watch_qml.py, a calendar's day and Music's albums swapped whole in
   tests/test_clock_card_qml.py and tests/test_music_albums_qml.py, the same four at once from the keys in

@@ -373,6 +373,9 @@ Singleton {
                 // Soulbeet, where music is asked for and filed into Navidrome's library: a search that finds little
                 // offers to look there ("https://soulbeet.example.com"); empty, it doesn't.
                 property string soulbeetUrl: ""
+                // The music's requests service, which follows playlists and looks for better copies (docs/music-requests.md):
+                // "https://requests.example.com"; empty, nothing of it shows and nothing is asked.
+                property string musicRequestsUrl: ""
             }
         }
     }

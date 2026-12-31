@@ -517,6 +517,7 @@ Item {
             objectName: "requestsPage"
             height: pages.height
             open: root.requestsOpen
+            ahead: root.shown && WatchRequests.on
             onBack: requestsStep.leave(KeyNav.shown)
             onOpened: item => root.openRequest(item.key, item.title, item.kind)
         }

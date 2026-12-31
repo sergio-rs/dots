@@ -123,6 +123,12 @@ Singleton {
         Music.sets = five(i => ({name: t(i), path: `/nonexistent/break-${i}.wav`, recorded: now / 1000 - i * 86400, seconds: 3600,
             tracks: five(j => ({time: j * 400, artist: t(j), title: t(j + 1), bpm: 128, key: "8A", file: ""}))}));
         Fixture.playlists = five(i => ({id: "break-" + i, name: t(i), songs: ["song-0-0", "song-1-1"]}));
+        MusicRequests.answers = Object.assign(FixtureMusicRequests.answer("empty", now), {
+            waiting: five(i => FixtureMusicRequests.link("https://example.com/" + i + (t(i) ?? "").replace(/\s/g, "-"), now)), refused: five(i => FixtureMusicRequests.link("https://example.org/" + i, now, t(i) ?? "")),
+            followed: five(i => FixtureMusicRequests.playlist({name: t(i) ?? "", url: "https://example.com/list/" + i, playlist: "break-" + i, tracks: i, coming: [FixtureMusicRequests.track(t(i) ?? "", t(i + 1) ?? "", now)],
+                missing: [FixtureMusicRequests.lacks("https://example.com/list/" + i, "m", FixtureMusicRequests.track(t(i) ?? "", t(i + 1) ?? "", now))]})),
+            songs: five(i => FixtureMusicRequests.song({key: "song-" + i, artist: t(i) ?? "", title: t(i + 1) ?? "", format: t(i + 2) ?? "", state: ["downloading", "queued", "wrong", "unfiled", "none"][i], percent: 100, can: ["forget", "search"]})),
+            swapped: five(i => Object.assign(FixtureMusicRequests.track(t(i) ?? "", (t(i + 1) ?? "") + i, now), {from: t(i + 2) ?? "", to: t(i + 3) ?? ""}))});
         Music.refresh();
 
         Bitwarden.folders = five(i => ({id: "folder-" + i, name: t(i)}));
@@ -305,6 +311,7 @@ Singleton {
         }))};
         WatchRequests.apply(FixtureRequests.answer("worst", now));
         ReadRequests.answers = FixtureReadRequests.answer("worst", now);
+        MusicRequests.answers = FixtureMusicRequests.answer("worst", now);
         Library.requests = {state: "ok", error: "", items: list(40, i => ({
             id: i + 1,
             title: "Film " + (i + 1),
@@ -467,7 +474,7 @@ Singleton {
         SystemUpdates.aurAvailable = true;
         for (const load of [SystemUpdates.pacman, SystemUpdates.aur, Vikunja.load, GoogleCalendar.load, HomeAssistant.load,
                 Github.account, Github.review, Github.own, Github.minutes,
-                Jellyfin.load, Library.read, Library.shelves, Library.watch, WatchRequests.load, ReadRequests.load, Immich.load,
+                Jellyfin.load, Library.read, Library.shelves, Library.watch, WatchRequests.load, ReadRequests.load, MusicRequests.load, Immich.load,
                 Homeserver.machineLoad, Homeserver.historyLoad, Homeserver.statusLoad]) {
             if (!held)
                 load.clear();
@@ -482,6 +489,7 @@ Singleton {
         Jellyfin.continuing = [];
         WatchRequests.items = [];
         ReadRequests.answers = ReadRequests.blank;
+        MusicRequests.answers = MusicRequests.blank;
         Library.libraries = [];
         Library.series = [];
         Library.continueReading = [];

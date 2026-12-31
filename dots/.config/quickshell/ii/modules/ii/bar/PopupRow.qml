@@ -340,7 +340,7 @@ Item {
                 wrapMode: root.subtitleLines > 1 ? Text.Wrap : Text.NoWrap
                 maximumLineCount: root.subtitleLines > 1 ? root.subtitleLines : Math.pow(2, 31) - 1
                 text: root.subtitleLines > 1 ? root.subtitle
-                    : StringUtils.oneLine(wholeSubtitle.advanceWidth <= subtitleText.width ? root.subtitle : root.subtitleShort)
+                    : StringUtils.oneLine(root.subtitleShort.length === 0 || wholeSubtitle.advanceWidth <= subtitleText.width ? root.subtitle : root.subtitleShort)
                 TextMetrics {
                     id: wholeSubtitle
                     font: subtitleText.font

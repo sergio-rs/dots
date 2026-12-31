@@ -501,7 +501,9 @@ class PlaylistDemoTest(PlaylistHarness):
             ['Peak time', 'New', 'changed today'],
             ['Set 143', 'Changed', 'changed yesterday'],
             ['Warm-up', '', 'changed 3 days ago'],
-            ['Morning focus', '', 'changed 9 days ago']])
+            ['Morning focus', '', 'changed 9 days ago'],
+            ['New here', '', ''],
+            ['In no playlist', '', '']])
         self.assertEqual(self.seen('demo open')[3:9], [
             ['Set 143', 'Changed', 'changed yesterday'],
             ['Set 143 A', '', 'changed 6 days ago'],
