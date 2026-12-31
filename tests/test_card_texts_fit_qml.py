@@ -16,7 +16,6 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.ii.bar
-import qs.modules.ii.bar.today
 import QtQuick
 import Quickshell
 
@@ -26,7 +25,7 @@ ShellRoot {
         implicitWidth: 1600
         implicitHeight: 800
         CapturePopup { id: capture; hoverTarget: null }
-        TodayPopup { id: today; hoverTarget: null }
+        ClockWidgetPopup { id: today; hoverTarget: null }
     }
     function walk(item, found) {
         if (!item.visible)
@@ -42,6 +41,9 @@ ShellRoot {
         while (item && item.labelLines === undefined)
             item = item.parent;
         return item;
+    }
+    function dayIn(item) {
+        return item.objectName === "day" ? item : Array.from(item.children).map(harness.dayIn).find(found => found) ?? null;
     }
     function texts(card) {
         const found = harness.walk(card.contentItem, []);
@@ -60,8 +62,8 @@ ShellRoot {
                 for (const [name, card] of [["capture", capture], ["today", today]])
                     console.log("TEST " + name + ": " + JSON.stringify(harness.texts(card)));
                 harness.height = harness.row(title).height;
-                const entry = today.entries[0];
-                today.markDone(entry, harness.height);
+                const day = harness.dayIn(today.contentItem);
+                day.markDone(day.entries[0], harness.height);
             } else {
                 console.log("TEST ticked: " + JSON.stringify(harness.texts(today)));
                 console.log("TEST heights: " + JSON.stringify([harness.height, harness.row("Done: " + title).height]));

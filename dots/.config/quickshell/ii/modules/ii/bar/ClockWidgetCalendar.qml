@@ -4,11 +4,13 @@ import qs.modules.ii.sidebarRight.calendar
 import QtQuick
 import QtQuick.Layouts
 
-// The clock card's calendar: the month, the day picked and its events, an event's form on a page of the card (`pages`).
+// The clock card's calendar: the month with the day picked, whose plan is under it (ClockWidgetDay), and an event's form on
+// a page of the card (`pages`).
 ColumnLayout {
     id: root
-    property PopupPages pages: null // The card's, for a day with more events than the list fits
+    required property PopupPages pages
     property alias monthShift: month.monthShift
+    property alias picks: month.picks
     property string selectedIso: GoogleCalendar.dateKey(new Date())
     spacing: Appearance.sizes.calendarCellSpacing
 
@@ -61,14 +63,5 @@ ColumnLayout {
         NewEventButton {
             onClicked: root.edit(null)
         }
-    }
-
-    CalendarEventList {
-        Layout.fillWidth: true
-        Layout.topMargin: Appearance.sizes.calendarCellSpacing
-        visible: GoogleCalendar.enabled
-        selectedIso: root.selectedIso
-        pages: root.pages
-        onEditing: item => root.edit(item)
     }
 }

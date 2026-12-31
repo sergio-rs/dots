@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The bar's Today pill in isolated, offscreen Quickshell (tests/shell_harness.py): Today lists the calendar's events and due tasks by time, an overdue task first, with
-a feeder's food from Home Assistant, under one weather line; its pill shows the weather now, and the day's next
-item (the bar's island's) is the first upcoming row. With the To-do lists module off, the day has no tasks.
+"""Today in the clock's card, in isolated, offscreen Quickshell (tests/shell_harness.py): under the month, the overdue
+tasks on a line of their own, then the calendar's events, the tasks due today and a feeder's food from Home Assistant by
+time, with no weather, which is its own pill's; and the day's next item (the bar's island's) is the first upcoming row.
+With the To-do lists module off, the day has no tasks.
 Run with: python3 tests/run.py today_pill
 """
 import datetime
@@ -16,7 +17,8 @@ HARNESS = '''//@ pragma UseQApplication
 import qs
 import qs.services
 import qs.modules.common
-import qs.modules.ii.bar.today
+import qs.modules.ii.bar
+import qs.modules.ii.bar.weather
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -26,7 +28,10 @@ ShellRoot {
     FloatingWindow {
         implicitWidth: 600
         implicitHeight: 40
-        TodayBar { id: todayBar }
+        Row {
+            ClockWidget { id: clock }
+            WeatherBar { id: weatherBar }
+        }
     }
     function texts(item, found) {
         for (const child of item.children) {
@@ -60,19 +65,29 @@ ShellRoot {
         }
     }
     property bool report: false
+    function find(item, name) {
+        for (const child of item.children) {
+            const found = child.objectName === name ? child : harnessRoot.find(child, name);
+            if (found)
+                return found;
+        }
+        return null;
+    }
     Timer {
         interval: 3500
         running: harnessRoot.report
         onTriggered: {
             const day = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
-            console.log("TEST entries: " + JSON.stringify(todayPopup.entries.map(entry => entry.title)));
+            const today = harnessRoot.find(todayPopup.contentItem, "day");
+            console.log("TEST entries: " + JSON.stringify(today.entries.map(entry => entry.title)));
+            console.log("TEST overdue: " + JSON.stringify(today.overdue.map(entry => entry.title)));
             console.log("TEST next: " + JSON.stringify([Agenda.next.title, Agenda.next.label]));
-            console.log("TEST labels: " + JSON.stringify(todayPopup.entries.map(entry => [entry.title, entry.label])));
+            console.log("TEST labels: " + JSON.stringify(today.entries.map(entry => [entry.title, entry.label])));
             // The card's visible parts, its sections however deep its pages hold them, in order
             const shown = [];
             const walk = item => {
                 for (const child of item.children.filter(child => child.visible)) {
-                    if (child.rows !== undefined || child.title !== undefined)
+                    if (child.rows !== undefined && child.label !== undefined || child.title !== undefined)
                         shown.push(child);
                     else
                         walk(child);
@@ -83,23 +98,15 @@ ShellRoot {
             console.log("TEST sections: " + JSON.stringify(shown.filter(item => item.rows !== undefined)
                 .map(item => [item.label, item.rows.filter(row => row.visible && row.label !== undefined).map(row => [row.label, row.value])])));
             console.log("TEST today width: " + JSON.stringify([todayPopup.contentItem.implicitWidth, Appearance.sizes.popupColumnWidth]));
-            console.log("TEST todayTexts: " + JSON.stringify(harnessRoot.texts(todayBar, [])));
-            const find = (item, name) => {
-                for (const child of item.children) {
-                    const found = child.objectName === name ? child : find(child, name);
-                    if (found)
-                        return found;
-                }
-                return null;
-            };
-            const tasksDetail = todayBar.details[1].made();
-            find(todayPopup.contentItem, "allTasks").tapped();
+            console.log("TEST todayTexts: " + JSON.stringify(harnessRoot.texts(weatherBar, [])));
+            const tasksDetail = clock.details[0].made();
+            harnessRoot.find(todayPopup.contentItem, "allTasks").tapped();
             console.log("TEST all tasks: " + JSON.stringify([tasksDetail.pinned, tasksDetail.takeoverPopup === todayPopup]));
             console.log("TEST load ok: true");
             Qt.quit();
         }
     }
-    TodayPopup { id: todayPopup; hoverTarget: todayBar }
+    ClockWidgetPopup { id: todayPopup; hoverTarget: clock }
 }
 '''
 
@@ -140,26 +147,26 @@ Singleton {
 
 class TodayPillTest(TodayPillHarness):
     def test_today_lists_the_day_by_time(self):
-        # The overdue task, the day's food (a whole-day item: Home Assistant has no meal times), then by time.
-        self.assertEqual(json.loads(self.values['entries']), ['Late', 'Fed', 'Call', 'Invoice'])
+        # The day's food (a whole-day item: Home Assistant has no meal times), then by time; the overdue task is apart.
+        self.assertEqual(json.loads(self.values['entries']), ['Fed', 'Call', 'Invoice'])
+        self.assertEqual(json.loads(self.values['overdue']), ['Late'])
         labels = dict(json.loads(self.values['labels']))
-        self.assertEqual(labels['Late'], 'Overdue')
         self.assertEqual(labels['Fed'], '28 / 56 g')
 
-    def test_the_popup_is_the_weather_line_then_one_timeline(self):
-        # No header: the weather line comes first.
+    def test_under_the_month_are_the_overdue_line_then_one_timeline(self):
+        # No header, and none of the weather, which is its own pill's.
         self.assertEqual(json.loads(self.values['header']), [])
-        weather, timeline = json.loads(self.values['sections'])
-        self.assertEqual(weather, ['', [['21°C', 'Feels like 19°C']]])
-        self.assertEqual(timeline[0], 'Schedule')
+        overdue, timeline = json.loads(self.values['sections'])
+        self.assertEqual(overdue, ['', [['1 overdue', '']]])  # One line, folded: the day's rows are the day's
+        self.assertEqual(timeline[0], 'Today')
         # The day, then the way to every task (the task board, in the card's place)
-        self.assertEqual([label for label, _ in timeline[1]], ['Late', 'Fed', 'Call', 'Invoice', 'See all tasks'])
+        self.assertEqual([label for label, _ in timeline[1]], ['Fed', 'Call', 'Invoice', 'See all tasks'])
 
     def test_see_all_tasks_opens_the_task_board_in_the_cards_place(self):
         self.assertEqual(json.loads(self.values['all tasks']), [True, True])
 
     def test_the_popup_is_a_card_column_wide(self):
-        # However short the day's titles, the card keeps the clock popup's column width rather than eliding them.
+        # However short the day's titles, the card keeps its column width rather than eliding them.
         width, column = json.loads(self.values['today width'])
         self.assertGreaterEqual(width, column)
 
@@ -174,10 +181,10 @@ class TodayPillTest(TodayPillHarness):
 
 class TodayPillTodoOffTest(TodayPillHarness):
     """The To-do lists module off: the day has no tasks, and no way to the board."""
-    CONFIG = {**TodayPillHarness.CONFIG, 'todo': {'vikunja': {'enable': False}}}
+    CONFIG = {'bar': {**TodayPillHarness.CONFIG['bar'], 'googleCalendar': {'enable': True}}, 'todo': {'vikunja': {'enable': False}}}
 
     def test_the_day_has_no_tasks_and_no_way_to_them(self):
-        _, timeline = json.loads(self.values['sections'])
+        [timeline] = json.loads(self.values['sections'])  # And nothing overdue
         self.assertEqual([label for label, _ in timeline[1]], ['Fed', 'Call'])
 
 

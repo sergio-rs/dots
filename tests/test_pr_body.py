@@ -26,7 +26,7 @@ class PrBodyTest(unittest.TestCase):
         self.assertEqual(missing('## Nothing to check live\nOnly a comment changed in the file.', [QML, TEST]), [])
         self.assertEqual(missing(LIVE, ['dots/.config/hypr/custom/rules.lua']), [])
         self.assertEqual(missing('**Check live**\n\nOpen the sidebar and close it.\n', [QML, TEST]), [])
-        self.assertEqual(missing('To check live, ten seconds: click the Today pill.', [QML, TEST]), [])
+        self.assertEqual(missing('To check live, ten seconds: click the weather pill.', [QML, TEST]), [])
         for body in ('', 'It works.', '## To check live\n\nAll.\n', '## To check live\n## Tests\n- [ ] ran them all\n',
                      '## Tests\n- [x] alive and live, all of them\n', 'Nothing to check live', 'Nothing to check live: n/a'):
             with self.subTest(body=body):

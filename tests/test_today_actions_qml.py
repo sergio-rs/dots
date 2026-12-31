@@ -18,7 +18,7 @@ HARNESS = '''//@ pragma UseQApplication
 import qs
 import qs.services
 import qs.modules.common
-import qs.modules.ii.bar.today
+import qs.modules.ii.bar
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -28,12 +28,14 @@ ShellRoot {
     FloatingWindow {
         implicitWidth: 600
         implicitHeight: 700
-        TodayPopup {
+        ClockWidgetPopup {
             id: popup
             hoverTarget: null
         }
     }
     property var opened: []
+    readonly property var day: harnessRoot.find(popup.contentItem, "day")
+    readonly property var due: harnessRoot.day.overdue.concat(harnessRoot.day.entries) // The board's tasks are overdue ones
     function say(key, value) {
         console.log("TEST " + key + ": " + JSON.stringify(value));
     }
@@ -61,7 +63,7 @@ ShellRoot {
     }
     // The card's rows, each its label, place and height
     function places() {
-        return harnessRoot.rows().map(row => [row.label, Math.round(row.mapToItem(popup.contentItem, 0, 0).y), row.height]);
+        return harnessRoot.rows().filter(row => row.objectName !== "overdue").map(row => [row.label, Math.round(row.mapToItem(popup.contentItem, 0, 0).y), row.height]);
     }
     function tick(label) {
         harnessRoot.find(harnessRoot.rows().find(row => row.label === label), "tick").clicked();
@@ -71,9 +73,10 @@ ShellRoot {
     }
     property int step: 0
     readonly property var steps: [
-        [() => Vikunja.load.has && Vikunja.list.length > 0 && !Vikunja.refreshing, () => {
-            const entry = popup.entries.find(entry => entry.taskId === 1);
-            harnessRoot.say("before", popup.entries.map(entry => [entry.title, entry.taskId ?? null]));
+        [() => Vikunja.load.has && Vikunja.list.length > 0 && !Vikunja.refreshing, () => harnessRoot.find(popup.contentItem, "overdue").tapped()],
+        [() => harnessRoot.rows().some(row => row.label === "Pay the rent"), () => {
+            const entry = harnessRoot.due.find(entry => entry.taskId === 1);
+            harnessRoot.say("before", harnessRoot.due.map(entry => [entry.title, entry.taskId ?? null]));
             const row = harnessRoot.rows().find(row => row.label === "Pay the rent");
             const tick = harnessRoot.find(row, "tick");
             const rowRight = row.mapToItem(popup.contentItem, row.width, 0).x;
@@ -83,23 +86,23 @@ ShellRoot {
             harnessRoot.say("places", harnessRoot.places());
             tick.clicked();
             harnessRoot.undoOf("Pay the rent").clicked(); // The rest of a double click: the Undo is where the tick was
-            harnessRoot.say("after tick", popup.entries.map(entry => entry.title));
+            harnessRoot.say("after tick", harnessRoot.due.map(entry => entry.title));
         }],
         [() => true, () => {
             harnessRoot.say("places after tick", harnessRoot.places());
             harnessRoot.tick("Feed the cat");
         }],
-        [() => !Vikunja.refreshing && Vikunja.writesInFlight === 0 && Date.now() - popup.pressed.at > Qt.styleHints.mouseDoubleClickInterval, () => {
+        [() => !Vikunja.refreshing && Vikunja.writesInFlight === 0 && Date.now() - harnessRoot.day.pressed.at > Qt.styleHints.mouseDoubleClickInterval, () => {
             harnessRoot.say("places after both", harnessRoot.places());
             const undo = harnessRoot.undoOf("Pay the rent");
             harnessRoot.say("undo size", [undo.implicitHeight, (undo.implicitWidth - undo.contentItem.implicitWidth) / 2]);
             undo.clicked();
             undo.clicked(); // The rest of a double click
         }],
-        [() => popup.entries.some(entry => entry.taskId === 1), () => harnessRoot.say("ticked after undo", popup.ticked.map(task => task.row.title))],
+        [() => harnessRoot.due.some(entry => entry.taskId === 1), () => harnessRoot.say("ticked after undo", harnessRoot.day.ticked.map(task => task.row.title))],
         [() => true, () => harnessRoot.say("places after undo", harnessRoot.places())],
-        [() => !Vikunja.refreshing && Vikunja.writesInFlight === 0 && Vikunja.list.find(task => task.id === 1)?.done === false && popup.entries.some(entry => entry.taskId === 1), () => {
-            harnessRoot.say("event", popup.entries.filter(entry => entry.taskId === undefined).map(entry => [entry.title, entry.url]));
+        [() => !Vikunja.refreshing && Vikunja.writesInFlight === 0 && Vikunja.list.find(task => task.id === 1)?.done === false && harnessRoot.due.some(entry => entry.taskId === 1), () => {
+            harnessRoot.say("event", harnessRoot.due.filter(entry => entry.taskId === undefined).map(entry => [entry.title, entry.url]));
             console.log("TEST load ok: true");
             Qt.quit();
         }],

@@ -27,6 +27,11 @@ def now():
     return datetime.datetime.now(ZoneInfo(ZONE))
 
 
+def the_day():
+    """The events' day: tomorrow, as today's leave the clock's card once they end."""
+    return now() + datetime.timedelta(days=1)
+
+
 HARNESS = '''//@ pragma UseQApplication
 //@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
 import qs.services
@@ -49,6 +54,7 @@ ShellRoot {
     }
     property Item place: card.contentItem // Where the steps look: the card, then the sidebar
     property string day
+    readonly property date tomorrow: new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + 1) // Today's events leave the card as they end
     property bool told: true // The stand-in server has done what it was last told
 
     function find(name, item) {
@@ -72,14 +78,25 @@ ShellRoot {
         request.send();
     }
     function titles() {
-        return GoogleCalendar.eventsForDate(new Date()).map(event => event.title);
+        return GoogleCalendar.eventsForDate(harness.tomorrow).map(event => event.title);
     }
     function row(title) {
+        const day = harness.find("day"); // The card's, whose rows are a section's
+        if (day)
+            return harness.rowIn(day, title);
         const list = harness.find("dayEvents");
         list.forceLayout();
         for (let i = 0; i < list.count; i++) {
             if (list.itemAtIndex(i)?.label === title)
                 return list.itemAtIndex(i);
+        }
+        return null;
+    }
+    function rowIn(item, title) {
+        for (const child of item.children) {
+            const found = !child.visible ? null : child.modelData !== undefined && child.label === title ? child : harness.rowIn(child, title);
+            if (found)
+                return found;
         }
         return null;
     }
@@ -108,7 +125,7 @@ ShellRoot {
     }
     readonly property bool formOpen: harness.find("eventFields") !== null
     function closed() {
-        return EventDraft.host === null && harness.find("eventFields") === null && harness.find("dayEvents") !== null;
+        return EventDraft.host === null && harness.find("eventFields") === null && (harness.find("day") ?? harness.find("dayEvents")) !== null;
     }
     // One place's steps: [when it can go, what it does]
     function editSteps(name) {
@@ -134,7 +151,11 @@ ShellRoot {
             [() => has("Dinner"), () => { harness.say(name + " added", true); harness.open("Dinner"); }]
         ];
     }
+    function calendarIn(item) {
+        return item.selectedIso !== undefined && item.edit !== undefined ? item : Array.from(item.children).map(harness.calendarIn).find(found => found) ?? null;
+    }
     readonly property var steps: [
+        [() => true, () => [card.contentItem, sidebar].forEach(place => harness.calendarIn(place).selectedIso = GoogleCalendar.dateKey(harness.tomorrow))],
         STEPS
         [() => harness.told, () => { console.log("TEST load ok: true"); Qt.quit(); }]
     ]
@@ -256,7 +277,7 @@ MOVED = '''
         [() => harness.find("delete"), () => { harness.click("delete"); harness.tell("series at 14"); }],
         [() => harness.told && Date.now() - EventDraft.deletion.at > 2 * Qt.styleHints.mouseDoubleClickInterval, () => harness.click("deleteAll")],
         [() => EventDraft.deletion === null, () => harness.tell("stored/series moved")],
-        [() => harness.told && GoogleCalendar.eventsForDate(new Date()).some(event => event.item.start.dateTime?.includes("T14:00")), () => harness.open("Class")],
+        [() => harness.told && GoogleCalendar.eventsForDate(harness.tomorrow).some(event => event.item.start.dateTime?.includes("T14:00")), () => harness.open("Class")],
         [() => harness.find("edit"), () => harness.click("edit")],
         [() => harness.find("eventFields"), () => { harness.say("draft of a moved time", harness.find("title").text); harness.click("saveEvent"); }],
         [() => EventDraft.notice.length > 0, () => { harness.say("over the moved time", harness.typed().slice(0, 3)); harness.click("cancelEvent"); }],
@@ -329,7 +350,7 @@ class EventForm(ShellHarnessTest):
                         ignore=shutil.ignore_patterns('IdleInhibit.qml', 'KeyringStorage.qml', 'Translation.qml'))
 
     def event(self, uid, title, hour, day=0, more=''):
-        at = (now() + datetime.timedelta(days=day)).strftime('%Y%m%d')
+        at = (the_day() + datetime.timedelta(days=day)).strftime('%Y%m%d')
         return (f'BEGIN:VEVENT\nUID:{uid}\nDTSTART;TZID=Europe/Madrid:{at}T{hour:02}0000\nDTEND;TZID=Europe/Madrid:{at}T{hour + 1:02}0000\n'
                 f'SUMMARY:{title}\nLOCATION:Room 1\n{more}X-UNKNOWN:kept\nEND:VEVENT\n')
 
@@ -367,7 +388,7 @@ class EventForm(ShellHarnessTest):
         elif what.startswith('series'):
             hour = 14 if what.endswith('14') else 12
             self.fake.keep('/me/personal/class.ics', MADRID + self.event('class', 'Class', hour, -7, 'RRULE:FREQ=WEEKLY\n'))
-            stamp = now().strftime('%Y%m%d') + f'T{hour}0000'
+            stamp = the_day().strftime('%Y%m%d') + f'T{hour}0000'
             self.fake.expanded['/me/personal/class.ics'] = 'BEGIN:VCALENDAR\n' + MADRID + self.event(
                 'class', 'Class', hour, 0, f'RECURRENCE-ID;TZID=Europe/Madrid:{stamp}\n') + 'END:VCALENDAR\n'
 

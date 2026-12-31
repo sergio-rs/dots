@@ -34,7 +34,7 @@ Singleton {
         tonal: root.layered(Tokens.color.secondaryContainer, Tokens.color.onSecondaryContainer, Font.Normal),
         outlined: root.clear(Tokens.color.onSurfaceVariant, Tokens.color.outlineVariant, Font.Normal),
         text: root.clear(Tokens.color.primary, "transparent", Font.DemiBold),
-        // M3's standard icon button; with a label, a clear button that isn't the accent (Today's Undo).
+        // M3's standard icon button; with a label, a clear button that isn't the accent (a ticked task's Undo).
         icon: root.clear(Tokens.color.onSurfaceVariant, "transparent", Font.Normal),
         // Not M3's but shadcn's: for an action that can't be undone, and only where it is failing-now serious, as
         // red is (DESIGN.md: Delete has no red fill).

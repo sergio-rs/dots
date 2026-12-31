@@ -66,7 +66,7 @@ Its pills, their groups and the island. The cards they open are in [cards.md](ca
   toggles in the right sidebar, not a pill: the Actions pill shows only while `bar.utilButtons` turns one of them on,
   which the
   default config doesn't. The home's lights and the pets' feeder live in the Home pill's card only, never in
-  Actions or Today.**
+  Actions or the day's.**
   Why: the left reads as "my server" and the right as "this PC", as end-4's bar had it; the middle goes to what is live, which a
   glance looks for there, and the workspaces take the bar's start.
   The status icons take the corner because the Pixel's do: they sit in the corner its quick settings pull down from,
@@ -103,14 +103,14 @@ Its pills, their groups and the island. The cards they open are in [cards.md](ca
   place, the note until it's fetched; its title, its artist unless the title holds it, and a thin progress line on
   the shell's one playback clock), each of Home Assistant's attention items that applies (its name and what it reads,
   in amber: "Office CO₂ high 1777 ppm", the figure an alert's entry names as its `reading`, never a plain "On"), and
-  the day's next item from Today (its title and time), and last, always unless turned off (Settings → Bar → Island,
+  the day's next item (its title and time), and last, always unless turned off (Settings → Bar → Island,
   `ForkConfig bar.island.resources`), the memory and CPU in use ("Memory 54%",
   "CPU 12%", in amber past either's warning or the swap's (`ResourceUsage.memoryHigh`, `cpuHigh` and `swapHigh`, which the card's dots and the Actions pill's rings read too), the one past it second, where a page's amber is, a new reading changing the figures in place rather than fading the page
   in again, each digit taking the widest's room (`CounterText`) so the centred island doesn't move with them), with a dot per page (`pagerDotSize`), set a step apart from
   the page, while there is more than one, amber for a page that warns, so one behind the song is seen without the island
   turning to it. Turned off, the memory and CPU are still a page while past a warning, as nothing else on the bar tells
   it. A click steps to the next page, a hover
-  opens that page's own card (the music's, Home's, Today's, CPU and memory's) and a right click pins it; a lone page's
+  opens that page's own card (the music's, Home's, the day's, CPU and memory's) and a right click pins it; a lone page's
   click pins its card. The page shown is kept by what it is, so a list that changes under it doesn't move it,
   until something new comes live (or that page goes): then the first page shows again, so a click away never hides
   what comes later. Its texts elide to the

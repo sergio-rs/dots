@@ -8,13 +8,14 @@ import QtQuick.Layouts
 
 // A month to pick a day in, Material 3's date picker: the month's name (back to this one) and the arrows either side of
 // it, the days of the week from the system's first, and six weeks of days, each with a dot while it has events. The clock
-// card's, the right sidebar's calendar's and an event's form's. Without a calendar to read, today alone is marked.
+// card's, the right sidebar's calendar's and an event's form's. With nothing to show of a day (`picks`), today alone is marked.
 // Its days are one stop for Tab, on the day picked: the arrows move by a day and a week, Home and End to the week's ends,
 // Page Up and Page Down by a month, each on into the next month, and Enter picks.
 ColumnLayout {
     id: root
     property int monthShift: 0 // From this month
     property string selectedIso: ""
+    property bool picks: GoogleCalendar.enabled // Whether a day picked shows something of its own
     readonly property var viewingDate: CalendarLayout.getDateInXMonthsTime(root.monthShift)
     readonly property var weeks: CalendarLayout.getCalendarLayout(root.viewingDate, root.monthShift === 0, DateTime.firstDayOfWeek)
     default property alias actions: actionsRow.data // Before the arrows
@@ -137,7 +138,7 @@ ColumnLayout {
                     day: cell.day
                     date: Translation.date(new Date(cell.iso + "T00:00:00"), "dddd, d MMMM yyyy")
                     isToday: cell.today
-                    selected: GoogleCalendar.enabled ? cell.iso === root.selectedIso : isToday == 1
+                    selected: root.picks ? cell.iso === root.selectedIso : isToday == 1
                     hasEvent: GoogleCalendar.enabled && GoogleCalendar.hasEventsForIso(cell.iso)
                     releaseAction: () => root.picked(cell.iso)
                     focusPolicy: cell.iso === root.stopIso ? Qt.StrongFocus : Qt.ClickFocus

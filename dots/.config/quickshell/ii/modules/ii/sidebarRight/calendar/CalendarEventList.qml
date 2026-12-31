@@ -7,15 +7,10 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 
-// Renders the events of a single selected day below a month grid. Shared by the bar's
-// calendar popup and the right sidebar's calendar so both stay in sync with GoogleCalendar.qml.
-//
-// The list area below has a fixed height and scrolls (the sidebar's), or ends in "See all N" past the rows that fit
-// (the clock card's, which gives its `pages`: that opens the day on a page of the card), instead of growing/shrinking with the
-// event count: switching between days with different numbers of events never has to resize
-// the popup itself (an actual compositor window, expensive to animate) - only this list's own
-// content changes: another day's name and events take the last one's place whole (FadeThrough). An event opens in place
-// under its row, one at a time, as in the Today card (EventDetails); the list scrolls to it.
+// The events of the day picked, under the month in the right sidebar's calendar (the clock card's day has its tasks and
+// meals too: ClockWidgetDay). The list has a fixed height and scrolls, so another day never moves what is under it: its
+// name and events take the last one's place whole (FadeThrough). An event opens in place under its row, one at a time, as
+// in the clock card (EventDetails); the list scrolls to it.
 ColumnLayout {
     id: root
     property string selectedIso: ""
@@ -36,22 +31,10 @@ ColumnLayout {
     onOpenKeyChanged: EventDraft.cancelDelete() // The question goes with the event it's about
     signal editing(var item) // An event's form is asked for
     Connections {
-        target: root.pages?.frame ?? null
-        function onActiveChanged() {
-            root.openKey = "";
-        }
-    }
-    Connections {
         target: GlobalStates
         function onSidebarRightOpenChanged() {
             root.openKey = "";
         }
-    }
-    function leave() {
-        if (root.pages)
-            root.pages.frame.forceClose();
-        else
-            GlobalStates.sidebarRightOpen = false;
     }
 
     component EventRow: PopupRow {
@@ -66,7 +49,7 @@ ColumnLayout {
         value: root.when(eventRow.event)
         tappable: true
         chevron: eventRow.open ? "expand_less" : "expand_more"
-        property bool unfolds: false // Only what a tap opens and folds eases, as in the Today card
+        property bool unfolds: false // Only what a tap opens and folds eases, as in the clock card
         onTapped: {
             eventRow.unfolds = true;
             root.openKey = eventRow.open ? "" : GoogleCalendar.keyOf(eventRow.event);
@@ -85,7 +68,7 @@ ColumnLayout {
             event: Object.assign({}, eventRow.event, { span: GoogleCalendar.spanOn(eventRow.event, day), url: GoogleCalendar.pageOf(eventRow.event, day) })
             editable: GoogleCalendar.editable(eventRow.event)
             onEditing: root.editing(eventRow.event.item)
-            onLeaving: root.leave()
+            onLeaving: GlobalStates.sidebarRightOpen = false
         }
     }
 
@@ -99,30 +82,6 @@ ColumnLayout {
     readonly property real leastHeight: dayRow.implicitHeight + root.spacing + root.leastRows
     readonly property real listHeight: Math.min(root.rowsHeight, Math.max(root.leastRows, root.room - dayRow.implicitHeight - root.spacing))
 
-    property PopupPages pages: null
-    // How many of the day's rows fit whole in a height, from what a row's one or two lines take
-    function fitting(height) {
-        let end = 0;
-        const over = root.events.findIndex(event => {
-            end += (event.location ?? "").length > 0 ? placeRow.implicitHeight : titleRow.implicitHeight;
-            return end > height;
-        });
-        return over < 0 ? root.events.length : over;
-    }
-    readonly property bool capped: root.pages !== null && root.fitting(root.listHeight) < root.events.length
-    // As PopupSeeAll's source: the day on its page
-    readonly property alias seeAll: moreEvents
-    readonly property string pageTitle: day.text
-    readonly property string pageNote: String(root.events.length)
-    readonly property var pageRows: root.events
-    readonly property string pageKey: "id"
-    readonly property Component pageRow: EventRow {
-        width: ListView.view.width
-        segmented: true
-        sidePadding: Appearance.sizes.groupRowSidePadding
-        first: index === 0
-        last: index === ListView.view.count - 1
-    }
     function when(event) {
         if (event.allDay)
             return Translation.tr("All day");
@@ -137,13 +96,6 @@ ColumnLayout {
         id: titleRow
         visible: false
         label: "0"
-        tappable: true
-    }
-    PopupRow { // And one's with its place
-        id: placeRow
-        visible: false
-        label: "0"
-        subtitle: "0"
         tappable: true
     }
 
@@ -199,34 +151,19 @@ ColumnLayout {
             }
         }
 
-        PopupSection {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            visible: root.capped
-            segmented: false
-            PopupSeeAll {
-                id: moreEvents
-                pages: root.pages
-                source: root
-                count: root.events.length
-            }
-        }
-
         StyledListView {
             id: list
             objectName: "dayEvents"
             anchors.fill: parent
             anchors.leftMargin: -Appearance.sizes.popupRowInset // A row's text on the day's edge, its plate past it
             anchors.rightMargin: -Appearance.sizes.popupRowInset
-            anchors.bottomMargin: root.capped ? moreEvents.implicitHeight : 0 // Off See all, whose clicks it would take
             visible: root.events.length > 0 // Empty, it would take the clicks on Try again
             clip: true
             spacing: 0
             add.enabled: !dayChange.running // They come with their day
             remove: null // Another day's events aren't dismissed
             model: ScriptModel { // A refresh leaves the rows it already shows, rather than popping them all in again
-                values: root.capped ? root.events.slice(0, root.fitting(root.listHeight - moreEvents.implicitHeight)) : root.events
+                values: root.events
                 objectProp: "id"
             }
             delegate: EventRow {

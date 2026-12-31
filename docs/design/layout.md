@@ -59,12 +59,12 @@ Edges, type sizes, headings, gaps and the size of a kind of item. The rules ever
   as far as the card's edge is above it, not a block's 24. A
   small single-purpose popup (one slider or toggle) has none. Controls share one height (`dialogButtonHeight`: the
   search, the header's button, the sidebar's tabs) and chips another (`rowButtonSize`), the controls round and the chips at M3's 8 px corner. A cover's caption
-  is left-aligned on the edge: its title on one line, then its meta. Today is the one card of several parts without
-  a header: its weather line comes first.**
+  is left-aligned on the edge: its title on one line, then its meta. The day's is the one card of several parts without
+  a header: the month comes first, and the bar over it says the date.**
   Why: the popover's header and the sidebar's tab bar were two different controls at 36 and 56, the search 56 and
-  the chips 30; one height per kind is what makes them read as one shell. Today reads better without end-4's header. A header kept at a button's 36 px once its "Open in sidebar" button had gone left a title
+  the chips 30; one height per kind is what makes them read as one shell. The day's header repeated the date the bar shows, and its height is the day's rows'. A header kept at a button's 36 px once its "Open in sidebar" button had gone left a title
   about 31 px above the search, beside headings 12 above their rows.
-  *checked: tests/test_today_pill_qml.py (Today has none); the rest by eye*
+  *checked: tests/test_today_pill_qml.py (the day's card has none); the rest by eye*
 - **One size per kind of item, wherever it shows: the bar's popups are the reference, and the left sidebar draws the
   same item with the same component at the same size. A cover is a shelf cell (`shelfCellWidth`, a quarter of the
   media card's column) in the card, the sidebar's shelves and its Read grid; the sidebar takes as many as its width
