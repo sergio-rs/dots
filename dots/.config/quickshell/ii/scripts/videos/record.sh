@@ -43,8 +43,8 @@ getactivemonitor() {
     hyprctl monitors -j | jq -r '.[] | select(.focused == true) | .name'
 }
 
-if ! mkdir -p "$RECORDING_DIR" || ! cd "$RECORDING_DIR" || [[ ! -w . ]]; then
-    notify-send "Recording not saved" "Can't write in $RECORDING_DIR" -a 'Recorder'
+if ! mkdir -p -- "$RECORDING_DIR" || ! cd -- "$RECORDING_DIR" || [[ ! -w . ]]; then
+    notify-send -a 'Recorder' -- "Recording not saved" "Can't write in $RECORDING_DIR"
     exit 1
 fi
 
@@ -58,7 +58,7 @@ for ((i=0;i<${#ARGS[@]};i++)); do
         if (( i+1 < ${#ARGS[@]} )); then
             MANUAL_REGION="${ARGS[i+1]}"
         else
-            notify-send "Recording cancelled" "No region specified for --region" -a 'Recorder' & disown
+            notify-send -a 'Recorder' -- "Recording cancelled" "No region specified for --region" & disown
             exit 1
         fi
     elif [[ "${ARGS[i]}" == "--sound" ]]; then
@@ -119,7 +119,7 @@ notification_server() {
 say_saved() {
     local file="$PWD/$1" about="$1${2:+ · $2}" server answer code
     server="$(notification_server)"
-    mapfile -t answer < <(timeout 1h notify-send "Recording saved" "$about" -a 'Recorder' -p -A "open=Open" -A "folder=Show in folder")
+    mapfile -t answer < <(timeout 1h notify-send -a 'Recorder' -p -A "open=Open" -A "folder=Show in folder" -- "Recording saved" "$about")
     wait $!
     code=$?
     case "${answer[1]:-}" in
@@ -129,8 +129,8 @@ say_saved() {
                 --method org.freedesktop.FileManager1.ShowItems \
                 "['file://$(jq -rn --arg path "$file" '$path | @uri | gsub("%2F"; "/")')']" "" > /dev/null || xdg-open "$PWD" ;;
         *)
-            if [[ $code == 124 && -n "$server" && "$(notification_server)" == "$server" ]]; then
-                notify-send "Recording saved" "$about" -a 'Recorder' -r "${answer[0]}"
+            if [[ $code == 124 && -n "${answer[0]:-}" && -n "$server" && "$(notification_server)" == "$server" ]]; then
+                notify-send -a 'Recorder' -r "${answer[0]}" -- "Recording saved" "$about"
             fi ;;
     esac
 }
@@ -140,14 +140,14 @@ say_not_saved() {
     local free why
     free="$(df --output=avail . 2>/dev/null | tail -n 1)" # In KB; nothing where the folder itself is gone
     if [[ "$2" == 127 ]]; then
-        notify-send "Recording not saved" "wf-recorder isn't installed" -a 'Recorder'
+        notify-send -a 'Recorder' -- "Recording not saved" "wf-recorder isn't installed"
     elif [[ "$3" == *"No space left"* || "${free:-1024}" -lt 1024 ]]; then
-        notify-send "Recording not saved" "The disk is full" -a 'Recorder'
+        notify-send -a 'Recorder' -- "Recording not saved" "The disk is full"
     elif [[ -s "$1" ]]; then
-        notify-send "Recording not saved" "It was cut off, and $1 can't be played" -a 'Recorder'
+        notify-send -a 'Recorder' -- "Recording not saved" "It was cut off, and $1 can't be played"
     else
         why="$(grep -iE 'fail|error|cannot|denied' <<< "$3" | tail -n 1)" # In its own words, or nothing
-        notify-send "Recording not saved" "$why" -a 'Recorder'
+        notify-send -a 'Recorder' -- "Recording not saved" "$why"
     fi
 }
 
@@ -159,13 +159,18 @@ elif [[ -n "$MANUAL_REGION" ]]; then
 elif region="$(slurp 2>&1)"; then
     WHAT=(--geometry "$region")
 else
-    notify-send "Recording cancelled" "Selection was cancelled" -a 'Recorder' & disown
+    notify-send -a 'Recorder' -- "Recording cancelled" "Selection was cancelled" & disown
     exit 1
 fi
 [[ $SOUND_FLAG -eq 1 ]] && WHAT+=(--audio="$(getaudiooutput)")
 
-NAME="recording_$(getdate).mp4"
-notify-send "Starting recording" "$NAME" -a 'Recorder' & disown
+DATE="$(getdate)"
+NAME="recording_$DATE.mp4"
+for ((n = 2; ; n++)); do # A second one in the same second
+    [[ -e "$NAME" ]] || break
+    NAME="recording_${DATE}_$n.mp4"
+done
+notify-send -a 'Recorder' -- "Starting recording" "$NAME" & disown
 SAID="$(wf-recorder "${CODEC_ARGS[@]}" "${WHAT[@]}" --pixel-format "$PIXEL_FORMAT" -f "./$NAME" -t 2>&1 | tail -n 20; exit "${PIPESTATUS[0]}")"
 CODE=$?
 if LENGTH="$(length "$NAME")"; then

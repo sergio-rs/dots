@@ -22,6 +22,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'dots/.config/quickshell/ii/scrip
 STAND_INS = {
     'wf-recorder': '''while [ $# -gt 1 ]; do [ "$1" = -f ] && file=$2; shift; done
 case "$RECORDER" in
+    dashed) echo "-c: failed to open" >&2; exit 1 ;;
     refused) echo "Failed to create dmabuf" >&2; echo "[libx264] all done" >&2; exit 1 ;;
     full) echo "av_interleaved_write_frame(): No space left on device" >&2; : > "$file"; exit 1 ;;
     missing) exit 127 ;;
@@ -37,14 +38,30 @@ while :; do sleep 0.05; done''',
     'slurp': 'echo "10,10 200x100"',
     'hyprctl': '''echo '[{"name": "S", "focused": true}]' ''',
     'pactl': 'exit 1',
-    'df': 'echo Avail; echo 9999999',
+    'df': 'echo Avail; echo "${FREE:-9999999}"',
     'busctl': 'cat "$AT/server"',
     'timeout': 'shift; exec /usr/bin/timeout 0.5 "$@"',  # The hour the buttons work for
     'xdg-open': 'echo "open $1" >> "$AT/opened"',
     'gdbus': 'echo "select ${*: -2:1}" >> "$AT/opened"',
-    'notify-send': '''jq -cn '$ARGS.positional' --args -- "$@" >> "$AT/notified"
+    # As the real one reads its arguments, options anywhere before a --: one it doesn't know, or a number that is none, is
+    # an error, and nothing is shown
+    'notify-send': '''given=("$@") said=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --) shift; said+=("$@"); break ;;
+        -p) ;;
+        -a | -A) shift ;;
+        -r) [[ "$2" =~ ^[0-9]+$ ]] || exit 1; shift ;;
+        -*) exit 1 ;;
+        *) said+=("$1") ;;
+    esac
+    shift
+done
+[ ${#said[@]} = 2 ] || exit 1
+jq -cn '[$ARGS.positional, $said]' --argjson said "$(jq -cn '$ARGS.positional' --args -- "${said[@]}")" --args -- "${given[@]}" >> "$AT/notified"
+set -- "${given[@]}"
 case "$*" in *" -A "*)
-    echo 7
+    [ -n "$NO_ID" ] || echo 7
     [ -n "$RESTARTS" ] && echo 's ":1.9"' > "$AT/server"
     [ -n "$PRESS" ] && echo "$PRESS" && exit
     exec sleep 60 ;;
@@ -76,8 +93,8 @@ class RecordingEndsTest(unittest.TestCase):
         config.mkdir(parents=True)
         (config / 'config.json').write_text(json.dumps({'screenRecord': {'savePath': str(self.folder)}}))
 
-    def start(self, *args, **env):
-        return subprocess.Popen(['bash', str(SCRIPT), *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={
+    def start(self, *args, cwd=None, **env):
+        return subprocess.Popen(['bash', str(SCRIPT), *args], cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={
             'PATH': f'{self.home / "bin"}:{os.environ["PATH"]}', 'HOME': str(self.home), 'AT': str(self.home), **env})
 
     def record(self, *args, **env):
@@ -94,7 +111,7 @@ class RecordingEndsTest(unittest.TestCase):
         """Each notification but the one that says it starts: what it says, its buttons, and the number it replaces."""
         found = []
         for line in (self.home / 'notified').read_text().splitlines():
-            summary, body, *options = json.loads(line)
+            options, (summary, body) = json.loads(line)
             pairs = list(zip(options, options[1:]))
             self.assertIn(('-a', 'Recorder'), pairs)  # The name the shell translates (Notifications.scripts)
             if summary != 'Starting recording':
@@ -134,16 +151,42 @@ class RecordingEndsTest(unittest.TestCase):
         self.assertEqual(second, (*first[:2], [], '7'))
         self.assertEqual(self.opened(), [])
 
+    def test_with_no_number_to_replace_nothing_is_sent_again(self):
+        self.record('--fullscreen', NO_ID='1')
+        self.assertEqual(len(self.notified()), 1)
+
     def test_a_shell_started_again_meanwhile_has_no_other_notification_replaced(self):
         self.record('--fullscreen', RESTARTS='1')
         self.assertEqual(len(self.notified()), 1)
 
     def test_one_not_saved_says_so_and_why(self):
-        for how, why in (('refused', 'Failed to create dmabuf'), ('full', 'The disk is full'), ('missing', "wf-recorder isn't installed")):
+        for how, why in (('refused', 'Failed to create dmabuf'), ('dashed', '-c: failed to open'), ('full', 'The disk is full'), ('missing', "wf-recorder isn't installed")):
             with self.subTest(how):
                 self.record('--fullscreen', RECORDER=how)
                 self.assertEqual(self.notified(), [('Recording not saved', why, [], None)])
                 (self.home / 'notified').unlink()
+
+    def test_one_that_leaves_nothing_on_a_disk_with_no_room_says_the_disk_is_full(self):
+        self.record('--fullscreen', RECORDER='refused', FREE='1023')
+        self.assertEqual(self.notified(), [('Recording not saved', 'The disk is full', [], None)])
+        (self.home / 'notified').unlink()
+        self.record('--fullscreen', RECORDER='refused', FREE='1024')
+        self.assertEqual(self.notified()[0][1], 'Failed to create dmabuf')
+
+    def test_two_in_the_same_second_are_two_files(self):
+        (self.home / 'bin/date').write_text('#!/bin/sh\necho 2026-01-01_10.00.00\n')
+        (self.home / 'bin/date').chmod(0o755)
+        for _ in range(2):
+            self.record('--fullscreen', RECORDER='by itself', PRESS='open')
+        names = ['recording_2026-01-01_10.00.00.mp4', 'recording_2026-01-01_10.00.00_2.mp4']
+        self.assertEqual(sorted(video.name for video in self.folder.glob('*.mp4')), names)
+        self.assertEqual([said[1] for said in self.notified()], [f'{name} · 2:34' for name in names])
+
+    def test_a_folder_whose_name_starts_with_a_dash_is_a_folder(self):
+        (self.home / '.config/illogical-impulse/config.json').write_text(json.dumps({'screenRecord': {'savePath': '-videos'}}))
+        run = self.start('--fullscreen', cwd=self.home, RECORDER='by itself', PRESS='open')
+        run.wait(20)
+        self.assertEqual(len(list((self.home / '-videos').glob('*.mp4'))), 1)
 
     def test_one_cut_off_that_no_player_can_open_is_not_saved(self):
         self.record('--fullscreen', RECORDER='cut off')
