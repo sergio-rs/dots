@@ -483,6 +483,25 @@ class ApplyScriptTest(unittest.TestCase):
         self.assertRegex(ended[0][1][0], r'^running {"at": [2-7]}$')
         self.assertEqual(self.upgrades(), 2)
 
+    def test_the_last_ones_number_may_be_another_programs_by_now(self):
+        self.yay('exit 0')
+        self.said(self.apply('start', '1'))
+        other = subprocess.Popen(['sleep', '60'], start_new_session=True)
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
+        run = self.disk / 'updates/run'
+        run.write_text(run.read_text().replace(str(self.pid()), str(other.pid)))
+        self.tool('sync', 'touch $FAKE/syncing; sleep 0.5')  # Asked for, and `run` still the last one's
+        self.yay('sleep 10')
+        started = self.apply('start', '2')
+        self.wait_for(self.fake / 'syncing')
+        followed, stopped = self.apply('follow', '2'), self.apply('stop', '')
+        self.assertEqual(self.said(stopped)[0], 0)
+        for process in (started, followed):
+            code, said = self.said(process)
+            self.assertEqual((code, said[0]), (124, 'running {"at": 2}'))
+        self.assertIsNone(other.poll())
+
     def test_the_sessions_end_is_a_cut_whatever_yay_makes_of_it(self):
         self.yay('trap "exit 1" TERM; touch $FAKE/root.runs $FAKE/up; while :; do sleep 0.05; done')
         process = self.apply('start', '1')

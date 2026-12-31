@@ -60,11 +60,11 @@ run() {
 }
 
 # Whether one is running, and then its `pid` and `what`. It holds the lock a moment before it has written `run`, where the
-# last one's is until then
+# last one's is until then: its number may be another program's by now, so only a process with the lock open counts
 running() {
     local dir=$1
     while flock -sn "$dir/lock" true; (($? == 1)); do
-        { read -r _ pid && IFS= read -r what; } < "$dir/run" && kill -0 "$pid" && return 0
+        { read -r _ pid && IFS= read -r what; } < "$dir/run" && [[ /proc/$pid/fd/9 -ef $dir/lock ]] && return 0
         sleep 0.05
     done 2> /dev/null
     return 1
@@ -139,7 +139,7 @@ stop() {
     kill -USR1 "$pid"
     pkill -TERM -s "$pid"
     for _ in {1..50}; do
-        running "$dir" || return 0
+        [[ /proc/$pid/fd/9 -ef $dir/lock ]] || return 0
         sleep 0.1
     done
     as_root "$pid" && return 0
