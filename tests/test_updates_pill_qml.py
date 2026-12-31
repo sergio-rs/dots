@@ -93,7 +93,15 @@ ShellRoot {
                 harness.end("failed", false);
             } else if (step === 7) {
                 harness.say("failed");
+                harness.end("unknown", false);
+                harness.say("cut off");
                 SystemUpdates.outcome = null;
+                SystemUpdates.run = { at: 1, packages: [], checked: {} };
+                PolkitService.flow = { message: "Authentication is needed to run `/usr/bin/pacman' as the super user" };
+                PolkitService.active = true;
+                harness.say("waiting for the password");
+                PolkitService.active = false;
+                SystemUpdates.run = null;
                 SystemUpdates.restart = { kind: "kernel", running: "1", installed: "" };
             } else if (step === 8) {
                 harness.say("a restart needed");
@@ -167,10 +175,14 @@ class UpdatesPillTest(ShellHarnessTest):
         self.assertFalse(self.values['applied']['ring'])
 
     def test_with_none_waiting_it_says_what_an_update_left(self):
-        for state, symbol, colour in (('failed', 'deployed_code_alert', 'error'), ('a restart needed', 'restart_alt', 'warning'), ('done', 'check', 'onSurfaceVariant'),
+        for state, symbol, colour in (('failed', 'deployed_code_alert', 'error'), ('cut off', 'deployed_code_alert', 'warning'), ('a restart needed', 'restart_alt', 'warning'), ('done', 'check', 'onSurfaceVariant'),
                                       ('nothing left, its card still open', 'deployed_code_update', 'onSurfaceVariant')):
             with self.subTest(state):
                 self.assertEqual({key: self.values[state][key] for key in ('visible', 'symbol', 'icon', 'count')}, {'visible': True, 'symbol': symbol, 'icon': colour, 'count': ''})
+
+    def test_a_key_takes_the_rings_place_while_it_waits_for_the_password(self):
+        state = self.values['waiting for the password']
+        self.assertEqual({key: state[key] for key in ('visible', 'symbol', 'icon', 'ring')}, {'visible': True, 'symbol': 'key', 'icon': 'onSurfaceVariant', 'ring': False})
 
     def test_updates_waiting_go_before_a_restart(self):
         state = self.values['a restart needed with updates waiting']

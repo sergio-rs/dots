@@ -363,6 +363,7 @@
   "The signature of %1 couldn't be checked.": "No se ha podido comprobar la firma de %1.",
   "The size couldn't be saved, so it's back to the one before": "No se ha podido guardar el tamaño y ha vuelto al anterior",
   "It goes on once you give it": "Seguirá en cuanto la escribas",
+  "It's taking longer than usual. Don't turn the PC off": "Tarda más de lo normal. No apagues el PC",
   "The update was cut off": "Actualización interrumpida",
   "The updates couldn't be downloaded.": "No se han podido descargar las actualizaciones.",
   "The workspaces under the launcher: size, rows, columns": "Los espacios de trabajo bajo el lanzador: tamaño, filas y columnas",

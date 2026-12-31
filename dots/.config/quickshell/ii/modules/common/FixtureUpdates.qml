@@ -56,6 +56,10 @@ Singleton {
         asking: () => root.apply({}),
         askingAgain: () => root.apply({ kind: "preparing", name: "nightjar", changed: root.repos.map(update => update.name) }),
         applying: () => root.apply({ kind: "installing", name: "lumen-editor", done: 4, total: 8, changed: ["linux", "mesa", "harbor-sync"] }),
+        overdue: () => { // Past its time, with pacman at work
+            root.shows.applying();
+            SystemUpdates.overdue = true;
+        },
         failed: () => root.end("failed", root.names.filter(name => name !== "nightjar"), { kind: "build", name: "nightjar" }),
         cancelled: () => root.end("cancelled", []),
         stopped: () => root.end("stopped", root.repos.map(update => update.name)),
@@ -86,6 +90,7 @@ Singleton {
         SystemUpdates.aurAvailable = true;
         SystemUpdates.run = null;
         SystemUpdates.alive = false;
+        SystemUpdates.overdue = false;
         SystemUpdates.outcome = null;
         SystemUpdates.restart = null;
         SystemUpdates.settingsFiles = [];

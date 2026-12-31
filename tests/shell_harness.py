@@ -60,6 +60,8 @@ import Quickshell
 Singleton {
     property bool active: false
     property var flow: null
+    property int cancels: 0
+    function cancel() { cancels++; active = false; }
 }
 '''
 

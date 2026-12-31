@@ -233,7 +233,8 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   turns. Ended: what was updated and when; or what stopped it in one line, read from the log (`UpdateLog`), with Try
   again, Open log and a Close. That stays until the next try, a dismissal, or a check that finds nothing of it still
   waiting. The update runs apart from the shell (`scripts/updates/apply.sh`), so a reload takes it up where it is; one
-  cut off with the PC reads "was cut off", never as failed nor as still running.**
+  cut off with the PC reads "was cut off", never as failed nor as still running. Past its time limit it is stopped, but
+  never while pacman runs: then the row says it is taking longer than usual.**
   "Restart needed" is read from the system each time (`scripts/updates/system-signs.sh`), never remembered, and only for
   the two signs that are certain: the running kernel's modules are gone, or the NVIDIA module loaded isn't the version of
   its libraries. Its button opens the session screen. The `*.pacnew` files are one row over a page with their paths; the

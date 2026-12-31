@@ -6,17 +6,18 @@ import Quickshell
 //   kind      starting, downloading, preparing (an AUR package fetched or built), installing, removing or finishing
 //   name      the package it is on
 //   done, total   how many of the transaction's, where counted: the repos' packages are one transaction, the AUR's another
-//   changed   the packages that are in, over every transaction
+//   making    the AUR package makepkg is on, which goes on being it while what that needs is installed
+//   changed   the packages that are in, or replaced by another, over every transaction
 //   troubles  what went wrong, in order: { kind, name, other, final }. One that isn't final may have got over it
 //             (another mirror had the file) and only names what a final one leaves out.
 // The texts are pacman's, makepkg's, yay's and pkexec's own, in English (scripts/updates/apply.sh asks for it).
 Singleton {
     id: root
-    readonly property var start: ({ kind: "starting", job: "", name: "", done: 0, total: 0, batch: 0, changed: [], troubles: [] })
+    readonly property var start: ({ kind: "starting", job: "", name: "", making: "", done: 0, total: 0, batch: 0, changed: [], troubles: [] })
 
     // The kinds SystemUpdates.whyText puts in words
     readonly property var clues: [
-        [/^error: failed retrieving file '(?!\S*\.db')(.+?)(?:-[^-]+-[^-]+-[^-]+\.pkg\.tar[^']*)?' from /, "download", false],
+        [/^error: failed retrieving file '(?!\S*\.db(?:\.sig)?')(.+?)(?:-[^-]+-[^-]+-[^-]+\.pkg\.tar[^']*)?' from /, "download", false],
         [/^error: .*\(failed to retrieve some files\)/, "download", true],
         [/^error: failed to synchronize all databases/, "download", true],
         [/^==> ERROR: Failure while downloading /, "download", true],
@@ -35,12 +36,12 @@ Singleton {
         [/^error: .*\(invalid or corrupted package(?: \(checksum\))?\)/, "corrupt", true],
         [/^==> ERROR: One or more files did not pass the validity check/, "corrupt", true],
         [/^error: (?:Partition \S+ too full|not enough free disk space)/, "space", true],
-        [/: No space left on device$/, "space", true],
+        [/\bNo space left on device\)?$/, "space", true],
         [/^error: .*\(unable to lock database\)/, "locked", true],
         [/^==> ERROR: A failure occurred in \w+\(\)/, "build", true],
         [/^Error executing command as another user: Not authorized/, "refused", true]
     ]
-    readonly property var hint: /^(?:error: |==> ERROR: |:: |Error executing )|exists in filesystem|No space left on device$/
+    readonly property var hint: /^(?:error: |==> ERROR: |:: |Error executing )|exists in filesystem|No space left on device\)?$/
 
     function read(step, raw) {
         const line = raw.replace(/\x1b\[[0-9;]*m/g, "").replace(/^\n+/, ""); // SplitParser leaves an empty line on the next one
@@ -60,7 +61,7 @@ Singleton {
             return Object.assign({}, step, { batch: Number(size) });
         const making = found(/^==> Making package: (\S+)/);
         if (making)
-            return go("preparing", making);
+            return Object.assign(go("preparing", making), { making });
         if (line === ":: Synchronizing package databases...")
             return go("starting", "");
         if (line === ":: Retrieving packages...")
@@ -81,22 +82,23 @@ Singleton {
 
     // The packages in once the one it is on is: for a step that goes on, or an upgrade that ended well
     function changed(step) {
-        return step.kind === "installing" && !step.changed.includes(step.name) ? step.changed.concat(step.name) : step.changed;
+        return ["installing", "removing"].includes(step.kind) && !step.changed.includes(step.name) ? step.changed.concat(step.name) : step.changed;
     }
 
     function trouble(step, line) {
         for (const [pattern, kind, final] of root.clues) {
             const found = line.match(pattern);
             if (found) // makepkg names no package: it is the one being made
-                return Object.assign({}, step, { troubles: step.troubles.concat({ kind, final, name: found[1] ?? (step.kind === "preparing" ? step.name : ""), other: found[2] ?? "" }) });
+                return Object.assign({}, step, { troubles: step.troubles.concat({ kind, final, name: found[1] ?? (line.startsWith("==>") ? step.making : ""), other: found[2] ?? "" }) });
         }
         return step;
     }
 
-    // Why an upgrade that failed did: the first thing it couldn't get over, with the package said beside it, before (a
+    // Why an upgrade that failed did: a full disk, which brings the rest with it, or the first thing it couldn't get over, with the package said beside it, before (a
     // file no mirror had) or after (the one whose files clash). { kind: "" } when the log doesn't tell
     function why(step) {
-        const at = step.troubles.findIndex(trouble => trouble.final);
+        const full = step.troubles.findIndex(trouble => trouble.kind === "space");
+        const at = full >= 0 ? full : step.troubles.findIndex(trouble => trouble.final);
         if (at < 0)
             return { kind: "", name: "", other: "" };
         const kind = step.troubles[at].kind;

@@ -148,7 +148,9 @@ PopupFrame {
                     label: SystemUpdates.asking ? Translation.tr("Waiting for your password") : SystemUpdates.stepText
                     value: SystemUpdates.step.done > 0 ? Translation.tr("%1 of %2").arg(SystemUpdates.step.done).arg(SystemUpdates.step.total) : ""
                     progress: SystemUpdates.step.total > 0 ? SystemUpdates.step.done / SystemUpdates.step.total : 0
-                    subtitle: SystemUpdates.asking ? Translation.tr("It goes on once you give it") : Translation.tr("Don't turn the PC off")
+                    subtitle: SystemUpdates.asking ? Translation.tr("It goes on once you give it")
+                        : SystemUpdates.overdue ? Translation.tr("It's taking longer than usual. Don't turn the PC off") : Translation.tr("Don't turn the PC off")
+                    subtitleLines: 2
                 }
                 PopupRow {
                     id: outcomeRow

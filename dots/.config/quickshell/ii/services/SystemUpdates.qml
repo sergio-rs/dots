@@ -73,6 +73,7 @@ Singleton {
     property bool alive: false // It is known to be running, not only to have been asked for
     readonly property bool applying: root.run !== null && root.alive
     readonly property int timeLimit: 45 // minutes
+    property bool overdue: false // It ran past the limit, and what it does then can't be stopped: pacman is never cut
 
     property var step: UpdateLog.start // Where it is, read from what yay and pacman print (UpdateLog)
     readonly property var changedNames: new Set(root.step.changed)
@@ -230,10 +231,15 @@ Singleton {
     // --answer* flags cover every yay/pacman prompt so there's nothing left for a hidden,
     // detached process to get stuck waiting on.
     function applyUpdates() {
-        if (root.run || Fixture.active) // The fixture's updates are made up
+        if (root.run || applyProc.running || Fixture.active) // The fixture's updates are made up
             return;
         const from = (updates, from) => updates.map(({ name, oldVer, newVer }) => ({ name, oldVer, newVer, from }));
         print("[Updates] Applying updates");
+        if (root.pacmanRetrying) { // It is checked again after the upgrade
+            root.pacmanRetrying = false;
+            pacmanRetryTimer.stop();
+            root.pacman.ended();
+        }
         root.outcome = null;
         root.run = { at: Date.now(), packages: from(root.pacmanUpdates, "pacman").concat(from(root.aurUpdates, "aur")),
             checked: { pacman: root.pacman.updatedAt, aur: root.aur.updatedAt } };
@@ -243,14 +249,17 @@ Singleton {
     }
     function follow(how) {
         root.step = UpdateLog.start;
+        root.overdue = false;
         applyProc.answered = false;
         applyProc.endedAt = 0;
-        applyProc.command = [`${Directories.scriptPath}/updates/apply.sh`, how, root.folder, root.logPath, String(root.run.at)];
+        applyProc.command = [`${Directories.scriptPath}/updates/apply.sh`, how, root.folder, root.logPath, String(root.run?.at ?? "")];
         applyProc.running = true;
     }
     function finish(exitCode) {
+        if (!root.run) // It was only asked whether one was running
+            return;
         const witnessed = root.alive; // Else it ended with no shell to see it, maybe days ago: the card tells it, no notification
-        const kind = ({ 0: "done", 124: "stopped", 125: "unknown", 126: "cancelled" })[exitCode] ?? "failed";
+        const kind = ({ 0: "done", 1: "failed", 124: "stopped", 126: "cancelled", 127: "failed" })[exitCode] ?? "unknown";
         const changed = new Set(exitCode === 0 ? UpdateLog.changed(root.step) : root.step.changed);
         const packages = root.run.packages;
         root.outcome = {
@@ -285,7 +294,11 @@ Singleton {
         path: `${root.folder}/last.json`
         printErrors: false // There is none until the first upgrade
         blockWrites: true // On disk before the upgrade starts
-        onLoadFailed: root.kept = true
+        onLoadFailed: {
+            if (!root.kept && !Fixture.active)
+                root.take("{}");
+            root.kept = true;
+        }
         onLoaded: {
             if (!root.kept && !Fixture.active)
                 root.take(keptFile.text());
@@ -299,23 +312,30 @@ Singleton {
     function take(text) {
         let held = {};
         try {
-            held = JSON.parse(text);
+            held = JSON.parse(text) ?? {};
         } catch (error) {
             console.warn("[Updates] What was kept of the last upgrade can't be read:", error);
         }
         root.outcome = held.outcome ?? null;
-        if (!held.run)
-            return;
-        root.run = held.run;
+        if (held.run)
+            root.takeUp(held.run);
+        root.follow("follow"); // With none held too: another shell may have started one
+    }
+    function takeUp(run) {
+        root.run = run;
         for (const from of ["pacman", "aur"]) { // Its list, to show how far it is: no check runs meanwhile
-            if (held.run.checked[from] > 0)
-                root[from].succeed(held.run.packages.filter(update => update.from === from), held.run.checked[from]);
+            if (run.checked[from] > 0)
+                root[from].succeed(run.packages.filter(update => update.from === from), run.checked[from]);
         }
-        root.follow("follow");
     }
 
     readonly property bool checking: [root.pacman, root.aur].some(load => load.status === "loading" || load.refreshing || load.retrying)
     readonly property bool canCheck: root.pacmanAvailable || root.aurAvailable
+
+    // A package that has just moved from the AUR to the repos is in both lists: yay reads an older database than checkupdates
+    function countOnce() {
+        root.aur.change(root.aur.value?.filter(update => !root.pacmanUpdates.some(other => other.name === update.name)));
+    }
 
     function refreshPacman() {
         if (Fixture.active)
@@ -408,13 +428,16 @@ Singleton {
             }
             root.pacmanRetrying = false;
             pacmanRetryTimer.stop();
-            if (root.run && root.pacman.has) // An upgrade began meanwhile: its list stays as it is, and is checked again after it
+            if (root.run && root.pacman.has) { // An upgrade began meanwhile: its list stays as it is, and is checked again after it
+                root.pacman.succeed(root.pacman.value, root.pacman.updatedAt);
                 return;
+            }
             // checkupdates exits 2 when there's simply nothing to update, not on failure
             if (ok)
                 root.pacman.succeed(exitCode === 0 ? root.parseUpdateLines(pacmanStdoutCollector.text) : []);
             else
                 root.pacman.fail("unreachable", pacmanStderrCollector.text.trim());
+            root.countOnce();
             root.weigh();
         }
     }
@@ -429,13 +452,16 @@ Singleton {
             id: aurStderrCollector
         }
         onExited: (exitCode, exitStatus) => {
-            if (root.run && root.aur.has)
+            if (root.run && root.aur.has) {
+                root.aur.succeed(root.aur.value, root.aur.updatedAt);
                 return;
+            }
             const empty = exitCode === 1 && aurStdoutCollector.text.trim() === "" && aurStderrCollector.text.trim() === "";
             if (exitCode === 0 || empty)
                 root.aur.succeed(root.parseUpdateLines(aurStdoutCollector.text));
             else
                 root.aur.fail("unreachable", aurStderrCollector.text.trim());
+            root.countOnce();
             root.weigh();
         }
     }
@@ -443,12 +469,19 @@ Singleton {
     // Generous but bounded: a real upgrade can legitimately take several minutes (AUR builds,
     // slow mirrors), but a hidden process that never finishes needs to give up eventually so
     // the widget doesn't sit in "Updating..." forever with no way for the user to notice.
+    // Past it, it is asked to stop each minute, as while pacman runs it can't be.
     Timer {
-        interval: root.timeLimit * 60 * 1000
+        interval: root.overdue ? 60 * 1000 : root.timeLimit * 60 * 1000
+        repeat: true
         running: root.applying // From the start again after a reload
         onTriggered: {
             print("[Updates] Apply timed out - stopping it");
-            Quickshell.execDetached([`${Directories.scriptPath}/updates/apply.sh`, "stop", root.folder]);
+            const asking = root.asking;
+            root.overdue = true;
+            if (asking)
+                PolkitService.cancel();
+            else
+                Quickshell.execDetached([`${Directories.scriptPath}/updates/apply.sh`, "stop", root.folder]);
         }
     }
 
@@ -456,6 +489,11 @@ Singleton {
         id: applyProc
         property bool answered: false // Its first line says whether it runs, and what follows is the log
         property real endedAt: 0
+        stdinEnabled: true
+        onStarted: {
+            if (applyProc.command[1] === "start")
+                applyProc.write(JSON.stringify(root.run) + "\n");
+        }
         stdout: SplitParser {
             onRead: line => {
                 if (applyProc.answered) {
@@ -463,9 +501,15 @@ Singleton {
                     return;
                 }
                 applyProc.answered = true;
-                if (line === "running")
+                if (line.startsWith("running ")) {
+                    const running = JSON.parse(line.slice("running ".length));
+                    if (running.at !== root.run?.at) { // Another shell's: this one follows it too
+                        root.outcome = null;
+                        root.takeUp(running);
+                        root.keep();
+                    }
                     root.alive = true;
-                else
+                } else
                     applyProc.endedAt = Number(line.split(" ")[1] ?? 0) * 1000;
             }
         }

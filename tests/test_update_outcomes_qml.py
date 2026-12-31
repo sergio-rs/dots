@@ -8,6 +8,7 @@ Run with: python3 tests/run.py update_outcomes
 import json
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -17,6 +18,7 @@ from pathlib import Path
 from shell_harness import SOURCE, ShellHarnessTest
 
 SIGNS = SOURCE / 'scripts/updates/system-signs.sh'
+APPLY = SOURCE / 'scripts/updates/apply.sh'
 
 # STEPS is a list of [when, then]: each `then` runs once its `when` holds, in order, and the shell ends after the last.
 HARNESS = r"""//@ pragma UseQApplication
@@ -30,6 +32,7 @@ ShellRoot {
     id: shell
     readonly property string fake: Quickshell.env("FAKE")
     readonly property var updates: SystemUpdates
+    property int wait: 0
     property bool everApplying: SystemUpdates.applying
     Connections {
         target: SystemUpdates
@@ -80,6 +83,8 @@ BUILT = r"""printf '==> Making package: nightjar 0.10.0-1 (Thu Dec 24 16:05:28 2
 """
 AUR_IN = r"""printf 'Packages (1) nightjar-0.10.0-1\nupgrading nightjar...\n'
 """
+# No test has a process of root's in the session: one is there while $FAKE/root.runs is
+PGREP = 'if [[ " $* " == *" -u 0 "* ]]; then [[ -e $FAKE/root.runs ]]; else exec /usr/bin/pgrep "$@"; fi'
 WAIT = 'until [[ -e $FAKE/%s ]]; do sleep 0.05; done\n'
 
 
@@ -94,11 +99,12 @@ class UpgradeTest(ShellHarnessTest):
         tools = self.fake / 'bin'
         tools.mkdir()
         stand_ins = {
-            'checkupdates': 'echo pacman >> $FAKE/checks; [[ -e $FAKE/repos.down ]] && { echo "Cannot fetch updates" >&2; exit 1; }; [[ -s $FAKE/repos ]] || exit 2; cat $FAKE/repos',
+            'checkupdates': 'echo pacman >> $FAKE/checks; while [[ -e $FAKE/slow ]]; do sleep 0.05; done; [[ -e $FAKE/repos.down ]] && { echo "Cannot fetch updates" >&2; exit 1; }; [[ -s $FAKE/repos ]] || exit 2; cat $FAKE/repos',
             'yay': '[[ $1 == -Qua ]] || { echo "$@" >> $FAKE/upgrades; . $FAKE/upgrade; exit; }\n'
                    'echo aur >> $FAKE/checks; [[ -e $FAKE/aur.down ]] && { echo "timed out" >&2; exit 1; }; [[ -s $FAKE/aur ]] || exit 1; cat $FAKE/aur',
             'uname': 'echo 6.10.1-arch1-1',
             'notify-send': 'echo "$1" >> $FAKE/notified',
+            'pgrep': PGREP,
         }
         stand_ins.update({name: f'echo "{name} $*" >> $FAKE/ran' for name in ('pacman', 'pkexec', 'sudo', 'reboot', 'systemctl', 'loginctl', 'xdg-open')})
         for name, text in stand_ins.items():
@@ -232,7 +238,7 @@ class UpgradeTest(ShellHarnessTest):
     def test_one_that_ended_with_no_shell_is_told_as_it_ended(self):
         def end():
             (self.fake / 'go').touch()
-            self.wait_for('the result', self.result().exists)
+            self.wait_for('the result', lambda: len(self.result().read_text().split()) == 2)
             os.utime(self.result(), (1767000000, 1767000000))
         values = self.reload((self.ENDED, 'shell.say("ended", [shell.outcome().kind, updates.outcome.at, shell.everApplying]);'), between=end)
         self.assertEqual(values['ended'], ['done', 1767000000000, False])
@@ -240,7 +246,7 @@ class UpgradeTest(ShellHarnessTest):
 
     def test_one_cut_off_is_neither_running_nor_failed(self):
         def cut():
-            _, pid = (self.result().parent / 'run').read_text().split()
+            pid = (self.result().parent / 'run').read_text().split()[1]
             subprocess.run(['kill', '-KILL', '--', f'-{pid}'], check=True)
         values = self.reload((self.ENDED, 'shell.say("ended", [shell.outcome(), shell.everApplying]);'), between=cut)
         outcome, ever_applying = values['ended']
@@ -249,10 +255,71 @@ class UpgradeTest(ShellHarnessTest):
                                    'text': "The shell or the PC stopped midway, so how it ended isn't known. Updated before that: 1 of 3."})
 
     def test_past_its_time_it_is_stopped_with_what_it_runs(self):
-        self.patch('interval: root.timeLimit * 60 * 1000', 'interval: 500')
+        self.patch(self.LIMIT, 'interval: 500')
         values = self.shell(self.APPLY, (self.ENDED, 'shell.say("ended", shell.outcome());'), upgrade='echo $$ > $FAKE/pid; sleep 60')
         self.assertEqual((values['ended']['kind'], values['ended']['text']), ('stopped', 'It took more than 45 minutes. Nothing was updated.'))
         self.assertFalse(Path(f'/proc/{self.lines("pid")[0]}').exists())
+
+    LIMIT = 'interval: root.overdue ? 60 * 1000 : root.timeLimit * 60 * 1000'
+
+    def test_past_its_time_pacman_is_not_cut(self):
+        self.patch(self.LIMIT, 'interval: 200')
+        (self.fake / 'root.runs').touch()
+        values = self.shell(self.APPLY, ('updates.overdue', 'shell.wait = 20;'), ('shell.wait-- <= 0', 'shell.say("late", [updates.applying, shell.outcome()]); Quickshell.execDetached(["rm", shell.fake + "/root.runs"]); shell.touch("go");'),
+                            (self.ENDED, 'shell.say("ended", shell.outcome().kind);'), upgrade='until [[ -e $FAKE/go ]]; do sleep 0.01; done\n' + REPOS_IN)
+        self.assertEqual((values['late'], values['ended']), ([True, None], 'done'))
+
+    def test_past_its_time_the_passwords_question_is_closed(self):
+        self.patch(self.LIMIT, 'interval: 500')
+        values = self.shell(self.APPLY, ('updates.applying', 'shell.ask("/usr/bin/pacman");'), ('PolkitService.cancels > 0', 'shell.say("asking", updates.asking); shell.touch("closed");'),
+                            (self.ENDED, 'shell.say("ended", shell.outcome().kind);'), upgrade=WAIT % 'closed' + 'echo "Error executing command as another user: Request dismissed" >&2; exit 1')
+        self.assertEqual((values['asking'], values['ended']), (False, 'cancelled'))
+
+    # ---- Another shell's ----
+    def another(self):
+        """An upgrade of nightjar alone, started by another shell, that runs until `go`."""
+        (self.fake / 'upgrade').write_text(BUILT + WAIT % 'go' + AUR_IN + ': > $FAKE/aur')
+        self.addCleanup((self.fake / 'go').touch)
+        run = {'at': 5, 'packages': [{'name': 'nightjar', 'oldVer': '0.9.12-1', 'newVer': '0.10.0-1', 'from': 'aur'}], 'checked': {'pacman': 0, 'aur': 4}}
+        other = subprocess.Popen([APPLY, 'start', self.home / 'state/quickshell/user/updates', self.home / 'cache/illogical-impulse-update.log', '5'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(other.communicate)
+        other.stdin.write(json.dumps(run) + '\n')
+        other.stdin.flush()
+        self.assertEqual(json.loads(other.stdout.readline().removeprefix('running ')), run)
+
+    TAKEN_UP = ('updates.applying && updates.step.name === "nightjar"', 'shell.say("running", [updates.run.at, shell.names(updates.run.packages), shell.outcome()]); shell.touch("go");')
+
+    def test_a_shell_takes_up_the_one_another_started(self):
+        self.another()
+        values = self.shell(self.TAKEN_UP, (self.ENDED, 'shell.say("ended", [shell.outcome().kind, shell.outcome().packages]);'))
+        self.assertEqual((values['running'], values['ended']), ([5, ['nightjar'], None], ['done', ['nightjar']]))
+
+    def test_asked_for_while_anothers_runs_it_follows_that_one(self):
+        self.patch('        root.follow("follow"); //', '        if (held.run) root.follow("follow"); //')  # A shell that was there before the other's
+        self.another()
+        values = self.shell(self.APPLY, self.TAKEN_UP, (self.ENDED, 'shell.say("ended", [shell.outcome().kind, shell.outcome().packages]);'))
+        self.assertEqual((values['running'], values['ended']), ([5, ['nightjar'], None], ['done', ['nightjar']]))
+        self.assertEqual(len(self.lines('upgrades')), 1)
+
+    # ---- What it counts ----
+    def test_a_replaced_package_is_in_and_one_in_both_lists_counts_once(self):
+        (self.fake / 'aur').write_text(AUR + 'mesa 24.2.1-1 -> 24.2.2-1\n')
+        values = self.shell((self.CHECKED, 'shell.say("waiting", updates.count); updates.applyUpdates();'), (self.ENDED, 'shell.say("ended", shell.outcome());'),
+                            upgrade="printf 'Packages (3)\\nremoving linux...\\ninstalling linux-next...\\nupgrading mesa...\\n'; exit 1")
+        self.assertEqual(values['waiting'], 3)
+        self.assertEqual((values['ended']['packages'], values['ended']['left']), (['linux'], ['mesa', 'nightjar']))
+
+    def test_a_check_it_catches_half_way_is_over(self):
+        self.addCleanup((self.fake / 'go').touch)
+        values = self.shell((self.CHECKED, 'shell.touch("slow");'), ('true', 'updates.refreshPacman();'), ('updates.checking', 'updates.applyUpdates(); Quickshell.execDetached(["rm", shell.fake + "/slow"]);'),
+                            ('updates.applying && !updates.checking', 'shell.say("checking", updates.checking); shell.touch("go");'), (self.ENDED, ''), upgrade=WAIT % 'go' + REPOS_IN)
+        self.assertFalse(values['checking'])
+
+    def test_what_was_kept_as_nothing_is_nothing(self):
+        kept = self.result().with_name('last.json')
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text('null')
+        self.assertIsNone(self.shell((self.CHECKED, 'shell.say("outcome", shell.outcome());'))['outcome'])
 
     # ---- Each source, and the system ----
     def test_each_source_fails_apart_and_is_asked_again_alone(self):
@@ -288,6 +355,13 @@ REASONS = {
                     'error: failed to commit transaction (failed to retrieve some files)'], "mesa couldn't be downloaded."),
     'the databases': (["error: failed retrieving file 'core.db' from mirror.example : Could not resolve host: mirror.example",
                        'error: failed to synchronize all databases (failed to retrieve some files)'], "The updates couldn't be downloaded."),
+    "a database's signature": (["error: failed retrieving file 'core.db.sig' from mirror.example : Could not resolve host: mirror.example",
+                                'error: failed to synchronize all databases (failed to retrieve some files)'], "The updates couldn't be downloaded."),
+    'the disk, as pacman unpacks': (['error: could not extract /usr/lib/libmesa.so (No space left on device)', 'error: problem occurred while upgrading mesa'], "There isn't enough room on the disk."),
+    'the disk, where the log had no room to say so': (['==> Making package: nightjar 0.10.0-1 (Thu Dec 24 16:05:28 2026)', '==> ERROR: A failure occurred in build().',
+                                                       'apply.sh: line 31: printf: write error: No space left on device'], "There isn't enough room on the disk."),
+    'a build, after what it needs was installed': (['==> Making package: nightjar 0.10.0-1 (Thu Dec 24 16:05:28 2026)', 'Packages (1) cmake-3.31-1', 'installing cmake...', ':: Running post-transaction hooks...',
+                                                    '==> ERROR: A failure occurred in build().'], "nightjar couldn't be built."),
     'an AUR source': (['==> Making package: nightjar 0.10.0-1 (Thu Dec 24 16:05:28 2026)', '==> ERROR: Failure while downloading https://example.org/nightjar.tar.gz'], "nightjar couldn't be downloaded."),
     'a file already there': (['error: failed to commit transaction (conflicting files)', 'nightjar: /usr/bin/nightjar exists in filesystem'], 'nightjar brings files that are already on this PC.'),
     'a conflict': ([':: nightjar-0.10.0-1 and night-jar-git-0.9-1 are in conflict', 'error: unresolvable package conflicts detected',
@@ -322,6 +396,118 @@ class ReasonsTest(ShellHarnessTest):
         for name, (_, words) in REASONS.items():
             with self.subTest(name):
                 self.assertEqual(self.said[name], words)
+
+
+class ApplyScriptTest(unittest.TestCase):
+    """What scripts/updates/apply.sh does where a shell can't show it: no room on the disk, two at once, a session that ends."""
+    def setUp(self):
+        self.fake = Path(tempfile.mkdtemp(prefix='apply-script-'))
+        self.addCleanup(shutil.rmtree, self.fake, ignore_errors=True)
+        self.addCleanup((self.fake / 'go').touch)
+        (self.fake / 'bin').mkdir()
+        self.disk = self.fake / 'disk'
+        self.disk.mkdir()
+        self.tool('pgrep', PGREP)
+        self.env = {**os.environ, 'PATH': f'{self.fake}/bin:{os.environ["PATH"]}', 'FAKE': str(self.fake)}
+
+    def tool(self, name, text):
+        (self.fake / 'bin' / name).write_text(f'#!/bin/bash\n{text}\n')
+        (self.fake / 'bin' / name).chmod(0o755)
+
+    def yay(self, text):
+        self.tool('yay', 'echo run >> $FAKE/upgrades\n' + text)
+
+    def upgrades(self):
+        path = self.fake / 'upgrades'
+        return len(path.read_text().splitlines()) if path.exists() else 0
+
+    def apply(self, how, key, before=()):
+        process = subprocess.Popen([*before, APPLY, how, self.disk / 'updates', self.disk / 'log', key], env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.addCleanup(process.stdout.close)
+        process.stdin.write(json.dumps({'at': int(key or 0)}) + '\n')
+        process.stdin.close()
+        return process
+
+    def said(self, process):
+        text = process.stdout.read()
+        return process.wait(timeout=20), text.splitlines()
+
+    def pid(self):
+        return int((self.disk / 'updates/run').read_text().split()[1])
+
+    def small_disk(self, script):
+        """What `script` prints with $FAKE/disk a disk of its own, of 64 KB."""
+        done = subprocess.run(['unshare', '--user', '--map-root-user', '--mount', 'bash', '-c', f'mount -t tmpfs -o size=64k none $FAKE/disk || exit 77\ncd $FAKE/disk\n{script}'],
+                              env={**self.env, 'APPLY': str(APPLY)}, capture_output=True, text=True, timeout=30)
+        if done.returncode in (1, 77) and ('unshare' in done.stderr or 'mount' in done.stderr):
+            self.skipTest('no disk of its own here: ' + done.stderr.strip())
+        return done.stdout.splitlines()
+
+    FILL = 'head -c 1M /dev/zero > $FAKE/disk/fill 2> /dev/null'
+
+    def test_a_disk_that_fills_half_way_is_a_failure_for_lack_of_room(self):
+        self.yay(self.FILL + '; echo "==> ERROR: A failure occurred in build()."; exit 1')
+        said = self.small_disk('echo "{}" | $APPLY start $PWD/updates $PWD/log 1; echo "code $?"; $APPLY follow $PWD/updates $PWD/log 1; echo "again $?"')
+        self.assertIn('code 1', said)
+        self.assertRegex(said[said.index('code 1') - 1], 'No space left on device$')
+        self.assertIn('again 1', said)
+
+    def test_on_a_full_disk_it_never_starts(self):
+        self.yay('exit 0')
+        said = self.small_disk(self.FILL + '; echo "{}" | $APPLY start $PWD/updates $PWD/log 1; echo "code $?"')
+        self.assertEqual((said[0], said[-1], self.upgrades()), ('ended', 'code 1', 0))
+        self.assertRegex(said[-2], 'No space left on device$')
+
+    def test_with_nowhere_to_say_how_it_goes_it_never_starts(self):
+        self.yay('exit 0')
+        (self.disk / 'updates').write_text('')
+        code, said = self.said(self.apply('start', '1'))
+        self.assertEqual((code, said[0], self.upgrades()), (1, 'ended', 0))
+
+    @unittest.skipIf(os.getuid() == 0, 'root writes in every folder')
+    def test_how_it_ended_needs_no_new_file(self):
+        self.yay('chmod 555 $FAKE/disk/updates; exit 1')
+        self.addCleanup((self.disk / 'updates').chmod, 0o755)
+        self.assertEqual(self.said(self.apply('start', '1'))[0], 1)
+        self.assertEqual(self.said(self.apply('follow', '1'))[0], 1)
+
+    def test_several_asked_for_at_once_are_one_that_all_follow(self):
+        self.yay('exit 0')
+        self.said(self.apply('start', '1'))  # One before it, whose files are still there
+        self.tool('sync', 'sleep 0.3')  # As a busy disk
+        self.yay('sleep 0.5')
+        asked = [self.apply('start', str(key)) for key in range(2, 8)] + [self.apply('follow', '2')]
+        ended = [self.said(process) for process in asked]
+        self.assertEqual([code for code, _ in ended], [0] * 7)
+        self.assertEqual(len({said[0] for _, said in ended}), 1)
+        self.assertRegex(ended[0][1][0], r'^running {"at": [2-7]}$')
+        self.assertEqual(self.upgrades(), 2)
+
+    def test_the_sessions_end_is_a_cut_whatever_yay_makes_of_it(self):
+        self.yay('trap "exit 1" TERM; touch $FAKE/root.runs $FAKE/up; while :; do sleep 0.05; done')
+        process = self.apply('start', '1')
+        self.wait_for(self.fake / 'up')
+        os.killpg(self.pid(), signal.SIGTERM)
+        with self.assertRaises(subprocess.TimeoutExpired):  # Not ended while root's pacman goes on
+            process.wait(timeout=1.5)
+        (self.fake / 'root.runs').unlink()
+        self.assertEqual(self.said(process)[0], 125)
+
+    def test_one_that_does_not_heed_the_limit_is_killed(self):
+        self.yay('trap "" TERM; touch $FAKE/up; while :; do sleep 0.05; done')
+        process = self.apply('start', '1')
+        self.wait_for(self.fake / 'up')
+        pid = self.pid()
+        self.said(self.apply('stop', ''))
+        self.assertEqual(self.said(process)[0], 124)
+        self.assertEqual(subprocess.run(['/usr/bin/pgrep', '-s', str(pid)], capture_output=True).stdout, b'')
+
+    def wait_for(self, path):
+        for _ in range(100):
+            if path.exists():
+                return
+            time.sleep(0.05)
+        self.fail(f'{path.name} never came')
 
 
 class SystemSignsTest(unittest.TestCase):

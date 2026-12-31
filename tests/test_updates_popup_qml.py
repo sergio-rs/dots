@@ -287,6 +287,10 @@ class UpdatesCardStatesTest(ShellHarnessTest):
         self.assertEqual(card['offers'], [])
         self.assertEqual([row[1] for row in card['packages']], [row[1] for row in self.values['waiting']['packages']])
 
+    def test_past_its_time_it_says_so_and_goes_on(self):
+        self.assertEqual(self.values['applying']['step'][1], "Don't turn the PC off")
+        self.assertEqual(self.values['overdue']['step'], ['Installing lumen-editor', "It's taking longer than usual. Don't turn the PC off", '4 of 8'])
+
     def test_one_that_did_not_end_well_says_why_and_offers_the_next_step(self):
         for state, title, text, offers in (
                 ('failed', 'Update failed', "nightjar couldn't be built. Updated before that: 9 of 10.", ['updates:again', 'updates:log', 'updates:dismiss', 'updates:check']),
