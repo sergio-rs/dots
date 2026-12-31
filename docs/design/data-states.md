@@ -81,7 +81,7 @@ What a reading looks like, what red and amber mean, and how loading, empty and f
   shows while it loads and after a failure: tests/test_right_sidebar_tools_qml.py, tests/test_missing_fields_qml.py
   (Today), tests/test_github_popup_qml.py, tests/test_home_assistant_bar.py, tests/test_home_sidebar_qml.py,
   tests/test_media_card_qml.py, tests/test_sidebar_read_watch_qml.py, tests/test_sidebar_photos_qml.py,
-  tests/test_homeserver_pill_qml.py; the look by eye (the gallery's PopupStateRows)*
+  tests/test_homeserver_pill_qml.py, tests/test_weather_states_qml.py; the look by eye (the gallery's PopupStateRows)*
 - **A search keeps what it last found until the next answer lands, and says that it searches from the first key. A
   search is a `LoadState` of its service (`Library.searched`, `Music.searched`): the service takes every key, is
   pending at once and asks once the typing rests, so no page keeps a wait or a flag of its own. Until the answer the

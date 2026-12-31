@@ -21,6 +21,7 @@ PopupRow {
     readonly property string failedText: prRow.failedChecks.length === 0 ? ""
         : prRow.failedChecks.length <= 2 ? Translation.tr("%1 failed").arg(prRow.failedChecks.join(", "))
         : Translation.tr("%1 and %2 more failed").arg(prRow.failedChecks[0]).arg(prRow.failedChecks.length - 1)
+    readonly property string runningText: Github.runningText(prRow.modelData)
 
     function menuEntries() {
         const opens = [{icon: "left_panel_open", text: Translation.tr("Open in the sidebar"), action: () => prRow.section.open(prRow.modelData)},
@@ -39,9 +40,10 @@ PopupRow {
     showChevron: false
     spokenAs: StringUtils.spoken([prRow.modelData.title, prRow.modelData.number > 0 ? `#${prRow.modelData.number}` : ""])
     label: rowActions.asking ? rowActions.question : prRow.modelData.title
-    subtitle: [prRow.outcome?.message ?? Github.dropped[prRow.modelData.url]?.why ?? "", prRow.failedText, prRow.modelData.repo + (prRow.modelData.number > 0 ? `#${prRow.modelData.number}` : ""),
+    subtitle: [prRow.outcome?.message ?? Github.dropped[prRow.modelData.url]?.why ?? "", prRow.failedText, prRow.runningText, prRow.modelData.repo + (prRow.modelData.number > 0 ? `#${prRow.modelData.number}` : ""),
         prRow.section.showOwnAuthor || prRow.modelData.author !== Github.login ? prRow.modelData.author : "",
-        Github.relativeTime(prRow.modelData.updatedAt)].filter(part => part.length > 0).join(" · ")
+        prRow.runningText.length > 0 ? "" : Github.relativeTime(prRow.modelData.updatedAt)].filter(part => part.length > 0).join(" · ")
+    subtitleShort: prRow.outcome || Github.dropped[prRow.modelData.url] ? "" : prRow.runningText // Whole, before where it is
     onTapped: prRow.section.open(prRow.modelData)
     onMenuRequested: prRow.openMenu()
 

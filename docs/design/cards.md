@@ -59,7 +59,9 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   was (a double click can't say yes) and then its yes, the focus on Cancel; each acts on the head the question showed
   (a merge GitHub refuses if a push came since, an approval stays on that commit). A rerun and Ready for review (their
   own drafts only) don't ask. While one runs, the other rows keep their buttons, not to be pressed, so none moves. An action whose card closed before it ended says a failure in
-  a notification, and one GitHub never answers ends after two minutes. While one runs its row shows a spinner, and then keeps the outcome in words (Merged,
+  a notification, and one GitHub never answers ends after two minutes. While a pull request's checks run its row says so first, how many are done and for how
+  long ("Checks running: 3 of 5 done · 12 min", `Github.runningText`), in place of when it changed, as of the last read, which is
+  each minute while one of the user's own runs: no clock of its own. While an action runs its row shows a spinner, and then keeps the outcome in words (Merged,
   CI rerun started, or the first line of gh's error) until the card closes, or the tab if a row opened it. A question that can't be
   answered any more (new commits, a review request taken back) goes, and the row says why, or a line over the lists once the row
   is gone too. Never an override (`--admin`) or a
@@ -68,7 +70,7 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   sidebar the whole list, and few plain entries keep both for a non-developer. *checked: tests/test_media_card_qml.py,
   tests/test_home_sidebar_qml.py, tests/test_github_popup_qml.py (which states offer each action, as
   buttons under the row, Merge and Approve only after their yes and with gh's arguments, a refused one's error on
-  its row, the failed checks' names read from GitHub's answer)*
+  its row, the failed checks' names and how far the running ones are read from GitHub's answer)*
 - **The Homeserver card acts in place too, on three things only, each under its row's text as a notification's
   actions are (the rule on a notification's actions): a Needs you message shows its own ntfy buttons (a view one opens
   its page; an http one is sent from the shell, and only to the ntfy server itself, any other address refused before
@@ -159,7 +161,8 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   Why: the card had only now, so the next hours and days took a weather site or the phone; the tiles, read less
   often, went one tap away rather than doubling the card's height. Day names come from the shell's translations, not
   the locale, whose LC_TIME here is Spanish. *checked: tests/test_weather_card_qml.py (now, the hours from this one,
-  the days by name and each one's hours, the tiles on Details), tests/test_worst_case_qml.py*
+  the days by name and each one's hours, the tiles on Details), tests/test_weather_states_qml.py (a failed refresh, no
+  reading, no place set, in this card and Today's), tests/test_worst_case_qml.py*
 - **In the Home card a cleaning plan day opens its menu (its options, Off, Vacuum, Vacuum and mop, the one set
   checked) beside its cell, in the card, as the Home tab's does, and choosing one makes the tab's call
   (`select_option`, through `HomeAssistant.act`). The card is held while the menu is open, as the media cards' are.
