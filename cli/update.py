@@ -190,7 +190,8 @@ def cmd_update(args, out):
 
 
 def apply(args, out, change, found, tree):
-    plan = [f"install the packages {change.new[:9]} adds (its {COMMAND} install --packages-only; nothing is removed)",
+    plan = [f"install the packages {change.new[:9]} adds (its {COMMAND} install --packages-only), "
+            "and remove those of an opt-in module that is off",
             f"load its shell offscreen ({COMMAND} doctor --shell), and stop there if it fails",
             f"move {dev.tilde(ROOT)} to {change.new[:9]}, with its submodules",
             *["restart the shell, which runs from this checkout"] * runs_from_here(change),
@@ -345,10 +346,10 @@ def uninstall_plan(packages):
             continue
         blocked = removable(Path(path)) and path not in going
         plan.append(Action("keep" if blocked else "restore", path, backup))
-    if packages:
-        names = [n for n in install.lines(install.packages_file()) if getattr(run(["pacman", "-Q", n]), "returncode", 1) == 0]
-        if names:
-            plan.append(Action("packages", " ".join(names)))
+    names = [n for m in checks.load_modules() if m.opt_in for n in m.pkgbuilds]  # A permission goes with the desktop
+    names += [n for n in install.lines(install.packages_file()) if n not in names] if packages else []
+    if names := checks.leftover(names):
+        plan.append(Action("packages", " ".join(names)))
     return plan
 
 

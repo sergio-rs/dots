@@ -29,13 +29,14 @@ def needing(names, modules):
 
 
 def selection(items, modules, presets):
-    """Module and preset names ("all" for every one) as the set of modules they turn on, requirements included.
+    """Module and preset names ("all" for every one but the opt-in ones) as the set of modules they turn on,
+    requirements included.
     LookupError names one that is neither."""
     by_name, by_preset = {m.name: m for m in modules}, {p["name"]: p for p in presets}
     chosen = set()
     for item in items:
         if item == "all":
-            chosen |= {m.name for m in modules if not m.always}
+            chosen |= {m.name for m in modules if not m.always and not m.opt_in}
         elif item in by_preset:
             chosen |= selection(by_preset[item]["modules"], modules, presets)
         elif item in by_name:

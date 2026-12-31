@@ -37,7 +37,7 @@ ASKED = {"file": ("path",), "http": ("url",), "status-page": ("url", "page"),
          "auth": ("url", "token", "user")}  # the keys that name a question
 TIMEOUT = 4  # seconds for each address and each keyring lookup
 DEADLINE = 10  # seconds doctor waits for all its checks together; they run at once, so most take far less
-MODULE_KEYS = {"title", "icon", "tagline", "summary", "uses", "group", "always", "on", "requires", "packages",
+MODULE_KEYS = {"title", "icon", "tagline", "summary", "uses", "group", "always", "on", "opt_in", "requires", "packages",
                "pkgbuilds", "files", "setup", "ask", "check"}
 GROUPS = ("Your desktop", "Your media", "Your own server", "For developers")  # in the order listed
 ASK_KEYS = {"name", "to", "label", "help", "example", "pattern", "optional", "unless", "with", "list"}
@@ -107,6 +107,7 @@ class Module:
     on_key: configs.Target = None  # the shell's own setting that says whether it's on
     requires: tuple = ()
     asks: tuple = ()
+    opt_in: bool = False  # only on by its own name, and its packages go when it's off (a permission)
     on: bool = False  # as the config has it, from resolve()
 
 
@@ -125,6 +126,8 @@ def resolve(module, config):
     if module.always:
         return replace(module, on=True)
     value = config.get(module.on_key)
+    if value is None and module.opt_in:
+        value = False
     if value is None and config.get(configs.Target("fork", "modules")) is not None:
         value = configs.shell_defaults(module.on_key.kind).get(module.on_key.path)
     if value is None:
@@ -255,7 +258,7 @@ def parse_module(name, data):
     return Module(name, need(data, "title", str, ""), data.get("icon", ""), data.get("tagline", ""),
                   data.get("group", ""), always, packages, tuple(checks), pkgbuilds, files, setup, data.get("summary", ""),
                   target(data["on"], "on: ", settings) if "on" in data else None,
-                  tuple(data.get("requires", [])), tuple(asks))
+                  tuple(data.get("requires", [])), tuple(asks), bool(data.get("opt_in")))
 
 
 def load_modules(folder=MODULES, config=None):
@@ -649,7 +652,21 @@ def check_auth(check, config):
     return another_site(check, status, url_ask)
 
 
-CHECKS = {"package": check_package, "font": check_font, "submodule": check_submodule, "bus-name": check_bus_name}
+def check_leftover(check):
+    """The packages of an opt-in module that is off, which gives what nobody asks for any more."""
+    left = leftover(check.args["names"])
+    if left:
+        return finding(check, "warn", f"{check.label}: off, but {', '.join(left)} is still installed", check.fix)
+    return None
+
+
+def leftover(names):
+    """Those of NAMES installed under that very name, not through another package that provides it."""
+    return [n for n in names if (r := run(["pacman", "-Q", n])) and r.stdout.split()[:1] == [n]]
+
+
+CHECKS = {"leftover": check_leftover, "package": check_package, "font": check_font, "submodule": check_submodule,
+          "bus-name": check_bus_name}
 SETTINGS_CHECKS = {"command": check_command, "file": check_file, "http": check_http,
                    "status-page": check_status_page, "auth": check_auth}
 
@@ -659,6 +676,8 @@ def check_modules(modules, config=None):
     about as long as its slowest check."""
     config = config or configs.Config()
     todo = [check for module in modules if module.on for check in module.checks]
+    todo += [Check(m.name, "leftover", m.title, f"{COMMAND} install", {"names": list(m.pkgbuilds)}) for m in modules
+             if m.opt_in and not m.on]
 
     def one(check):
         if check.kind in CHECKS:
