@@ -25,14 +25,14 @@ Singleton {
         SystemUpdates.pacman.succeed(root.repos, at);
         SystemUpdates.aur.succeed(root.aur, at);
     }
-    function apply(step) {
-        SystemUpdates.run = { at: root.now, packages: root.all, checked: {} };
+    function apply(step, one = "") {
+        SystemUpdates.run = { at: root.now, one, packages: root.all, checked: {} };
         SystemUpdates.alive = true;
         SystemUpdates.step = Object.assign({}, UpdateLog.start, step);
     }
-    function end(kind, done, why) {
+    function end(kind, done, why, one = "") {
         const inNow = update => done.includes(update.name);
-        SystemUpdates.outcome = { kind, at: root.now - 4 * root.minute, packages: root.all.filter(inNow), left: root.all.filter(update => !inNow(update)),
+        SystemUpdates.outcome = { kind, one, at: root.now - 4 * root.minute, packages: root.all.filter(inNow), left: root.all.filter(update => !inNow(update) && (!one || update.name === one)),
             why: Object.assign({ kind: "", name: "", other: "" }, why), seen: false };
         SystemUpdates.pacman.succeed(root.repos.filter(update => !inNow(update)), root.now - 3 * root.minute);
         SystemUpdates.aur.succeed(root.aur.filter(update => !inNow(update)), root.now - 3 * root.minute);
@@ -65,6 +65,12 @@ Singleton {
         stopped: () => root.end("stopped", root.repos.map(update => update.name)),
         unknown: () => root.end("unknown", root.names.slice(0, 5)),
         done: () => root.end("done", root.names),
+        // One package of the AUR alone
+        oneAsking: () => root.apply({ kind: "preparing", name: "nightjar" }, "nightjar"),
+        oneApplying: () => root.apply({ kind: "preparing", name: "nightjar" }, "nightjar"),
+        oneDone: () => root.end("done", ["nightjar"], {}, "nightjar"),
+        oneFailed: () => root.end("failed", [], { kind: "build", name: "nightjar" }, "nightjar"),
+        oneNeeds: () => root.end("needs", [], { kind: "others", name: "nightjar", other: "lumen-editor" }, "nightjar"),
         restart: () => {
             root.end("done", root.names);
             SystemUpdates.restart = { kind: "kernel", running: "6.11.8-arch1-1", installed: "" };
@@ -94,7 +100,7 @@ Singleton {
         SystemUpdates.outcome = null;
         SystemUpdates.restart = null;
         SystemUpdates.settingsFiles = [];
-        root.asking = state.startsWith("asking");
+        root.asking = /asking/i.test(state);
         root.wait(root.now - 12 * root.minute);
         root.shows[state]();
         return true;

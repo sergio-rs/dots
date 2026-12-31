@@ -12,6 +12,7 @@ It's off until you turn it on by its own name. No preset includes it.
   a terminal and one that another program runs.
 - An answer holds about five minutes. One given to the card holds for that update. One given in a terminal holds for that
   terminal, so another `pkexec pacman` there in those minutes doesn't ask.
+- One AUR package updated on its own, from its row in the card, asks the same way: once with this module.
 - It is for `pacman` only. Other programs still ask.
 - An AUR package written to attack could use it in those minutes to install another package without a question. AUR
   packages already run as root when they are installed, so turn this on only if you trust the ones you use.

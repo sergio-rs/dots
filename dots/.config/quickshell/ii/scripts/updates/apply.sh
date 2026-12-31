@@ -2,17 +2,29 @@
 # The upgrade that services/SystemUpdates.qml asks for. It runs in a session of its own, so a shell that reloads or dies
 # mid-way leaves it going, and the next shell finds it again and learns how it ended.
 #
-#   apply.sh start DIR LOG ID    starts it, what it upgrades (a line of JSON) read from stdin, then follows it
+#   apply.sh start DIR LOG ID [PACKAGE]   starts it, what it upgrades (a line of JSON) read from stdin, then follows it.
+#                                With PACKAGE, that one of the AUR alone (see "One package" below)
 #   apply.sh follow DIR LOG ID   follows it
 #   apply.sh stop DIR            ends it, for the time limit, unless something of it runs as root: pacman is never cut
 #
 # Both follow the one that is running, whoever started it. Following prints "running JSON" with what that one upgrades, or
 # "ended SECONDS" with when ID did, then the log from its start, and exits with how it went: 0 well, 124 stopped by
 # `stop`, 126 the password's question was closed, 127 nothing could ask it, 125 nobody knows (it was cut off before it
-# could say), 1 anything else.
+# could say), 123 one package that needs the other updates first, 1 anything else.
 # In DIR: `lock` is held for as long as it runs (unlike a process's number, no other program can take it up afterwards);
-# `run` is "ID PID" and the JSON, whole from the moment it is there; `result` is "ID CODE", the code once it ended.
+# `run` is "ID PID" and the JSON, whole from the moment it is there; `result` is "ID CODE", the code once it ended, and
+# the package after it when it was for one.
+#
+# One package. Arch supports no partial upgrade of its own repos, so updating one of the AUR never upgrades an installed
+# package of theirs, nor syncs their databases. yay alone would: it installs what the new version needs, and pacman
+# upgrades an installed package to get there. So yay is asked first what it would do (`plan`), and refused before anything
+# is changed; and each thing it then does as root passes through `guard`, which asks pacman what that would change, as a
+# package can turn out to need more once it is built.
 set -u
+
+# What it upgrades with, whose words are read (UpdateLog), so in English whatever the language is
+export LC_ALL=C.UTF-8
+unasked=(--noconfirm --answerclean None --answerdiff None --answeredit None --answerupgrade None)
 
 # Something of the session PID runs as root, or asks for the password to. One that ended and nobody has reaped doesn't
 as_root() {
@@ -24,8 +36,125 @@ no_room() {
     { printf '%4096s' '' > "$1/room"; rm -f "$1/room"; } 2>&1
 }
 
+# Said in the log for UpdateLog: PACKAGE can't go alone, for OTHER, which the official repos' updates bring (itself: it
+# has moved there)
+needs() {
+    echo "error: $1 needs $2 from the other updates"
+}
+
+# What a line of the log says after which nothing more is tried: yay takes a failed step's packages into its next one and
+# goes on, which would ask for the password again after it was refused
+over() {
+    grep -E "Request dismissed|Not authorized|textual authentication agent|failed to retrieve some files|needs \S+ from the other updates$" "$UPDATE_LOG" | tail -n 1 | grep .
+}
+
+# Whether `pacman ARGUMENTS -- TARGETS` leaves the installed packages of the official repos as they are, by pacman's own
+# reckoning (--print-format, which needs no root and does nothing). If not, or if pacman couldn't do it, it says why
+leaves_repos() {
+    local at said code found
+    for ((at = 1; at <= $#; at++)); do [[ ${!at} == -- ]] && break; done
+    said=$("${@:1:at-1}" --print-format %n "${@:at}" 2>&1)
+    code=$?
+    # One upgraded against another installed one's wish is named only in pacman's complaint
+    found=$({ echo "$said"; sed -nE 's/^:: installing (\S+) \(.*breaks dependency.*/\1/p' <<< "$said"; } | of_repos) || return
+    if [[ $found ]]; then
+        needs "$UPDATE_ONE" "${found%%$'\n'*}"
+        return 1
+    fi
+    ((code == 0)) || echo "$said"
+    return "$code"
+}
+
+# Those of the names on stdin that are installed packages of the official repos
+of_repos() {
+    local installed
+    installed=$(pacman -Qnq) || return
+    grep -Fxf <(echo "$installed") || true
+}
+
+# Whether the package can be updated alone, asked before anything is changed. yay has no dry run: with no git to fetch
+# with, it says what it would install and stops
+plan() {
+    local one=$1 said aur repos lacks dep name found
+    if [[ ! $one =~ ^[[:alnum:]@_+][[:alnum:]@._+-]*$ ]]; then
+        echo "error: $one is not in the AUR"
+        return 1
+    fi
+    if [[ $(of_repos <<< "$one") ]]; then
+        needs "$one" "$one"
+        return 1
+    fi
+    said=$(yay -S --aur "${unasked[@]}" --git false -- "aur/$one" 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
+    echo "$said"
+    mapfile -t aur < <(planned AUR <<< "$said")
+    mapfile -t repos < <(planned Sync <<< "$said")
+    mapfile -t lacks < <(sed -nE 's/^ -> No AUR package found for +(\S+) +\(.*required by.*/\1/p' <<< "$said")
+    if ((${#lacks[@]})); then # yay says no more than that, not what else it would do
+        mapfile -t aur < <(sed -nE 's/^ -> No AUR package found for .*required by *: *([^)]*)\).*/\1/p' <<< "$said" | tr -d ' ' | tr , '\n')
+        aur+=("$one")
+    elif [[ " ${aur[*]} " != *" $one "* ]]; then # With no such package, yay takes one that says it provides it
+        grep -q 'Failed to find AUR package for' <<< "$said" && echo "error: the AUR didn't answer" || echo "error: $one is not in the AUR"
+        return 1
+    fi
+    # What they need and what is installed doesn't give. For one too old, yay may also take another package of the AUR
+    # that conflicts with it, and find out only once that is built
+    said=$(COLUMNS=1 yay -Si --aur -- "${aur[@]}" 2> /dev/null | sed 's/\x1b\[[0-9;]*m//g')
+    for dep in $(sed -nE '/^(Depends On|Make Deps|Check Deps) *: None$/d; s/^(Depends On|Make Deps|Check Deps) *: //p' <<< "$said" | xargs -r pacman -T --); do
+        name=${dep%%[<>=]*}
+        found=$(of_repos <<< "$name")
+        # Or the repos have it since the database here was synced: checkupdates' own is newer (services/SystemUpdates.qml)
+        if [[ ! $found && " ${lacks[*]} " == *" $dep "* ]]; then
+            found=$(pacman -Sdd --dbpath "${TMPDIR:-/tmp}/checkup-db-$UID-ii" --print-format %n -- "$dep" 2> /dev/null | tail -n 1)
+        fi
+        if [[ $found ]]; then
+            needs "$one" "$name"
+            return 1
+        fi
+    done
+    ((${#lacks[@]} == 0)) || return 1
+    ((${#repos[@]} == 0)) || leaves_repos pacman -S --noconfirm -- "${repos[@]}"
+}
+# The names in yay's plan from AUR or Sync: "AUR Make Dependency (2): one-1.0-1, two-1:2.0-3"
+planned() {
+    sed -nE "s/^$1 [^:]*\([0-9]+\): //p" | tr -d ' ' | tr , '\n' | sed -E 's/-[^-]+-[^-]+$//'
+}
+
+# In pkexec's place for one package. It becomes pkexec, as polkit remembers an answer for the process that asked
+guard() {
+    local argument
+    over && exit 126
+    for argument; do
+        case $argument in
+        --) break ;;
+        --refresh | --sysupgrade | -[yu]* | -[!-]*[yu]*) echo "error: this would sync or upgrade everything: $*"; exit 1 ;;
+        -[SU]*) leaves_repos "$@" || exit 1 ;;
+        esac
+    done
+    exec pkexec "$@"
+}
+
+# In makepkg's place for one package: nothing is built once it is over
+build() {
+    over && exit 1
+    exec makepkg "$@"
+}
+
+update_one() {
+    export UPDATE_LOG=$1 UPDATE_ONE=$2
+    plan "$2" && yay -S --aur "${unasked[@]}" --norebuild --sudoloop=false --makepkg "$0" --sudo "$0" --sudoflags guard -- "aur/$2"
+}
+
+# It failed for what the other updates bring: the last thing that went wrong says so
+for_the_others() {
+    local stale
+    # A file the mirrors no longer have: the database here is older than they are
+    stale=$(sed -nE "s/^error: failed retrieving file '(.+)-[^-]+-[^-]+-[^-]+\.pkg\.tar[^']*' .*error: 404.*/\1/p" "$1" | tail -n 1)
+    [[ $stale ]] && grep -q 'failed to retrieve some files' "$1" && needs "$2" "$stale" >> "$1"
+    grep -E '^(error|==> ERROR): |breaks dependency' "$1" | tail -n 1 | grep -qE 'from the other updates$|breaks dependency'
+}
+
 run() {
-    local dir=$1 log=$2 id=$3 what code sent='' stopped=''
+    local dir=$1 log=$2 id=$3 one=${4:-} what code sent='' stopped=''
     trap 'sent=1' TERM # The session's end, or `stop`, which says so first. This process stays to tell
     trap 'stopped=1' USR1
     # All it takes to follow it and to say how it ended is on the disk before anything starts, the result's room with it.
@@ -43,9 +172,11 @@ run() {
     trap - PIPE
     exec < /dev/null > /dev/null 2>&1
 
-    # What it says is read (UpdateLog), so in English whatever the language is
-    LC_ALL=C.UTF-8 yay -Syu --noconfirm --answerclean None --answerdiff None --answeredit None --answerupgrade None \
-        --sudo pkexec >> "$log" 2>&1 9>&-
+    if [[ $one ]]; then
+        (update_one "$log" "$one") >> "$log" 2>&1 9>&- # A process of its own, as this one keeps the lock open
+    else
+        yay -Syu "${unasked[@]}" --sudo pkexec >> "$log" 2>&1 9>&-
+    fi
     code=$?
     while as_root "$$"; do sleep 1; done # A pacman that outlived yay: it hasn't ended until that has
     if ((code)); then
@@ -53,9 +184,10 @@ run() {
         elif [[ $sent ]] || ((code > 128)); then code=125 # The session ended under it, whatever yay made of that
         elif grep -q 'textual authentication agent' "$log"; then code=127
         elif grep -q 'Request dismissed' "$log"; then code=126
+        elif [[ $one ]] && for_the_others "$log" "$one"; then code=123
         else code=1; fi
     fi
-    echo "$id $code" 1<> "$dir/result" # Over what is there: a full disk has no room for a new file
+    echo "$id $code $one" 1<> "$dir/result" # Over what is there: a full disk has no room for a new file
     exit "$code"
 }
 
@@ -82,7 +214,7 @@ watch() {
         code=$?
         ((code > 128)) && code=125
     else
-        read -r _ code < "$dir/result"
+        read -r _ code _ < "$dir/result"
     fi
     [[ $code == 1 ]] && no_room "$dir" # The log had no room for it either
     exit "${code:-125}"
@@ -93,7 +225,7 @@ follow() {
     for _ in {1..20}; do # One asked for a moment ago may not be there yet
         running "$dir" && watch "$dir" "$log"
         [[ -e $dir/run ]] && read -r of _ < "$dir/run"
-        [[ -e $dir/result ]] && read -r by code < "$dir/result"
+        [[ -e $dir/result ]] && read -r by code _ < "$dir/result"
         [[ -z $id || $of == "$id" ]] && break
         sleep 0.05
     done
@@ -110,7 +242,7 @@ follow() {
 }
 
 start() {
-    local dir=$1 log=$2 id=$3 pid='' what='' said child
+    local dir=$1 log=$2 id=$3 one=${4:-} pid='' what='' said child
     if ! said=$({ mkdir -p "$dir" "${log%/*}" && : >> "$dir/lock"; } 2>&1); then
         printf 'ended\n%s\n' "$said"
         exit 1
@@ -119,7 +251,7 @@ start() {
     until flock -n 9; do
         running "$dir" && watch "$dir" "$log"
     done
-    exec 8< <(exec setsid bash "$0" run "$dir" "$log" "$id" 2>&1)
+    exec 8< <(exec setsid bash "$0" run "$dir" "$log" "$id" "$one" 2>&1)
     child=$!
     exec 9>&-
     said=$(cat <&8)
@@ -150,4 +282,4 @@ stop() {
     done
 }
 
-"$@"
+if [[ ${1:-} == -* ]]; then build "$@"; else "$@"; fi # yay starts makepkg with its options alone

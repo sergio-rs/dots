@@ -104,7 +104,8 @@ class UpgradeTest(ShellHarnessTest):
         tools.mkdir()
         stand_ins = {
             'checkupdates': 'echo pacman >> $FAKE/checks; while [[ -e $FAKE/slow ]]; do sleep 0.05; done; [[ -e $FAKE/repos.down ]] && { echo "Cannot fetch updates" >&2; exit 1; }; [[ -s $FAKE/repos ]] || exit 2; cat $FAKE/repos',
-            'yay': '[[ $1 == -Qua ]] || { echo "$@" >> $FAKE/upgrades; . $FAKE/upgrade; exit; }\n'
+            'yay': '[[ " $* " == *" --git false "* ]] && { cat $FAKE/plan; exit 1; }; [[ $1 == -Si ]] && exit\n'  # What one package's plan asks
+                   '[[ $1 == -Qua ]] || { echo "$@" >> $FAKE/upgrades; . $FAKE/upgrade; exit; }\n'
                    'echo aur >> $FAKE/checks; [[ -e $FAKE/aur.down ]] && { echo "timed out" >&2; exit 1; }; [[ -s $FAKE/aur ]] || exit 1; cat $FAKE/aur',
             'uname': 'echo 6.10.1-arch1-1',
             'notify-send': 'echo "$1" >> $FAKE/notified',
@@ -292,6 +293,67 @@ class UpgradeTest(ShellHarnessTest):
                             (self.ENDED, 'shell.say("ended", shell.outcome().kind);'), upgrade=WAIT % 'closed' + 'echo "Error executing command as another user: Request dismissed" >&2; exit 1')
         self.assertEqual((values['asking'], values['ended']), (False, 'cancelled'))
 
+    # ---- One package alone ----
+    ONE = (CHECKED, 'updates.updateOne("nightjar");')
+
+    def one_waits(self, repos=''):
+        """Two of the AUR wait with the repos', and yay's plan for nightjar brings `repos` of these."""
+        (self.fake / 'aur').write_text('glassbird-bin 7.1.4-1 -> 7.2.0-1\n' + AUR)
+        (self.fake / 'plan').write_text('AUR Explicit (1): nightjar-0.10.0-1\n' + repos)
+        pacman = self.fake / 'bin/pacman'
+        pacman.write_text('#!/bin/bash\n[[ $1 == -Qnq ]] && printf "linux\\nmesa\\n"; [[ " $* " == *" --print-format "* ]] && echo mesa; true\n')
+
+    def test_one_alone_leaves_the_others_waiting_and_no_second_one_starts(self):
+        self.one_waits()
+        others = 'updates.applyUpdates(); updates.updateOne("glassbird-bin");'
+        values = self.shell(
+            self.ONE, ('updates.step.name === "nightjar"', others + 'shell.say("under way", [updates.run.one, shell.standings(), updates.count]); shell.touch("go");'),
+            (self.ENDED, 'shell.say("ended", shell.outcome()); shell.say("waiting", shell.names(updates.pacmanUpdates.concat(updates.aurUpdates)));'),
+            upgrade=BUILT + WAIT % 'go' + AUR_IN + "sed -i '/^nightjar /d' $FAKE/aur\n")
+        self.assertEqual(values['under way'], ['nightjar', {'linux': '', 'mesa': '', 'glassbird-bin': '', 'nightjar': 'now'}, 4])
+        self.assertEqual(values['ended'], {'kind': 'done', 'title': '1 package updated', 'text': 'nightjar', 'packages': ['nightjar'], 'left': []})
+        self.assertEqual(values['waiting'], ['linux', 'mesa', 'glassbird-bin'])
+        self.assertEqual(self.lines('notified'), ['1 package updated'])
+        self.assertEqual([line.split()[0] + ' ' + line.split()[-1] for line in self.lines('upgrades')], ['-S aur/nightjar'])
+
+    def test_trying_one_again_repeats_that_one_and_update_now_does_them_all(self):
+        self.one_waits()
+        failing = BUILT + 'echo "==> ERROR: A failure occurred in build()."; exit 1'
+        kept = {'kind': 'failed', 'title': 'Update failed', 'text': "nightjar couldn't be built. Nothing was updated.", 'packages': [], 'left': ['nightjar']}
+        self.assertEqual(self.shell(self.ONE, (self.ENDED, 'shell.say("ended", shell.outcome());'), upgrade=failing)['ended'], kept)
+        again = self.shell((self.CHECKED, 'shell.say("reloaded", shell.outcome()); updates.tryAgain();'), (self.ENDED, 'shell.say("again", shell.outcome()); updates.applyUpdates();'), (self.ENDED, ''))
+        self.assertEqual([again['reloaded'], again['again']], [kept] * 2)
+        self.assertEqual([line.split()[0] for line in self.lines('upgrades')], ['-S', '-S', '-Syu'])
+
+    def test_one_is_tried_again_with_the_aurs_list_not_read_since(self):
+        self.one_waits()
+        self.shell(self.ONE, (self.ENDED, ''), upgrade='exit 1')
+        (self.fake / 'aur.down').touch()
+        self.shell((self.CHECKED, 'updates.tryAgain();'), (self.ENDED, 'shell.say("ended", shell.outcome().left);'))
+        self.assertEqual(len(self.lines('upgrades')), 2)
+
+    def test_one_that_needs_the_repos_updates_says_so_and_changes_nothing(self):
+        self.one_waits(repos='Sync Dependency (1): mesa-24.2.2-1\n')
+        values = self.shell(self.ONE, (self.ENDED, 'shell.say("ended", shell.outcome());'), upgrade='')
+        self.assertEqual(values['ended'], {'kind': 'needs', 'title': 'Needs the other updates first', 'packages': [], 'left': ['nightjar'],
+                                           'text': 'nightjar needs the mesa that comes with the other updates. Nothing was updated.'})
+        self.assertEqual((self.lines('upgrades'), self.lines('notified')), ([], ['Needs the other updates first']))
+
+    def test_only_a_package_the_aur_has_an_update_for_is_updated_alone(self):
+        self.one_waits()
+        self.shell((self.CHECKED, 'updates.updateOne("mesa"); updates.updateOne("tidewater"); updates.updateOne("-y"); shell.say("applying", updates.applying);'), upgrade='')
+        self.assertEqual(self.lines('upgrades'), [])
+
+    def test_a_shell_that_goes_half_way_through_one_finds_it_was_for_that_one(self):
+        self.one_waits()
+        self.addCleanup((self.fake / 'go').touch)
+        self.shell(self.ONE, ('updates.step.name === "nightjar"', ''), upgrade=BUILT + WAIT % 'go' + 'exit 1')
+        run = (self.result().parent / 'run').read_text().splitlines()[1]
+        self.assertEqual(json.loads(run)['one'], 'nightjar')
+        values = self.shell(('updates.step.name === "nightjar"', 'shell.say("back", [updates.run.one, shell.standings()["glassbird-bin"]]); shell.touch("go");'), (self.ENDED, 'shell.say("ended", shell.outcome().left);'))
+        self.assertEqual((values['back'], values['ended']), (['nightjar', ''], ['nightjar']))
+        self.assertEqual(self.result().read_text().split()[1:], ['1', 'nightjar'])
+
     # ---- Another shell's ----
     def another(self):
         """An upgrade of nightjar alone, started by another shell, that runs until `go`."""
@@ -394,6 +456,16 @@ REASONS = {
     'the disk, in a build': (['==> Making package: nightjar 0.10.0-1 (Thu Dec 24 16:05:28 2026)', '/usr/bin/ld: final link failed: No space left on device', '==> ERROR: A failure occurred in build().'],
                              "There isn't enough room on the disk."),
     'the lock': (['error: failed to init transaction (unable to lock database)'], 'Another package manager is at work, or one was cut off.'),
+    'one that needs another of the repos': (['AUR Explicit (1): nightjar-0.10.0-1', 'error: nightjar needs mesa from the other updates'], 'nightjar needs the mesa that comes with the other updates.'),
+    'one whose dependency the mirrors have only newer': (["error: failed retrieving file 'tidewater-5.0.0-2-x86_64.pkg.tar.zst' from mirror.example : The requested URL returned error: 404",
+                                                          'error: failed to commit transaction (failed to retrieve some files)', 'error: nightjar needs tidewater from the other updates'],
+                                                         'nightjar needs the tidewater that comes with the other updates.'),
+    'one that has moved to the repos': (['error: nightjar needs nightjar from the other updates'], 'nightjar is in the official repos now.'),
+    'one that has gone from the AUR': ([' -> No AUR package found for nightjar', 'error: nightjar is not in the AUR'], "nightjar isn't in the AUR any more."),
+    'the AUR silent': (["error: the AUR didn't answer"], "The updates couldn't be downloaded."),
+    'one that needs what nothing has': ([' -> No AUR package found for tidewater>=6 (required by: nightjar)'], 'Something nightjar needs is missing.'),
+    'a step yay got over': (['==> Making package: nightjar 0.10.0-1 (Thu Dec 24 16:05:28 2026)', 'error: failed to prepare transaction (could not satisfy dependencies)',
+                             ' -> Failed to install layer, rolling up to next layer.error:exit status 1', '==> ERROR: A failure occurred in build().'], "nightjar couldn't be built."),
     'a wrong password': (['Error executing command as another user: Not authorized'], "The password wasn't accepted."),
 }
 
@@ -415,8 +487,8 @@ class ReasonsTest(ShellHarnessTest):
                 self.assertEqual(self.said[name], words)
 
 
-class ApplyScriptTest(unittest.TestCase):
-    """What scripts/updates/apply.sh does where a shell can't show it: no room on the disk, two at once, a session that ends."""
+class ApplyScript(unittest.TestCase):
+    """scripts/updates/apply.sh on its own, with what it runs stand-ins."""
     def setUp(self):
         self.fake = Path(tempfile.mkdtemp(prefix='apply-script-'))
         self.addCleanup(shutil.rmtree, self.fake, ignore_errors=True)
@@ -438,8 +510,8 @@ class ApplyScriptTest(unittest.TestCase):
         path = self.fake / 'upgrades'
         return len(path.read_text().splitlines()) if path.exists() else 0
 
-    def apply(self, how, key, before=()):
-        process = subprocess.Popen([*before, APPLY, how, self.disk / 'updates', self.disk / 'log', key], env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    def apply(self, how, key, *one):
+        process = subprocess.Popen([APPLY, how, self.disk / 'updates', self.disk / 'log', key, *one], env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.addCleanup(process.stdout.close)
         process.stdin.write(json.dumps({'at': int(key or 0)}) + '\n')
         process.stdin.close()
@@ -449,6 +521,16 @@ class ApplyScriptTest(unittest.TestCase):
         text = process.stdout.read()
         return process.wait(timeout=20), text.splitlines()
 
+    def wait_for(self, path):
+        for _ in range(100):
+            if path.exists():
+                return
+            time.sleep(0.05)
+        self.fail(f'{path.name} never came')
+
+
+class ApplyScriptTest(ApplyScript):
+    """What it does where a shell can't show it: no room on the disk, two at once, a session that ends."""
     def pid(self):
         return int((self.disk / 'updates/run').read_text().split()[1])
 
@@ -554,12 +636,137 @@ class ApplyScriptTest(unittest.TestCase):
         self.assertEqual(self.said(process)[0], 124)
         self.assertEqual(subprocess.run(['/usr/bin/pgrep', '-s', str(pid), '-r', 'D,R,S,T'], capture_output=True).stdout, b'')
 
-    def wait_for(self, path):
-        for _ in range(100):
-            if path.exists():
-                return
-            time.sleep(0.05)
-        self.fail(f'{path.name} never came')
+
+# yay for one package. Asked for its plan, it says $FAKE/plan and stops; else it does $FAKE/upgrade, whose `root` and `make`
+# go through what apply.sh gives it in pkexec's and makepkg's place
+ONE_YAY = r'''[[ $1 == -Si ]] && { cat $FAKE/info; exit; }
+[[ " $* " == *" --git false "* ]] && { cat $FAKE/plan; exit 1; }
+echo "$@" >> $FAKE/upgrades
+while (($#)); do case $1 in --sudo) sudo=$2 ;; --sudoflags) flags=$2 ;; --makepkg) makepkg=$2 ;; esac; shift; done
+root() { "$sudo" $flags pacman "$@"; }
+make() { "$makepkg" --noconfirm "$@"; }
+. $FAKE/upgrade'''
+# pacman: the repos' installed packages are $FAKE/native; what is missing of a list, $FAKE/missing; what a transaction would
+# bring, $FAKE/brings (in the newer database, $FAKE/newer), with what it says to stderr and its code in $FAKE/refuses
+ONE_PACMAN = r'''case " $* " in
+*" -Qnq "*) cat $FAKE/native ;;
+*" -T "*) grep -Fxf $FAKE/missing <(printf '%s\n' "${@:3}") ;;
+*" --dbpath "*) cat $FAKE/newer ;;
+*" --print-format "*) cat $FAKE/brings; [[ -s $FAKE/refuses ]] && { cat $FAKE/refuses >&2; exit 1; }; true ;;
+*) echo "changed: $*" >> $FAKE/ran ;;
+esac'''
+
+
+class OnePackageTest(ApplyScript):
+    """One package of the AUR alone: nothing of the official repos that is installed is ever upgraded, nor their databases synced."""
+    def setUp(self):
+        super().setUp()
+        self.tool('yay', ONE_YAY)
+        self.tool('pacman', ONE_PACMAN)
+        self.tool('pkexec', 'echo "asked: $*" >> $FAKE/ran; [[ -e $FAKE/closed ]] && { echo "Error executing command as another user: Request dismissed" >&2; exit 126; }; "$@"')
+        self.tool('makepkg', 'echo "made: $*" >> $FAKE/ran')
+        self.given(plan='AUR Explicit (1): nightjar-0.10.0-1\n', info='Name : nightjar\nDepends On : mesa  tidewater>=5\nMake Deps : None\n', native='linux\nmesa\ntidewater\n',
+                   missing='', brings='nightjar\n', newer='', refuses='', upgrade='make; root -U --noconfirm -- nightjar.pkg.tar')
+
+    def given(self, **files):
+        for name, text in files.items():
+            (self.fake / name).write_text(text)
+
+    def one(self, name='nightjar'):
+        """Its code, what was run that changes something, and what the log says after yay's own."""
+        code, said = self.said(self.apply('start', '1', name))
+        ran = self.fake / 'ran'
+        self.assertEqual((self.disk / 'updates/result').read_text().split(), ['1', str(code), name])
+        return code, ran.read_text().splitlines() if ran.exists() else [], said[-1]
+
+    def refused(self, last, code=123, name='nightjar'):
+        self.assertEqual(self.one(name), (code, [], last))
+        self.assertEqual(self.upgrades(), 0)
+
+    def test_it_asks_for_that_one_and_never_to_sync_or_upgrade_the_rest(self):
+        code, ran, _ = self.one()
+        self.assertEqual((code, ran), (0, ['made: --noconfirm', 'asked: pacman -U --noconfirm -- nightjar.pkg.tar', 'changed: -U --noconfirm -- nightjar.pkg.tar']))
+        asked = (self.fake / 'upgrades').read_text().split()
+        self.assertEqual((asked[0], asked[-2:]), ('-S', ['--', 'aur/nightjar']))
+        self.assertFalse([word for word in asked if word.startswith('-') and not word.startswith('--') and ('y' in word or 'u' in word)])
+
+    def test_the_answer_is_kept_for_its_own_process(self):  # polkit remembers one for the parent of the pkexec that asked: yay
+        self.tool('pkexec', 'cat /proc/$PPID/comm >> $FAKE/ran')
+        self.assertEqual(self.one()[1][-1], 'yay')
+
+    def test_an_installed_package_of_the_repos_in_its_plan_refuses_it(self):
+        self.given(plan='AUR Explicit (1): nightjar-0.10.0-1\nSync Dependency (1): mesa-24.2.2-1\n', brings='mesa\n')
+        self.refused('error: nightjar needs mesa from the other updates')
+
+    def test_one_that_a_missing_dependency_would_upgrade_refuses_it(self):
+        self.given(plan='AUR Explicit (1): nightjar-0.10.0-1\nSync Dependency (1): harbor-sync-2.5.0-1\n', brings='harbor-sync\nlinux\n')
+        self.refused('error: nightjar needs linux from the other updates')
+
+    def test_a_missing_dependency_is_installed(self):
+        self.given(plan='AUR Explicit (1): nightjar-0.10.0-1\nSync Dependency (1): harbor-sync-2.5.0-1\n', brings='harbor-sync\n', upgrade='root -S --noconfirm -- extra/harbor-sync && make')
+        code, ran, _ = self.one()
+        self.assertEqual((code, ran[1:]), (0, ['changed: -S --noconfirm -- extra/harbor-sync', 'made: --noconfirm']))
+
+    def test_an_installed_one_too_old_refuses_it_before_yay_takes_another_package_for_it(self):
+        self.given(plan='AUR Explicit (1): nightjar-0.10.0-1\nAUR Dependency (1): tidewater-git-6-1\n', missing='tidewater>=5\n')
+        self.refused('error: nightjar needs tidewater from the other updates')
+
+    def test_one_too_new_for_the_database_here_is_looked_for_in_the_newer_one(self):
+        lacks = ' -> No AUR package found for harbor-sync>=3 (required by: nightjar)\n'
+        self.given(plan=lacks, info='Name : nightjar\nDepends On : harbor-sync>=3\n', missing='harbor-sync>=3\n', newer='harbor-sync\n')
+        self.refused('error: nightjar needs harbor-sync from the other updates')
+
+    def test_one_that_nothing_has_is_a_failure(self):
+        lacks = ' -> No AUR package found for harbor-sync>=3 (required by: nightjar)'
+        self.given(plan=lacks + '\n', info='Name : nightjar\nDepends On : harbor-sync>=3\n', missing='harbor-sync>=3\n')
+        self.refused(lacks, code=1)
+
+    def test_what_turns_up_once_it_is_built_is_refused_before_the_password(self):
+        self.given(brings='nightjar\nmesa\n')
+        self.assertEqual(self.one(), (123, ['made: --noconfirm'], 'error: nightjar needs mesa from the other updates'))
+
+    def test_a_sync_or_a_whole_upgrade_on_the_way_is_refused(self):
+        for asks in ('-S -y -- mesa', '-Sy', '-S --refresh', '-S -u', '-Syu', '-Su', '-S --sysupgrade'):
+            with self.subTest(asks):
+                self.given(upgrade=f'root {asks}')
+                code, ran, _ = self.one()
+                self.assertEqual((code, ran), (1, []))
+
+    def test_a_split_package_whose_siblings_need_the_version_they_have_waits_for_the_others(self):
+        self.given(refuses="error: failed to prepare transaction (could not satisfy dependencies)\n:: installing nightjar (0.10.0-1) breaks dependency 'nightjar=0.9.12' required by nightjar-themes\n", brings='')
+        self.assertEqual(self.one()[:2], (123, ['made: --noconfirm']))
+
+    def test_a_closed_question_is_asked_once_and_nothing_more_is_built(self):
+        (self.fake / 'closed').touch()
+        self.given(upgrade='root -S --noconfirm -- extra/harbor-sync; root -S --noconfirm -- extra/harbor-sync; make; exit 1', brings='harbor-sync\n')
+        self.assertEqual(self.one()[:2], (126, ['asked: pacman -S --noconfirm -- extra/harbor-sync']))
+
+    def test_a_file_the_mirrors_no_longer_have_waits_for_the_others(self):
+        self.given(upgrade="""echo "error: failed retrieving file 'harbor-sync-2.4.1-1-x86_64.pkg.tar.zst' from mirror.example : The requested URL returned error: 404"
+echo "error: failed to commit transaction (failed to retrieve some files)"; exit 1""")
+        self.assertEqual(self.one(), (123, [], 'error: nightjar needs harbor-sync from the other updates'))
+
+    def test_a_mirror_out_of_reach_is_a_failure(self):
+        self.given(upgrade="""echo "error: failed retrieving file 'harbor-sync-2.4.1-1-x86_64.pkg.tar.zst' from mirror.example : Could not resolve host: mirror.example"
+echo "error: failed to commit transaction (failed to retrieve some files)"; exit 1""")
+        self.assertEqual(self.one()[0], 1)
+
+    def test_one_that_has_moved_to_the_repos_waits_for_the_others(self):
+        self.refused('error: mesa needs mesa from the other updates', name='mesa')
+
+    def test_one_the_aur_no_longer_has_is_not_replaced_by_another_that_provides_it(self):
+        self.given(plan='AUR Explicit (1): nightjar-git-0.11-1\n')
+        self.refused('error: nightjar is not in the AUR', code=1)
+
+    def test_an_aur_that_does_not_answer_is_not_one_without_it(self):
+        self.given(plan=' -> Failed to find AUR package for nightjar:request failed\n')
+        self.refused("error: the AUR didn't answer", code=1)
+
+    def test_a_name_that_would_be_an_option_goes_nowhere(self):
+        for name in ('-Syu', '--sudo=x', 'a b', 'aur/nightjar', '../nightjar'):
+            with self.subTest(name):
+                self.assertEqual(self.said(self.apply('start', '1', name))[0], 1)
+        self.assertEqual(self.upgrades(), 0)
 
 
 class SystemSignsTest(unittest.TestCase):

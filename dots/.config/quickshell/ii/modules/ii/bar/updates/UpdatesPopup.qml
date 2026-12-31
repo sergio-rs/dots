@@ -1,6 +1,7 @@
 import qs
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.widgets
 import qs.modules.ii.bar
 
@@ -35,15 +36,18 @@ PopupFrame {
 
     // A package: its version now and the next, or the next alone where both would crowd its name. While they are applied
     // its mark says where it is, a still one, as the first row is what turns: full once it is in, an arrow on the one
-    // under way, a ring on those to come. No row moves.
+    // under way, a ring on those to come. No row moves. One of the AUR (`alone`) can be updated on its own.
     component UpdateRow: PopupRow {
         id: updateRow
         required property var modelData
         readonly property bool critical: SystemUpdates.isCritical(modelData.name)
         readonly property string standing: SystemUpdates.standing(modelData.name)
         readonly property string both: `${modelData.oldVer} → ${modelData.newVer}`
+        property Item alone: null // Its button (UpdateOne)
         readonly property real room: updateRow.width - updateRow.labelInset - updateRow.sidePadding - Appearance.sizes.groupRowIconGap
+            - (updateRow.alone ? updateRow.alone.width + Appearance.sizes.groupRowIconGap : 0)
         objectName: "update"
+        keyStop: updateRow.alone !== null
         icon: ({ done: "check_circle", now: "arrow_circle_right", left: "circle" })[updateRow.standing] ?? (updateRow.critical ? "warning" : "package_2")
         iconColor: ["done", "now"].includes(updateRow.standing) ? Tokens.color.primary : Tokens.color.onSurfaceVariant
         muted: updateRow.standing === "done"
@@ -74,6 +78,38 @@ PopupFrame {
         last: index === ListView.view.count - 1
     }
 
+    // Updates the package of its row alone. Its room is kept on each row, so it moves nothing as it shows: under the
+    // pointer, or with the keys on the row, as a song's heart (SongRow)
+    component UpdateOne: PopupButton {
+        id: updateOne
+        required property UpdateRow row
+        readonly property bool pointed: updateOne.enabled && (updateOne.row.plate.hovered || updateOne.hovered)
+        readonly property MotionToken fade: updateOne.pointed ? Tokens.motion.standard.defaultEffects : Tokens.motion.exit
+        property real hoverShown: updateOne.pointed ? 1 : 0
+        Behavior on hoverShown {
+            NumberAnimation {
+                duration: updateOne.fade.duration
+                easing.type: updateOne.fade.type
+                easing.bezierCurve: updateOne.fade.bezierCurve
+            }
+        }
+        objectName: "updates:one"
+        enabled: !SystemUpdates.applying
+        opacity: updateOne.enabled && updateOne.row.holdsFocus && KeyNav.shown ? 1 : updateOne.hoverShown
+        variant: "icon"
+        symbol: "download"
+        tint: updateOne.row.metaColor
+        tip: Translation.tr("Update only this one")
+        onClicked: {
+            const name = updateOne.row.label;
+            if (cardPages.open)
+                root.backRequested(); // What it does is said on the card
+            else if (updateOne.activeFocus && KeyNav.shown)
+                KeyNav.focus(updateOne.row.plate); // Off while it runs, it can't keep the focus
+            SystemUpdates.updateOne(name);
+        }
+    }
+
     component UpdateSection: PopupSection {
         id: section
         required property string key
@@ -83,16 +119,18 @@ PopupFrame {
         property int maxVisible: 6
         readonly property alias seeAll: seeAllRow
         readonly property string pageTitle: section.label
-        // How many of its own are in while they are applied; else when it was last checked
-        readonly property string progress: SystemUpdates.applying ? Translation.tr("%1 of %2").arg(SystemUpdates.changedIn(section.sortedList)).arg(section.count) : ""
-        readonly property string pageNote: section.progress || (section.count === 1 ? Translation.tr("1 update") : Translation.tr("%1 updates").arg(section.count))
+        // How many of its own are in while they are all applied; else when it was last checked
+        readonly property string progress: SystemUpdates.applying && !SystemUpdates.run.one ? Translation.tr("%1 of %2").arg(SystemUpdates.changedIn(section.sortedList)).arg(section.count) : ""
+        property string rule: "" // How its packages are updated, for one where the rows don't show it
+        readonly property string pageNote: section.progress || [section.rule, section.count === 1 ? Translation.tr("1 update") : Translation.tr("%1 updates").arg(section.count)].filter(part => part.length > 0).join(" · ")
         readonly property var pageRows: section.sortedList
         readonly property string pageKey: "name"
-        readonly property Component pageRow: PageRow {}
+        property Component row: UpdateRow {}
+        property Component pageRow: PageRow {}
         required property string errorText
         required property var retry
         note: section.count > 0 && section.progress ? section.progress : section.source.status === "idle" ? Translation.tr("Not checked")
-            : section.source.status === "ready" ? Translation.tr("Checked %1").arg(root.moment(section.source.updatedAt)) : ""
+            : section.source.status === "ready" ? [section.count > 0 ? section.rule : "", Translation.tr("Checked %1").arg(root.moment(section.source.updatedAt))].filter(part => part.length > 0).join(" · ") : ""
 
         PopupStateRows { // One row until the first check answers: how many updates wait isn't known before it
             source: section.source
@@ -106,7 +144,7 @@ PopupFrame {
                 values: section.sortedList.slice(0, section.maxVisible)
                 objectProp: "name"
             }
-            delegate: UpdateRow {}
+            delegate: section.row
         }
         PopupSeeAll {
             id: seeAllRow
@@ -158,7 +196,7 @@ PopupFrame {
                     readonly property string kind: SystemUpdates.outcome?.kind ?? ""
                     readonly property bool opens: outcomeRow.kind === "done" && SystemUpdates.outcome.packages.length > 0
                     visible: SystemUpdates.outcome !== null
-                    icon: ({ done: "check_circle", cancelled: "cancel", unknown: "help" })[outcomeRow.kind] ?? "error"
+                    icon: ({ done: "check_circle", needs: "info", cancelled: "cancel", unknown: "help" })[outcomeRow.kind] ?? "error"
                     iconColor: ["failed", "stopped"].includes(outcomeRow.kind) ? Tokens.color.error : outcomeRow.kind === "unknown" ? Tokens.color.warning : Tokens.color.onSurfaceVariant
                     label: SystemUpdates.outcomeTitle
                     subtitle: SystemUpdates.outcomeText
@@ -169,7 +207,8 @@ PopupFrame {
                     showsBelow: SystemUpdates.unfinished
                     below: PopupRowActions {
                         actions: [
-                            { label: Translation.tr("Try again"), name: "updates:again", run: () => SystemUpdates.applyUpdates() },
+                            outcomeRow.kind === "needs" ? { label: Translation.tr("Update now"), name: "updates:all", run: () => SystemUpdates.applyUpdates() }
+                                : { label: Translation.tr("Try again"), name: "updates:again", run: () => SystemUpdates.tryAgain() },
                             { label: Translation.tr("Open log"), name: "updates:log", run: () => { SystemUpdates.openLog(); root.forceClose(); } }
                         ].filter(action => outcomeRow.kind !== "cancelled" || action.name !== "updates:log")
                         PopupButton {
@@ -202,6 +241,7 @@ PopupFrame {
                 key: "pacman"
                 label: Translation.tr("Official repos · pacman")
                 source: SystemUpdates.pacman
+                rule: Translation.tr("Updated together")
                 errorText: Translation.tr("Couldn't check the official repos.")
                 retry: () => SystemUpdates.refreshPacman()
             }
@@ -211,6 +251,22 @@ PopupFrame {
                 key: "aur"
                 label: Translation.tr("AUR · yay")
                 source: SystemUpdates.aur
+                row: UpdateRow {
+                    id: aurRow
+                    alone: rowButton
+                    trailing: UpdateOne {
+                        id: rowButton
+                        row: aurRow
+                    }
+                }
+                pageRow: PageRow {
+                    id: aurPageRow
+                    alone: pageButton
+                    trailing: UpdateOne {
+                        id: pageButton
+                        row: aurPageRow
+                    }
+                }
                 errorText: Translation.tr("Couldn't check the AUR.")
                 retry: () => SystemUpdates.refreshAur()
             }
@@ -232,7 +288,7 @@ PopupFrame {
                 PopupRow {
                     id: applyRow
                     objectName: "updates:apply"
-                    readonly property bool offered: SystemUpdates.count > 0 && !SystemUpdates.unfinished // Try again is the same
+                    readonly property bool offered: SystemUpdates.count > 0 && !(SystemUpdates.unfinished && (outcomeRow.kind === "needs" || !SystemUpdates.outcome.one)) // The ending's own button is the same then
                     visible: applyRow.offered
                     icon: "download"
                     label: Translation.tr("Update now")

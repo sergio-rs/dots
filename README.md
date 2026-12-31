@@ -132,7 +132,7 @@ These work on their own:
 | Weather | The temperature in the bar, and the forecast in its card |
 | Coding agents | Keep the machine awake while coding agents work |
 | One password per update | An update from the bar asks for your password once, not at every step |
-| Updates | The Arch and AUR updates waiting, with the kernel and drivers flagged; how the last one ended, whether the PC needs a restart, and settings files to review |
+| Updates | The Arch and AUR updates waiting, with the kernel and drivers flagged; an AUR package updated on its own; how the last one ended, whether the PC needs a restart, and settings files to review |
 
 These need an account or a server of yours:
 
