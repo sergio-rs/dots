@@ -8,18 +8,38 @@ import QtQuick.Layouts
 
 // A month to pick a day in, Material 3's date picker: the month's name (back to this one) and the arrows either side of
 // it, the days of the week from the system's first, and six weeks of days, each with a dot while it has events. The clock
-// card's, the right sidebar's calendar's and an event's form's. Without a calendar to read, today alone is marked.
+// card's, the right sidebar's calendar's and an event's form's. With nothing to show of a day (`picks`), today alone is marked.
 // Its days are one stop for Tab, on the day picked: the arrows move by a day and a week, Home and End to the week's ends,
 // Page Up and Page Down by a month, each on into the next month, and Enter picks.
 ColumnLayout {
     id: root
     property int monthShift: 0 // From this month
     property string selectedIso: ""
-    readonly property var viewingDate: CalendarLayout.getDateInXMonthsTime(root.monthShift)
+    property bool picks: GoogleCalendar.enabled // Whether a day picked shows something of its own
+    readonly property string todayIso: GoogleCalendar.dateKey(DateTime.clock.date ?? new Date()) // The clock has no date for a moment as the shell starts
+    readonly property var viewingDate: CalendarLayout.getDateInXMonthsTime(root.monthShift, new Date(root.todayIso + "T00:00:00"))
     readonly property var weeks: CalendarLayout.getCalendarLayout(root.viewingDate, root.monthShift === 0, DateTime.firstDayOfWeek)
     default property alias actions: actionsRow.data // Before the arrows
+    // Its days keep their size down to `leastWidth`; given less (an event's form on a narrow screen), they shrink to fit
+    readonly property real leastWidth: 7 * Appearance.sizes.calendarDaySize + 6 * root.spacing
+    readonly property real daySize: root.width > 0 ? Math.min(Appearance.sizes.calendarDaySize, Math.floor((root.width - 6 * root.spacing) / 7)) : Appearance.sizes.calendarDaySize
     signal picked(string iso)
+    signal dayTurned(string was) // Midnight has passed: `was` was today, for the calendar that had it picked
     spacing: Appearance.sizes.calendarCellSpacing
+
+    // As midnight passes, the month shown stays, unless today is what it shows picked
+    property string lastToday: ""
+    Component.onCompleted: root.lastToday = root.todayIso
+    onTodayIsoChanged: {
+        const was = root.lastToday;
+        root.lastToday = root.todayIso;
+        if (was.length === 0)
+            return;
+        const month = iso => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7));
+        if (root.monthShift !== 0 || root.selectedIso !== was)
+            root.monthShift += month(was) - month(root.todayIso);
+        root.dayTurned(was);
+    }
 
     onViewingDateChanged: GoogleCalendar.showMonth(root.viewingDate)
     onWeeksChanged: if (root.focusedIso) root.focusDay(root.stop(), !KeyNav.shown) // Another month came under the focus (the wheel)
@@ -27,7 +47,7 @@ ColumnLayout {
     // The month a day is in
     function show(iso) {
         const [year, month] = iso.split("-").map(Number);
-        const today = new Date();
+        const today = new Date(root.todayIso + "T00:00:00");
         root.monthShift = (year - today.getFullYear()) * 12 + month - 1 - today.getMonth();
     }
 
@@ -99,6 +119,7 @@ ColumnLayout {
     }
 
     RowLayout {
+        id: weekdays
         Layout.alignment: Qt.AlignHCenter
         Layout.fillHeight: false
         spacing: Appearance.sizes.calendarCellSpacing
@@ -106,6 +127,7 @@ ColumnLayout {
         Repeater {
             model: CalendarLayout.weekDaysFrom(DateTime.firstDayOfWeek)
             delegate: CalendarDayButton {
+                size: root.daySize
                 day: Translation.tr(modelData.day)
                 isToday: -1 // Dimmed as the days outside the month: a heading, quieter than the days
                 bold: true
@@ -134,10 +156,11 @@ ColumnLayout {
                     required property int index
                     readonly property var cell: root.weeks[week.index][index]
                     objectName: `day:${cell.iso}`
+                    size: root.daySize
                     day: cell.day
                     date: Translation.date(new Date(cell.iso + "T00:00:00"), "dddd, d MMMM yyyy")
                     isToday: cell.today
-                    selected: GoogleCalendar.enabled ? cell.iso === root.selectedIso : isToday == 1
+                    selected: root.picks ? cell.iso === root.selectedIso : isToday == 1
                     hasEvent: GoogleCalendar.enabled && GoogleCalendar.hasEventsForIso(cell.iso)
                     releaseAction: () => root.picked(cell.iso)
                     focusPolicy: cell.iso === root.stopIso ? Qt.StrongFocus : Qt.ClickFocus

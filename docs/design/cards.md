@@ -6,10 +6,10 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   its content is, not as wide as its content asks to be, so a card that gives its column a width
   (`width: Appearance.sizes.popupColumnWidth`) keeps it whatever its texts say: each fills the column
   (`Layout.fillWidth`) and elides. The Weather card does, its hours a sixth of the strip each. A text from a service on
-  a pill elides at a maximum (`barFigureMaxWidth`, the Today pill's temperature), as a pill's title does.**
+  a pill elides at a maximum (`barFigureMaxWidth`, the weather pill's temperature), as a pill's title does.**
   Why: a layout asks for the width of its widest child, and a card took that as its own. The Weather card's column
   named 340 as what it asked for, which a layout overwrites, so the card was 306 px on a normal day, 520 with a long
-  city, 1,292 with a line of Arabic and 2,472 with a 200-character text, past a 1920 screen; the Today pill, as wide
+  city, 1,292 with a line of Arabic and 2,472 with a 200-character text, past a 1920 screen; the weather pill, as wide
   as the temperature's text, lay across the other pills. The cards that set a
   least width instead (`Layout.minimumWidth`) still grow with a long text, by up to 50 px (GitHub, 332 to 382): they take this width next.
   *checked: tests/test_bar_popup_window_qml.py (a card as wide as its column with a text in it asking for six times
@@ -17,7 +17,7 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
 - **A view opened inside a card has the way back to it, as the Pixel's Settings do: its back arrow top left, beside the
   view's name, and Escape and the mouse's back button do what the arrow does (its forward button opens the view
   again: [interaction.md](interaction.md)). That's a card's See all page
-  (`PopupPages`) and a card another card opened in its place (a row's detail: Today's weather and task board,
+  (`PopupPages`) and a card another card opened in its place (a row's detail: the day's task board,
   `PopupFrame`'s `cameFrom`, headed by `PopupBackHeading`); the arrow brings the
   card it came from back. A card opened from its own pill has nowhere to go back to and shows no arrow. Entering a
   page keeps the card almost as it was: its place and width, its header and its way back stay where they were, and
@@ -27,10 +27,10 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   deep, an arrow says it all: no breadcrumb. The heading sits on the card's content edge, as the Pixel's Settings put a
   page's back arrow and title, with the rows further in inside their groups: the arrow's glyph centred where the
   header's icon is and the name on the header's title's column (its icon's width and `sectionSpacing` in), so a
-  detail's back row and header read as one block; with no header under it (Today, a sidebar's item page) the arrow
+  detail's back row and header read as one block; with no header under it (a sidebar's item page) the arrow
   is on the edge all the same. The button's own room past its glyph reaches out either side; under it, a group's gap (`Tokens.space.groupGap`)
   before what it heads, more than a section heading's, as it heads the whole view.**
-  Why: the task board opened in the Today card's place filled it with nothing to return to the day by; only closing
+  Why: the task board opened in the day card's place filled it with nothing to return to the day by; only closing
   the card and opening it again did.
   *checked: tests/test_card_detail_back_qml.py (every detail the pills list, opened from their cards, heads itself with
   the arrow, which and the mouse's back button bring the card back, and its forward button the view; opened from its own pill, none; a See all page
@@ -111,32 +111,57 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   tests/test_homeserver_bar.py (since when, retries, gaps, old checks, the time covered, the day read only with the
   card open), tests/test_homeserver_pill_qml.py (HomeserverDetailsTest: opening and folding, the way back, the page's
   order, each source out); the strips and graphs by eye*
-- **One list per thing: today's plan is the Today card's alone (events, tasks, the pets, ticking). The clock card is
-  the calendar only, its header, the month and the picked day's events from end-4's calendar list, today included,
-  which ends in See all past the rows that fit whole.
-  Every task is the task board, opened in Today's place from "See all tasks"; Read, Watch and the DJ sets are the
+- **Each pill opens what it shows, and there is one list per thing. The date and the time open the day
+  (`ClockWidgetPopup`), in two columns: the month and, beside it, the picked day's plan as one list by time
+  (`ClockWidgetDay` on `Agenda`), its events, the tasks due that day and, today, the pets' meals. The weather opens the
+  weather alone. Overdue tasks are one line over today's list, "15 overdue", which opens to the oldest three and a See
+  all, easing on a click as an event does and at once from the keys; they are no other day's. An event over leaves today's list.
+  The month and the card's width hold still whatever the day does. See all and an event's form open in the day's column,
+  with the month still beside them, and come back to the same day, as the task board does; a day picked over See all
+  shows that day, and one picked over the form is the day the event starts. The month goes with the form: it
+  opens on the month the event starts in, and leaving it by the arrow, Escape or Cancel shows the picked day's again; a
+  save picks the event's day. As midnight passes, today picked moves on
+  to the new day, and any other day stays with its month. A short plan or a long one leaves its column's space empty:
+  nothing goes under the month to fill it.
+  Each column is a card's one (`popupColumnWidth`). On a narrower screen (a large display size, one on its side) both
+  give way alike until the month is as narrow as its seven days, then the day alone, down to a screen 600 wide, the
+  narrowest a display size gives; the form's own month, in the day's column, makes its days smaller to stay whole. On a short one the day's rows go from six down to three, the rest a See all away, and
+  then the card scrolls. It has no header (the bar says the date, the day's heading the week) and no clock face.
+  A click on either pill pins its card; a right click asks again for what it shows. With no reading the weather pill
+  is its icon alone, a cloud struck through or a place to set, so the card that says why is still there to open.
+  Every task is the task board, opened in the day card's place from "See all tasks"; Read, Watch and the DJ sets are the
   left sidebar's tabs, with no floating window that repeats them. An event opens in place under its row, as a
   notification expands (an expand arrow where a row's chevron would be, one open at a time, closed with the card;
   the row grows on `resize` and what it opens fades in on `standard.fastEffects`, its time staying on the line):
   its time span and place, up to four lines of its notes as plain text, then Join (its Meet or video link), Directions
   (its place in Google Maps) and Calendar, each only when it has one and only a web address; those three open the
   browser, as a call or a route can't happen in the card. Past six rows, See all opens the day.
-  The calendars' own day lists (the clock card's and the right sidebar's) open theirs the same way (`EventDetails`), and
-  scroll to the one opened. With a CalDAV server in Google's place an event has no page, so no Calendar button: those
+  The right sidebar's calendar, which lists the day's events alone, opens them the same way (`EventDetails`). Both
+  scroll to the one opened, on the card's See all page too. With a CalDAV server in Google's place an event has no page, so no Calendar button: those
   lists edit it instead (the next rule).
   A ticked task's Undo row stands in the task's place, as tall as it was, until the card closes, so no row moves under
   the pointer and a double click's second press does nothing.**
-  Why: the clock card repeated today's events and tasks, without the pets or ticking, so one day had two lists that
-  didn't agree; the old floating Library window was a third copy of the sidebar's lists, reachable only from one row.
+  Why: the day's plan was on the weather pill's card, where nobody looks for tasks, while the date opened a calendar
+  that said nothing of them. They had been split because the clock's card repeated today's events and tasks, without
+  the pets or ticking, so one day had two lists that didn't agree: now the day is in one card and one list, which is
+  what that split protected. Six overdue tasks took every row of the day, so they fold. With the day under the month
+  the card was 970 px of a 1080 screen at its tallest, its rows gave way to the month, and a page took the month's place;
+  beside it the same day is 791 whole, and a day is picked with its plan in view. The width is fixed as a month that
+  moved with each day's titles would slide from under the pointer on its days. The old floating Library
+  window was a third copy of the sidebar's lists, reachable only from one row.
   An event's row opened Google Calendar's page only to read its time, place and link. The Undo row came in above the
   list, so the event below slid under the pointer and the second press opened it. *checked:
-  tests/test_clock_card_qml.py, tests/test_today_pill_qml.py, tests/test_today_actions_qml.py (each row's place after a
+  tests/test_clock_card_qml.py (a day's one list, the overdue line today's alone, the tallest day whole on a 1080
+  screen and giving way on a 768 one), tests/test_day_card_qml.py (the clicks on the clock, the month's place and the
+  card's width through every page, a day picked over each, midnight, Tab from the month to the day, screens down to 640 wide, the form's
+  month whole down to 600, the month after the form, the last event opened whole in view, the overdue tasks by click and by key),
+  tests/test_card_detail_back_qml.py (the task board back to the same day), tests/test_today_pill_qml.py, tests/test_today_actions_qml.py (each row's place after a
   tick and its Undo), tests/test_today_events_qml.py (the notes and link read
   from Google's answer, one event open at a time with what it has, only web addresses opened, See all)*
 - **A CalDAV server's events are written where they are read: the clock card and the right sidebar's calendar. An `add`
   icon button before the month's arrows opens a new event, and an event opened under its row has Edit and Delete, only
-  while its calendar lets the login write. One form (`EventForm`) takes the calendar's place under a back heading, on a
-  page of the card and in the sidebar's box at the calendar's height, its fields scrolling over Cancel and Save. A day is
+  while its calendar lets the login write. One form (`EventForm`) opens under a back heading, on a page of the card's day column
+  beside the month and in the calendar's place in the sidebar's box at its height, its fields scrolling over Cancel and Save. A day is
   picked on the same month (`CalendarMonth`), a time typed; moving the start moves the end with it. Delete asks in the
   actions' place, Cancel first, and the second click of a double one is no answer. Of an event that repeats, both ask
   which: this one alone (picked first) or all of them, said in words. Escape, the back arrow, a closed card and another
@@ -157,13 +182,13 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   the card, Details the eight tiles (UV, wind, precipitation, humidity, visibility, pressure, sunrise and sunset), each
   under the back heading. Hours are 24-hour figures. One read of open-meteo brings it all, no key and no writes. After a
   refresh that failed, "Couldn't refresh · from 14:02" takes the place's line under the figure, and what failed the
-  "Updated" line at the end, so the card keeps its height; Today's weather line has the note as its heading. With GPS on the
+  "Updated" line at the end, so the card keeps its height. With GPS on the
   card waits for the position, and the city still set is asked for only once GPS fails.**
   Why: the card had only now, so the next hours and days took a weather site or the phone; the tiles, read less
   often, went one tap away rather than doubling the card's height. Day names come from the shell's translations, not
   the locale, whose LC_TIME here is Spanish. *checked: tests/test_weather_card_qml.py (now, the hours from this one,
   the days by name and each one's hours, the tiles on Details), tests/test_weather_states_qml.py (a failed refresh, no
-  reading, no place set, in this card and Today's), tests/test_weather_gps_qml.py (whose weather it is with GPS, and
+  reading, no place set, in this card and on the pill), tests/test_weather_gps_qml.py (whose weather it is with GPS, and
   that nothing asks with the weather off), tests/test_worst_case_qml.py*
 - **In the Home card a cleaning plan day opens its menu (its options, Off, Vacuum, Vacuum and mop, the one set
   checked) beside its cell, in the card, as the Home tab's does, and choosing one makes the tab's call

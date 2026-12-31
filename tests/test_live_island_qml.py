@@ -59,7 +59,7 @@ ShellRoot {
             dots: harness.find(island, "island:pager").visible ? harness.find(island, "island:pager").children.length - 1 : 0,
             amberDots: island.pages.map(page => page.key).filter((key, at) =>
                 Qt.colorEqual(harness.find(island, "island:pager").children[at].color, Tokens.color.warning)),
-            hoverOpens: ["music", "home", "today", "resources"].filter(name => harness.popup(name).hoverOpens),
+            hoverOpens: ["music", "home", "clock", "resources"].filter(name => harness.popup(name).hoverOpens),
             rings: harness.rings(), cover: harness.find(island, "island:cover")?.status === Image.Ready, card: harness.marked() };
     }
     // Whether each ring of the bar's own pill (memory, swap, CPU) is amber
@@ -118,7 +118,7 @@ ShellRoot {
             } else if (step === 3) {
                 console.log("TEST third: " + JSON.stringify(harness.state()));
                 island.altAction();
-                console.log("TEST pinned: " + JSON.stringify(["music", "home", "today"].filter(name => harness.popup(name).pinned)));
+                console.log("TEST pinned: " + JSON.stringify(["music", "home", "clock"].filter(name => harness.popup(name).pinned)));
                 harness.home("off");
             } else if (step === 4) {
                 console.log("TEST window shut: " + JSON.stringify(harness.state()));
@@ -173,6 +173,8 @@ AGENDA = ('pragma Singleton\nimport QtQuick\nimport Quickshell\nimport qs.module
           '    readonly property var entries: [next]\n'
           '    readonly property LoadState load: LoadState { Component.onCompleted: succeed([], Date.now()) }\n'  # The day, answered
           '    readonly property bool retrying: false\n'
+          '    readonly property var overdue: []\n    readonly property var asked: [{}]\n    readonly property LoadState otherLoad: load\n'
+          '    function entriesOn(day) { return []; }\n    function retry() {}\n    function refresh() {}\n'
           '    readonly property var next: ({ kind: "meal", at: Date.now() + 1200000, timed: true, title: "Cats\' meal · 20 g",'
           ' icon: "restaurant", overdue: false, status: "pending", label: "18:00" })\n}\n')
 
@@ -257,10 +259,10 @@ class LiveIslandTest(LiveIslandHarness):
         self.assertEqual([second['shown'], second['title'], second['detail']], ['home:binary_sensor.office_co2_high', 'Office CO₂ high', '1777 ppm'])
         self.assertEqual([third['shown'], third['title'], third['detail']], ['today', "Cats' meal · 20 g", '18:00'])
         self.assertFalse(third['amber'])
-        self.assertEqual(third['hoverOpens'], ['today'])
+        self.assertEqual(third['hoverOpens'], ['clock'])
 
     def test_a_right_click_pins_the_pages_card(self):
-        self.assertEqual(self.value('pinned'), ['today'])
+        self.assertEqual(self.value('pinned'), ['clock'])
 
     def test_the_page_shown_stays_when_the_list_changes(self):
         shut = self.value('window shut')

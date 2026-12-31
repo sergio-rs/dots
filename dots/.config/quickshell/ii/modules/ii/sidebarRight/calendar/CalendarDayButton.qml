@@ -21,8 +21,9 @@ RippleButton {
 
     Layout.fillWidth: false
     Layout.fillHeight: false
-    implicitWidth: 38;
-    implicitHeight: 38;
+    property real size: Appearance.sizes.calendarDaySize
+    implicitWidth: button.size
+    implicitHeight: button.size
 
     toggled: button.selected
     buttonRadius: Tokens.shape.full // RippleButton's own hover and press, onSurface's layer over clear

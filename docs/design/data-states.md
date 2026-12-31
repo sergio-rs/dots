@@ -65,21 +65,21 @@ What a reading looks like, what red and amber mean, and how loading, empty and f
   answer where one is held, else on the room kept for it, else on one busy row that grows once. A view never
   fetches into an empty copy of its own: what a card shows lives in a service.**
   Why: each service had its own words for these states, and the views drew what the words let through: the to-do
-  board said "Nothing here!" before it had asked, Today said "Nothing scheduled for today" when the calendar could
+  board said "Nothing here!" before it had asked, the day said "Nothing scheduled for today" when the calendar could
   not be read, a failed poll emptied the Home tab over values still held, GitHub's error went for the length of each
   retry, the AUR's list went on an error where pacman's stayed, and the Resources card opened 292 px tall and leapt
   to 572 once its apps were read. A state only its own calls change
   cannot say loading and empty at once; rows that stay through a failure lose nothing the shell still knows; and a
   row a load keeps room for moves nothing when it arrives. A loop on the rows would redraw on the shared clock for
   every card that waits, so the placeholders are plain. On it are Updates, GitHub, the calendars, to-dos and
-  Today, Home Assistant, Reading, Watching and Photos, the weather and the homeserver's checks, figures and last day; the other services move one at a
+  the day, Home Assistant, Reading, Watching and Photos, the weather and the homeserver's checks, figures and last day; the other services move one at a
   time. What only holds now (who is watching, whether anything at home needs a look, the bar's CO₂) isn't kept: it
   goes when its server does. *checked: tests/test_load_state_qml.py (each rule above on the type, that a view
   cannot write it, the room of N waiting rows against N real ones, each state's words and the heading's time, the
   note whole, short and on its own line under three labels in one width),
   tests/test_system_updates_qml.py (a failed check after one that answered keeps its list, stale), and what each view
   shows while it loads and after a failure: tests/test_right_sidebar_tools_qml.py, tests/test_missing_fields_qml.py
-  (Today), tests/test_github_popup_qml.py, tests/test_home_assistant_bar.py, tests/test_home_sidebar_qml.py,
+  (the day), tests/test_github_popup_qml.py, tests/test_home_assistant_bar.py, tests/test_home_sidebar_qml.py,
   tests/test_media_card_qml.py, tests/test_sidebar_read_watch_qml.py, tests/test_sidebar_photos_qml.py,
   tests/test_homeserver_pill_qml.py, tests/test_weather_states_qml.py; the look by eye (the gallery's PopupStateRows)*
 - **A search keeps what it last found until the next answer lands, and says that it searches from the first key. A

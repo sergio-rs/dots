@@ -261,7 +261,7 @@ Singleton {
                     property bool enable: false // The Home module (bin/dots): off, the pill, the card and the tab hide
                     property string url: ""
                     property string dashboardPath: "" // Opened from the card and the tab, like "home"
-                    // Today's items: a feeder's grams given and planned, and what Today calls its meals and the day's
+                    // The clock card's day: a feeder's grams given and planned, and what it calls its meals and the day's
                     // food ("Meal" and "Fed" when empty).
                     property string foodDispensed: ""
                     property string foodPlanned: ""

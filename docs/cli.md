@@ -457,14 +457,14 @@ The README's tour is recorded in this sandbox too: `python3 demo/tour/record.py 
 The desktop demo a website plays: a folder of stills, clips and the manifest that ties them. In the same sandbox, it takes:
 
 - A still of each state: the desktop; the left sidebar's Read, Watch, Music (and its liked albums and DJ sets), Photos, Docs, Home and GitHub; the right sidebar (its calendar, tasks and notifications); the cards
-  a click on the Homeserver, Today and Updates pills pins; the emoji picker (Super+.); and the session screen (the
+  a click on the homeserver, the date, the weather and the updates pins; the emoji picker (Super+.); and the session screen (the
   right sidebar's power button).
 - Where each state's controls are, asked of the shell: under the fixture, `qs ipc call demo hits TYPES` answers
   where each shown item of those QML types (or objectNames) is (`modules/common/DemoProbe.qml`; the bar, the
   sidebars, the cards and the session screen add their windows to it), and `hyprctl layers` in the
   sandbox where each window is. `demo click TYPE[:TEXT]` clicks one, as a visitor would, and `demo closeAll` closes
   every card and panel. They become the manifest's hits, in the layout's points (the manifest's `size`): the bar's
-  pills with their keys (Super+Y, M, H; the clock for the right sidebar, Super+N), Super+B and Super+., the
+  pills with their keys (Super+Y, M, H; the status icons for the right sidebar, Super+N), Super+B and Super+., the
   sidebar's tabs, the power button, and a quiet click beside a panel or card that closes it.
 - A clip of a move (the desktop to Music), recorded with `wf-recorder` at 60 frames a second and cut to the motion.
 

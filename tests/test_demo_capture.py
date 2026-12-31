@@ -32,8 +32,9 @@ BAR = [{"type": "ReadingBar", "text": "", "namespace": "quickshell:bar", "rect":
        {"type": "HomeBar", "text": "", "namespace": "quickshell:bar", "rect": [264, 0, 30, 30]},
        {"type": "GithubBar", "text": "", "namespace": "quickshell:bar", "rect": [1250, 0, 46, 30]},
        {"type": "ClockWidget", "text": "", "namespace": "quickshell:bar", "rect": [1500, 3, 90, 24]},
-       {"type": "TodayBar", "text": "", "namespace": "quickshell:bar", "rect": [1600, 0, 50, 30]},
-       {"type": "UpdatesBar", "text": "", "namespace": "quickshell:bar", "rect": [1700, 0, 40, 30]}]
+       {"type": "WeatherBar", "text": "", "namespace": "quickshell:bar", "rect": [1600, 0, 50, 30]},
+       {"type": "UpdatesBar", "text": "", "namespace": "quickshell:bar", "rect": [1700, 0, 40, 30]},
+       {"type": "StatusPill", "text": "", "namespace": "quickshell:bar", "rect": [1800, 3, 90, 24]}]
 TABS = [{"type": "ToolbarTabButton", "text": name, "namespace": "quickshell:sidebarLeft", "rect": [12 + 115 * i, 12, 109, 27]}
         for i, name in enumerate(["Read", "Watch", "Music", "Photos", "Docs", "Home", "GitHub"])]
 # The Music tab's segments, Playlists and DJ sets
@@ -66,17 +67,17 @@ class HitsTest(unittest.TestCase):
         card = demo_capture.state_hits("updates", BAR + CARD + dock, places, LAYOUT)
         self.assertFalse([hit for hit in card if hit["id"].startswith("dock")], "a card over the desktop isn't its state")
 
-    def test_the_right_sidebar_closes_by_its_clock_or_beside_it_and_its_power_button_opens_the_session(self):
+    def test_the_right_sidebar_closes_by_its_status_icons_or_beside_it_and_its_power_button_opens_the_session(self):
         hits = {hit["id"]: hit for hit in demo_capture.state_hits("right", BAR + POWER + RAIL, PLACES, LAYOUT)}
         self.assertEqual(set(hits), {"right", "session", "beside", "page-todo", "page-notifications"})
-        self.assertEqual(hits["right"]["rect"], [1500, 3, 90, 24])
+        self.assertEqual(hits["right"]["rect"], [1800, 3, 90, 24])
         self.assertEqual((hits["right"]["to"], hits["right"]["key"]), ("desktop", {"code": "KeyN", "super": True}))
         # The power button at 420,1000 in a sidebar placed at 1460,30: 1880,1030 on the screen
         self.assertEqual((hits["session"]["rect"], hits["session"]["to"]), ([1880, 1030, 30, 30], "session"))
         # Left of the sidebar, from its top down its height
         self.assertEqual(hits["beside"], {"id": "beside", "rect": [0, 30, 1460, 1050], "to": "desktop", "quiet": True})
 
-    def test_the_right_sidebars_pages_lead_to_each_other_and_its_clock_still_closes_it(self):
+    def test_the_right_sidebars_pages_lead_to_each_other_and_its_status_icons_still_close_it(self):
         def ways(state, shown):
             return {hit["id"]: hit["to"] for hit in demo_capture.state_hits(state, BAR + POWER + shown, PLACES, LAYOUT)}
         self.assertEqual(ways("todo", RAIL), {"right": "desktop", "page-right": "right", "page-notifications": "notifications",
@@ -126,6 +127,14 @@ class HitsTest(unittest.TestCase):
         desktop = {hit["id"]: hit for hit in demo_capture.state_hits("desktop", BAR, PLACES, LAYOUT)}
         self.assertEqual((desktop["github"]["to"], desktop["github"]["rect"]), ("github", [1250, 0, 46, 30]))
 
+    def test_the_date_opens_the_day_the_weather_the_weather_and_each_closes_its_own_card(self):
+        def ways(state, shown):
+            return {hit["id"]: hit.get("to") for hit in demo_capture.state_hits(state, BAR + shown, PLACES, LAYOUT)}
+        desktop = ways("desktop", [])
+        self.assertEqual((desktop["today"], desktop["weather"], desktop["right"]), ("today", "weather", "right"))
+        self.assertEqual((ways("today", CARD)["today"], ways("today", CARD)["weather"]), ("desktop", "weather"))
+        self.assertEqual((ways("weather", CARD)["weather"], ways("weather", CARD)["today"]), ("desktop", "today"))
+
     def test_the_emoji_picker_closes_by_its_key_or_a_click_outside_it(self):
         picker = [{"type": "SearchWidget", "text": "", "namespace": "quickshell:overview", "rect": [200, 100, 1500, 800]}]
         hits = demo_capture.state_hits("emoji", picker, {**PLACES, "quickshell:overview": (0, 0, 1920, 1080)}, LAYOUT)
@@ -141,9 +150,9 @@ class HitsTest(unittest.TestCase):
                                 "Period": "emoji"})
 
     def test_a_control_past_the_screens_edge_is_cut_at_it(self):
-        bar = [dict(hit, rect=[1900, 3, 90, 24]) if hit["type"] == "ClockWidget" else hit for hit in BAR]
-        clock = next(hit for hit in demo_capture.state_hits("desktop", bar, PLACES, LAYOUT) if hit["id"] == "right")
-        self.assertEqual(clock["rect"], [1900, 3, 20, 24])
+        bar = [dict(hit, rect=[1900, 3, 90, 24]) if hit["type"] == "StatusPill" else hit for hit in BAR]
+        icons = next(hit for hit in demo_capture.state_hits("desktop", bar, PLACES, LAYOUT) if hit["id"] == "right")
+        self.assertEqual(icons["rect"], [1900, 3, 20, 24])
 
     def test_a_pill_the_shell_no_longer_shows_stops_the_capture(self):
         with self.assertRaises(Refusal):

@@ -111,6 +111,9 @@ ColumnLayout {
         objectName: "dayPicker"
         visible: root.picking.length > 0
         Layout.alignment: Qt.AlignHCenter
+        Layout.fillWidth: true // Its days smaller in a column narrower than them
+        Layout.minimumWidth: 0
+        Layout.maximumWidth: month.leastWidth
         selectedIso: root.picking.length > 0 ? root.fields[root.picking] : ""
         onPicked: iso => {
             EventDraft.set(root.picking, iso);

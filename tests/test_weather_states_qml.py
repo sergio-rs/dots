@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """How the weather stands, on the real service with a stand-in curl on PATH that answers as the test says: what the
-Weather card, Today's weather line and the bar's pill say when a fetch fails with a reading held and with none, when
+Weather card and the bar's pill say when a fetch fails with a reading held and with none, when
 no place is set or Open-Meteo doesn't know it, and once the reading is hours old. No request leaves the machine.
 Run with: python3 tests/run.py weather_states
 """
@@ -18,7 +18,6 @@ from shell_harness import ShellHarnessTest, SOURCE
 HARNESS = '''//@ pragma UseQApplication
 //@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
 import qs.modules.common
-import qs.modules.ii.bar.today
 import qs.modules.ii.bar.weather
 import qs.services
 import QtQuick
@@ -30,9 +29,8 @@ ShellRoot {
     FloatingWindow {
         implicitWidth: 900
         implicitHeight: 1200
-        TodayBar { id: pill }
+        WeatherBar { id: pill }
         WeatherPopup { id: card; maxContentHeight: 1100 }
-        TodayPopup { id: today; hoverTarget: pill; maxContentHeight: 1100 }
     }
     FileView { id: network; path: Quickshell.env("WEATHER_NETWORK"); blockWrites: true }
     FileView { id: asked; path: Quickshell.env("WEATHER_ASKED"); blockAllReads: true }
@@ -56,8 +54,8 @@ ShellRoot {
         return harness.shown(popup.contentItem).find(item => item.objectName === "tryAgain") ?? null;
     }
     function say(key) {
-        console.log("TEST " + key + ": " + JSON.stringify({pill: pill.reading, card: harness.texts(card), today: harness.texts(today), kind: Weather.load.errorKind,
-            tryAgain: [harness.tryAgain(card) !== null, harness.tryAgain(today) !== null], from: DateTime.momentWords(new Date(Weather.load.updatedAt), new Date()),
+        console.log("TEST " + key + ": " + JSON.stringify({pill: pill.reading, icon: harness.shown(pill).find(item => item.iconSize !== undefined).text, card: harness.texts(card), kind: Weather.load.errorKind,
+            tryAgain: harness.tryAgain(card) !== null, reading: Icons.getWeatherIcon(2), from: DateTime.momentWords(new Date(Weather.load.updatedAt), new Date()),
             coloured: harness.shown(card.contentItem).filter(item => item.error === true && item.icon !== undefined).length, times: harness.times()}));
     }
     readonly property bool done: Weather.load.status !== "loading" && !Weather.load.refreshing && !Weather.load.retrying
@@ -81,8 +79,8 @@ ShellRoot {
         interval: 400
         running: Config.ready
         onFired: {
-            if (!harness.done || Weather.load.status === "idle")
-                return;
+            if (!harness.done || Weather.load.status === "idle" || harness.steps[harness.step][0] === "hours old" && !Weather.load.error)
+                return; // An old reading asks again by itself, and the reading put in here ends that wait before its answer comes
             const [key, then] = harness.steps[harness.step++];
             harness.say(key);
             then();
@@ -137,20 +135,24 @@ class WeatherStatesTest(ShellHarnessTest):
     def test_with_nothing_held_a_failure_says_what_failed_and_tries_again(self):
         seen = self.seen['no network']
         self.assertIn("Can't reach Open-Meteo", seen['card'])
-        self.assertIn("Weather unavailable · Can't reach Open-Meteo", seen['today'])
-        self.assertEqual((seen['pill'], seen['tryAgain']), ('', [True, True]))
+        self.assertEqual((seen['pill'], seen['tryAgain']), ('', True))
         again = self.seen['tried again']  # What the button got
-        self.assertEqual((again['times'], again['pill'], again['tryAgain']), (seen['times'] + 1, '14.2°', [False, False]))
+        self.assertEqual((again['times'], again['pill'], again['tryAgain']), (seen['times'] + 1, '14.2°', False))
         self.assertIn('Springfield upon Sea · Feels like 12.4°C', again['card'])
+
+    def test_the_pills_icon_says_why_it_has_no_reading(self):
+        self.assertEqual({step: seen['icon'] for step, seen in self.seen.items() if isinstance(seen, dict) and not seen['pill']},
+                         {'no network': 'cloud_off', 'hours old': 'cloud_off', 'no search': 'cloud_off',
+                          'unknown place': 'location_on', 'no place': 'location_on'})
+        self.assertEqual(self.seen['tried again']['icon'], self.seen['tried again']['reading'])
 
     def test_a_failed_refresh_keeps_the_reading_and_says_from_when_it_is(self):
         for step, reason in (('failed refresh', "Can't reach Open-Meteo"), ('refused', "Open-Meteo's answer couldn't be read")):
             seen = self.seen[step]
-            for place in ('card', 'today'):
-                self.assertIn('14.2°C', seen[place], step)
-                self.assertIn(f"Couldn't refresh · from {seen['from']}", seen[place], step)
+            self.assertIn('14.2°C', seen['card'], step)
+            self.assertIn(f"Couldn't refresh · from {seen['from']}", seen['card'], step)
             self.assertIn(reason, seen['card'])
-            self.assertEqual((seen['pill'], seen['tryAgain']), ('14.2°', [False, False]), step)
+            self.assertEqual((seen['pill'], seen['tryAgain']), ('14.2°', False), step)
 
     def test_a_reading_hours_old_leaves_the_pill_and_stays_in_the_cards_with_its_time(self):
         seen = self.seen['hours old']
@@ -162,10 +164,9 @@ class WeatherStatesTest(ShellHarnessTest):
     def test_no_place_is_setup_in_one_quiet_line(self):
         for step, line in (('no place', f'Weather needs a place: {PLACE}'), ('unknown place', f"Open-Meteo doesn't know the city set for the weather: {PLACE}")):
             seen = self.seen[step]
-            for place in ('card', 'today'):
-                self.assertIn(line, seen[place], step)
+            self.assertIn(line, seen['card'], step)
             self.assertNotIn('14.2°C', seen['card'], step)  # The other place's
-            self.assertEqual((seen['kind'], seen['tryAgain'], seen['coloured'], seen['pill']), ('not_configured', [False, False], 0, ''), step)
+            self.assertEqual((seen['kind'], seen['tryAgain'], seen['coloured'], seen['pill']), ('not_configured', False, 0, ''), step)
 
     def test_a_place_changed_while_its_weather_was_on_the_way_gets_its_own(self):
         self.assertIn('Second upon Sea · Feels like 12.4°C', self.seen['another place']['card'])
@@ -174,7 +175,7 @@ class WeatherStatesTest(ShellHarnessTest):
     def test_a_search_open_meteo_refuses_is_no_unknown_place(self):
         seen = self.seen['no search']
         self.assertIn("Open-Meteo's answer couldn't be read", seen['card'])
-        self.assertEqual((seen['kind'], seen['tryAgain']), ('unreachable', [True, True]))
+        self.assertEqual((seen['kind'], seen['tryAgain']), ('unreachable', True))
 
     def test_the_log_never_names_the_place(self):
         logged = '\n'.join(line for line in self.last_output.splitlines() if 'TEST ' not in line)

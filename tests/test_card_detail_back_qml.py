@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""A view a card opens in its place (a row's detail: the Today card's weather and task board) heads itself with the way
+"""A view a card opens in its place (a row's detail: the day card's task board) heads itself with the way
 back, in isolated, offscreen Quickshell on the real PopupFrame: its back arrow and the view's name over it, the arrow
 and the mouse's back button bringing back the card it came from. Opened from its own pill, a detail has nowhere to go
-back to and shows no arrow. Every detail the Today pill lists (its `details`) is opened, and on a stand-in pill the
-updates card as a detail, for a header and a See all page under the way back, which neither of Today's has. Nothing is
-fetched: the services are the Today pill's stand-ins, and the updates' check is off.
+back to and shows no arrow. Every detail the clock lists (its `details`) is opened, and on a stand-in pill the
+updates card as a detail, for a header and a See all page under the way back, which the task board has not. Nothing is
+fetched: the services are the day's stand-ins (test_today_pill_qml), and the updates' check is off.
 Run with: python3 tests/run.py card_detail_back
 """
 import json
@@ -19,7 +19,6 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.ii.bar
-import qs.modules.ii.bar.today
 import qs.modules.ii.bar.updates
 import QtQuick
 import QtTest
@@ -30,7 +29,7 @@ ShellRoot {
     FloatingWindow {
         implicitWidth: 1600
         implicitHeight: 40
-        TodayBar { id: todayBar; x: 1200; width: 100; height: 40 }
+        ClockWidget { id: clock; x: 1200; width: 100; height: 40 }
         BarPill {
             id: standIn
             x: 1400
@@ -70,7 +69,7 @@ ShellRoot {
     // Every detail a pill can open, by the name its openDetail takes
     function detailsOf(bar) {
         return bar === standIn ? { updates: bar.details[0] }
-            : { weather: bar.details[0].made(), tasks: bar.details[1].made() }; // TodayBar lists them in its openDetail's order
+            : { tasks: bar.details[0].made() };
     }
     function heading(popup) {
         const heading = popup.item ? harness.find(popup.item.contentItem, "backHeading") : null;
@@ -112,8 +111,15 @@ ShellRoot {
         return walk(popup.item.contentItem);
     }
 
+    // The clock's day: the task board comes back to the one picked, and once both are gone it is today again
+    readonly property string another: GoogleCalendar.dateKey(new Date(Date.now() + 9 * 86400000))
+    function calendarOf(card) {
+        const walk = item => item.resetToToday !== undefined ? item : Array.from(item.children).map(walk).find(found => found) ?? null;
+        return bar => bar === clock ? walk(card.contentItem) : null;
+    }
+
     // Each case: [the pill, the detail's name, how it goes back]
-    readonly property var cases: [[todayBar, "weather", "arrow"], [todayBar, "tasks", "mouse"], [standIn, "updates", "arrow"],
+    readonly property var cases: [[clock, "tasks", "arrow"], [clock, "tasks", "mouse"], [standIn, "updates", "arrow"],
         [standIn, "updates", "mouse"]]
     property int at: 0
     property real stage: 0
@@ -137,6 +143,9 @@ ShellRoot {
             } else if (harness.stage === 1 && card.item) {
                 // Updates to list, more than a section shows, so its See all is a real one wherever this runs
                 SystemUpdates.pacman.succeed(["curl", "fzf", "git", "glibc", "gtk4", "linux", "mesa", "vim"].map(name => ({ name, oldVer: "1.0-1", newVer: "1.1-1" })));
+                const calendar = harness.calendarOf(card)(bar);
+                if (calendar)
+                    calendar.selectedIso = harness.another;
                 bar.openDetail(name, card);
                 harness.stage = 2;
             } else if (harness.stage === 2 && detail.item && !card.active && ++harness.waited > 3) {
@@ -173,6 +182,7 @@ ShellRoot {
                 // Back, or 3 s on without it: what it came to either way
                 const result = harness.results[harness.results.length - 1];
                 result.back = { card: card.pinned, detail: detail.active, cameFrom: detail.cameFrom === null };
+                result.sameDay = (harness.calendarOf(card)(bar)?.selectedIso ?? harness.another) === harness.another;
                 harness.waited = 0;
                 harness.stage = how === "mouse" ? 5 : 3.5;
             } else if (harness.stage === 5 && ++harness.waited > 3) { // The mouse's forward button: the detail again
@@ -193,6 +203,7 @@ ShellRoot {
                 detail.forceClose();
                 harness.stage = 4;
             } else if (harness.stage === 4 && !card.active && !detail.active) {
+                harness.results[harness.results.length - 1].today = (harness.calendarOf(card)(bar)?.selectedIso ?? "") !== harness.another;
                 harness.stage = 0;
                 harness.at++;
             }
@@ -201,7 +212,7 @@ ShellRoot {
     // Opened from its own pill, nothing to go back to: no arrow, and the mouse's back button leaves it open
     property int ownStage: 0
     function ownPill() {
-        const detail = harness.detailsOf(todayBar).weather;
+        const detail = harness.detailsOf(clock).tasks;
         if (harness.ownStage === 0) {
             detail.togglePin();
             harness.ownStage = 1;
@@ -233,15 +244,17 @@ class CardDetailBackTest(TodayPillHarness):
 
     def test_every_detail_a_card_opens_heads_itself_with_the_way_back_to_it(self):
         cases = self.values['cases']
-        self.assertEqual([case['name'] for case in cases], ['weather', 'tasks', 'updates', 'updates'])
+        self.assertEqual([case['name'] for case in cases], ['tasks', 'tasks', 'updates', 'updates'])
         for case in cases:
             with self.subTest(case['name'], how=case['how']):
                 self.assertTrue(case['heading']['shown'], case)
                 # Back by the arrow or the mouse's back button: the card it came from is up again, the detail gone
                 self.assertEqual(case['back'], {'card': True, 'detail': False, 'cameFrom': True}, case)
+                # The clock's on the day it was on, and on today again once it has closed
+                self.assertEqual((case['sameDay'], case['today']), (True, True), case)
         # Each named by its heading
         self.assertEqual({case['name']: case['heading']['label'] for case in cases},
-                         {'weather': 'Weather', 'tasks': 'Tasks', 'updates': 'Updates'})
+                         {'tasks': 'Tasks', 'updates': 'Updates'})
 
     # Entering a See all page moves nothing but what is under the card's heading: the way back is the same arrow in
     # the same place, the header under it and the card's place and width as they were, and that arrow comes back to

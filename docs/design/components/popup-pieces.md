@@ -57,7 +57,7 @@ choice of what shows or a light action on one; **not** for Edit or Delete (`Popu
 A list row (shadcn's Item) with a `RippleButton` plate when it is tappable. **Parts:** a leading `icon`, `dotColor`,
 `poster` (`posterSlot`) or `leading`; `label`, `subtitle`, `tag`, `value`, `strong`; `trailing`; `tappable`,
 `keyStop` (the keys land on a row a tap does nothing to, a song to move), `spokenAfter` (its place, told only to a
-screen reader), `showChevron`, `selected`, `picks` (one of a list to pick from), `selectedFill`, `muted`, `busy` (the `LoadingIndicator` in the icon's place), `progress` (along
+screen reader), `expandable` and `expanded` (a tap unfolds something in place, and it is unfolded: told to a screen reader), `showChevron`, `selected`, `picks` (one of a list to pick from), `selectedFill`, `muted`, `busy` (the `LoadingIndicator` in the icon's place), `progress` (along
 the poster's foot in a poster row, under the text otherwise); `segmented`, `first`, `last`; `tapped`, `menuRequested`. **Tokens:** a
 container in `Tokens.color.surfaceContainerHigh`, `secondaryContainer` selected (`selectedFill`: a setting page's main
 switch's is `primaryContainer`), corners `Tokens.shape.largeIncreased`
@@ -108,7 +108,7 @@ arrow, the list's name and count, then every row in a `PopupListView` capped at 
 **Parts:** `frame` (its `PopupFrame`, whose `canGoBack` the card binds to `open`), the summary as its children,
 `openPage(source)`, `back()`; a source (the list's `PopupSection`) gives `pageTitle`, `pageNote`, `pageRows`,
 `pageRow` (a list view's delegate, its ends from its index), `pageKey` and `seeAll`; `backFirst`, what the card goes
-back from before the page (a row opened in place). **States:** the summary or the
+back from before the page (a row opened in place); `reset()`, the summary again at once, as what the page listed is gone. **States:** the summary or the
 page; Escape, the back arrow and the mouse's back button come back, the focus to See all, and its forward button
 opens the page again (a source that can go meanwhile has a `reopen()`, false once it has); the card reopens on the summary. **Motion:**
 `SharedAxisPages`' shared axis, the card easing to the page's height once (`animateChanges`, the content hung from

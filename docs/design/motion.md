@@ -39,7 +39,7 @@ Every duration, curve and transition. A change to motion is also reviewed with t
   where it is; under Reduce motion the card is in its place at once and only the content fades. Its window spans the
   bar's width, so it never moves or resizes under a card that's up; only the card takes the pointer. From a card
   still growing in or with content longer than it (whose edge fade a carry would lose), the next card fades in
-  at its own place over the last instead. A detail opened in a card's place (Today's weather) and the
+  at its own place over the last instead. A detail opened in a card's place (the day's task board) and the
   way back from it travel the same way, the detail's back row with its content, which comes from the right going in
   and from the left coming back, as a page's does. The last stays whole until the next has drawn its first
   frame, so no frame shows neither (a card passed over on a quick sweep, before it drew, never shows), and a card stays open while the pointer moves along the bar between its widgets, as a menu
