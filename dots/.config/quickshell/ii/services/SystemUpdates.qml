@@ -67,8 +67,9 @@ Singleton {
     }
 
     // ---- An upgrade ----
-    // `run` is the one asked for: { at, packages: [{ name, oldVer, newVer, from }], checked: { pacman, aur } }, `from`
-    // being pacman or aur. It is kept on disk with how the last one ended, so a shell that reloads mid-way takes it up again.
+    // `run` is the one asked for: { at, one, packages: [{ name, oldVer, newVer, from }], checked: { pacman, aur } }, `from`
+    // being pacman or aur, `one` the only package it updates, of the AUR, or "" for all, and `packages` all that wait
+    // either way. It is kept on disk with how the last one ended, so a shell that reloads mid-way takes it up again.
     property var run: null
     property bool alive: false // It is known to be running, not only to have been asked for
     readonly property bool applying: root.run !== null && root.alive
@@ -93,20 +94,24 @@ Singleton {
         case "finishing":
             return Translation.tr("Finishing the installation");
         }
-        return Translation.tr("Getting the updates ready");
+        return root.run?.one ? Translation.tr("Getting %1 ready").arg(root.run.one) : Translation.tr("Getting the updates ready");
     }
-    // Where a package of the list is while they are applied: "done", "now" or "left", and "" with no upgrade
+    // Where a package of the list is while they are applied: "done", "now" or "left", and "" with no upgrade or in one it has no part in
     function standing(name) {
-        return !root.applying ? "" : root.changedNames.has(name) ? "done" : root.step.name === name ? "now" : "left";
+        return !root.applying ? "" : root.changedNames.has(name) ? "done" : root.step.name === name ? "now"
+            : root.run.one && root.run.one !== name ? "" : "left";
     }
     function changedIn(updates) {
         return updates.filter(update => root.changedNames.has(update.name)).length;
     }
 
     // ---- How the last one ended ----
-    // null, or { kind, at, packages (those that are in), left (those that aren't), why (UpdateLog.why), seen }. The kinds:
+    // null, or { kind, at, one (as the run's), packages (those that are in), left (those it was for that aren't), why
+    // (UpdateLog.why), seen }. The kinds:
     //   done        it ended well
     //   failed      it didn't, and `why` says what the log tells
+    //   needs       one package that can't go without the other updates, for the `why`: the official repos' are never
+    //               upgraded in part (apply.sh)
     //   cancelled   the password's question was closed
     //   stopped     it ran past the time limit
     //   unknown     it was cut off with the shell or the PC, so nobody saw how it went
@@ -115,8 +120,10 @@ Singleton {
     readonly property bool unfinished: root.outcome !== null && root.outcome.kind !== "done"
 
     readonly property string outcomeTitle: ({
-        done: root.outcome?.packages.length === 1 ? Translation.tr("1 package updated") : Translation.tr("%1 packages updated").arg(root.outcome?.packages.length),
+        done: root.outcome?.one && root.outcome.packages.length === 0 ? Translation.tr("%1 was up to date").arg(root.outcome.one)
+            : root.outcome?.packages.length === 1 ? Translation.tr("1 package updated") : Translation.tr("%1 packages updated").arg(root.outcome?.packages.length),
         failed: Translation.tr("Update failed"),
+        needs: Translation.tr("Needs the other updates first"),
         cancelled: Translation.tr("Update cancelled"),
         stopped: Translation.tr("Update timed out"),
         unknown: Translation.tr("The update was cut off")
@@ -130,6 +137,7 @@ Singleton {
             return names.length <= 3 ? names.join(", ") : Translation.tr("%1 and %2 more").arg(names.slice(0, 2).join(", ")).arg(names.length - 2);
         const what = ({
             failed: root.whyText(ended.why),
+            needs: root.whyText(ended.why),
             cancelled: Translation.tr("The password wasn't given."),
             stopped: Translation.tr("It took more than %1 minutes.").arg(root.timeLimit),
             unknown: Translation.tr("The shell or the PC stopped midway, so how it ended isn't known.")
@@ -140,7 +148,7 @@ Singleton {
         return `${what} ${before}`.trim();
     }
     function whyText(why) {
-        const name = why.name;
+        const name = why.name || ["download", "build"].includes(why.kind) && root.outcome?.one;
         switch (why.kind) {
         case "download":
             return name ? Translation.tr("%1 couldn't be downloaded.").arg(name) : Translation.tr("The updates couldn't be downloaded.");
@@ -163,6 +171,11 @@ Singleton {
             return name ? Translation.tr("%1 couldn't be built.").arg(name) : Translation.tr("A package couldn't be built.");
         case "refused":
             return Translation.tr("The password wasn't accepted.");
+        case "others":
+            return why.other === name ? Translation.tr("%1 is in the official repos now.").arg(name)
+                : Translation.tr("%1 needs the %2 that comes with the other updates.").arg(name).arg(why.other);
+        case "gone":
+            return Translation.tr("%1 isn't in the AUR any more.").arg(name);
         case "agent":
             return Translation.tr("Nothing could ask for your password. Try again in a minute, or run yay in a terminal.");
         }
@@ -231,17 +244,35 @@ Singleton {
     // --answer* flags cover every yay/pacman prompt so there's nothing left for a hidden,
     // detached process to get stuck waiting on.
     function applyUpdates() {
+        root.begin("");
+    }
+    // One package of the AUR, alone (apply.sh says what that never does). Arch's own are only updated together
+    function updateOne(name) {
+        root.begin(name);
+    }
+    function tryAgain() {
+        if (root.outcome?.one)
+            root.updateOne(root.outcome.one);
+        else
+            root.applyUpdates();
+    }
+    function begin(one) {
         if (root.run || applyProc.running || Fixture.active) // The fixture's updates are made up
             return;
         const from = (updates, from) => updates.map(({ name, oldVer, newVer }) => ({ name, oldVer, newVer, from }));
-        print("[Updates] Applying updates");
+        const packages = from(root.pacmanUpdates, "pacman").concat(from(root.aurUpdates, "aur"));
+        if (one && !packages.some(update => update.name === one)) // Tried again with the AUR's list not read since
+            packages.push(...(root.outcome?.left ?? []).filter(update => update.name === one));
+        if (one && !packages.some(update => update.name === one && update.from === "aur"))
+            return;
+        print("[Updates] Applying", one || "updates");
         if (root.pacmanRetrying) { // It is checked again after the upgrade
             root.pacmanRetrying = false;
             pacmanRetryTimer.stop();
             root.pacman.ended();
         }
         root.outcome = null;
-        root.run = { at: Date.now(), packages: from(root.pacmanUpdates, "pacman").concat(from(root.aurUpdates, "aur")),
+        root.run = { at: Date.now(), one, packages,
             checked: { pacman: root.pacman.updatedAt, aur: root.aur.updatedAt } };
         root.alive = true;
         root.keep();
@@ -252,19 +283,19 @@ Singleton {
         root.overdue = false;
         applyProc.answered = false;
         applyProc.endedAt = 0;
-        applyProc.command = [`${Directories.scriptPath}/updates/apply.sh`, how, root.folder, root.logPath, String(root.run?.at ?? "")];
+        applyProc.command = [`${Directories.scriptPath}/updates/apply.sh`, how, root.folder, root.logPath, String(root.run?.at ?? ""), root.run?.one ?? ""];
         applyProc.running = true;
     }
     function finish(exitCode) {
         if (!root.run) // It was only asked whether one was running
             return;
         const witnessed = root.alive; // Else it ended with no shell to see it, maybe days ago: the card tells it, no notification
-        const kind = ({ 0: "done", 1: "failed", 124: "stopped", 126: "cancelled", 127: "failed" })[exitCode] ?? "unknown";
+        const kind = ({ 0: "done", 1: "failed", 123: "needs", 124: "stopped", 126: "cancelled", 127: "failed" })[exitCode] ?? "unknown";
         const changed = new Set(exitCode === 0 ? UpdateLog.changed(root.step) : root.step.changed);
-        const packages = root.run.packages;
+        const packages = root.run.packages, one = root.run.one ?? "";
         root.outcome = {
-            kind, seen: false, at: applyProc.endedAt || Date.now(),
-            packages: packages.filter(update => changed.has(update.name)), left: packages.filter(update => !changed.has(update.name)),
+            kind, one, seen: false, at: applyProc.endedAt || Date.now(),
+            packages: packages.filter(update => changed.has(update.name)), left: packages.filter(update => !changed.has(update.name) && (!one || update.name === one)),
             why: exitCode === 127 ? { kind: "agent", name: "", other: "" } : UpdateLog.why(root.step)
         };
         root.run = null;
@@ -277,10 +308,10 @@ Singleton {
             root.notify();
     }
     function notify() {
-        const well = ["done", "cancelled"].includes(root.outcome.kind);
+        const well = ["done", "cancelled", "needs"].includes(root.outcome.kind);
         const text = root.outcome.kind === "failed" && root.outcome.why.kind === "" ? Translation.tr("Check ~/.cache/illogical-impulse-update.log for details") : root.outcomeText;
-        Quickshell.execDetached(["notify-send", root.outcome.kind === "done" ? Translation.tr("System updated") : root.outcomeTitle,
-            root.outcome.kind === "done" ? root.outcomeTitle : text, "-a", "Shell"].concat(well ? ["--hint=int:transient:1"] : ["-u", "critical"]));
+        const all = root.outcome.kind === "done" && !root.outcome.one;
+        Quickshell.execDetached(["notify-send", all ? Translation.tr("System updated") : root.outcomeTitle, all ? root.outcomeTitle : text, "-a", "Shell"].concat(well ? ["--hint=int:transient:1"] : ["-u", "critical"]));
     }
     function openLog() {
         Quickshell.execDetached(["xdg-open", root.logPath]);

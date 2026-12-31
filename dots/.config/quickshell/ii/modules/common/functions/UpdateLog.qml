@@ -39,9 +39,13 @@ Singleton {
         [/\bNo space left on device\)?$/, "space", true],
         [/^error: .*\(unable to lock database\)/, "locked", true],
         [/^==> ERROR: A failure occurred in \w+\(\)/, "build", true],
-        [/^Error executing command as another user: Not authorized/, "refused", true]
+        [/^Error executing command as another user: Not authorized/, "refused", true],
+        [/^error: (\S+) needs (\S+) from the other updates$/, "others", true], // This and the next two are apply.sh's, of one package alone
+        [/^error: (\S+) is not in the AUR$/, "gone", true],
+        [/^error: the AUR didn't answer$/, "download", true],
+        [/^ -> No AUR package found for .*\(required by *: *([^,\s)]+)/, "depends", true]
     ]
-    readonly property var hint: /^(?:error: |==> ERROR: |:: |Error executing )|exists in filesystem|No space left on device\)?$/
+    readonly property var hint: /^(?:error: |==> ERROR: |:: |Error executing | -> No AUR package found for )|exists in filesystem|No space left on device\)?$/
 
     function read(step, raw) {
         const line = raw.replace(/\x1b\[[0-9;]*m/g, "").replace(/^\n+/, ""); // SplitParser leaves an empty line on the next one
@@ -77,6 +81,8 @@ Singleton {
             return go("removing", removing);
         if (line === ":: Running post-transaction hooks...")
             return go("finishing", "");
+        if (line.includes("Failed to install layer, rolling up to next layer")) // yay tries what failed again with its next step
+            return Object.assign({}, step, { troubles: [] });
         return root.hint.test(line) ? root.trouble(step, line) : step;
     }
 
@@ -94,11 +100,11 @@ Singleton {
         return step;
     }
 
-    // Why an upgrade that failed did: a full disk, which brings the rest with it, or the first thing it couldn't get over, with the package said beside it, before (a
+    // Why an upgrade that failed did: a full disk, which brings the rest with it, what apply.sh made of it, or the first thing it couldn't get over, with the package said beside it, before (a
     // file no mirror had) or after (the one whose files clash). { kind: "" } when the log doesn't tell
     function why(step) {
-        const full = step.troubles.findIndex(trouble => trouble.kind === "space");
-        const at = full >= 0 ? full : step.troubles.findIndex(trouble => trouble.final);
+        const sure = step.troubles.findIndex(trouble => ["space", "others"].includes(trouble.kind));
+        const at = sure >= 0 ? sure : step.troubles.findIndex(trouble => trouble.final);
         if (at < 0)
             return { kind: "", name: "", other: "" };
         const kind = step.troubles[at].kind;

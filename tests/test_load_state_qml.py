@@ -115,6 +115,9 @@ ShellRoot {
     Stale { id: noteShort; label: "Official repositories · pacman" }
     Stale { id: noteBelow; label: "Official repositories, testing and staging · pacman" }
     Stale { id: freshShort; label: "Official repositories · pacman"; fresh: true }
+    Stale { id: ruled; label: "Official repositories · pacman"; note: "Checked 14:02"; rule: "All of them are updated together, never one alone"; fresh: true }
+    Stale { id: unruled; label: ruled.label; note: ruled.note; fresh: true }
+    Stale { id: ruledBelow; label: "Official repositories, testing and staging · pacman"; rule: ruled.rule }
     Stale { id: freshBelow; label: "Official repositories, testing and staging · pacman"; fresh: true }
 
     PopupSection {
@@ -201,7 +204,8 @@ ShellRoot {
             console.log("TEST views: " + JSON.stringify(views));
             const fit = section => Object.assign(harness.drawn(section), { asks: Math.round(section.implicitWidth) });
             console.log("TEST notes: " + JSON.stringify({ whole: fit(noteWhole), short: fit(noteShort), below: fit(noteBelow),
-                freshShort: fit(freshShort), freshBelow: fit(freshBelow) }));
+                freshShort: fit(freshShort), freshBelow: fit(freshBelow),
+                ruled: fit(ruled), unruled: fit(unruled), ruledBelow: fit(ruledBelow) }));
             console.log("TEST load ok: true");
             Qt.quit();
         }
@@ -305,6 +309,14 @@ class LoadStateTest(ShellHarnessTest):
         self.assertEqual(notes['short']['height'], notes['freshShort']['height'])
         self.assertEqual(notes['whole']['height'], notes['freshShort']['height'])
         self.assertGreater(notes['below']['height'], notes['freshBelow']['height'])
+
+    # What holds for all its rows has a line of its own, so its words widen no card and cut neither the label nor the note
+    def test_a_sections_rule_asks_for_no_width(self):
+        notes = self.notes
+        rule = 'All of them are updated together, never one alone'
+        self.assertEqual(notes['ruled']['texts'], ['Official repositories · pacman', 'Checked 14:02', rule, 'mesa'])
+        self.assertEqual(notes['ruled']['asks'], notes['unruled']['asks'])
+        self.assertEqual(notes['ruledBelow'], notes['below'])  # That what shows is old comes first
 
 
 if __name__ == '__main__':

@@ -304,6 +304,7 @@ Singleton {
                    XDG_STATE_HOME=str(self.home / 'state'), XDG_CACHE_HOME=str(self.home / 'cache'),
                    QT_QPA_PLATFORM='offscreen', QS_DISABLE_CRASH_HANDLER='1')
         env['XDG_RUNTIME_DIR'] = str(self.runtime_dir())
+        env['QT_QUICK_CONTROLS_HOVER_ENABLED'] = '1'  # A button hovers by the platform theme's hint: the desktop's has it on, CI has none
         # Nor the desktop's buses, which CI has none of: the island showed what this machine played, and a laptop's
         # battery, network and Bluetooth made the status pill longer than CI's. A test with a session bus of its own
         # (bar_fakes.private_bus) has put its address in the environment.

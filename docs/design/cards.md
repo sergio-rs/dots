@@ -271,9 +271,17 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   the two signs that are certain: the running kernel's modules are gone, or the NVIDIA module loaded isn't the version of
   its libraries. Its button opens the session screen. The `*.pacnew` files are one row over a page with their paths; the
   shell opens, merges and deletes none, as that takes root, and names `sudo pacdiff`, which does it.
+  One package of the AUR can be updated alone, by a button on its row that takes the version's place under the pointer or
+  with the keys on it, the two cross-fading: the versions stay in one column with the official repos', and nothing moves. The card then tells of that one as it does of all: the others stay listed
+  as they were, Try again repeats that one, and Update now is still everything. The official repos' rows have no button,
+  as Arch supports no partial upgrade of its own, and a line under their heading says "Updated together", as beside it
+  the words would widen the card. So one package never upgrades one of theirs that is installed, nor syncs their
+  databases: where its new version needs that, nothing is changed and the card reads "Needs the other updates first",
+  with Update now. What it needs and isn't installed comes with it.
   Each source says when it was last checked and fails on its own, with its own Try again. A row gives the version now and
   the next where both fit beside its name, the next alone where they don't.
   Why: how an update ended was a notification that went, and the card went back to the plain list as if nothing had
   happened; the wait for the password read as "Getting the updates ready".
-  *checked: tests/test_update_outcomes_qml.py (what the service says of each state, a reload in each), tests/test_updates_popup_qml.py
+  *checked: tests/test_update_outcomes_qml.py (what the service says of each state, a reload in each, and what one package alone
+  is refused for), tests/test_updates_popup_qml.py
   (what the card shows and its buttons ask), tests/test_updates_pill_qml.py; the real password's question and the look by eye*

@@ -2,7 +2,8 @@
 """The updates card (modules/ii/bar/updates/UpdatesPopup.qml) in isolated, offscreen Quickshell, with PopupFrame
 stubbed: a section past six updates shows six and See all, which opens a page listing every update of that section;
 its back arrow and Escape (backRequested) come back to the summary, and the card reopens on the summary. And what the
-card says in each state an update can be in, and what its buttons ask of the service, on FixtureUpdates' packages.
+card says in each state an update can be in, and what its buttons ask of the service, on FixtureUpdates' packages: a
+package of the AUR alone too, whose button shows under the pointer or with the keys on its row.
 Run with: python3 tests/run.py updates_popup
 """
 import json
@@ -137,12 +138,15 @@ STATES = '''//@ pragma UseQApplication
 import qs
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.ii.bar.updates
 import QtQuick
+import QtTest
 import Quickshell
 
 ShellRoot {
     id: harness
+    TestCase { id: pointer; when: false }
     FloatingWindow { // An Item's visible reads false with no window over it
         implicitWidth: 400
         implicitHeight: 900
@@ -179,10 +183,26 @@ ShellRoot {
             else if (typeof item.text === "string" && item.text)
                 texts.push(item.text);
         });
-        const offers = ["updates:again", "updates:log", "updates:dismiss", "updates:session", "updates:apply", "updates:check"].filter(name => harness.find(name));
+        const offers = ["updates:again", "updates:all", "updates:log", "updates:dismiss", "updates:session", "updates:apply", "updates:check"].filter(name => harness.find(name));
         console.log("TEST " + key + ": " + JSON.stringify({ texts, packages, notes, offers, step: harness.words("updates:step"),
             outcome: harness.words("updates:outcome"), restart: harness.words("updates:restart"), settings: harness.words("updates:settings"),
             check: harness.words("updates:check") }));
+    }
+    function row(name) {
+        let found = null;
+        harness.each(popup.contentItem, item => found = item.objectName === "update" && item.label === name ? item : found);
+        return found;
+    }
+    function button(name) {
+        let found = null;
+        harness.each(harness.row(name), item => found = item.objectName === "updates:one" ? item : found);
+        return found;
+    }
+    // Of a row: whether its button and its version show, where its texts are, where its version ends and how tall it is
+    function one(name) {
+        const row = harness.row(name), at = [];
+        harness.each(row, item => { if (item.text === row.label || item.text === row.value) at.push(item.mapToItem(row, 0, 0).x, item.width); });
+        return { shown: harness.button(name)?.opacity ?? 0, version: row.valueOpacity, at, end: Math.round(at[2] + at[3]), button: harness.button(name) ? Math.round(harness.button(name).mapToItem(row, harness.button(name).width, 0).x) : 0, height: row.height };
     }
     readonly property var steps: FixtureUpdates.states.map(state => [() => FixtureUpdates.show(state), () => harness.tell(state)]).concat([
         [() => FixtureUpdates.show("settings"), () => harness.find("updates:settings").tapped()],
@@ -211,7 +231,54 @@ ShellRoot {
             console.log("TEST opening asks: " + JSON.stringify(SystemUpdates.asked));
             SystemUpdates.asked = [];
         }],
+        [() => { FixtureUpdates.show("waiting"); pointer.mouseMove(harness.find("updates:check"), 5, 5); }, () => {
+            const buttons = SystemUpdates.pacmanUpdates.concat(SystemUpdates.aurUpdates).map(update => update.name).filter(name => harness.row(name) && harness.button(name));
+            console.log("TEST with a button: " + JSON.stringify([buttons, harness.button("nightjar").tip, harness.button("nightjar").Accessible.name]));
+            console.log("TEST at rest: " + JSON.stringify([harness.one("nightjar"), harness.one("harbor-sync")]));
+            pointer.mouseMove(harness.row("nightjar"), 60, 10);
+        }],
+        [() => {}, () => {
+            console.log("TEST hovered: " + JSON.stringify([harness.one("nightjar"), harness.one("glassbird-bin").shown]));
+            pointer.mouseMove(harness.find("updates:check"), 5, 5);
+            KeyNav.focus(harness.row("glassbird-bin").plate);
+        }],
+        [() => {}, () => {
+            console.log("TEST focused: " + JSON.stringify([harness.one("nightjar").shown, harness.one("glassbird-bin")]));
+            pointer.keyClick(Qt.Key_Right);
+            const there = harness.button("glassbird-bin").activeFocus;
+            SystemUpdates.asked = [];
+            pointer.keyClick(Qt.Key_Return);
+            console.log("TEST from the keys: " + JSON.stringify([there, SystemUpdates.asked, harness.row("glassbird-bin").plate.activeFocus]));
+        }],
+        [() => FixtureUpdates.show("oneApplying"), () => {
+            SystemUpdates.asked = [];
+            pointer.mouseClick(harness.button("glassbird-bin"));
+            console.log("TEST while one runs: " + JSON.stringify([harness.button("glassbird-bin").enabled, harness.one("glassbird-bin").shown, SystemUpdates.asked]));
+        }],
+        [() => FixtureUpdates.show("oneFailed"), () => {
+            SystemUpdates.asked = [];
+            harness.find("updates:again").clicked();
+            harness.find("updates:apply").tapped();
+            console.log("TEST one failed asks: " + JSON.stringify(SystemUpdates.asked));
+        }],
+        [() => FixtureUpdates.show("oneNeeds"), () => {
+            SystemUpdates.asked = [];
+            harness.find("updates:all").clicked();
+            console.log("TEST one that needs the others asks: " + JSON.stringify(SystemUpdates.asked));
+        }],
+        [() => { FixtureUpdates.show("waiting"); SystemUpdates.aur.succeed(Array.from({ length: 8 }, (_, i) => ({ name: "aur" + i, oldVer: "1-1", newVer: "2-1" }))); }, () => {
+            const more = [];
+            harness.each(popup.contentItem, item => { if (item.objectName === "seeAll") more.push(item); });
+            more[1].tapped();
+        }],
+        [() => {}, () => {
+            SystemUpdates.asked = [];
+            pointer.mouseClick(harness.button("aur7"));
+            console.log("TEST page asks: " + JSON.stringify(SystemUpdates.asked));
+        }],
+        [() => {}, () => console.log("TEST page left: " + JSON.stringify(harness.find("summary") !== null && harness.find("page") === null))],
         [() => FixtureUpdates.show("unchecked"), () => {
+            SystemUpdates.asked = [];
             harness.each(popup.contentItem, item => { if (item.label === "Try again") item.clicked(); });
             harness.find("updates:check").tapped();
             console.log("TEST unchecked asks: " + JSON.stringify(SystemUpdates.asked));
@@ -252,6 +319,9 @@ class UpdatesCardStatesTest(ShellHarnessTest):
             head = f'    function {name}() {{\n'
             self.assertEqual(text.count(head), 1, name)
             text = text.replace(head, f'{head}        root.asked = root.asked.concat("{name}");\n        return;\n')
+        head = '    function updateOne(name) {\n'
+        self.assertEqual(text.count(head), 1)
+        text = text.replace(head, f'{head}        root.asked = root.asked.concat("only " + name);\n        return;\n')
         service.write_text(text.replace('    property var run: null\n', '    property var run: null\n    property var asked: []\n'))
         with mock.patch.dict(os.environ, {'QS_FIXTURE': 'demo'}):
             self.values = {key: json.loads(value) for key, value in self.run_harness().items()}
@@ -262,7 +332,9 @@ class UpdatesCardStatesTest(ShellHarnessTest):
     def test_updates_waiting_say_the_version_now_and_the_next_and_when_each_source_was_checked(self):
         card = self.values['waiting']
         self.assertIn(['package_2', 'harbor-sync', '2.4.1-1 → 2.5.0-1'], card['packages'])
-        self.assertEqual([note.split(' ')[1] for note in card['notes']], ['Checked', 'Checked'])
+        self.assertRegex(card['notes'][0], r'^pacman: Checked \S')
+        self.assertEqual(card['texts'].count('Updated together'), 1)
+        self.assertRegex(card['notes'][1], r'^aur: Checked \S')
         self.assertEqual(card['offers'], ['updates:apply', 'updates:check'])
         self.assertEqual((card['step'], card['outcome'], card['restart'], card['settings']), (None, None, None, None))
 
@@ -304,6 +376,46 @@ class UpdatesCardStatesTest(ShellHarnessTest):
     def test_its_buttons_ask_for_what_they_say(self):
         asked, closed, outcome = self.values['failed asks']
         self.assertEqual((asked[-2:], closed, outcome), (['applyUpdates', 'openLog'], 1, None))
+
+    def test_a_package_of_the_aur_has_a_button_of_its_own_and_none_of_the_repos(self):
+        self.assertEqual(self.values['with a button'], [['glassbird-bin', 'nightjar'], 'Update only this one', 'Update only this one, nightjar'])
+
+    def test_the_button_takes_the_versions_place_under_the_pointer_or_with_the_keys_and_moves_nothing(self):
+        rest, official = self.values['at rest']
+        self.assertEqual(rest['end'], official['end'])  # One column of versions, with no gap that says nothing
+        self.assertEqual(rest['button'], rest['end'])
+        self.assertEqual((rest['version'], official['version']), (1, 1))
+        hovered, other = self.values['hovered']
+        self.assertEqual((rest['shown'], hovered['shown'], other), (0, 1, 0))
+        self.assertEqual((hovered['at'], hovered['height']), (rest['at'], rest['height']))
+        left, focused = self.values['focused']
+        self.assertEqual((left, focused['shown'], focused['height']), (0, 1, rest['height']))
+        self.assertEqual((hovered['version'], focused['version']), (0, 0))
+
+    def test_pressed_from_the_keys_it_asks_for_that_one_and_the_focus_stays_on_its_row(self):
+        self.assertEqual(self.values['from the keys'], [True, ['only glassbird-bin'], True])
+
+    def test_from_the_page_of_all_it_goes_back_to_the_card_that_says_how_it_goes(self):
+        self.assertEqual((self.values['page asks'], self.values['page left']), (['only aur7'], True))
+
+    def test_one_alone_is_told_as_a_whole_update_and_the_others_stay_as_they_were(self):
+        card = self.values['oneApplying']
+        self.assertEqual(card['step'][:2], ['Preparing nightjar', "Don't turn the PC off"])
+        self.assertEqual({label: icon for label, icon in self.marks('oneApplying').items() if icon not in ('package_2', 'warning')}, {'nightjar': 'arrow_circle_right'})
+        self.assertRegex(card['notes'][1], r'^aur: Checked')
+        self.assertEqual((card['offers'], self.values['while one runs']), ([], [False, 0, []]))
+        self.assertEqual(self.values['oneAsking']['step'][0], 'Waiting for your password')
+        self.assertEqual((self.values['oneDone']['outcome'][:2], self.values['oneDone']['offers']), (['1 package updated', 'nightjar'], ['updates:apply', 'updates:check']))
+
+    def test_one_that_failed_is_tried_again_alone_and_update_now_is_still_all(self):
+        self.assertEqual(self.values['oneFailed']['outcome'][:2], ['Update failed', "nightjar couldn't be built. Nothing was updated."])
+        self.assertEqual(self.values['oneFailed']['offers'], ['updates:again', 'updates:log', 'updates:dismiss', 'updates:apply', 'updates:check'])
+        self.assertEqual(self.values['one failed asks'], ['only nightjar', 'applyUpdates'])
+
+    def test_one_that_needs_the_others_first_offers_them(self):
+        self.assertEqual(self.values['oneNeeds']['outcome'][:2], ['Needs the other updates first', 'nightjar needs the lumen-editor that comes with the other updates. Nothing was updated.'])
+        self.assertEqual(self.values['oneNeeds']['offers'], ['updates:all', 'updates:dismiss', 'updates:check'])
+        self.assertEqual(self.values['one that needs the others asks'], ['applyUpdates'])
 
     def test_one_that_ended_well_says_what_and_when_and_opens_the_list(self):
         self.assertEqual(self.values['done']['outcome'][:2], ['10 packages updated', 'linux, mesa and 8 more'])
