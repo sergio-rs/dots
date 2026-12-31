@@ -226,3 +226,22 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   *checked: tests/test_home_sidebar_qml.py (the still until the first picture, back on a stall and playing again, and
   nothing left running or asked for folded, scrolled away, on another tab, closed or locked), tests/test_home_assistant_bar.py (what
   the helper gives, and the cameras it refuses); the fade and the crop by eye*
+- **The Updates card says where an update stands at every moment, in its first section, and the lists under it stay as
+  they were. Under way: the step, or "Waiting for your password", which is the shell's own polkit agent's word
+  (`PolkitService`), never a guess by time. Each package's icon says where it is, a check, an arrow or a ring, all still,
+  and each heading how many of its own are in ("3 of 8"): no row moves, and nothing but the first row's indicator
+  turns. Ended: what was updated and when; or what stopped it in one line, read from the log (`UpdateLog`), with Try
+  again, Open log and a Close. That stays until the next try, a dismissal, or a check that finds nothing of it still
+  waiting. The update runs apart from the shell (`scripts/updates/apply.sh`), so a reload takes it up where it is; one
+  cut off with the PC reads "was cut off", never as failed nor as still running. Past its time limit it is stopped, but
+  never while pacman runs: then the row says it is taking longer than usual.**
+  "Restart needed" is read from the system each time (`scripts/updates/system-signs.sh`), never remembered, and only for
+  the two signs that are certain: the running kernel's modules are gone, or the NVIDIA module loaded isn't the version of
+  its libraries. Its button opens the session screen. The `*.pacnew` files are one row over a page with their paths; the
+  shell opens, merges and deletes none, as that takes root, and names `sudo pacdiff`, which does it.
+  Each source says when it was last checked and fails on its own, with its own Try again. A row gives the version now and
+  the next where both fit beside its name, the next alone where they don't.
+  Why: how an update ended was a notification that went, and the card went back to the plain list as if nothing had
+  happened; the wait for the password read as "Getting the updates ready".
+  *checked: tests/test_update_outcomes_qml.py (what the service says of each state, a reload in each), tests/test_updates_popup_qml.py
+  (what the card shows and its buttons ask), tests/test_updates_pill_qml.py; the real password's question and the look by eye*

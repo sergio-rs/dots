@@ -30,6 +30,7 @@ Item {
     property string tag
     property color tagColor: root.selected ? Tokens.color.onSecondaryContainer : Tokens.color.onSurfaceVariant
     property string value
+    readonly property real valueRoom: 170 - (root.iconSlotWidth - Appearance.sizes.rowIconSlot) // Past it the value is cut short
     property bool strong: false
     property bool selected: false
     property bool picks: false // One of a list to pick from, `selected` while chosen: a screen reader says which are
@@ -364,7 +365,7 @@ Item {
         }
         StyledText { // A poster's extra width comes out of its room, so a row with one is no wider than one without
             visible: root.value.length > 0
-            Layout.maximumWidth: 170 - (root.iconSlotWidth - Appearance.sizes.rowIconSlot)
+            Layout.maximumWidth: root.valueRoom
             elide: Text.ElideRight
             text: StringUtils.oneLine(root.value)
             font.pixelSize: root.compact ? Appearance.font.pixelSize.smallie : Appearance.font.pixelSize.small

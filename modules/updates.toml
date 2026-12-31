@@ -1,6 +1,6 @@
 title = "Updates"
 icon = "📦"
-tagline = "The Arch and AUR updates waiting, with the kernel and drivers flagged"
+tagline = "The Arch and AUR updates waiting, with the kernel and drivers flagged; how the last one ended, whether the PC needs a restart, and settings files to review"
 summary = "The bar's Updates pill: the packages waiting, from Arch and the AUR, with the kernel and drivers flagged."
 group = "For developers"
 on = "fork:bar.updates.enable"

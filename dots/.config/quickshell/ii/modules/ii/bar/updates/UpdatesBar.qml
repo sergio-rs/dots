@@ -1,21 +1,30 @@
 pragma ComponentBehavior: Bound
 
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.widgets
 import qs.modules.ii.bar
 import qs.services
 import QtQuick
 import QtQuick.Layouts
 
-// The system's updates, while any wait or are being applied: an icon and how many, neutral, amber or red by how much
-// they press (SystemUpdates.severity); a turning ring and how far it is while they are applied. With none, it isn't there. Hovering opens its card, a click pins it, a right
-// click checks again.
+// The system's updates, while there is something to say of them: an icon and how many wait, neutral, amber or red by how
+// much they press (SystemUpdates.severity); a turning ring and how far it is while they are applied, a key while that waits
+// for the password; and once it ended, what is left of it: a red icon if it failed, a restart in amber, a check until its card
+// has shown what was updated. With none of these it isn't there, but for as long as its card is open. Hovering opens its card,
+// a click pins it, a right click checks again.
 BarPill {
     id: root
     what: Translation.tr("Updates")
-    reading: countText.text
+    reading: StringUtils.spoken([root.said, root.counts ? countText.text : ""])
     objectName: "updatesBar"
-    readonly property bool shown: ForkConfig.options.bar.updates.enable && (SystemUpdates.count > 0 || SystemUpdates.applying)
+    readonly property bool shown: ForkConfig.options.bar.updates.enable && (SystemUpdates.count > 0 || root.stage !== "" || popup.card?.active === true)
+    // What it says beside how many wait, or with none: the first of these that holds
+    readonly property string stage: SystemUpdates.asking ? "asking" : SystemUpdates.applying ? "applying"
+        : ["failed", "stopped"].includes(SystemUpdates.outcome?.kind) ? "failed" : SystemUpdates.outcome?.kind === "unknown" ? "unknown"
+        : SystemUpdates.count > 0 ? "" : SystemUpdates.restart ? "restart" : SystemUpdates.outcome?.kind === "done" && !SystemUpdates.outcome.seen ? "done" : ""
+    readonly property string said: ({ asking: Translation.tr("Waiting for your password"), failed: Translation.tr("Update failed"), unknown: Translation.tr("The update was cut off"),
+        restart: Translation.tr("Restart needed"), done: Translation.tr("System updated") })[root.stage] ?? ""
     // How far in it is, from 0 to 1: its width and the room its group gives it (CalmBar), as one move
     property real share: root.shown ? 1 : 0
     Behavior on share {
@@ -39,15 +48,28 @@ BarPill {
 
     // What the pill shows, kept while it goes with nothing left
     property int count: 0
+    property bool counts: true
+    property string symbol: "deployed_code_update"
     property color tone: Tokens.color.onSurfaceVariant
     Binding on count {
         when: SystemUpdates.count > 0
         value: SystemUpdates.count
         restoreMode: Binding.RestoreNone
     }
+    Binding on counts {
+        when: root.shown
+        value: SystemUpdates.applying || SystemUpdates.count > 0
+        restoreMode: Binding.RestoreNone
+    }
+    Binding on symbol {
+        when: root.shown
+        value: ({ asking: "key", failed: "deployed_code_alert", unknown: "deployed_code_alert", restart: "restart_alt", done: "check" })[root.stage] ?? "deployed_code_update"
+        restoreMode: Binding.RestoreNone
+    }
     Binding on tone {
-        when: SystemUpdates.count > 0
-        value: ({ critical: Tokens.color.error, medium: Tokens.color.warning })[SystemUpdates.severity] ?? Tokens.color.onSurfaceVariant
+        when: root.shown
+        value: ({ failed: Tokens.color.error, unknown: Tokens.color.warning, restart: Tokens.color.warning, asking: Tokens.color.onSurfaceVariant, applying: Tokens.color.onSurfaceVariant })[root.stage]
+            ?? (SystemUpdates.count === 0 ? Tokens.color.onSurfaceVariant : ({ critical: Tokens.color.error, medium: Tokens.color.warning })[SystemUpdates.severity] ?? Tokens.color.onSurfaceVariant)
         restoreMode: Binding.RestoreNone
     }
 
@@ -65,15 +87,15 @@ BarPill {
             id: updatesIcon
             objectName: "updates:icon"
             slotted: false
-            icon: "deployed_code_update"
-            color: SystemUpdates.applying ? "transparent" : root.tone
-            textItem: countText
+            icon: root.symbol
+            color: root.stage === "applying" ? "transparent" : root.tone
+            textItem: root.counts ? countText : null
             Layout.alignment: Qt.AlignCenter
 
             SpinnerRing {
                 objectName: "updates:ring"
                 anchors.centerIn: parent
-                visible: SystemUpdates.applying
+                visible: root.stage === "applying"
                 implicitSize: updatesIcon.size
                 colPrimary: Tokens.color.onSurfaceVariant
             }
@@ -83,7 +105,8 @@ BarPill {
             objectName: "updates:count"
             Layout.alignment: Qt.AlignCenter
             font.pixelSize: Appearance.font.pixelSize.small
-            color: SystemUpdates.applying ? Tokens.color.onSurfaceVariant : root.tone
+            visible: root.counts
+            color: root.tone
             text: SystemUpdates.applying && SystemUpdates.step.done > 0 ? SystemUpdates.step.done + "/" + SystemUpdates.step.total
                 : root.count > 999 ? "999+" : String(root.count)
         }

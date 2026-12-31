@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The pacman update check (services/SystemUpdates.qml) in isolated, offscreen Quickshell, with checkupdates stubbed:
 what each of its exits shows, and that a check another checkupdates holds the lock on, or that fails only once,
-isn't a failed check. A check that fails after one that answered keeps that answer's list, marked stale.
+isn't a failed check. A check that fails after one that answered keeps that answer's list, marked stale. What an upgrade
+says as it goes. Where it stands after that, and over a reload, is tests/test_update_outcomes_qml.py.
 Run with: python3 tests/run.py system_updates
 """
 import json
@@ -136,7 +137,9 @@ ShellRoot {
         target: SystemUpdates
         function onStepChanged() {
             const step = SystemUpdates.step;
-            shell.steps.push(SystemUpdates.stepText + (step.total > 0 ? " " + step.done + "/" + step.total : ""));
+            const said = SystemUpdates.stepText + (step.total > 0 ? " " + step.done + "/" + step.total : "");
+            if (said !== shell.steps[shell.steps.length - 1])
+                shell.steps.push(said);
         }
     }
     StepTimer {
@@ -178,7 +181,7 @@ ShellRoot {
 
     def test_a_question_closed_without_a_password_is_a_cancel_not_a_failure(self):
         title, body = self.says('echo "Error executing command as another user: Request dismissed" >&2; exit 1')
-        self.assertEqual((title, body), ('Update cancelled', "The password wasn't given"))
+        self.assertEqual((title, body), ('Update cancelled', "The password wasn't given. Nothing was updated."))
 
     def test_each_step_is_told_as_yay_and_pacman_print_it(self):
         # As a real upgrade printed it on 24 December 2026, cut down: an AUR package fetched, the repos' two, the AUR's one

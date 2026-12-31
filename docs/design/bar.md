@@ -133,13 +133,19 @@ Its pills, their groups and the island. The cards they open are in [cards.md](ca
   bar between the groups with its title elided); the motion, and a reading's figures changing without a fade or a move, by eye*
 - **On the right each thing is told in one place, and no pill gathers what others tell. The bell is for notifications
   only. The updates are the Updates pill (`UpdatesBar`), in the system's group: an icon and how many wait, there only
-  while any wait or are being applied, neutral, amber or red by how much they press (`SystemUpdates.severity`). While
+  while it has something to say, neutral, amber or red by how much they press (`SystemUpdates.severity`). While
   they are applied a `SpinnerRing` takes the icon's place and the count says how far it is ("12/53"), and the card's first
-  row names the step (`SystemUpdates.step`, read from the log) with its bar; a hover
+  row names the step (`SystemUpdates.step`, read from the log) with its bar; a key takes the ring's place while it waits
+  for the password. Once it ended the pill says what is left of it, still an icon and a count: a red icon for a failure
+  until it is tried again or dismissed, an amber `restart_alt` while the PC needs a restart and no update waits, a
+  neutral check until its card has shown what was updated. Settings files to review, and a failed check with nothing
+  held, are the card's alone. A hover
   opens their card, a click pins it, a right click checks again. Pull requests and their checks are GitHub's pill, and
   CPU, memory or swap past its warning is the island's.**
   Why: a second bell that counted kinds of thing said a number that was nobody's (updates, GitHub and the load were "3")
   beside pills that already told the same, and its card was one more step to the one that says what.
+  Why: a restart that is needed holds until it's done, so it is said where one looks, but in the icon it already has; a
+  settings file can wait for months, and an icon that long is one nobody reads.
   *checked: tests/test_updates_pill_qml.py, tests/test_bar_regroup_qml.py (the updates come and go without moving the
   status icons), tests/test_live_island_qml.py (the load and the swap)*
 - **The day is the group before the system's in the bar's corner: the date ("Mon 1 Dec", `ForkConfig bar.dateFormat`)
