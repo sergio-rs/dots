@@ -121,6 +121,18 @@ class DotsModulesTest(unittest.TestCase):
         for preset in presets:
             self.assertLessEqual(set(preset['modules']) - {'all'}, names, preset['name'])
 
+    def test_a_permission_comes_on_only_by_its_own_name(self):
+        name = 'updates-password'
+        everything = self.json('--dry-run', 'init', '--preset', 'everything')['modules']
+        self.assertIn('updates', everything)
+        self.assertNotIn(name, everything)
+        self.write('fork.json', {'bar': {'updates': {'enable': True}}})  # From before modules: what asks nothing is on
+        on = {m['name'] for m in self.json('modules')['modules'] if m['on']}
+        self.assertIn('terminal', on)
+        self.assertNotIn(name, on)
+        self.assertEqual(self.json('enable', name)['enabled'], [name])
+        self.assertIs(self.read('fork.json')['modules']['updatesPassword'], True)
+
     def test_every_example_is_an_answer_its_question_takes(self):
         for module in checks.load_modules(config=configs.Config(self.folder)):
             for ask in module.asks:

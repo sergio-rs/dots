@@ -1,5 +1,5 @@
 # Starting points for bin/dots init. The cursor starts on the recommended one, which -y and --json take on a first
-# run. "all" is every module; "custom" opens the checklist with nothing ticked.
+# run. "all" is every module but the opt_in ones; "custom" opens the checklist with nothing ticked.
 
 [[preset]]
 name = "desktop"
@@ -28,7 +28,7 @@ modules = ["terminal", "apps-look", "video", "keep-awake", "memory", "weather", 
 name = "everything"
 icon = "🌟"
 title = "Everything"
-tagline = "Every module, the developer ones too"
+tagline = "Every module, the developer ones too, but not One password per update"
 modules = ["all"]
 
 [[preset]]

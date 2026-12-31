@@ -28,6 +28,13 @@ FAKES = {
             sys.exit('error: failed to init transaction (unable to lock database)')
         if sys.argv[1] == '-Si':  # Whether Arch's repos have it
             sys.exit(sys.argv[2] in os.environ.get('FAKE_AUR', '').split())
+        if sys.argv[1] == '-Q':
+            for pair in os.environ.get('FAKE_LEFT', '').split():  # A name, or name=the package that provides it
+                name, _, provider = pair.partition('=')
+                if name == sys.argv[2]:
+                    print(provider or name, '1.0-1')
+                    sys.exit()
+            sys.exit(1)
         missing = [n for n in sys.argv[2:] if n in os.environ.get('FAKE_MISSING', '').split()]
         print('\\n'.join(missing))
         sys.exit(127 if missing else 0)
@@ -102,6 +109,34 @@ class DotsCliTest(unittest.TestCase):
         problem = self.problem(self.json('--json', 'doctor', code=1, missing='illogical-impulse-widgets'))
         self.assertIn('illogical-impulse-widgets', problem['message'])
         self.assertIn('bin/dots install', problem['fix'])
+
+    def test_a_permission_left_by_a_module_that_is_off_is_a_warning(self):
+        name = 'illogical-impulse-updates-password'
+        report = self.json('--json', 'doctor', left=name)
+        self.assertEqual([(p['level'], p['module'], p['fix']) for p in report['problems']],
+                         [('warn', 'updates-password', 'bin/dots install --packages-only')])
+        self.assertIn(name, report['problems'][0]['message'])
+        self.assertEqual(self.json('--json', 'doctor', left=f'{name}=another')['problems'], [], 'only provided by another')
+        self.write_choices(chosen('updates', 'updates-password'))
+        self.assertEqual(self.json('--json', 'doctor', left=name)['problems'], [], 'on and installed')
+        self.assertIn(name, self.problem(self.json('--json', 'doctor', code=1, missing=name))['message'])
+
+    def test_disable_says_what_takes_the_permission_away(self):
+        name = 'illogical-impulse-updates-password'
+        for turned_off in ('updates-password', 'updates'):  # By its own name, or with the module it needs
+            self.write_choices(chosen('updates', 'updates-password'))
+            report = self.json('--json', 'disable', turned_off, left=name)
+            self.assertIn('updates-password', report['disabled'])
+            self.assertEqual(report['next'], ['bin/dots install --packages-only'], turned_off)
+        said = self.dots('disable', 'updates-password', left=name).stdout  # Already off, and still there
+        self.assertIn(f'{name} is still installed', said)
+        self.assertIn('bin/dots install --packages-only', said)
+        self.assertEqual(self.json('--json', 'disable', 'updates-password')['next'], [], 'nothing left')
+        self.assertEqual(self.json('--json', 'disable', 'terminal', left=name)['next'], [], 'another module')
+
+    def test_the_demo_has_no_permission_left_over(self):
+        r = subprocess.run([REPO / 'scripts/dots-demo.sh', '--json', 'doctor'], capture_output=True, text=True, timeout=60)
+        self.assertEqual([p for p in json.loads(r.stdout)['problems'] if p['module'] == 'updates-password'], [])
 
     def test_without_pacman_it_says_only_arch_is_supported(self):
         report = self.json('--json', 'doctor', code=1, without=['pacman'])

@@ -190,7 +190,8 @@ def cmd_update(args, out):
 
 
 def apply(args, out, change, found, tree):
-    plan = [f"install the packages {change.new[:9]} adds (its {COMMAND} install --packages-only; nothing is removed)",
+    plan = [f"install the packages {change.new[:9]} adds (its {COMMAND} install --packages-only), "
+            "and remove those of an opt-in module that is off",
             f"load its shell offscreen ({COMMAND} doctor --shell), and stop there if it fails",
             f"move {dev.tilde(ROOT)} to {change.new[:9]}, with its submodules",
             *["restart the shell, which runs from this checkout"] * runs_from_here(change),
@@ -345,10 +346,11 @@ def uninstall_plan(packages):
             continue
         blocked = removable(Path(path)) and path not in going
         plan.append(Action("keep" if blocked else "restore", path, backup))
-    if packages:
-        names = [n for n in install.lines(install.packages_file()) if getattr(run(["pacman", "-Q", n]), "returncode", 1) == 0]
-        if names:
-            plan.append(Action("packages", " ".join(names)))
+    permissions = [n for m in checks.load_modules() if m.opt_in for n in m.pkgbuilds]  # They go with the desktop
+    plan += [Action("packages", n) for n in checks.leftover(permissions)]
+    names = [n for n in install.lines(install.packages_file()) if n not in permissions] if packages else []
+    if names := checks.leftover(names):
+        plan.append(Action("packages", " ".join(names)))
     return plan
 
 
@@ -360,7 +362,8 @@ def describe(action):
             "linked": f"leave what is in {path} as it is: it's a link to {action.source}, and what's there isn't "
                       "install's",
             "outside": f"leave {path} as it is: install writes only in your home and XDG's folders",
-            "packages": f"remove the {install.counted(len(action.path.split()), 'package')} install added (pacman -R)"}[action.kind]
+            "packages": f"remove {action.path} (pacman -R)" if " " not in action.path else
+                        f"remove the {install.counted(len(action.path.split()), 'package')} install added (pacman -R)"}[action.kind]
 
 
 def prune(folder, stop):
