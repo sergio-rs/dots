@@ -59,8 +59,8 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   was (a double click can't say yes) and then its yes, the focus on Cancel; each acts on the head the question showed
   (a merge GitHub refuses if a push came since, an approval stays on that commit). A rerun and Ready for review (their
   own drafts only) don't ask. While one runs, the other rows keep their buttons, not to be pressed, so none moves. An action whose card closed before it ended says a failure in
-  a notification, and one GitHub never answers ends after two minutes. While a pull request's checks run its row says so first, how many are done and for how
-  long ("Checks running: 3 of 5 done · 12 min", `Github.runningText`), in place of when it changed, as of the last read, which is
+  a notification, and one GitHub never answers ends after two minutes. While a pull request's checks run its row says so after the repository and number, how many are done and for how
+  long ("lumen/reader#41 · 3 of 5 checks · 12 min", `Github.runningText`; whose it is only where there is room), in place of when it changed, as of the last read, which is
   each minute while one of the user's own runs: no clock of its own. While an action runs its row shows a spinner, and then keeps the outcome in words (Merged,
   CI rerun started, or the first line of gh's error) until the card closes, or the tab if a row opened it. A question that can't be
   answered any more (new commits, a review request taken back) goes, and the row says why, or a line over the lists once the row
@@ -157,12 +157,14 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   the card, Details the eight tiles (UV, wind, precipitation, humidity, visibility, pressure, sunrise and sunset), each
   under the back heading. Hours are 24-hour figures. One read of open-meteo brings it all, no key and no writes. After a
   refresh that failed, "Couldn't refresh · from 14:02" takes the place's line under the figure, and what failed the
-  "Updated" line at the end, so the card keeps its height; Today's weather line has the note as its heading.**
+  "Updated" line at the end, so the card keeps its height; Today's weather line has the note as its heading. With GPS on the
+  card waits for the position, and the city still set is asked for only once GPS fails.**
   Why: the card had only now, so the next hours and days took a weather site or the phone; the tiles, read less
   often, went one tap away rather than doubling the card's height. Day names come from the shell's translations, not
   the locale, whose LC_TIME here is Spanish. *checked: tests/test_weather_card_qml.py (now, the hours from this one,
   the days by name and each one's hours, the tiles on Details), tests/test_weather_states_qml.py (a failed refresh, no
-  reading, no place set, in this card and Today's), tests/test_worst_case_qml.py*
+  reading, no place set, in this card and Today's), tests/test_weather_gps_qml.py (whose weather it is with GPS, and
+  that nothing asks with the weather off), tests/test_worst_case_qml.py*
 - **In the Home card a cleaning plan day opens its menu (its options, Off, Vacuum, Vacuum and mop, the one set
   checked) beside its cell, in the card, as the Home tab's does, and choosing one makes the tab's call
   (`select_option`, through `HomeAssistant.act`). The card is held while the menu is open, as the media cards' are.

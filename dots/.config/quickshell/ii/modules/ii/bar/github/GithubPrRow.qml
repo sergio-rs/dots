@@ -21,7 +21,12 @@ PopupRow {
     readonly property string failedText: prRow.failedChecks.length === 0 ? ""
         : prRow.failedChecks.length <= 2 ? Translation.tr("%1 failed").arg(prRow.failedChecks.join(", "))
         : Translation.tr("%1 and %2 more failed").arg(prRow.failedChecks[0]).arg(prRow.failedChecks.length - 1)
-    readonly property string runningText: Github.runningText(prRow.modelData)
+    readonly property string place: prRow.modelData.repo + (prRow.modelData.number > 0 ? `#${prRow.modelData.number}` : "")
+    readonly property string outcomeText: prRow.outcome?.message ?? Github.dropped[prRow.modelData.url]?.why ?? ""
+    readonly property bool checksRun: Github.runningText(prRow.modelData).length > 0
+    function parts(texts) {
+        return texts.filter(part => part.length > 0).join(" · ");
+    }
 
     function menuEntries() {
         const opens = [{icon: "left_panel_open", text: Translation.tr("Open in the sidebar"), action: () => prRow.section.open(prRow.modelData)},
@@ -40,10 +45,11 @@ PopupRow {
     showChevron: false
     spokenAs: StringUtils.spoken([prRow.modelData.title, prRow.modelData.number > 0 ? `#${prRow.modelData.number}` : ""])
     label: rowActions.asking ? rowActions.question : prRow.modelData.title
-    subtitle: [prRow.outcome?.message ?? Github.dropped[prRow.modelData.url]?.why ?? "", prRow.failedText, prRow.runningText, prRow.modelData.repo + (prRow.modelData.number > 0 ? `#${prRow.modelData.number}` : ""),
+    subtitle: prRow.parts([prRow.outcomeText, prRow.failedText, prRow.place, Github.runningText(prRow.modelData),
         prRow.section.showOwnAuthor || prRow.modelData.author !== Github.login ? prRow.modelData.author : "",
-        prRow.runningText.length > 0 ? "" : Github.relativeTime(prRow.modelData.updatedAt)].filter(part => part.length > 0).join(" · ")
-    subtitleShort: prRow.outcome || Github.dropped[prRow.modelData.url] ? "" : prRow.runningText // Whole, before where it is
+        prRow.checksRun ? "" : Github.relativeTime(prRow.modelData.updatedAt)])
+    // While its checks run, where it is and how far they are come before whose it is
+    subtitleShort: prRow.checksRun ? prRow.parts([prRow.outcomeText, prRow.place, Github.runningText(prRow.modelData, true)]) : ""
     onTapped: prRow.section.open(prRow.modelData)
     onMenuRequested: prRow.openMenu()
 

@@ -574,7 +574,7 @@ print(json.dumps({'data': {'review': {'nodes': [
 
 
 class GithubRunningChecksTest(ShellHarnessTest):
-    """A pull request whose checks run says in its row how many are done and for how long, from the one search"""
+    """A pull request whose checks run says in its row, after which it is, how many are done and for how long, from the one search"""
     SHELL = RUNNING_HARNESS
     CONFIG = {'bar': {'github': {'enable': True}}}
 
@@ -590,12 +590,12 @@ class GithubRunningChecksTest(ShellHarnessTest):
         self.searches = len((tools / 'searches').read_text())
 
     def test_it_counts_the_checks_done_and_the_time_of_the_one_that_has_run_the_longest(self):
-        self.assertEqual(self.rows['1'], ['Checks running: 2 of 5 done · 12 min · octocat/example#1 · octocat', 'Checks running: 2 of 5 done · 12 min'])
-        self.assertEqual(self.rows['4'][0], 'Checks running: 1 of 2 done · 1 h · octocat/example#4 · octocat') # A status, approved already
+        self.assertEqual(self.rows['1'], ['octocat/example#1 · Checks running: 2 of 5 done · 12 min · octocat', 'octocat/example#1 · 2 of 5 checks · 12 min'])
+        self.assertEqual(self.rows['4'][0], 'octocat/example#4 · Checks running: 1 of 2 done · 1 h · octocat') # A status, approved already
 
     def test_what_github_did_not_say_is_left_out(self):
-        self.assertEqual(self.rows['2'][0], 'Checks running · 2 h 5 min · octocat/example#2 · octocat') # The first of 51: no count
-        self.assertEqual(self.rows['3'][0], 'Checks running: 0 of 2 done · octocat/example#3 · octocat') # Waiting for a machine: no time
+        self.assertEqual(self.rows['2'], ['octocat/example#2 · Checks running · 2 h 5 min · octocat', 'octocat/example#2 · Running · 2 h 5 min']) # The first of 51: no count
+        self.assertEqual(self.rows['3'][0], 'octocat/example#3 · Checks running: 0 of 2 done · octocat') # Waiting for a machine: no time
 
     def test_a_row_with_none_running_reads_as_before(self):
         self.assertEqual({number: self.rows[number] for number in '5678'}, {

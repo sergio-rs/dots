@@ -104,12 +104,14 @@ Singleton {
     }
 
     // A row's words while its checks run, "" otherwise: how many are done and for how long they have run, as GitHub last
-    // said, so nothing here ticks. While one of the user's own runs they are asked for again each minute.
-    function runningText(pr) {
+    // said, so nothing here ticks. While one of the user's own runs they are asked for again each minute. `short` where
+    // the words leave no room for the repository's name.
+    function runningText(pr, short) {
         if (root.checkState(pr) !== "pending")
             return "";
         const {done = 0, total = 0, minutes = -1} = pr.running ?? {};
-        return [total > 0 ? Translation.tr("Checks running: %1 of %2 done").arg(done).arg(total) : Translation.tr("Checks running"),
+        return [total === 0 ? (short ? Translation.tr("Running") : Translation.tr("Checks running"))
+                : (short ? Translation.tr("%1 of %2 checks") : Translation.tr("Checks running: %1 of %2 done")).arg(done).arg(total),
             minutes < 1 ? "" : minutes < 60 ? Translation.tr("%1 min").arg(minutes)
                 : minutes % 60 === 0 ? Translation.tr("%1 h").arg(minutes / 60) : Translation.tr("%1 h %2 min").arg(Math.floor(minutes / 60)).arg(minutes % 60)]
             .filter(part => part.length > 0).join(" · ");
