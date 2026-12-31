@@ -456,7 +456,7 @@ Singleton {
         readonly property real rowTrailingInset: rowPadding - (rowButtonSize - rowIconSlot) / 2
         // A popup's column, and one column of a popup laid out in two: PopupHeader.qml's minimum card width.
         property real popupColumnWidth: 340
-        // The most a pill's figure from a service takes of the bar before it elides (TodayBar.qml's temperature):
+        // The most a pill's figure from a service takes of the bar before it elides (WeatherBar.qml's temperature):
         // twice "−19.5°", so no real reading is cut and a text that is no reading leaves the other pills their place
         property real barFigureMaxWidth: 96
         // The media card's column: about half again a popup column, wide enough for four covers that read
@@ -492,7 +492,6 @@ Singleton {
         property real barGroupInset: 4 // From the bar's edge to a group's background (BarGroup.qml)
         property real bellPingTopInset: 3 // The unread dot on the bell glyph's corner, from its top and right (NotificationUnreadCount.qml)
         property real bellPingRightInset: 1
-        property real clockDialMarkInset: 10 // The analog clock's hour marks from the dial's edge (ClockWidgetAnalog.qml)
         // A workspace's button (Workspaces.qml): compact, with the workspaces at the bar's start
         property real workspaceButtonSize: 22
         property real workspaceActiveInset: 2 // The active workspace's pill inside its button (Workspaces.qml)

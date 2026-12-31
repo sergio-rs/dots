@@ -8,7 +8,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 
-// The picked day's plan, under the clock card's month: its events, the tasks due that day and a feeder's meals as one
+// The picked day's plan, beside the clock card's month: its events, the tasks due that day and a feeder's meals as one
 // timeline (Agenda), then the way to every task. Today's has the overdue tasks first, on a line of their own that
 // unfolds, so they never take the day's rows.
 ColumnLayout {
@@ -22,11 +22,24 @@ ColumnLayout {
     spacing: Appearance.sizes.panelBlockSpacing
 
     property string shownIso: "" // The day it shows: the one picked, once the last has faded out
-    onSelectedIsoChanged: root.shownIso.length > 0 ? dayChange.change() : root.shownIso = root.selectedIso
+    // A day picked over a See all is shown from its start. An event's form stays over it, so the day changes under it unseen
+    readonly property bool underForm: root.pages.open && !root.pages.source?.seeAll
+    onSelectedIsoChanged: {
+        if (root.shownIso.length === 0)
+            root.shownIso = root.selectedIso;
+        else if (root.underForm)
+            dayChange.change(true);
+        else
+            dayChange.change();
+    }
     FadeThrough {
         id: dayChange
-        target: root
-        onSwap: root.shownIso = root.selectedIso
+        target: root.pages
+        onSwap: {
+            root.shownIso = root.selectedIso;
+            if (!root.underForm)
+                root.pages.reset();
+        }
     }
     readonly property bool popupSettled: !dayChange.running && PopupStyle.settled(root) // Another day's rows come with it
     readonly property bool isToday: root.shownIso === GoogleCalendar.dateKey(DateTime.clock.date)
@@ -95,19 +108,14 @@ ColumnLayout {
     onShownIsoChanged: root.openKey = ""
     onOpenKeyChanged: EventDraft.cancelDelete() // The question goes with the event it's about
     property bool overdueOpen: false
-    Connections {
-        target: root.frame
-        function onActiveChanged() {
-            if (root.frame.active)
-                return;
-            root.openKey = "";
-            root.overdueOpen = false;
-            root.ticked = [];
-        }
+    function reset() {
+        root.openKey = "";
+        root.overdueOpen = false;
+        root.ticked = [];
     }
 
-    // How many rows show before See all. The card fits on its screen whole: the month and the overdue tasks keep their
-    // height, and the day's rows give way, its last ones to its See all, each counted as tall as a title on two lines makes it.
+    // How many rows show before See all. The card fits on its screen whole: the overdue tasks keep their
+    // height and the day's rows give way, its last ones to its See all, each counted as tall as a title on two lines makes it.
     readonly property int maxEntries: 6
     readonly property int minEntries: 3
     readonly property int maxOverdue: 3 // Unfolded; a fourth takes no more room than See all would
@@ -144,6 +152,8 @@ ColumnLayout {
         dotColor: entryRow.entry.dotColor ?? "transparent"
         muted: entryRow.entry.muted ?? false
         tappable: entryRow.isTask || entryRow.isEvent
+        expandable: entryRow.isEvent
+        expanded: entryRow.open
         showChevron: entryRow.isTask // A task's row opens the board; an event's expands, as a notification does
         implicitHeight: entryRow.isUndo ? entryRow.entry.height : entryRow.targetHeight
         onTapped: {
@@ -215,6 +225,8 @@ ColumnLayout {
             label: Translation.tr("%1 overdue").arg(root.overdue.length)
             tappable: true
             chevron: root.overdueOpen ? "expand_less" : "expand_more"
+            expandable: true
+            expanded: root.overdueOpen
             onTapped: root.overdueOpen = !root.overdueOpen
         }
         Repeater {

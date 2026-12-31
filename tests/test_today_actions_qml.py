@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Today's actions, in isolated, offscreen Quickshell against a fake Vikunja: a due task's check marks
-it done in Vikunja (through the real Vikunja service) and offers an Undo in the task's own place, so no other
+it done in Vikunja (through the real Vikunja service), today or on another day, and offers an Undo in the task's own place, so no other
 row moves and a double click's second press does nothing, that puts it back; an event row
 carries its calendar link (its Calendar button's, tests/test_today_events_qml.py); and every row keeps the popup's one text column, with the check on the
 right edge.
 Run with: python3 tests/run.py today_actions
 """
+import datetime
 import json
 import shutil
 import unittest
 
 from shell_harness import ShellHarnessTest, SOURCE
-from test_todo_vikunja import FakeVikunja, TOKEN
+from test_todo_vikunja import FakeVikunja, TOKEN, task
 
 HARNESS = '''//@ pragma UseQApplication
 //@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
@@ -46,6 +47,14 @@ ShellRoot {
             const inner = harnessRoot.find(child, name);
             if (inner)
                 return inner;
+        }
+        return null;
+    }
+    function under(item, wanted) {
+        for (const child of item.children) {
+            const found = wanted(child) ? child : harnessRoot.under(child, wanted);
+            if (found)
+                return found;
         }
         return null;
     }
@@ -103,6 +112,16 @@ ShellRoot {
         [() => true, () => harnessRoot.say("places after undo", harnessRoot.places())],
         [() => !Vikunja.refreshing && Vikunja.writesInFlight === 0 && Vikunja.list.find(task => task.id === 1)?.done === false && harnessRoot.due.some(entry => entry.taskId === 1), () => {
             harnessRoot.say("event", harnessRoot.due.filter(entry => entry.taskId === undefined).map(entry => [entry.title, entry.url]));
+            const calendar = harnessRoot.under(popup.contentItem, item => item.resetToToday !== undefined);
+            const now = new Date();
+            calendar.selectedIso = GoogleCalendar.dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+        }],
+        [() => harnessRoot.day.pages.transform.length === 0 && harnessRoot.rows().some(row => row.label === "Water the plants"), () => {
+            harnessRoot.say("another day", harnessRoot.places());
+            harnessRoot.tick("Water the plants");
+        }],
+        [() => !Vikunja.refreshing && Vikunja.writesInFlight === 0 && Vikunja.list.find(task => task.id === 7)?.done !== false, () => {
+            harnessRoot.say("another day ticked", harnessRoot.places());
             console.log("TEST load ok: true");
             Qt.quit();
         }],
@@ -151,6 +170,8 @@ class TodayActionsTest(ShellHarnessTest):
         super().setUp()
         self.stub_bar_popups()
         self.vikunja = FakeVikunja()
+        tomorrow = datetime.datetime.now().astimezone() + datetime.timedelta(days=1)
+        self.vikunja.tasks[7] = task(7, 1, title='Water the plants', due_date=tomorrow.replace(hour=12, minute=0).isoformat(timespec='seconds'))
         self.addCleanup(self.vikunja.server.shutdown)
         token = self.home / 'vikunja-token'
         token.write_text(TOKEN + '\n')
@@ -180,6 +201,11 @@ class TodayActionsTest(ShellHarnessTest):
         self.assertEqual(values['ticked after undo'], ['Done: Feed the cat'])
         self.assertFalse(self.vikunja.tasks[1]['done'])
         self.assertEqual(self.vikunja.tasks[1]['due_date'], '2026-11-20T10:00:00+01:00')
+        # Another day's, the same: Vikunja has it done, its Undo in its place
+        other = values['another day']
+        self.assertEqual(values['another day ticked'], [[label.replace('Water', 'Done: Water'), y, height] for label, y, height in other])
+        self.assertIn('Water the plants', [label for label, _, _ in other])
+        self.assertTrue(self.vikunja.tasks[7]['done'])
         # An event row carries the link it opens.
         self.assertIn(['Dentist', 'https://calendar.example/event/e1'], values['event'])
         # The check uses the settings' 28 px button size.

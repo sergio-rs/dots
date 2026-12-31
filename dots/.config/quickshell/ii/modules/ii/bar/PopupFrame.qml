@@ -85,7 +85,7 @@ LazyLoader {
     // Read from the window rather than copied out of it: a window closed under the pointer never
     // reports the hover ending, so a copy stayed true and the popup ignored every later hover.
     readonly property bool popupHovered: root.item?.hovered ?? false
-    // False for a popup its widget opens only by a tap on a row of another popup (Today's detail cards).
+    // False for a popup its widget opens only by a tap on a row of another popup (the day's task board).
     property bool hoverOpens: true
     readonly property bool hovering: (root.hoverTarget?.containsMouse ?? false) || root.popupHovered
     // A panel up (a sidebar, the overview, the session screen, the region selector) closes every bar popup and
@@ -131,7 +131,7 @@ LazyLoader {
     // A page of its own open in the card (a "See all"): Escape asks to go back to it (backRequested) rather than close
     property bool canGoBack: false
     signal backRequested()
-    // The card that opened this one in its place (a row's detail: Today's weather and tasks): it heads
+    // The card that opened this one in its place (a row's detail: the day's task board): it heads
     // this one with the way back to it (PopupBackHeading) and the view's name (title), and Escape and the mouse's back
     // button go there. Opened from its own pill, it has nowhere to go back to and shows none.
     property PopupFrame cameFrom: null

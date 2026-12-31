@@ -282,7 +282,7 @@ class FixtureTest(FixtureHarness):
                 width, _, text = worst['contents'][pane]
                 # The Home card is as wide as Reading's and Watching's (Appearance.sizes.mediaCardColumnWidth); a long name
                 # elides rather than widening any of them
-                self.assertLessEqual(width, 524 if pane == 'home' else 440)
+                self.assertLessEqual(width, {'home': 524, 'clock': 340 + 16 + 340}.get(pane, 440))  # The clock's in two columns
                 if pane == 'clock' and late:
                     continue
                 self.assertTrue(any(value.startswith(prefix) and elides and plain for value, elides, _, plain in text), text)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The bar's clock in isolated, offscreen Quickshell (tests/shell_harness.py): its pill shows the time
-alone unless its bar asks for the date (end-4's bar did), and its card is the calendar and, under it, the day picked:
+alone unless its bar asks for the date (end-4's bar did), and its card is the calendar and, beside it, the day picked:
 one list of its events and the tasks due that day, today's overdue tasks on a line of their own. A day with more than
 the card has room for ends in See all, which opens the day in the card, and the card fits a 1080-pixel-high screen
 with everything open. The right sidebar's list of the day (CalendarEventList) opens an event whole in view.
@@ -97,6 +97,7 @@ ShellRoot {
     }
     property string tomorrow
     property string firstRow
+    property var shorter
     property int step: 0
     StepTimer {
         interval: 1500
@@ -167,11 +168,17 @@ ShellRoot {
                     .concat(Array.from({ length: 9 }, (_, i) => ({ "id": 40 + i, "content": long, "done": false, "dueAt": at(0, 0), "projectId": 1, "status": "todo" })));
                 harnessRoot.under(harnessRoot.day, item => item.objectName === "overdue").tapped();
             } else if (harnessRoot.step === 7) {
-                harnessRoot.say("tallest", [harnessRoot.lists()[1], harnessRoot.dayRows().length, clockPopup.contentItem.implicitHeight, clockPopup.maxContentHeight]);
+                const fit = () => [harnessRoot.lists()[1], harnessRoot.dayRows().length, clockPopup.contentItem.implicitHeight, clockPopup.maxContentHeight];
+                harnessRoot.say("tallest", fit());
+                clockPopup.maxContentHeight = 686; // A 768 screen's
+                harnessRoot.shorter = fit;
+            } else if (harnessRoot.step === 8) {
+                harnessRoot.say("tallest on a shorter screen", harnessRoot.shorter());
+                clockPopup.maxContentHeight = 998;
                 Vikunja.list = [];
                 harnessRoot.firstRow = harnessRoot.dayRows()[0].label;
                 harnessRoot.under(harnessRoot.day, item => item.objectName === "seeAll").tapped();
-            } else if (harnessRoot.step === 8) {
+            } else if (harnessRoot.step === 9) {
                 const page = harnessRoot.under(clockPopup.contentItem, item => item.objectName === "pageList");
                 page.forceLayout();
                 const first = page.itemAtIndex(0);
@@ -230,8 +237,11 @@ class ClockCardTest(ShellHarnessTest):
         self.assertEqual(self.values['five'], [5, ''])
         self.assertEqual(self.values['thirty'], [6, 'See all 30'])
 
-    def test_with_the_overdue_tasks_open_the_day_gives_way_and_the_card_still_fits(self):
+    def test_with_the_overdue_tasks_open_a_1080_screen_holds_the_day_and_on_a_shorter_one_it_gives_way(self):
         overdue, rows, height, most = self.values['tallest']
+        self.assertEqual((overdue, rows), ('15 overdue', 6))  # Whole, beside the month
+        self.assertLessEqual(height, most)
+        overdue, rows, height, most = self.values['tallest on a shorter screen']
         self.assertEqual(overdue, '15 overdue')
         self.assertGreaterEqual(rows, 3)
         self.assertLess(rows, 6)

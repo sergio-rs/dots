@@ -16,11 +16,28 @@ ColumnLayout {
     property int monthShift: 0 // From this month
     property string selectedIso: ""
     property bool picks: GoogleCalendar.enabled // Whether a day picked shows something of its own
-    readonly property var viewingDate: CalendarLayout.getDateInXMonthsTime(root.monthShift)
+    readonly property string todayIso: GoogleCalendar.dateKey(DateTime.clock.date ?? new Date()) // The clock has no date for a moment as the shell starts
+    readonly property var viewingDate: CalendarLayout.getDateInXMonthsTime(root.monthShift, new Date(root.todayIso + "T00:00:00"))
     readonly property var weeks: CalendarLayout.getCalendarLayout(root.viewingDate, root.monthShift === 0, DateTime.firstDayOfWeek)
     default property alias actions: actionsRow.data // Before the arrows
+    readonly property real leastWidth: weekdays.implicitWidth
     signal picked(string iso)
+    signal dayTurned(string was) // Midnight has passed: `was` was today, for the calendar that had it picked
     spacing: Appearance.sizes.calendarCellSpacing
+
+    // As midnight passes, the month shown stays, unless today is what it shows picked
+    property string lastToday: ""
+    Component.onCompleted: root.lastToday = root.todayIso
+    onTodayIsoChanged: {
+        const was = root.lastToday;
+        root.lastToday = root.todayIso;
+        if (was.length === 0)
+            return;
+        const month = iso => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7));
+        if (root.monthShift !== 0 || root.selectedIso !== was)
+            root.monthShift += month(was) - month(root.todayIso);
+        root.dayTurned(was);
+    }
 
     onViewingDateChanged: GoogleCalendar.showMonth(root.viewingDate)
     onWeeksChanged: if (root.focusedIso) root.focusDay(root.stop(), !KeyNav.shown) // Another month came under the focus (the wheel)
@@ -28,7 +45,7 @@ ColumnLayout {
     // The month a day is in
     function show(iso) {
         const [year, month] = iso.split("-").map(Number);
-        const today = new Date();
+        const today = new Date(root.todayIso + "T00:00:00");
         root.monthShift = (year - today.getFullYear()) * 12 + month - 1 - today.getMonth();
     }
 
@@ -100,6 +117,7 @@ ColumnLayout {
     }
 
     RowLayout {
+        id: weekdays
         Layout.alignment: Qt.AlignHCenter
         Layout.fillHeight: false
         spacing: Appearance.sizes.calendarCellSpacing

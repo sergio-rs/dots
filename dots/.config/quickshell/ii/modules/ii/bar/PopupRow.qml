@@ -41,6 +41,8 @@ Item {
     property bool muted: false
     property bool tappable: false // A tap opens what the row summarises
     property bool keyStop: root.tappable // The keys land on it; set on a row a tap does nothing to (a song to move, the pick in use)
+    property bool expandable: false // A tap unfolds something in place, there while `expanded`: a screen reader says so, and which
+    property bool expanded: false
     property string spokenAfter // What only a screen reader is told, after the rest (a song's place in the list it is moved in)
     readonly property bool hovered: root.tappable && plate.hovered // Under the pointer, for what a row shows only then
     property bool showChevron: root.tappable
@@ -219,6 +221,8 @@ Item {
         buttonRadius: Tokens.shape.small // A plain row's plate (segmented: false); a segmented row's ring takes the container's corners
         focusRingInside: true
         Accessible.name: StringUtils.spoken([root.label, root.tag, root.subtitle, root.value, root.spokenAfter])
+        Accessible.expandable: root.expandable
+        Accessible.expanded: root.expanded
         Accessible.selectable: root.picks
         Accessible.selected: root.picks && root.selected
         background: Item {

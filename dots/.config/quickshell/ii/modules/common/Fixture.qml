@@ -541,7 +541,7 @@ Singleton {
         }
         // ---- The feeder's meals (Today), when bar.homeAssistant.nextMeal names its sensor ----
         // Demo: one given, the next to give, one later. Worst: every status and grams past the hundreds,
-        // more meals than Today's rows. One: a single meal to give. Empty: none, as Home Assistant is unreachable.
+        // more meals than the day's rows. One: a single meal to give. Empty: none, as Home Assistant is unreachable.
         if (home.nextMeal.length > 0 && !empty) {
             const meal = (minutes, grams, status) => ({
                 time: new Date(Math.min(end - 60000, Math.max(end - 86400000, measuredAt + minutes * 60000))).toISOString(),
@@ -679,8 +679,8 @@ Singleton {
         ResourceUsage.swapFree = ResourceUsage.swapTotal * (worst ? 0.02 : 0.9);
         ResourceUsage.cpuUsage = worst ? 1 : 0.12;
 
-        // ---- Clock and Today (calm bar's middle): today's events, for the clock's day list and Today's timeline. ----
-        // Demo: an all-day event and three timed ones. Worst: the longest titles, and more events than Today's card
+        // ---- The day: today's events, for the clock card's list. ----
+        // Demo: an all-day event and three timed ones. Worst: the longest titles, and more events than the card
         // shows. Empty: none. One: a single event. The due tasks and the feeder's meals are the shared to-do and Home Assistant
         // data above (worst's food reads "unknown", so its row is left out).
         {

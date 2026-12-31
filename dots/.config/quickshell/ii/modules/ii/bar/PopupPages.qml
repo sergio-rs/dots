@@ -29,7 +29,6 @@ Item {
     id: root
     required property var frame // The PopupFrame it's in
     default property alias summary: summaryPage.data
-    property alias summarySpacing: summaryPage.spacing
     property QtObject source: null
     readonly property bool open: root.current === 1
     // What its card has to go back from before the page (a row opened in place): true when it did
@@ -64,6 +63,13 @@ Item {
             rows.push(row);
         }
         return rows;
+    }
+    // The summary again, with no motion of its own: the card has gone, or what the page listed has
+    function reset() {
+        root.settle();
+        root.current = 0;
+        pages.show(0, true);
+        root.source = null;
     }
     property bool handing: false
     property int shared: 0 // How many rows the page shares with the summary
@@ -242,12 +248,8 @@ Item {
         }
         // Each time it opens, it shows the summary
         function onActiveChanged() {
-            if (root.frame.active)
-                return;
-            root.settle();
-            root.current = 0;
-            pages.show(0, true);
-            root.source = null;
+            if (!root.frame.active)
+                root.reset();
         }
     }
 

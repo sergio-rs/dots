@@ -54,8 +54,8 @@ ShellRoot {
         return harness.shown(popup.contentItem).find(item => item.objectName === "tryAgain") ?? null;
     }
     function say(key) {
-        console.log("TEST " + key + ": " + JSON.stringify({pill: pill.reading, card: harness.texts(card), kind: Weather.load.errorKind,
-            tryAgain: harness.tryAgain(card) !== null, from: DateTime.momentWords(new Date(Weather.load.updatedAt), new Date()),
+        console.log("TEST " + key + ": " + JSON.stringify({pill: pill.reading, icon: harness.shown(pill).find(item => item.iconSize !== undefined).text, card: harness.texts(card), kind: Weather.load.errorKind,
+            tryAgain: harness.tryAgain(card) !== null, reading: Icons.getWeatherIcon(2), from: DateTime.momentWords(new Date(Weather.load.updatedAt), new Date()),
             coloured: harness.shown(card.contentItem).filter(item => item.error === true && item.icon !== undefined).length, times: harness.times()}));
     }
     readonly property bool done: Weather.load.status !== "loading" && !Weather.load.refreshing && !Weather.load.retrying
@@ -139,6 +139,12 @@ class WeatherStatesTest(ShellHarnessTest):
         again = self.seen['tried again']  # What the button got
         self.assertEqual((again['times'], again['pill'], again['tryAgain']), (seen['times'] + 1, '14.2°', False))
         self.assertIn('Springfield upon Sea · Feels like 12.4°C', again['card'])
+
+    def test_the_pills_icon_says_why_it_has_no_reading(self):
+        self.assertEqual({step: seen['icon'] for step, seen in self.seen.items() if isinstance(seen, dict) and not seen['pill']},
+                         {'no network': 'cloud_off', 'hours old': 'cloud_off', 'no search': 'cloud_off',
+                          'unknown place': 'location_on', 'no place': 'location_on'})
+        self.assertEqual(self.seen['tried again']['icon'], self.seen['tried again']['reading'])
 
     def test_a_failed_refresh_keeps_the_reading_and_says_from_when_it_is(self):
         for step, reason in (('failed refresh', "Can't reach Open-Meteo"), ('refused', "Open-Meteo's answer couldn't be read")):

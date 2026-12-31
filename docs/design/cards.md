@@ -112,12 +112,19 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   card open), tests/test_homeserver_pill_qml.py (HomeserverDetailsTest: opening and folding, the way back, the page's
   order, each source out); the strips and graphs by eye*
 - **Each pill opens what it shows, and there is one list per thing. The date and the time open the day
-  (`ClockWidgetPopup`): the month and, under it, the picked day's plan as one list by time (`ClockWidgetDay` on
-  `Agenda`), its events, the tasks due that day and, today, the pets' meals. The weather opens the weather alone.
-  Overdue tasks are one line over today's list, "15 overdue", which opens to the oldest three and a See all; they are
-  no other day's. The card fits a 1080-pixel-high screen whole, with six weeks, a full day and the overdue tasks open:
-  it has no header (the bar says the date, the day's heading the week) and no clock face, and what gives way after that is the day's rows, from six down to
-  three, the rest a See all away.
+  (`ClockWidgetPopup`), in two columns: the month and, beside it, the picked day's plan as one list by time
+  (`ClockWidgetDay` on `Agenda`), its events, the tasks due that day and, today, the pets' meals. The weather opens the
+  weather alone. Overdue tasks are one line over today's list, "15 overdue", which opens to the oldest three and a See
+  all; they are no other day's. An event over leaves today's list.
+  The month and the card's width hold still whatever the day does. See all and an event's form open in the day's column,
+  with the month still beside them, and come back to the same day, as the task board does; a day picked over See all
+  shows that day, and one picked over the form is the day the event starts. As midnight passes, today picked moves on
+  to the new day, and any other day stays with its month. A short plan or a long one leaves its column's space empty:
+  nothing goes under the month to fill it.
+  Each column is a card's one (`popupColumnWidth`). On a narrower screen (a large display size, one on its side) both
+  give way alike until the month is as narrow as its seven days, then the day alone, down to a screen 600 wide, the
+  narrowest a display size gives. On a short one the day's rows go from six down to three, the rest a See all away, and
+  then the card scrolls. It has no header (the bar says the date, the day's heading the week) and no clock face.
   A click on either pill pins its card; a right click asks again for what it shows. With no reading the weather pill
   is its icon alone, a cloud struck through or a place to set, so the card that says why is still there to open.
   Every task is the task board, opened in the day card's place from "See all tasks"; Read, Watch and the DJ sets are the
@@ -135,18 +142,23 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   Why: the day's plan was on the weather pill's card, where nobody looks for tasks, while the date opened a calendar
   that said nothing of them. They had been split because the clock's card repeated today's events and tasks, without
   the pets or ticking, so one day had two lists that didn't agree: now the day is in one card and one list, which is
-  what that split protected. Six overdue tasks took every row of the day, so they fold. The old floating Library
+  what that split protected. Six overdue tasks took every row of the day, so they fold. With the day under the month
+  the card was 970 px of a 1080 screen at its tallest, its rows gave way to the month, and a page took the month's place;
+  beside it the same day is 791 whole, and a day is picked with its plan in view. The width is fixed as a month that
+  moved with each day's titles would slide from under the pointer on its days. The old floating Library
   window was a third copy of the sidebar's lists, reachable only from one row.
   An event's row opened Google Calendar's page only to read its time, place and link. The Undo row came in above the
   list, so the event below slid under the pointer and the second press opened it. *checked:
-  tests/test_clock_card_qml.py (a day's one list, the overdue line under today alone, the tallest day within a 1080
-  screen), tests/test_today_pill_qml.py, tests/test_today_actions_qml.py (each row's place after a
+  tests/test_clock_card_qml.py (a day's one list, the overdue line today's alone, the tallest day whole on a 1080
+  screen and giving way on a 768 one), tests/test_day_card_qml.py (the clicks on the clock, the month's place and the
+  card's width through every page, a day picked over each, midnight, Tab from the month to the day, screens down to 640 wide),
+  tests/test_card_detail_back_qml.py (the task board back to the same day), tests/test_today_pill_qml.py, tests/test_today_actions_qml.py (each row's place after a
   tick and its Undo), tests/test_today_events_qml.py (the notes and link read
   from Google's answer, one event open at a time with what it has, only web addresses opened, See all)*
 - **A CalDAV server's events are written where they are read: the clock card and the right sidebar's calendar. An `add`
   icon button before the month's arrows opens a new event, and an event opened under its row has Edit and Delete, only
-  while its calendar lets the login write. One form (`EventForm`) takes the calendar's place under a back heading, on a
-  page of the card and in the sidebar's box at the calendar's height, its fields scrolling over Cancel and Save. A day is
+  while its calendar lets the login write. One form (`EventForm`) opens under a back heading, on a page of the card's day column
+  beside the month and in the calendar's place in the sidebar's box at its height, its fields scrolling over Cancel and Save. A day is
   picked on the same month (`CalendarMonth`), a time typed; moving the start moves the end with it. Delete asks in the
   actions' place, Cancel first, and the second click of a double one is no answer. Of an event that repeats, both ask
   which: this one alone (picked first) or all of them, said in words. Escape, the back arrow, a closed card and another

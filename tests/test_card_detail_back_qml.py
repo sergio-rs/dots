@@ -111,6 +111,13 @@ ShellRoot {
         return walk(popup.item.contentItem);
     }
 
+    // The clock's day: the task board comes back to the one picked, and once both are gone it is today again
+    readonly property string another: GoogleCalendar.dateKey(new Date(Date.now() + 9 * 86400000))
+    function calendarOf(card) {
+        const walk = item => item.resetToToday !== undefined ? item : Array.from(item.children).map(walk).find(found => found) ?? null;
+        return bar => bar === clock ? walk(card.contentItem) : null;
+    }
+
     // Each case: [the pill, the detail's name, how it goes back]
     readonly property var cases: [[clock, "tasks", "arrow"], [clock, "tasks", "mouse"], [standIn, "updates", "arrow"],
         [standIn, "updates", "mouse"]]
@@ -136,6 +143,9 @@ ShellRoot {
             } else if (harness.stage === 1 && card.item) {
                 // Updates to list, more than a section shows, so its See all is a real one wherever this runs
                 SystemUpdates.pacman.succeed(["curl", "fzf", "git", "glibc", "gtk4", "linux", "mesa", "vim"].map(name => ({ name, oldVer: "1.0-1", newVer: "1.1-1" })));
+                const calendar = harness.calendarOf(card)(bar);
+                if (calendar)
+                    calendar.selectedIso = harness.another;
                 bar.openDetail(name, card);
                 harness.stage = 2;
             } else if (harness.stage === 2 && detail.item && !card.active && ++harness.waited > 3) {
@@ -172,6 +182,7 @@ ShellRoot {
                 // Back, or 3 s on without it: what it came to either way
                 const result = harness.results[harness.results.length - 1];
                 result.back = { card: card.pinned, detail: detail.active, cameFrom: detail.cameFrom === null };
+                result.sameDay = (harness.calendarOf(card)(bar)?.selectedIso ?? harness.another) === harness.another;
                 harness.waited = 0;
                 harness.stage = how === "mouse" ? 5 : 3.5;
             } else if (harness.stage === 5 && ++harness.waited > 3) { // The mouse's forward button: the detail again
@@ -192,6 +203,7 @@ ShellRoot {
                 detail.forceClose();
                 harness.stage = 4;
             } else if (harness.stage === 4 && !card.active && !detail.active) {
+                harness.results[harness.results.length - 1].today = (harness.calendarOf(card)(bar)?.selectedIso ?? "") !== harness.another;
                 harness.stage = 0;
                 harness.at++;
             }
@@ -238,6 +250,8 @@ class CardDetailBackTest(TodayPillHarness):
                 self.assertTrue(case['heading']['shown'], case)
                 # Back by the arrow or the mouse's back button: the card it came from is up again, the detail gone
                 self.assertEqual(case['back'], {'card': True, 'detail': False, 'cameFrom': True}, case)
+                # The clock's on the day it was on, and on today again once it has closed
+                self.assertEqual((case['sameDay'], case['today']), (True, True), case)
         # Each named by its heading
         self.assertEqual({case['name']: case['heading']['label'] for case in cases},
                          {'tasks': 'Tasks', 'updates': 'Updates'})

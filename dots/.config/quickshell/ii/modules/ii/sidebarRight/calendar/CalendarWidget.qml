@@ -118,6 +118,10 @@ Item {
                         if (page.overflows) // To the day's events, under the fold
                             page.contentY = page.contentHeight - page.height;
                     }
+                    onDayTurned: was => {
+                        if (root.selectedIso === was)
+                            root.selectedIso = month.todayIso;
+                    }
 
                     NewEventButton {
                         onClicked: root.edit(null)
