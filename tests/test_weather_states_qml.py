@@ -35,7 +35,7 @@ ShellRoot {
         TodayPopup { id: today; hoverTarget: pill; maxContentHeight: 1100 }
     }
     FileView { id: network; path: Quickshell.env("WEATHER_NETWORK"); blockWrites: true }
-    FileView { id: asked; path: Quickshell.env("WEATHER_ASKED"); blockLoading: true }
+    FileView { id: asked; path: Quickshell.env("WEATHER_ASKED"); blockAllReads: true }
     function times() {
         asked.reload();
         return asked.text().length;
@@ -69,8 +69,12 @@ ShellRoot {
         ["failed refresh", () => { network.setText("refused"); Weather.getData(); }],
         ["refused", () => { network.setText("down"); Weather.load.succeed(Weather.data, Date.now() - 4 * 3600000); }],
         ["hours old", () => { network.setText("unknown"); Config.options.bar.weather.city = "Nowhere"; }],
-        ["unknown place", () => { Config.options.bar.weather.city = ""; }],
-        ["no place", () => { network.setText("ok"); Config.options.bar.weather.city = "First"; Qt.callLater(() => Config.options.bar.weather.city = "Second"); }],
+        ["unknown place", () => { network.setText("no search"); Config.options.bar.weather.city = "Shelbyville"; }],
+        ["no search", () => { Config.options.bar.weather.city = ""; }],
+        ["no place", () => { network.setText("ok"); Config.options.bar.weather.city = "First"; Qt.callLater(() => {
+            Config.options.bar.weather.city = "Second"; // With the first one's weather on its way
+            console.log("TEST changed: " + JSON.stringify(Weather.load.status));
+        }); }],
         ["another place", () => { console.log("TEST load ok: true"); Qt.quit(); }],
     ]
     StepTimer {
@@ -98,7 +102,7 @@ time.sleep(0.1)
 if network == 'down':
     sys.exit(6)
 if place:
-    print(json.dumps({} if network == 'unknown' else {'results': [{'latitude': 1.5, 'longitude': 2.5, 'name': place + ' upon Sea'}]}))
+    print(json.dumps({'error': True, 'reason': 'Too many requests'} if network == 'no search' else {} if network == 'unknown' else {'results': [{'latitude': 1.5, 'longitude': 2.5, 'name': place + ' upon Sea'}]}))
 elif network == 'refused':
     print(json.dumps({'error': True, 'reason': 'Daily limit exceeded'}))
 else:
@@ -165,10 +169,16 @@ class WeatherStatesTest(ShellHarnessTest):
 
     def test_a_place_changed_while_its_weather_was_on_the_way_gets_its_own(self):
         self.assertIn('Second upon Sea · Feels like 12.4°C', self.seen['another place']['card'])
+        self.assertEqual(self.seen['changed'], 'loading')  # Never a card with nothing in it
+
+    def test_a_search_open_meteo_refuses_is_no_unknown_place(self):
+        seen = self.seen['no search']
+        self.assertIn("Open-Meteo's answer couldn't be read", seen['card'])
+        self.assertEqual((seen['kind'], seen['tryAgain']), ('unreachable', [True, True]))
 
     def test_the_log_never_names_the_place(self):
         logged = '\n'.join(line for line in self.last_output.splitlines() if 'TEST ' not in line)
-        self.assertIsNone(re.search('Springfield|Nowhere|upon Sea', logged))
+        self.assertIsNone(re.search('Springfield|Nowhere|Shelbyville|upon Sea', logged))
 
 
 if __name__ == '__main__':

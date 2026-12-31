@@ -138,7 +138,7 @@ GAP = '\xa0' * 3  # Between a day's rain and its temperatures: no-break spaces, 
 class WeatherCardTest(ShellHarnessTest):
     SHELL = HARNESS
     KEPT_SERVICES = ShellHarnessTest.KEPT_SERVICES + ('Weather.qml',)
-    CONFIG = {'bar': {'weather': {'enableGPS': False, 'city': 'Paris'}}}
+    CONFIG = {'bar': {'weather': {'enable': True, 'enableGPS': False, 'city': 'Paris'}}}
 
     def run_once(self):
         tools = Path(tempfile.mkdtemp(prefix='weather-card-bin-'))
