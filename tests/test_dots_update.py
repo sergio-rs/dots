@@ -31,6 +31,7 @@ SUDO = '''
     args = [a for a in sys.argv[1:] if a != '-n']
     os.execvp(args[0], args)
 '''
+PASSWORD = 'illogical-impulse-updates-password'  # The one package that goes when its module is off
 # Installed: every package but those in FAKE_STATE's file, which -S takes out and -R puts back.
 PACMAN = '''
     import os, sys
@@ -96,7 +97,7 @@ class Home(unittest.TestCase):
         self.log = self.root / 'log'
         self.log.touch()
         self.state = self.root / 'missing'
-        self.state.touch()
+        self.state.write_text(PASSWORD)
         # git submodule is a shell script, and needs these.
         for name in ('git', 'bash', 'qs', 'basename', 'dirname', 'sed', 'uname', 'cat', 'tr', 'wc', 'grep', 'rm'):
             if shutil.which(name):
@@ -282,7 +283,7 @@ class UpdateTest(Home):
     def test_a_package_the_new_tree_needs_is_installed_before_the_load(self):
         self.tool('pacman', PACMAN)
         self.tool('sudo', SUDO)
-        self.state.write_text('dotstestqml')
+        self.state.write_text(f'dotstestqml {PASSWORD}')
         terminal = self.origin / 'modules/terminal.toml'
         terminal.write_text(terminal.read_text().replace('"starship"', '"starship", "dotstestqml"'))
         shell = self.origin / SHELL / 'shell.qml'
@@ -296,6 +297,27 @@ class UpdateTest(Home):
         self.assertEqual(self.log.read_text().splitlines()[0], 'pacman -S --needed --noconfirm dotstestqml')
         self.assertEqual(self.head(), self.git(self.origin, 'rev-parse', 'HEAD'))
         self.assertEqual((self.home / '.config/quickshell/ii/shell.qml').read_text(), shell.read_text())
+
+    def update_with_the_permission_installed(self, *modules):
+        """What `update --check` says of it, and the pacman calls that change something of an update that moves."""
+        self.tool('pacman', PACMAN)
+        self.tool('sudo', SUDO)
+        self.state.write_text('')
+        (self.home / '.config/illogical-impulse/fork.json').write_text(json.dumps(chosen(*modules)))
+        (self.origin / 'README.md').write_text('Another\n')
+        self.commit('The README')
+        packages = self.dots('update', '--check')['packages']
+        self.assertEqual(self.log.read_text(), '', '--check changes nothing')
+        self.dots('update', code=1)  # It stops at the first setup step (no uv here), past the packages
+        self.assertEqual(self.head(), self.git(self.origin, 'rev-parse', 'HEAD'))
+        return packages, [line for line in self.log.read_text().splitlines() if line.startswith('pacman ')]
+
+    def test_an_update_keeps_the_kept_password_while_its_module_is_on(self):
+        self.assertEqual(self.update_with_the_permission_installed('updates', 'updates-password'), ([], []))
+
+    def test_an_update_removes_the_kept_password_once_its_module_is_off(self):
+        self.assertEqual(self.update_with_the_permission_installed('updates'),
+                         ([f"One password per update: remove {PASSWORD}, as it's off"], [f'pacman -R --noconfirm {PASSWORD}']))
 
 
 class UninstallTest(Home):
@@ -387,7 +409,7 @@ class UninstallTest(Home):
     def test_packages_removes_only_those_install_added(self):
         self.tool('pacman', PACMAN)
         self.tool('sudo', SUDO)
-        self.state.write_text('kitty')
+        self.state.write_text(f'kitty {PASSWORD}')
         # It stops at the first setup step (no uv here), past the packages.
         self.dots('install', code=1)
         self.assertEqual(self.log.read_text(), 'pacman -S --needed --noconfirm kitty\n')
@@ -396,6 +418,44 @@ class UninstallTest(Home):
         self.dots('uninstall', '--packages', '-y')
         self.assertEqual(self.log.read_text().splitlines()[-1], 'pacman -R --noconfirm kitty')
         self.assertEqual(self.dots('uninstall', '--packages', '-y')['steps'], [])
+
+    def test_the_kept_password_goes_when_its_module_does_and_with_the_desktop(self):
+        self.tool('pacman', PACMAN)
+        self.tool('sudo', SUDO)
+        self.state.write_text('')
+        gone = f'pacman -R --noconfirm {PASSWORD}'
+        self.dots('install', '--packages-only')  # Its module is off
+        self.assertEqual(self.log.read_text().splitlines(), [gone])
+        self.dots('install', '--packages-only')
+        self.assertEqual(self.log.read_text().splitlines(), [gone], 'nothing left to do')
+        self.state.write_text('')
+        plan = self.dots('--dry-run', 'uninstall')
+        self.assertIn(f'remove {PASSWORD} (pacman -R)', [s['text'] for s in plan['steps']])
+        self.dots('uninstall', '-y')  # Without --packages: a permission doesn't stay behind
+        self.assertEqual(self.log.read_text().splitlines(), [gone, gone])
+
+    def test_the_kept_password_goes_though_the_other_packages_fail(self):
+        self.tool('pacman', PACMAN.replace('with open(', "if args[0] == '-S':\n        sys.exit('no network')\n    with open(", 1))
+        self.tool('sudo', SUDO)
+        self.state.write_text('kitty')
+        report = self.dots('install', '--packages-only', code=1)
+        self.assertEqual([s['label'] for s in report['steps'] if s['state'] == 'failed'], ["From Arch's repos"])
+        self.assertEqual(self.log.read_text().splitlines(), [f'pacman -R --noconfirm {PASSWORD}'])
+
+    def test_the_kept_password_is_built_once_and_brings_no_other_package(self):
+        self.tool('pacman', PACMAN)
+        self.tool('sudo', SUDO)
+        self.tool('true', '')
+        self.tool('yay', "import os, sys; open(os.environ['FAKE_LOG'], 'a').write('yay ' + ' '.join(sys.argv[1:]))")
+        self.tool('makepkg', """
+            import os
+            open(os.environ['FAKE_LOG'], 'a').write('makepkg ' + os.path.basename(os.getcwd()) + '\\n')
+            open(os.environ['FAKE_STATE'], 'w').close()
+        """)
+        (self.home / '.config/illogical-impulse/fork.json').write_text(json.dumps(chosen('updates', 'updates-password')))
+        self.dots('install', '--packages-only')
+        self.dots('install', '--packages-only')  # Already there
+        self.assertEqual(self.log.read_text().splitlines(), [f'makepkg {PASSWORD}'])
 
 
 class ConformanceTest(Home):

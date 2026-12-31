@@ -108,6 +108,7 @@ Singleton {
                 property bool videoPlayer: true
                 property bool keepAwake: true
                 property bool memory: true
+                property bool updatesPassword: false
             }
 
             // "layout" or "layout:variant", as XKB names them; hypr/custom/general.lua reads it straight off this file

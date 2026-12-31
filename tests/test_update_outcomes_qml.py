@@ -15,11 +15,13 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree
 
 from shell_harness import SOURCE, ShellHarnessTest
 
 SIGNS = SOURCE / 'scripts/updates/system-signs.sh'
 APPLY = SOURCE / 'scripts/updates/apply.sh'
+POLICY = SOURCE.parents[3] / 'packages/arch/illogical-impulse-updates-password/dots.updates.policy'
 
 # STEPS is a list of [when, then]: each `then` runs once its `when` holds, in order, and the shell ends after the last.
 HARNESS = r"""//@ pragma UseQApplication
@@ -50,7 +52,8 @@ ShellRoot {
         return SystemUpdates.pacmanUpdates.concat(SystemUpdates.aurUpdates).reduce((all, update) => Object.assign(all, { [update.name]: SystemUpdates.standing(update.name) }), {});
     }
     readonly property bool checked: SystemUpdates.pacman.status !== "idle" && SystemUpdates.aur.status !== "idle" && !SystemUpdates.checking
-    function ask(program) { PolkitService.flow = { message: "Authentication is needed to run `" + program + "' as the super user" }; PolkitService.active = true; }
+    function askWith(message) { PolkitService.flow = { message }; PolkitService.active = true; }
+    function ask(program) { shell.askWith("Authentication is needed to run `" + program + "' as the super user"); }
     readonly property var steps: STEPS
     property int at: 0
     StepTimer {
@@ -191,6 +194,19 @@ class UpgradeTest(ShellHarnessTest):
         self.assertEqual({key: value[0] for key, value in values.items() if isinstance(value, list)},
                          {'before': False, 'another program': False, 'first': True, 'given': False, 'building': False, 'half way': True, 'after': False})
         self.assertEqual(values['ended'], 'done')
+
+    def test_with_one_password_per_update_it_waits_once_and_in_either_language(self):
+        messages = [found.text.replace('$(cmdline_short)', '/usr/bin/pacman -S -y --config /etc/pacman.conf --')
+                    for found in ElementTree.parse(POLICY).iter('message')]
+        self.assertEqual(len(messages), 2)
+        asked = ''.join(f'shell.askWith({json.dumps(message)}); shell.say("asked {i}", updates.asking);' for i, message in enumerate(messages))
+        values = self.shell(
+            self.APPLY,
+            ('updates.applying', asked + 'PolkitService.active = false; shell.touch("first");'),
+            ('updates.step.name === "nightjar" && updates.step.kind !== "preparing"', 'shell.say("the AUR\'s", updates.asking); shell.touch("second");'),
+            (self.ENDED, 'shell.say("ended", shell.outcome().kind);'),
+            upgrade=WAIT % 'first' + REPOS_IN + BUILT + AUR_IN + WAIT % 'second')
+        self.assertEqual((values['asked 0'], values['asked 1'], values["the AUR's"], values['ended']), (True, True, False, 'done'))
 
     def test_what_is_in_under_way_and_left_and_the_list_stays_while_it_runs(self):
         values = self.shell(

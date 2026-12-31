@@ -20,10 +20,12 @@ for tool in bash git python3 qs; do
 done
 
 fake() { printf '#!/usr/bin/env bash\n%s\n' "$2" > "$sandbox/bin/$1"; chmod +x "$sandbox/bin/$1"; }
-# Every package installed, at the version its PKGBUILD names; -S and the rest would change the machine.
+# Every package installed, at the version its PKGBUILD names, but the one whose module is off until asked for; -S and
+# the rest would change the machine.
 fake pacman 'case $1 in
   -T|-Qq|-Si) exit 0 ;;
-  -Q) cd "'"$repo"'/packages/arch/$2" 2>/dev/null || exit 1; source ./PKGBUILD; echo "$2 $pkgver-$pkgrel" ;;
+  -Q) [ "$2" != illogical-impulse-updates-password ] || exit 1
+    cd "'"$repo"'/packages/arch/$2" 2>/dev/null || exit 1; source ./PKGBUILD; echo "$2 $pkgver-$pkgrel" ;;
   *) echo "(demo) pacman $* is not run" >&2; exit 1 ;;
 esac'
 fake fc-list 'echo "Google Sans Flex,Google Sans Flex Medium"; echo "Material Symbols Rounded"'
