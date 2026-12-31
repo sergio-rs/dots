@@ -332,7 +332,8 @@ class UpdatesCardStatesTest(ShellHarnessTest):
     def test_updates_waiting_say_the_version_now_and_the_next_and_when_each_source_was_checked(self):
         card = self.values['waiting']
         self.assertIn(['package_2', 'harbor-sync', '2.4.1-1 → 2.5.0-1'], card['packages'])
-        self.assertRegex(card['notes'][0], r'^pacman: Updated together · Checked \S')
+        self.assertRegex(card['notes'][0], r'^pacman: Checked \S')
+        self.assertEqual(card['texts'].count('Updated together'), 1)
         self.assertRegex(card['notes'][1], r'^aur: Checked \S')
         self.assertEqual(card['offers'], ['updates:apply', 'updates:check'])
         self.assertEqual((card['step'], card['outcome'], card['restart'], card['settings']), (None, None, None, None))
@@ -409,7 +410,7 @@ class UpdatesCardStatesTest(ShellHarnessTest):
 
     def test_one_that_needs_the_others_first_offers_them(self):
         self.assertEqual(self.values['oneNeeds']['outcome'][:2], ['Needs the other updates first', 'nightjar needs the lumen-editor that comes with the other updates. Nothing was updated.'])
-        self.assertEqual(self.values['oneNeeds']['offers'], ['updates:all', 'updates:log', 'updates:dismiss', 'updates:check'])
+        self.assertEqual(self.values['oneNeeds']['offers'], ['updates:all', 'updates:dismiss', 'updates:check'])
         self.assertEqual(self.values['one that needs the others asks'], ['applyUpdates'])
 
     def test_one_that_ended_well_says_what_and_when_and_opens_the_list(self):

@@ -13,6 +13,7 @@ ColumnLayout {
     id: root
     property string label
     property string note
+    property string rule // What holds for all its rows, in few words: on a line of its own under the heading, which it never widens
     property bool showIconsInCompact: false
     property bool posterColumn: false // Every row keeps a poster's slot, so their labels line up with the poster rows'
     // Pixel's segmented group (DESIGN.md): each row a filled container of its own, 2 apart, the group's outer
@@ -89,14 +90,14 @@ ColumnLayout {
         label: root.label
         note: root.stateNote.length === 0 ? root.note : root.stateNoteBelow ? "" : root.stateNoteShown // That what shows is old comes first
     }
-    StyledText { // The state note where not even its short form fits beside the label
-        visible: root.stateNoteBelow
+    StyledText { // The state note where not even its short form fits beside the label, else the section's rule
+        visible: text.length > 0
         Layout.fillWidth: true
         Layout.preferredWidth: 0
         Layout.leftMargin: heading.Layout.leftMargin
         Layout.rightMargin: heading.Layout.leftMargin
         wrapMode: Text.Wrap
-        text: root.stateNote
+        text: root.stateNoteBelow ? root.stateNote : root.rule
         font: heading.noteFont
         color: Tokens.color.subtext
     }

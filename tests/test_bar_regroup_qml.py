@@ -236,7 +236,6 @@ ShellRoot {
                     .sort((a, b) => a.x - b.x).filter(group => group.x + group.width > bar.width / 2);
                 const widest = groups.slice(1).map((group, i) => [groups[i].x + groups[i].width, group.x]).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0];
                 const empty = [bar, (widest[0] + widest[1]) / 2, bar.height / 2];
-                status.hoverEnabled = true; // A button hovers by the Qt theme's hint, which the desktop's has on and a bare Qt (CI) off
                 pointer.mouseMove(...empty);
                 const lit = { empty: status.buttonColor.a };
                 pointer.mouseClick(...empty);

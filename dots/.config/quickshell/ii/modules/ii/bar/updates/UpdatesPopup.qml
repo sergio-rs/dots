@@ -121,8 +121,7 @@ PopupFrame {
         readonly property string pageTitle: section.label
         // How many of its own are in while they are all applied; else when it was last checked
         readonly property string progress: SystemUpdates.applying && !SystemUpdates.run.one ? Translation.tr("%1 of %2").arg(SystemUpdates.changedIn(section.sortedList)).arg(section.count) : ""
-        property string rule: "" // How its packages are updated, for one where the rows don't show it
-        readonly property string pageNote: section.progress || [section.rule, section.count === 1 ? Translation.tr("1 update") : Translation.tr("%1 updates").arg(section.count)].filter(part => part.length > 0).join(" · ")
+        readonly property string pageNote: section.progress || (section.count === 1 ? Translation.tr("1 update") : Translation.tr("%1 updates").arg(section.count))
         readonly property var pageRows: section.sortedList
         readonly property string pageKey: "name"
         property Component row: UpdateRow {}
@@ -130,7 +129,7 @@ PopupFrame {
         required property string errorText
         required property var retry
         note: section.count > 0 && section.progress ? section.progress : section.source.status === "idle" ? Translation.tr("Not checked")
-            : section.source.status === "ready" ? [section.count > 0 ? section.rule : "", Translation.tr("Checked %1").arg(root.moment(section.source.updatedAt))].filter(part => part.length > 0).join(" · ") : ""
+            : section.source.status === "ready" ? Translation.tr("Checked %1").arg(root.moment(section.source.updatedAt)) : ""
 
         PopupStateRows { // One row until the first check answers: how many updates wait isn't known before it
             source: section.source
@@ -210,7 +209,7 @@ PopupFrame {
                             outcomeRow.kind === "needs" ? { label: Translation.tr("Update now"), name: "updates:all", run: () => SystemUpdates.applyUpdates() }
                                 : { label: Translation.tr("Try again"), name: "updates:again", run: () => SystemUpdates.tryAgain() },
                             { label: Translation.tr("Open log"), name: "updates:log", run: () => { SystemUpdates.openLog(); root.forceClose(); } }
-                        ].filter(action => outcomeRow.kind !== "cancelled" || action.name !== "updates:log")
+                        ].filter(action => action.name !== "updates:log" || !["cancelled", "needs"].includes(outcomeRow.kind)) // What they say is all there is to know
                         PopupButton {
                             objectName: "updates:dismiss"
                             variant: "icon"
@@ -241,7 +240,7 @@ PopupFrame {
                 key: "pacman"
                 label: Translation.tr("Official repos · pacman")
                 source: SystemUpdates.pacman
-                rule: Translation.tr("Updated together")
+                rule: SystemUpdates.pacmanUpdates.length > 0 ? Translation.tr("Updated together") : ""
                 errorText: Translation.tr("Couldn't check the official repos.")
                 retry: () => SystemUpdates.refreshPacman()
             }

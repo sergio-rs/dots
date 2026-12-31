@@ -274,9 +274,10 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   One package of the AUR can be updated alone, by a button on its row that shows under the pointer or with the keys on it,
   its room always kept so that nothing moves. The card then tells of that one as it does of all: the others stay listed
   as they were, Try again repeats that one, and Update now is still everything. The official repos' rows have no button,
-  as Arch supports no partial upgrade of its own, and their heading says "Updated together". So one package never upgrades
-  one of theirs that is installed, nor syncs their databases: where its new version needs that, nothing is changed and the
-  card reads "Needs the other updates first", with Update now. What it needs and isn't installed comes with it.
+  as Arch supports no partial upgrade of its own, and a line under their heading says "Updated together", as beside it
+  the words would widen the card. So one package never upgrades one of theirs that is installed, nor syncs their
+  databases: where its new version needs that, nothing is changed and the card reads "Needs the other updates first",
+  with Update now. What it needs and isn't installed comes with it.
   Each source says when it was last checked and fails on its own, with its own Try again. A row gives the version now and
   the next where both fit beside its name, the next alone where they don't.
   Why: how an update ended was a notification that went, and the card went back to the plain list as if nothing had
