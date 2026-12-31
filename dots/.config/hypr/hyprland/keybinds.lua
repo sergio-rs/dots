@@ -30,7 +30,7 @@ hl.bind("SUPER + Period", hl.dsp.global("quickshell:overviewEmojiToggle"))
 hl.bind("SUPER + N", hl.dsp.global("quickshell:sidebarRightToggle"), { description = "Start here: Notifications and calendar: the right sidebar" })
 hl.bind("SUPER + F1", hl.dsp.global("quickshell:cheatsheetToggle"), { description = "Start here: This sheet" })
 hl.bind("SUPER + SHIFT + W", hl.dsp.global("quickshell:overlayToggle"), { description = "Shell: Widgets over your windows" })
-hl.bind("SUPER + SHIFT + B", hl.dsp.global("quickshell:barToggle"), { description = "Look: Bar: show or hide it" })
+hl.bind("SUPER + SHIFT + B", hl.dsp.global("quickshell:barAutoHideToggle"), { description = "Look: Bar: hide it until you hover its edge" })
 hl.bind("CTRL + ALT + Delete", hl.dsp.global("quickshell:sessionToggle"), { description = "Session: Lock, sleep, power off" })
 hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd(qsIsAlive .. " || pkill wlogout || wlogout -p layer-shell"))
 
