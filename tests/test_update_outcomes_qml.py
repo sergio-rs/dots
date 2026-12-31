@@ -5,6 +5,7 @@ moot, also over a shell that goes mid-way; and what the system says is left to d
 stand-in, first on the PATH: nothing is installed, asked, checked or restarted.
 Run with: python3 tests/run.py update_outcomes
 """
+import ctypes
 import json
 import os
 import shutil
@@ -502,6 +503,22 @@ class ApplyScriptTest(unittest.TestCase):
             self.assertEqual((code, said[0]), (124, 'running {"at": 2}'))
         self.assertIsNone(other.poll())
 
+    def test_one_that_nobody_reaps_has_ended_all_the_same(self):
+        self.yay('touch $FAKE/up; until [[ -e $FAKE/go ]]; do sleep 0.05; done')
+        adopt = lambda on: self.assertEqual(ctypes.CDLL(None).prctl(36, on, 0, 0, 0), 0)  # PR_SET_CHILD_SUBREAPER, as a container's first process
+        adopt(1)
+        self.addCleanup(adopt, 0)
+        started = self.apply('start', '1')
+        self.wait_for(self.fake / 'up')
+        pid = self.pid()
+        started.kill()  # The shell that asked goes, and the update is this test's to reap
+        started.wait()
+        self.addCleanup(os.waitpid, pid, 0)
+        followed = self.apply('follow', '1')
+        self.assertEqual(followed.stdout.readline(), 'running {"at": 1}\n')
+        (self.fake / 'go').touch()
+        self.assertEqual(followed.wait(timeout=10), 0)
+
     def test_the_sessions_end_is_a_cut_whatever_yay_makes_of_it(self):
         self.yay('trap "exit 1" TERM; touch $FAKE/root.runs $FAKE/up; while :; do sleep 0.05; done')
         process = self.apply('start', '1')
@@ -519,7 +536,7 @@ class ApplyScriptTest(unittest.TestCase):
         pid = self.pid()
         self.said(self.apply('stop', ''))
         self.assertEqual(self.said(process)[0], 124)
-        self.assertEqual(subprocess.run(['/usr/bin/pgrep', '-s', str(pid)], capture_output=True).stdout, b'')
+        self.assertEqual(subprocess.run(['/usr/bin/pgrep', '-s', str(pid), '-r', 'D,R,S,T'], capture_output=True).stdout, b'')
 
     def wait_for(self, path):
         for _ in range(100):

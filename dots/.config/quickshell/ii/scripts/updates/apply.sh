@@ -14,9 +14,9 @@
 # `run` is "ID PID" and the JSON, whole from the moment it is there; `result` is "ID CODE", the code once it ended.
 set -u
 
-# Something of the session PID runs as root, or asks for the password to
+# Something of the session PID runs as root, or asks for the password to. One that ended and nobody has reaped doesn't
 as_root() {
-    pgrep -s "$1" -u 0 > /dev/null
+    pgrep -s "$1" -u 0 -r D,R,S,T > /dev/null
 }
 
 # What there is no room for, in the words of the program that found none
@@ -74,7 +74,9 @@ running() {
 watch() {
     local dir=$1 log=$2 child=${3:-} code=''
     echo "running $what"
-    tail -n +1 -f --pid="$pid" "$log"
+    # Until the lock is free: its process can stay listed after it ended, where nothing reaps it
+    flock -s "$dir/lock" true &
+    tail -n +1 -f --pid="$!" "$log"
     if [[ $child ]]; then
         wait "$child"
         code=$?
