@@ -7,6 +7,7 @@ import shutil
 import unittest
 from unittest import mock
 
+from bar_fakes import RESOURCE_USAGE
 from shell_harness import ShellHarnessTest, SOURCE
 
 HARNESS = '''//@ pragma UseQApplication
@@ -179,28 +180,15 @@ def install_fake_services(config):
     (services / 'Weather.qml').write_text('''pragma Singleton
 import QtQuick
 import Quickshell
+import qs.modules.common
 Singleton {
-    property bool gpsActive: false
-    property var data: ({temp: "—", tempFeelsLike: "—", lastRefresh: 0, uv: 0, wind: "", windDir: "",
-        precip: "", humidity: "", visib: "", press: "", sunrise: "", sunset: ""})
+    property LoadState load: LoadState {}
+    readonly property bool current: load.has
+    readonly property var data: load.value ?? {temp: "", tempFeelsLike: ""}
+    function getData() {}
 }
 ''')
-    (services / 'ResourceUsage.qml').write_text('''pragma Singleton
-import QtQuick
-import Quickshell
-Singleton {
-    property real memoryTotal: 1
-    property real memoryFree: 0
-    readonly property real memoryUsed: memoryTotal - memoryFree
-    readonly property real memoryUsedPercentage: memoryUsed / memoryTotal
-    property real swapTotal: 1
-    property real swapFree: 0
-    readonly property real swapUsed: swapTotal - swapFree
-    readonly property real swapUsedPercentage: swapUsed / swapTotal
-    property real cpuUsage: 0
-    property var previousCpuStats: [0, 0]
-}
-''')
+    (services / 'ResourceUsage.qml').write_text(RESOURCE_USAGE)
     (services / 'Battery.qml').write_text('''pragma Singleton
 import QtQuick
 import Quickshell
@@ -302,8 +290,8 @@ class FixtureTest(FixtureHarness):
                 self.assertTrue(any(value.startswith(prefix) and elides and plain for value, elides, _, plain in text), text)
 
         for pane, label in (
-            ('today', 'Nothing scheduled for today'), ('today', 'Weather unavailable'),
-            ('weather', 'Weather data unavailable'), ('updates', 'Up to date'),
+            ('today', 'Nothing scheduled for today'), ('today', "Weather unavailable · Can't reach Open-Meteo"),
+            ('weather', "Can't reach Open-Meteo"), ('updates', 'Up to date'),
             ('github', 'No pull requests to review.'),
             ('home', 'Offline'),
             ('vault', 'Nothing in the vault'), ('tasks', 'No tasks'),

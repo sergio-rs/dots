@@ -437,14 +437,14 @@ Singleton {
         Github.review.succeed(empty || one ? [] : [ownPr(104,
             worst ? "Déployer le service de sauvegarde chiffrée sur les points de présence européens" : "Document the restore plan",
             false)]);
-        if (root.library?.pulls) { // { own, review }: each { number, title, repo, author, checks, hours (since its last change) }
+        if (root.library?.pulls) { // { own, review }: each { number, title, repo, author, checks, running (as Github.readRunning gives it), hours (since its last change) }
             const pull = pr => ({
                 number: pr.number,
                 title: pr.title,
                 repo: pr.repo,
                 author: pr.author ?? Github.login,
                 url: `https://example.com/${pr.repo}/pull/${pr.number}`,
-                updatedAt: new Date(measuredAt - (pr.hours ?? 1) * 3600000).toISOString(), checkStatus: pr.checks ?? "SUCCESS", isDraft: false});
+                updatedAt: new Date(measuredAt - (pr.hours ?? 1) * 3600000).toISOString(), checkStatus: pr.checks ?? "SUCCESS", running: pr.running ?? null, isDraft: false});
             Github.own.succeed((root.library.pulls.own ?? []).map(pull));
             Github.review.succeed((root.library.pulls.review ?? []).map(pull));
         }
@@ -591,9 +591,9 @@ Singleton {
             oldVer: "6.11.8-1", newVer: worst ? "1:20261129.225959+snapshot.r202-g3a51e62-1" : "6.12.1-1"
         })));
         SystemUpdates.aur.succeed([]);
-        Weather.data = {city: worst ? "Villa de Santa María de los Ángeles y San Miguel de la Sierra" : "Copenhagen", wCode: 2,
-            degrees: empty ? 0 : worst ? -19.5 : 4, temp: empty ? "0" : worst ? "−19.5°C" : "4°C", tempFeelsLike: empty ? "0" : worst ? "−33.7°C" : "1°C",
-            lastRefresh: empty ? 0 : "23:59 • Wednesday, 30 September 2026", uv: 0, wind: worst ? "128.4 km/h" : "12 km/h",
+        const weather = {city: worst ? "Villa de Santa María de los Ángeles y San Miguel de la Sierra" : "Copenhagen", wCode: 2,
+            degrees: worst ? -19.5 : 4, temp: worst ? "−19.5°C" : "4°C", tempFeelsLike: worst ? "−33.7°C" : "1°C",
+            uv: 0, wind: worst ? "128.4 km/h" : "12 km/h",
             windDir: "WNW", precip: worst ? "125.6 mm" : "0 mm", humidity: "100%",
             visib: worst ? "0 km" : "10 km", press: worst ? "1045.75 hPa" : "1016 hPa", sunrise: "08:35", sunset: "15:40",
             condition: worst ? Translation.tr("Thunderstorm with hail") : Translation.tr("Partly cloudy"),
@@ -602,14 +602,14 @@ Singleton {
         // The forecast from this hour, as the service makes it: a day's hours on the hour, its low and high
         const hour = new Date(measuredAt);
         hour.setMinutes(0, 0, 0);
-        const hours = empty ? [] : Array.from({length: 7 * 24}, (_, i) => ({
+        const hours = Array.from({length: 7 * 24}, (_, i) => ({
             iso: String(i),
             at: hour.getTime() + i * 3600000,
             code: [2, 3, 61, 0][Math.floor(i / 5) % 4],
             temp: (worst ? -20 - i % 9 : 1 + i % 6) + "°", rain: [0, 0, 40, 0][Math.floor(i / 5) % 4] + (worst ? 60 : 0)}));
         const midnight = new Date(hour);
         midnight.setHours(0);
-        const days = empty ? [] : Array.from({length: 7}, (_, d) => {
+        const days = Array.from({length: 7}, (_, d) => {
             const at = midnight.getTime() + d * 86400000;
             return {
                 date: String(d),
@@ -619,7 +619,11 @@ Singleton {
                 low: (worst ? -24 : 1 + d % 3) + "°",
                 high: (worst ? -12 : 6 + d % 4) + "°", hours: hours.filter(h => h.at >= at && h.at < at + 86400000)};
         });
-        Weather.data = Object.assign({}, Weather.data, {hours: hours.slice(0, 24), days});
+        Weather.load.clear();
+        if (empty)
+            Weather.load.fail("unreachable", Translation.tr("Can't reach %1").arg("Open-Meteo"));
+        else
+            Weather.load.succeed(Object.assign(weather, {hours: hours.slice(0, 24), days}));
 
         DjMusic.playing = worst ? "Warehouse Closing Set — live from the northern freight terminal 🎛️" : "";
         DjMusic.shuffled = worst;

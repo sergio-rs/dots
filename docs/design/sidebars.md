@@ -136,6 +136,14 @@ The left sidebar's tabs, the right sidebar, notifications and how the sidebars s
   accent-tinted text, no resting fill, left-aligned under the content; end-4's pill on `surfaceContainerHighest`
   matched no Material 3 variant. *checked: tests/test_notification_item_qml.py (a row that fits shows no edge fade,
   one that doesn't scrolls); the look by eye*
+- **A screen recording says how it ended once, whatever ended it (the pill, a shortcut, the card, the recorder itself):
+  "Recording saved" with the file's name and length, Open and Show in folder; or "Recording not saved" and why, when no
+  file came out or none a player can open. The run of `scripts/videos/record.sh` that started it says it. It waits an
+  hour at most for a button, then sends the notification again without them, which
+  changes it in place: no popup and nothing unread.**
+  Why: "Recording Stopped" came as the stop was asked for, before the file was whole, and the same with none made; a
+  recorder that ended by itself said nothing. *checked: tests/test_recording_ends.py (each end, with stand-ins),
+  tests/test_notification_replaced_qml.py (sent again, in place); the buttons in the shell's own notification by eye (a render)*
 - **A notification's text is read as Markdown only when it surely is, and is otherwise the HTML or the plain text the
   notification specification has, drawn as it always was. It is Markdown when it has no HTML tag, whichever (`a < b` and `<https://…>` are none), and one of these: `**bold**`, `` `code` `` or a fence of it, a
   `[link](https://…)`, a box to tick, a table, or a heading (one `#` only with an empty line under it). A lone `*`, `_`, `#` or `-` is no sign. Folded it

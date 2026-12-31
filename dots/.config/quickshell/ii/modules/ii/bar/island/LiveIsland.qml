@@ -55,19 +55,14 @@ BarPill {
         if (Agenda.next)
             found.push({ key: "today", kind: "today", icon: Agenda.next.icon, title: Agenda.next.title, detail: Agenda.next.label ?? "",
                 tone: "neutral" });
-        const limits = Config.options.bar.resources;
-        // Past a warning on the reading itself, not on the rounded figure
-        const memoryHot = ResourceUsage.memoryUsedPercentage * 100 >= limits.memoryWarningThreshold;
-        const cpuHot = ResourceUsage.cpuUsage * 100 >= limits.cpuWarningThreshold;
-        const swapHot = ResourceUsage.swapUsedPercentage * 100 >= limits.swapWarningThreshold;
-        const hot = memoryHot || cpuHot || swapHot;
+        const hot = ResourceUsage.memoryHigh || ResourceUsage.cpuHigh || ResourceUsage.swapHigh;
         // Turned off (Settings → Bar → Island), only past a warning: nothing else on the bar tells it
         if ((ForkConfig.options.bar.island.resources || hot) && ResourceUsage.memoryTotal > 1) {
             const memory = Translation.tr("Memory %1%").arg(Math.round(ResourceUsage.memoryUsedPercentage * 100));
             const cpu = Translation.tr("CPU %1%").arg(Math.round(ResourceUsage.cpuUsage * 100));
             const swap = Translation.tr("Swap %1%").arg(Math.round(ResourceUsage.swapUsedPercentage * 100));
             // The one past its warning is the detail, the text a page's amber is on (CPU's first, the swap's last)
-            const detail = cpuHot || !hot ? cpu : memoryHot ? memory : swap;
+            const detail = ResourceUsage.cpuHigh || !hot ? cpu : ResourceUsage.memoryHigh ? memory : swap;
             found.push({ key: "resources", kind: "resources", icon: "memory", title: detail === memory ? cpu : memory, detail: detail,
                 steady: true, tone: hot ? "warn" : "neutral" });
         }

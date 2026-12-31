@@ -117,10 +117,15 @@ class TodayPillHarness(ShellHarnessTest):
         (services / 'Weather.qml').write_text('''pragma Singleton
 import QtQuick
 import Quickshell
+import qs.modules.common
 Singleton {
     property bool gpsActive: false
-    property var data: ({city: "Lisbon", temp: "21°C", tempFeelsLike: "19°C", wCode: 2, lastRefresh: "12:00", uv: 0, wind: "12 km/h",
+    readonly property bool current: load.has
+    readonly property var data: load.value ?? {}
+    property LoadState load: LoadState {
+        Component.onCompleted: succeed({city: "Lisbon", temp: "21°C", tempFeelsLike: "19°C", wCode: 2, uv: 0, wind: "12 km/h",
         windDir: "WNW", precip: "0 mm", humidity: "40%", visib: "10 km", press: "1016 hPa", sunrise: "08:00", sunset: "18:00"})
+    }
     function getData() {}
 }
 ''')

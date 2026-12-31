@@ -21,7 +21,7 @@ PopupFrame {
     style: PopupFrame.Glance
     canGoBack: cardPages.open
     animateChanges: true // A page opening eases the card to its height once
-    readonly property bool hasReading: !!Weather.data.lastRefresh
+    readonly property bool hasReading: Weather.load.has
     readonly property var days: Weather.data.days ?? []
     readonly property int stripHours: 6 // As many as the column shows, an hour apart, as the Pixel's strip
 
@@ -53,7 +53,18 @@ PopupFrame {
             visible: !root.hasReading
             icon: "cloud"
             title: Translation.tr("Weather")
-            subtitle: Translation.tr("Weather data unavailable")
+        }
+        PopupSection {
+            visible: !root.hasReading
+            Layout.topMargin: Appearance.sizes.sectionTitleGap
+            Layout.bottomMargin: Appearance.sizes.popupMargin
+            PopupStateRows {
+                id: weatherState
+                source: Weather.load
+                count: 1 // An answer is one reading, never none
+                errorIcon: Weather.load.errorKind === "not_configured" ? "location_on" : "cloud_off"
+                retry: Weather.getData
+            }
         }
 
         PopupPages {
@@ -87,10 +98,10 @@ PopupFrame {
                         font.pixelSize: Appearance.font.pixelSize.small
                         color: Tokens.color.onSurfaceVariant
                     }
-                    StyledText {
+                    StyledText { // An old reading says so first, where the eye reads the figure as the weather now
                         Layout.fillWidth: true
                         elide: Text.ElideMiddle
-                        text: root.hasReading ? Translation.tr("%1 · Feels like %2").arg(Weather.data.city).arg(Weather.data.tempFeelsLike) : ""
+                        text: Weather.load.stale ? weatherState.popupStateNote : root.hasReading ? Translation.tr("%1 · Feels like %2").arg(Weather.data.city).arg(Weather.data.tempFeelsLike) : ""
                         font.pixelSize: Appearance.font.pixelSize.smaller
                         color: Tokens.color.subtext
                     }
@@ -203,7 +214,8 @@ PopupFrame {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                text: Translation.tr("Updated %1").arg(Weather.data.lastRefresh)
+                text: Weather.load.stale ? Weather.load.error
+                    : Translation.tr("Updated %1").arg(DateTime.momentWords(new Date(Weather.load.updatedAt), DateTime.clock.date))
                 font.pixelSize: Appearance.font.pixelSize.smaller
                 color: Tokens.color.subtext
             }

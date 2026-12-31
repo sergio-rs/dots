@@ -118,7 +118,7 @@ ShellRoot {
     HomeserverPopup { id: popup }
     FilePickerItem { id: file; fileModelData: ({fileIsDir: false, fileSize: 1.5e9, fileName: "a.bin", filePath: "/tmp/a.bin", fileUrl: "file:///tmp/a.bin"}) }
     function shown() {
-        return {temp: Weather.data.temp, degrees: Weather.data.degrees, sky: Weather.data.condition, refreshed: Weather.data.lastRefresh, error: load.error,
+        return {temp: Weather.data.temp, degrees: Weather.data.degrees, sky: Weather.data.condition, refreshed: Weather.load.updatedAt, error: load.error,
             beszel: popup.machineProblem.includes("secret-tool"), file: file.infoText,
             notified: [["Shell", "Music"], ["Shell", "12 items"], ["Recorder", "Recording cancelled"], ["Firefox", "Recording cancelled"]].map(sent => (Notifications.worded ?? ((app, text) => Translation.said(text)))(...sent))};
     }
@@ -130,7 +130,6 @@ ShellRoot {
         onFired: {
             if (harness.step++ === 0) {
                 Weather.refineData({current_units: {temperature_2m: "°C"}, current: {temperature_2m: 10.7, weather_code: 3}}, Date.now());
-                Weather.data = Object.assign({}, Weather.data, {lastRefresh: "08:00"});
                 load.fail("unreachable", "no answer from nas.local");
                 Homeserver.machineLoad.fail("not_configured", "no beszel token in the keyring");
                 harness.spanish = harness.shown();
@@ -163,7 +162,7 @@ class ChangedLanguageTest(Shown):
         spanish, english = self.seen['spanish'], self.seen['english']
         self.assertEqual([spanish[name] for name in ('temp', 'sky', 'error')], ['10,7°C', 'Nublado', 'nas.local no responde'])
         self.assertEqual([english[name] for name in ('sky', 'error')], ['Cloudy', 'no answer from nas.local'])
-        self.assertEqual(english['refreshed'], '08:00')  # When it was fetched, not when it was translated
+        self.assertEqual(english['refreshed'], spanish['refreshed'])  # When it was fetched, not when it was translated
 
     def test_a_reading_keeps_the_unit_it_was_fetched_in(self):
         self.assertEqual(self.seen['english']['temp'], '10,7°C')
