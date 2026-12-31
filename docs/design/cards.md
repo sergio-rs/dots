@@ -115,15 +115,17 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   (`ClockWidgetPopup`), in two columns: the month and, beside it, the picked day's plan as one list by time
   (`ClockWidgetDay` on `Agenda`), its events, the tasks due that day and, today, the pets' meals. The weather opens the
   weather alone. Overdue tasks are one line over today's list, "15 overdue", which opens to the oldest three and a See
-  all; they are no other day's. An event over leaves today's list.
+  all, easing on a click as an event does and at once from the keys; they are no other day's. An event over leaves today's list.
   The month and the card's width hold still whatever the day does. See all and an event's form open in the day's column,
   with the month still beside them, and come back to the same day, as the task board does; a day picked over See all
-  shows that day, and one picked over the form is the day the event starts. As midnight passes, today picked moves on
+  shows that day, and one picked over the form is the day the event starts. The month goes with the form: it
+  opens on the month the event starts in, and leaving it by the arrow, Escape or Cancel shows the picked day's again; a
+  save picks the event's day. As midnight passes, today picked moves on
   to the new day, and any other day stays with its month. A short plan or a long one leaves its column's space empty:
   nothing goes under the month to fill it.
   Each column is a card's one (`popupColumnWidth`). On a narrower screen (a large display size, one on its side) both
   give way alike until the month is as narrow as its seven days, then the day alone, down to a screen 600 wide, the
-  narrowest a display size gives. On a short one the day's rows go from six down to three, the rest a See all away, and
+  narrowest a display size gives; the form's own month, in the day's column, makes its days smaller to stay whole. On a short one the day's rows go from six down to three, the rest a See all away, and
   then the card scrolls. It has no header (the bar says the date, the day's heading the week) and no clock face.
   A click on either pill pins its card; a right click asks again for what it shows. With no reading the weather pill
   is its icon alone, a cloud struck through or a place to set, so the card that says why is still there to open.
@@ -134,8 +136,8 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   its time span and place, up to four lines of its notes as plain text, then Join (its Meet or video link), Directions
   (its place in Google Maps) and Calendar, each only when it has one and only a web address; those three open the
   browser, as a call or a route can't happen in the card. Past six rows, See all opens the day.
-  The right sidebar's calendar, which lists the day's events alone, opens them the same way (`EventDetails`), and
-  scrolls to the one opened. With a CalDAV server in Google's place an event has no page, so no Calendar button: those
+  The right sidebar's calendar, which lists the day's events alone, opens them the same way (`EventDetails`). Both
+  scroll to the one opened, on the card's See all page too. With a CalDAV server in Google's place an event has no page, so no Calendar button: those
   lists edit it instead (the next rule).
   A ticked task's Undo row stands in the task's place, as tall as it was, until the card closes, so no row moves under
   the pointer and a double click's second press does nothing.**
@@ -151,7 +153,8 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   list, so the event below slid under the pointer and the second press opened it. *checked:
   tests/test_clock_card_qml.py (a day's one list, the overdue line today's alone, the tallest day whole on a 1080
   screen and giving way on a 768 one), tests/test_day_card_qml.py (the clicks on the clock, the month's place and the
-  card's width through every page, a day picked over each, midnight, Tab from the month to the day, screens down to 640 wide),
+  card's width through every page, a day picked over each, midnight, Tab from the month to the day, screens down to 640 wide, the form's
+  month whole down to 600, the month after the form, the last event opened whole in view, the overdue tasks by click and by key),
   tests/test_card_detail_back_qml.py (the task board back to the same day), tests/test_today_pill_qml.py, tests/test_today_actions_qml.py (each row's place after a
   tick and its Undo), tests/test_today_events_qml.py (the notes and link read
   from Google's answer, one event open at a time with what it has, only web addresses opened, See all)*

@@ -110,6 +110,7 @@ ColumnLayout {
     property bool overdueOpen: false
     function reset() {
         root.openKey = "";
+        overdueTasks.eases = false;
         root.overdueOpen = false;
         root.ticked = [];
     }
@@ -130,6 +131,12 @@ ColumnLayout {
         const fits = room => Math.max(root.minEntries, Math.floor(room / root.tallRow));
         return most === root.rows.length && fits(root.entriesRoom) >= most ? most
             : Math.min(most, fits(root.entriesRoom - root.lineRow));
+    }
+
+    // What unfolds past the foot of what scrolls, a See all page or on a short screen the card, comes whole into view
+    function reveal(item) {
+        item.ListView.view?.forceLayout(); // The list as tall as the row now is
+        KeyNav.reveal(item);
     }
 
     // A row of the day: an event opens in place (its time, place and notes, then Join, Directions and Calendar, Edit and
@@ -189,6 +196,7 @@ ColumnLayout {
                 onClicked: root.undo(entryRow.entry)
             }
         ]
+        onHeightChanged: if (entryRow.open) root.reveal(entryRow)
         showsBelow: entryRow.open
         easesBelow: entryRow.unfolds
         below: EventDetails {
@@ -211,6 +219,18 @@ ColumnLayout {
 
     PopupSection {
         id: overdueTasks
+        // On a click it unfolds and folds as an event's details do, its rows there until its edge has closed over them;
+        // from the keys at once
+        property bool eases: false
+        readonly property real wholeHeight: root.overdueOpen ? overdueTasks.implicitHeight : overdueLine.implicitHeight
+        property real shownHeight: overdueTasks.wholeHeight
+        Behavior on shownHeight {
+            enabled: overdueTasks.eases
+            animation: Tokens.motion.resize.numberAnimation.createObject(this)
+        }
+        readonly property bool unfolded: root.overdueOpen || overdueTasks.shownHeight > overdueLine.implicitHeight + 0.5
+        Layout.preferredHeight: overdueTasks.shownHeight
+        clip: Math.abs(overdueTasks.shownHeight - overdueTasks.wholeHeight) > 0.5
         visible: root.overdueRows.length > 0
         readonly property alias seeAll: moreOverdue
         readonly property string pageTitle: Translation.tr("Overdue")
@@ -220,6 +240,7 @@ ColumnLayout {
         readonly property Component pageRow: PageRow {}
 
         PopupRow {
+            id: overdueLine
             objectName: "overdue"
             dotColor: Tokens.color.warning
             label: Translation.tr("%1 overdue").arg(root.overdue.length)
@@ -227,11 +248,14 @@ ColumnLayout {
             chevron: root.overdueOpen ? "expand_less" : "expand_more"
             expandable: true
             expanded: root.overdueOpen
-            onTapped: root.overdueOpen = !root.overdueOpen
+            onTapped: {
+                overdueTasks.eases = !KeyNav.drives(root);
+                root.overdueOpen = !root.overdueOpen;
+            }
         }
         Repeater {
             model: ScriptModel {
-                values: root.overdueOpen ? root.overdueRows.slice(0, root.overdueShown) : []
+                values: overdueTasks.unfolded ? root.overdueRows.slice(0, root.overdueShown) : []
                 objectProp: "key"
             }
             EntryRow {}
@@ -239,7 +263,7 @@ ColumnLayout {
         PopupSeeAll {
             id: moreOverdue
             objectName: "seeAllOverdue"
-            visible: root.overdueOpen && root.overdueShown < root.overdueRows.length
+            visible: overdueTasks.unfolded && root.overdueShown < root.overdueRows.length
             pages: root.pages
             source: overdueTasks
             count: root.overdueRows.length

@@ -74,6 +74,10 @@ ShellRoot {
     function places() {
         return harnessRoot.rows().filter(row => row.objectName !== "overdue").map(row => [row.label, Math.round(row.mapToItem(popup.contentItem, 0, 0).y), row.height]);
     }
+    function unfolded() { // The overdue tasks, whole: a tap eases them open
+        const section = harnessRoot.under(popup.contentItem, item => item.pageTitle === "Overdue");
+        return section.height > harnessRoot.find(section, "overdue").height && !section.clip;
+    }
     function tick(label) {
         harnessRoot.find(harnessRoot.rows().find(row => row.label === label), "tick").clicked();
     }
@@ -83,7 +87,7 @@ ShellRoot {
     property int step: 0
     readonly property var steps: [
         [() => Vikunja.load.has && Vikunja.list.length > 0 && !Vikunja.refreshing, () => harnessRoot.find(popup.contentItem, "overdue").tapped()],
-        [() => harnessRoot.rows().some(row => row.label === "Pay the rent"), () => {
+        [() => harnessRoot.rows().some(row => row.label === "Pay the rent") && harnessRoot.unfolded(), () => {
             const entry = harnessRoot.due.find(entry => entry.taskId === 1);
             harnessRoot.say("before", harnessRoot.due.map(entry => [entry.title, entry.taskId ?? null]));
             const row = harnessRoot.rows().find(row => row.label === "Pay the rent");

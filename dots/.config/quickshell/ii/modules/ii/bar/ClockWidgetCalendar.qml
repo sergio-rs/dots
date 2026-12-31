@@ -33,9 +33,12 @@ ColumnLayout {
     function edit(item) {
         root.pages.frame.pinned = true; // The keyboard's, and the pointer leaving it doesn't close it
         EventDraft.begin(item, root.selectedIso, root);
+        month.show(EventDraft.fields.startDay);
         root.pages.openPage(root.form);
     }
     onEditingChanged: {
+        // The month is the form's while it's open: it shows the day it starts, then the one picked again
+        month.show(root.editing ? EventDraft.fields.startDay : root.selectedIso);
         if (!root.editing && root.pages.open && root.pages.source === root.form)
             root.pages.back();
     }

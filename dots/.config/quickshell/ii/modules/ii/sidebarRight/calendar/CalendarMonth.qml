@@ -20,7 +20,9 @@ ColumnLayout {
     readonly property var viewingDate: CalendarLayout.getDateInXMonthsTime(root.monthShift, new Date(root.todayIso + "T00:00:00"))
     readonly property var weeks: CalendarLayout.getCalendarLayout(root.viewingDate, root.monthShift === 0, DateTime.firstDayOfWeek)
     default property alias actions: actionsRow.data // Before the arrows
-    readonly property real leastWidth: weekdays.implicitWidth
+    // Its days keep their size down to `leastWidth`; given less (an event's form on a narrow screen), they shrink to fit
+    readonly property real leastWidth: 7 * Appearance.sizes.calendarDaySize + 6 * root.spacing
+    readonly property real daySize: root.width > 0 ? Math.min(Appearance.sizes.calendarDaySize, Math.floor((root.width - 6 * root.spacing) / 7)) : Appearance.sizes.calendarDaySize
     signal picked(string iso)
     signal dayTurned(string was) // Midnight has passed: `was` was today, for the calendar that had it picked
     spacing: Appearance.sizes.calendarCellSpacing
@@ -125,6 +127,7 @@ ColumnLayout {
         Repeater {
             model: CalendarLayout.weekDaysFrom(DateTime.firstDayOfWeek)
             delegate: CalendarDayButton {
+                size: root.daySize
                 day: Translation.tr(modelData.day)
                 isToday: -1 // Dimmed as the days outside the month: a heading, quieter than the days
                 bold: true
@@ -153,6 +156,7 @@ ColumnLayout {
                     required property int index
                     readonly property var cell: root.weeks[week.index][index]
                     objectName: `day:${cell.iso}`
+                    size: root.daySize
                     day: cell.day
                     date: Translation.date(new Date(cell.iso + "T00:00:00"), "dddd, d MMMM yyyy")
                     isToday: cell.today

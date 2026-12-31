@@ -392,6 +392,7 @@ Singleton {
         property real dialogButtonPadding: 14
         property real dialogPadding: 24 // A window dialog's inset, which its full-width rows take back: the Pixel's, all round
         property real dialogSpacing: 16 // Between a window dialog's parts (its title, content and buttons): end-4's WindowDialog.qml
+        property real calendarDaySize: 38 // A calendar's day, end-4's
         property real calendarCellSpacing: 5 // Between the calendar's days and its header's buttons: end-4's CalendarWidget.qml
         property real desktopClockLineGap: 4 // Between the desktop clock's time, date and quote: end-4's DigitalClock.qml
         // WeatherPopup.qml outer/grid spacing and the gap between its two header lines.
