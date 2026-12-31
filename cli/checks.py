@@ -660,9 +660,12 @@ def check_leftover(check):
     return None
 
 
+REMOVES_LEFTOVER = f"{COMMAND} install --packages-only"  # Never refused for another module's open question
+
+
 def leftover(names):
     """Those of NAMES installed under that very name, not through another package that provides it."""
-    return [n for n in names if (r := run(["pacman", "-Q", n])) and r.stdout.split()[:1] == [n]]
+    return [n for n in names if (r := run(["pacman", "-Q", n])) and r.returncode == 0 and r.stdout.split()[:1] == [n]]
 
 
 CHECKS = {"leftover": check_leftover, "package": check_package, "font": check_font, "submodule": check_submodule,
@@ -676,7 +679,7 @@ def check_modules(modules, config=None):
     about as long as its slowest check."""
     config = config or configs.Config()
     todo = [check for module in modules if module.on for check in module.checks]
-    todo += [Check(m.name, "leftover", m.title, f"{COMMAND} install", {"names": list(m.pkgbuilds)}) for m in modules
+    todo += [Check(m.name, "leftover", m.title, REMOVES_LEFTOVER, {"names": list(m.pkgbuilds)}) for m in modules
              if m.opt_in and not m.on]
 
     def one(check):

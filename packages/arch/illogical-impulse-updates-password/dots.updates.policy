@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
-<!-- `pkexec pacman` as an action of its own, so the password given for it can be kept without keeping it for any other
-     program: polkit ties what it keeps to the action and to the process that ran pkexec, never to the command.
+<!-- Every `pkexec pacman` in the active local session, not only the Updates card's, as an action of its own, so the
+     password given for it can be kept without keeping it for any other program. polkit ties what it keeps to the action
+     and to the process that ran pkexec, or to its terminal when it has one, never to the command.
      A rule that keeps org.freedesktop.policykit.exec for pacman alone would let that process run anything as root.
      docs/updates-password.md says how far it reaches. -->
 <policyconfig>

@@ -639,7 +639,8 @@ def link_step():
 def plan(modules, off, arch, packages_only=False):
     names = list(dict.fromkeys(p for m in modules for p in m.packages))
     folders = [f for m in modules for f in m.pkgbuilds]
-    steps = [*package_steps(names, folders), *(leftover_step(m) for m in off if m.opt_in)] if arch else []
+    # What is off goes first: taking a permission back doesn't wait for a download or a build that may fail
+    steps = [*(leftover_step(m) for m in off if m.opt_in), *package_steps(names, folders)] if arch else []
     if packages_only:
         return steps
     steps += [file_step(entry) for m in modules for entry in m.files]

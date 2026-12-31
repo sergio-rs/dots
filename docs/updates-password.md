@@ -8,11 +8,15 @@ It's off until you turn it on by its own name. No preset includes it.
 
 ## How far the permission reaches
 
-- It holds about five minutes, for `pacman` only and for the update that asked. Other programs still ask.
+- It covers every `pkexec pacman` in the session you're using, not only the Updates card's. That includes one you type in
+  a terminal and one that another program runs.
+- An answer holds about five minutes. One given to the card holds for that update. One given in a terminal holds for that
+  terminal, so another `pkexec pacman` there in those minutes doesn't ask.
+- It is for `pacman` only. Other programs still ask.
 - An AUR package written to attack could use it in those minutes to install another package without a question. AUR
   packages already run as root when they are installed, so turn this on only if you trust the ones you use.
-- An update that takes longer than that asks again, for example after a long AUR build. The card then says "Waiting for
-  your password".
+- An update that takes longer than five minutes asks again, for example after a long AUR build. The card then says
+  "Waiting for your password".
 
 Your password isn't stored anywhere, and nothing extra runs as root.
 
@@ -35,16 +39,20 @@ $ dots disable updates-password
 $ dots install --packages-only
 ```
 
-`dots install` asks for your `sudo` password once and removes the package. Every `pacman` call then asks again, as before.
-Until it's removed, `dots doctor` warns that the package is still there. `dots disable updates` turns this module off too,
-and `dots uninstall` removes the package with the desktop.
+`dots install` asks for your `sudo` password once. It removes the package first, which needs no network, and then installs
+any other package the desktop is missing or has out of date. If one of those fails, the permission is already gone. Every
+`pkexec pacman` then asks again, as before.
+
+Until the package is removed, the permission stays: `dots disable` says so, and `dots doctor` warns about it. `dots disable
+updates` turns this module off too, and `dots uninstall` removes the package with the desktop.
 
 ## How it works
 
-The package holds one file, `/usr/share/polkit-1/actions/dots.updates.policy`. It gives `pkexec pacman` a polkit action
-of its own, `dots.updates.pacman`. For the session you're using, that action is `auth_admin_keep`: polkit asks for an
+The package holds one file, `/usr/share/polkit-1/actions/dots.updates.policy`. It gives every `pkexec pacman` a polkit
+action of its own, `dots.updates.pacman`. In the session you're using, that action is `auth_admin_keep`: polkit asks for an
 administrator's password and remembers the answer for a short time. A session that isn't active, or isn't local, is asked
 every time.
 
-polkit remembers the answer for the action and the process that asked, not for the command. That is why `pacman` has its own
-action: remembering the answer for `pkexec`'s general one would let the same process run any program as root.
+polkit remembers the answer for the action and for the process that asked, or for its terminal when it has one. It doesn't
+remember it for the command. That is why `pacman` has its own action: remembering the answer for `pkexec`'s general one
+would let the same process or terminal run any program as root.

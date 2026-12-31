@@ -144,7 +144,9 @@ them. An always-on module can't be turned off (exit 2). Neither installs or remo
   "unanswered": [{"key": "watch.url", "...": "..."}], "next": ["bin/dots init asks what's still open"]}
 ```
 
-`disable` gives `disabled` in place of `enabled`, and its `unanswered` and `next` are always empty.
+`disable` gives `disabled` in place of `enabled`, and its `unanswered` is always empty. While the package of an `opt_in`
+module it turned off is still installed, it says so and `next` is `dots install --packages-only`, which removes it.
+Otherwise `next` is empty.
 
 ### config get, config set
 
@@ -189,7 +191,7 @@ once you've given it, and that Uptime Kuma has the status page you named. The ch
 about 10 seconds. It exits 1 when any problem is an `error`. Every problem has a `fix`, a check that crashed or ran
 out of time included. An open question is "<label>: not set yet", with `"ask": true`, the command that answers it as
 `fix` and where to find the answer as `help`; an optional one is `info`. A package that an `opt_in` module left behind
-when it went off is a `warn`, with `dots install` as its fix.
+when it went off is a `warn`, with `dots install --packages-only` as its fix.
 
 | Flag | Effect |
 |---|---|
@@ -223,11 +225,11 @@ is read from). So a new machine installs once its questions are answered, and it
 
 Then, in order:
 
-1. On Arch: the modules' packages from Arch's repos (`pacman`), `yay` if it's missing, and end-4's meta packages,
+1. On Arch: first it removes the packages of each `opt_in` module that is off. The packages of any other module stay when
+   it goes off. Then the modules' packages from Arch's repos (`pacman`), `yay` if it's missing, and end-4's meta packages,
    built from `packages/arch` with `makepkg` in `cache/pkgbuild`. `sudo`'s password is asked once, before the
    first step that needs it. A build compiles as many files at once as there are cores, and no more than one per GB
-   of free memory (`CMAKE_BUILD_PARALLEL_LEVEL` sets another number). Then it removes the packages of each `opt_in`
-   module that is off. The packages of any other module stay when it goes off.
+   of free memory (`CMAKE_BUILD_PARALLEL_LEVEL` sets another number).
 2. Each module's files under `dots/`, copied into your home in the mode its manifest gives (below). What a copy
    replaces or removes goes to the backup folder first.
 3. On Arch: each module's setup steps (a Python environment, a font, your user in a group, a kernel module, a

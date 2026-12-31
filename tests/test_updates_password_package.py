@@ -24,6 +24,7 @@ class UpdatesPasswordPackage(unittest.TestCase):
             subprocess.run(['bsdtar', '-xf', str(next(where.glob('*.pkg.tar'))), '--exclude', '.*', '-C', str(root)], check=True)
             [policy] = [f for f in root.rglob('*') if f.is_file()]
             self.assertEqual(str(policy.parent.relative_to(root)), 'usr/share/polkit-1/actions')
+            self.assertEqual(policy.suffix, '.policy', 'polkit reads no other')
             self.assertEqual(policy.stat().st_mode & 0o777, 0o644)
             [action] = ElementTree.parse(policy).iter('action')
         # polkit keeps a password for an action, not for a command: over pkexec's own it would hold for any program

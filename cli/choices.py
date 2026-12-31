@@ -219,6 +219,7 @@ def change(args, out, on):
         config.save()
     open_ = [open_question(q) for m in (changed if on else []) for q in m.asks
              if checks.needed(q, m, config) and not config.is_set(q.to)]
+    left = [] if on else checks.leftover([p for m in modules if m.name in names and m.opt_in for p in m.pkgbuilds])
     word = "enabled" if on else "disabled"
     if not args.json:
         out.gap()
@@ -229,9 +230,12 @@ def change(args, out, on):
             out.row("pass", "success", f"Already {'on' if on else 'off'}: nothing to change")
         for q in open_:
             out.row("warning", "warning", f"{q['label']}: not set yet", q["fix"])
+        if left:
+            out.row("warning", "warning", f"{', '.join(left)} is still installed, and works until it's removed",
+                    checks.REMOVES_LEFTOVER)
         out.gap()
     return 0, {"ok": True, "dry_run": args.dry_run, word: [m.name for m in changed], "changes": config.changed,
-               "unanswered": open_, "next": [f"{COMMAND} init asks what's still open"] if open_ else []}
+               "unanswered": open_, "next": [f"{COMMAND} init asks what's still open"] if open_ else [checks.REMOVES_LEFTOVER] if left else []}
 
 
 def questions(modules):

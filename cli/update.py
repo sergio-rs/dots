@@ -346,8 +346,9 @@ def uninstall_plan(packages):
             continue
         blocked = removable(Path(path)) and path not in going
         plan.append(Action("keep" if blocked else "restore", path, backup))
-    names = [n for m in checks.load_modules() if m.opt_in for n in m.pkgbuilds]  # A permission goes with the desktop
-    names += [n for n in install.lines(install.packages_file()) if n not in names] if packages else []
+    permissions = [n for m in checks.load_modules() if m.opt_in for n in m.pkgbuilds]  # They go with the desktop
+    plan += [Action("packages", n) for n in checks.leftover(permissions)]
+    names = [n for n in install.lines(install.packages_file()) if n not in permissions] if packages else []
     if names := checks.leftover(names):
         plan.append(Action("packages", " ".join(names)))
     return plan
@@ -361,7 +362,8 @@ def describe(action):
             "linked": f"leave what is in {path} as it is: it's a link to {action.source}, and what's there isn't "
                       "install's",
             "outside": f"leave {path} as it is: install writes only in your home and XDG's folders",
-            "packages": f"remove the {install.counted(len(action.path.split()), 'package')} install added (pacman -R)"}[action.kind]
+            "packages": f"remove {action.path} (pacman -R)" if " " not in action.path else
+                        f"remove the {install.counted(len(action.path.split()), 'package')} install added (pacman -R)"}[action.kind]
 
 
 def prune(folder, stop):
