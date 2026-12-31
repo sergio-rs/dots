@@ -105,7 +105,7 @@ Its pills, their groups and the island. The cards they open are in [cards.md](ca
   in amber: "Office CO₂ high 1777 ppm", the figure an alert's entry names as its `reading`, never a plain "On"), and
   the day's next item from Today (its title and time), and last, always unless turned off (Settings → Bar → Island,
   `ForkConfig bar.island.resources`), the memory and CPU in use ("Memory 54%",
-  "CPU 12%", in amber past either's warning or the swap's, the one past it second, where a page's amber is, a new reading changing the figures in place rather than fading the page
+  "CPU 12%", in amber past either's warning or the swap's (`ResourceUsage.memoryHigh`, `cpuHigh` and `swapHigh`, which the card's dots and the Actions pill's rings read too), the one past it second, where a page's amber is, a new reading changing the figures in place rather than fading the page
   in again, each digit taking the widest's room (`CounterText`) so the centred island doesn't move with them), with a dot per page (`pagerDotSize`), set a step apart from
   the page, while there is more than one, amber for a page that warns, so one behind the song is seen without the island
   turning to it. Turned off, the memory and CPU are still a page while past a warning, as nothing else on the bar tells

@@ -29,7 +29,7 @@ BarPill {
         Resource {
             iconName: "memory"
             percentage: ResourceUsage.memoryUsedPercentage
-            warningThreshold: Config.options.bar.resources.memoryWarningThreshold
+            warning: ResourceUsage.memoryHigh
         }
 
         Resource {
@@ -42,7 +42,7 @@ BarPill {
             Behavior on Layout.leftMargin { // With its width, or its neighbours jump by the gap first
                 animation: Tokens.motion.resize.numberAnimation.createObject(this)
             }
-            warningThreshold: Config.options.bar.resources.swapWarningThreshold
+            warning: ResourceUsage.swapHigh
         }
 
         Resource {
@@ -56,7 +56,7 @@ BarPill {
             Behavior on Layout.leftMargin { // With its width, or its neighbours jump by the gap first
                 animation: Tokens.motion.resize.numberAnimation.createObject(this)
             }
-            warningThreshold: Config.options.bar.resources.cpuWarningThreshold
+            warning: ResourceUsage.cpuHigh
         }
 
     }

@@ -22,6 +22,13 @@ Singleton {
     property real cpuUsage: 0
     property var previousCpuStats
 
+    // Past its warning (bar.resources in the config), by the reading rather than its rounded figure, and never before the
+    // first read: what the island, its card and the Actions pill's rings show in amber
+    readonly property var limits: Config.options.bar.resources
+    readonly property bool memoryHigh: memoryTotal > 1 && memoryUsedPercentage * 100 >= limits.memoryWarningThreshold
+    readonly property bool swapHigh: swapTotal > 1 && swapUsedPercentage * 100 >= limits.swapWarningThreshold
+    readonly property bool cpuHigh: cpuUsage * 100 >= limits.cpuWarningThreshold
+
     property string maxAvailableMemoryString: kbToGbString(ResourceUsage.memoryTotal)
     property string maxAvailableSwapString: kbToGbString(ResourceUsage.swapTotal)
     property string maxAvailableCpuString: "--"

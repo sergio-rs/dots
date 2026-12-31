@@ -51,19 +51,20 @@ PopupFrame {
                 value: root.memoryKnown
                     ? Translation.tr("%1% · %2 / %3 GB").arg(root.memory).arg(root.gigabytes(ResourceUsage.memoryUsed)).arg(root.gigabytes(ResourceUsage.memoryTotal))
                     : Translation.tr("Unknown")
-                dotColor: root.memoryKnown && root.memory >= Config.options.bar.resources.memoryWarningThreshold ? Tokens.color.error : "transparent"
+                dotColor: ResourceUsage.memoryHigh ? Tokens.color.warning : "transparent"
             }
             PopupRow {
                 icon: "planner_review"
                 label: Translation.tr("CPU")
                 value: root.cpuKnown ? `${root.cpu}%` : Translation.tr("Unknown")
-                dotColor: root.cpuKnown && root.cpu >= Config.options.bar.resources.cpuWarningThreshold ? Tokens.color.error : "transparent"
+                dotColor: ResourceUsage.cpuHigh ? Tokens.color.warning : "transparent"
             }
             PopupRow {
                 visible: ResourceUsage.swapTotal > 1
                 icon: "swap_horiz"
                 label: Translation.tr("Swap")
                 value: Translation.tr("%1 / %2 GB").arg(root.gigabytes(ResourceUsage.swapUsed)).arg(root.gigabytes(ResourceUsage.swapTotal))
+                dotColor: ResourceUsage.swapHigh ? Tokens.color.warning : "transparent"
             }
         }
 

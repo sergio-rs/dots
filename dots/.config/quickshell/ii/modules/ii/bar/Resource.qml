@@ -7,7 +7,7 @@ Item {
     id: root
     required property string iconName
     required property double percentage
-    property int warningThreshold: 100
+    property bool warning: false
     property bool shown: true
     clip: true
     visible: width > 0 && height > 0
@@ -15,7 +15,6 @@ Item {
     // ended, it showed nothing for the slide's 500 ms and only then grew.
     implicitWidth: root.shown ? resourceRowLayout.implicitWidth : 0
     implicitHeight: Appearance.sizes.barHeight
-    property bool warning: percentage * 100 >= warningThreshold
 
     RowLayout {
         id: resourceRowLayout
@@ -30,7 +29,7 @@ Item {
             Layout.alignment: Qt.AlignVCenter
             value: percentage
             implicitSize: 20
-            colPrimary: root.warning ? Tokens.color.error : Tokens.color.onSecondaryContainer
+            colPrimary: root.warning ? Tokens.color.warning : Tokens.color.onSecondaryContainer
             accountForLightBleeding: !root.warning
             enableAnimation: false
 
