@@ -352,7 +352,6 @@ class UpgradeTest(ShellHarnessTest):
         self.assertEqual(json.loads(run)['one'], 'nightjar')
         values = self.shell(('updates.step.name === "nightjar"', 'shell.say("back", [updates.run.one, shell.standings()["glassbird-bin"]]); shell.touch("go");'), (self.ENDED, 'shell.say("ended", shell.outcome().left);'))
         self.assertEqual((values['back'], values['ended']), (['nightjar', ''], ['nightjar']))
-        self.assertEqual(self.result().read_text().split()[1:], ['1', 'nightjar'])
 
     # ---- Another shell's ----
     def another(self):
@@ -640,6 +639,7 @@ class ApplyScriptTest(ApplyScript):
 # yay for one package. Asked for its plan, it says $FAKE/plan and stops; else it does $FAKE/upgrade, whose `root` and `make`
 # go through what apply.sh gives it in pkexec's and makepkg's place
 ONE_YAY = r'''[[ $1 == -Si ]] && { cat $FAKE/info; exit; }
+[[ " $* " == *" --sudoloop=false "* ]] || touch $FAKE/looping
 [[ " $* " == *" --git false "* ]] && { cat $FAKE/plan; exit 1; }
 echo "$@" >> $FAKE/upgrades
 while (($#)); do case $1 in --sudo) sudo=$2 ;; --sudoflags) flags=$2 ;; --makepkg) makepkg=$2 ;; esac; shift; done
@@ -647,9 +647,12 @@ root() { "$sudo" $flags pacman "$@"; }
 make() { "$makepkg" --noconfirm "$@"; }
 . $FAKE/upgrade'''
 # pacman: the repos' installed packages are $FAKE/native; what is missing of a list, $FAKE/missing; what a transaction would
-# bring, $FAKE/brings (in the newer database, $FAKE/newer), with what it says to stderr and its code in $FAKE/refuses
+# bring, $FAKE/brings (in the newer database, $FAKE/newer), with what it says to stderr and its code in $FAKE/refuses; what a
+# removal would take, $FAKE/takes
 ONE_PACMAN = r'''case " $* " in
 *" -Qnq "*) cat $FAKE/native ;;
+*" -Qq "*) cat $FAKE/native; echo nightjar ;;
+*" -R "*" --print-format "*) cat $FAKE/takes ;;
 *" -T "*) grep -Fxf $FAKE/missing <(printf '%s\n' "${@:3}") ;;
 *" --dbpath "*) cat $FAKE/newer ;;
 *" --print-format "*) cat $FAKE/brings; [[ -s $FAKE/refuses ]] && { cat $FAKE/refuses >&2; exit 1; }; true ;;
@@ -665,8 +668,9 @@ class OnePackageTest(ApplyScript):
         self.tool('pacman', ONE_PACMAN)
         self.tool('pkexec', 'echo "asked: $*" >> $FAKE/ran; [[ -e $FAKE/closed ]] && { echo "Error executing command as another user: Request dismissed" >&2; exit 126; }; "$@"')
         self.tool('makepkg', 'echo "made: $*" >> $FAKE/ran')
+        self.tool('pacman-conf', '[[ $1 == CacheDir ]] && echo $FAKE/cache/')
         self.given(plan='AUR Explicit (1): nightjar-0.10.0-1\n', info='Name : nightjar\nDepends On : mesa  tidewater>=5\nMake Deps : None\n', native='linux\nmesa\ntidewater\n',
-                   missing='', brings='nightjar\n', newer='', refuses='', upgrade='make; root -U --noconfirm -- nightjar.pkg.tar')
+                   missing='', brings='nightjar\n', newer='', refuses='', takes='', upgrade='make; root -U --noconfirm -- nightjar.pkg.tar')
 
     def given(self, **files):
         for name, text in files.items():
@@ -676,7 +680,7 @@ class OnePackageTest(ApplyScript):
         """Its code, what was run that changes something, and what the log says after yay's own."""
         code, said = self.said(self.apply('start', '1', name))
         ran = self.fake / 'ran'
-        self.assertEqual((self.disk / 'updates/result').read_text().split(), ['1', str(code), name])
+        self.assertEqual((self.disk / 'updates/result').read_text().split(), ['1', str(code)])  # As every version of this script reads it
         return code, ran.read_text().splitlines() if ran.exists() else [], said[-1]
 
     def refused(self, last, code=123, name='nightjar'):
@@ -716,6 +720,16 @@ class OnePackageTest(ApplyScript):
         self.given(plan=lacks, info='Name : nightjar\nDepends On : harbor-sync>=3\n', missing='harbor-sync>=3\n', newer='harbor-sync\n')
         self.refused('error: nightjar needs harbor-sync from the other updates')
 
+    def test_it_names_the_package_and_not_the_library_it_gives(self):
+        lacks = ' -> No AUR package found for libtide.so=6-64 (required by: nightjar)\n'
+        self.given(plan=lacks, info='Name : nightjar\nDepends On : libtide.so=6-64\n', missing='libtide.so=6-64\n', newer='tidewater\n')
+        self.refused('error: nightjar needs tidewater from the other updates')
+
+    def test_a_dependency_is_read_as_it_is_written(self):
+        self.given(plan='AUR Explicit (1): nightjar-0.10.0-1\nAUR Dependency (1): tidewater-git-6-1\n', info="Name : nightjar\nDepends On : it's  /et[c]  tidewater>=5\n",
+                   missing="/et[c]\ntidewater>=5\n")
+        self.refused('error: nightjar needs tidewater from the other updates')
+
     def test_one_that_nothing_has_is_a_failure(self):
         lacks = ' -> No AUR package found for harbor-sync>=3 (required by: nightjar)'
         self.given(plan=lacks + '\n', info='Name : nightjar\nDepends On : harbor-sync>=3\n', missing='harbor-sync>=3\n')
@@ -726,11 +740,52 @@ class OnePackageTest(ApplyScript):
         self.assertEqual(self.one(), (123, ['made: --noconfirm'], 'error: nightjar needs mesa from the other updates'))
 
     def test_a_sync_or_a_whole_upgrade_on_the_way_is_refused(self):
-        for asks in ('-S -y -- mesa', '-Sy', '-S --refresh', '-S -u', '-Syu', '-Su', '-S --sysupgrade'):
+        for asks in ('-S -y -- mesa', '-Sy', '-S --refresh', '-S -u', '-Syu', '-Su', '-S --sysupgrade', '--sync --refresh', '--sync -y', '-y -S', '-F -y', '-Fy', '--refresh'):
             with self.subTest(asks):
                 self.given(upgrade=f'root {asks}')
                 code, ran, _ = self.one()
                 self.assertEqual((code, ran), (1, []))
+
+    def test_the_long_names_of_an_operation_are_guarded_as_its_letter(self):
+        self.given(brings='mesa\n')
+        for asks in ('--sync --noconfirm -- mesa', '--upgrade --noconfirm -- mesa.pkg.tar', '-Sd -- mesa'):
+            with self.subTest(asks):
+                self.given(upgrade=f'root {asks}')
+                self.assertEqual(self.one(), (123, [], 'error: nightjar needs mesa from the other updates'))
+
+    # With `removemake` in yay's settings
+    CLEANS = 'make; root -U --noconfirm -- nightjar.pkg.tar && root -R -s -u --noconfirm -- cmake'
+
+    def test_the_make_dependencies_it_brought_go_afterwards(self):
+        self.given(upgrade=self.CLEANS, takes='cmake\nrhash\n')
+        code, ran, _ = self.one()
+        self.assertEqual((code, ran[-1]), (0, 'changed: -R -s -u --noconfirm -- cmake'))
+
+    def test_a_clean_up_that_would_take_what_was_there_before_is_left_undone_and_the_update_is_still_well(self):
+        for before in ('tidewater', 'nightjar'):
+            with self.subTest(before):
+                (self.fake / 'ran').unlink(missing_ok=True)
+                self.given(upgrade=self.CLEANS, takes=f'cmake\n{before}\n')
+                code, ran, last = self.one()
+                self.assertEqual((code, ran[-1]), (0, 'changed: -U --noconfirm -- nightjar.pkg.tar'))
+                self.assertEqual(last, f'The make dependencies stay, as what was there before would go with them: {before}')
+
+    def test_yay_never_loops_on_sudo(self):  # `sudoloop` in its settings
+        self.assertEqual(self.one()[0], 0)
+        self.assertFalse((self.fake / 'looping').exists())
+        self.assertEqual(self.said(self.apply('start', '2'))[0], 0)  # Everything
+        self.assertFalse((self.fake / 'looping').exists())
+
+    def test_a_packages_own_tests_can_say_what_pkexec_says(self):
+        said = 'echo "test_login: 401 Not authorized"; echo "ok 3 - Error executing command as another user: Request dismissed"; '
+        self.given(upgrade=said + 'root -U --noconfirm -- nightjar.pkg.tar')
+        self.assertEqual(self.one()[:2], (0, ['asked: pacman -U --noconfirm -- nightjar.pkg.tar', 'changed: -U --noconfirm -- nightjar.pkg.tar']))
+        self.given(upgrade=said + 'exit 1')
+        self.assertEqual(self.one()[0], 1)
+
+    def test_what_makepkgs_flags_start_with_is_makepkgs(self):  # `mflags` in yay's settings
+        self.given(upgrade='"$makepkg" CFLAGS=-O2 --noconfirm')
+        self.assertEqual(self.one()[1], ['made: CFLAGS=-O2 --noconfirm'])
 
     def test_a_split_package_whose_siblings_need_the_version_they_have_waits_for_the_others(self):
         self.given(refuses="error: failed to prepare transaction (could not satisfy dependencies)\n:: installing nightjar (0.10.0-1) breaks dependency 'nightjar=0.9.12' required by nightjar-themes\n", brings='')
@@ -745,6 +800,14 @@ class OnePackageTest(ApplyScript):
         self.given(upgrade="""echo "error: failed retrieving file 'harbor-sync-2.4.1-1-x86_64.pkg.tar.zst' from mirror.example : The requested URL returned error: 404"
 echo "error: failed to commit transaction (failed to retrieve some files)"; exit 1""")
         self.assertEqual(self.one(), (123, [], 'error: nightjar needs harbor-sync from the other updates'))
+
+    def test_a_file_that_another_mirror_had_is_no_reason_to_wait(self):
+        (self.fake / 'cache').mkdir()
+        (self.fake / 'cache/harbor-sync-2.4.1-1-x86_64.pkg.tar.zst').touch()
+        self.given(upgrade="""echo "error: failed retrieving file 'harbor-sync-2.4.1-1-x86_64.pkg.tar.zst' from mirror.example : The requested URL returned error: 404"
+echo "error: failed retrieving file 'paperlane-3.12-4-any.pkg.tar.zst' from mirror.example : Could not resolve host: mirror.example"
+echo "error: failed to commit transaction (failed to retrieve some files)"; exit 1""")
+        self.assertEqual(self.one()[0], 1)
 
     def test_a_mirror_out_of_reach_is_a_failure(self):
         self.given(upgrade="""echo "error: failed retrieving file 'harbor-sync-2.4.1-1-x86_64.pkg.tar.zst' from mirror.example : Could not resolve host: mirror.example"
