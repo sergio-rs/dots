@@ -271,8 +271,8 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   the two signs that are certain: the running kernel's modules are gone, or the NVIDIA module loaded isn't the version of
   its libraries. Its button opens the session screen. The `*.pacnew` files are one row over a page with their paths; the
   shell opens, merges and deletes none, as that takes root, and names `sudo pacdiff`, which does it.
-  One package of the AUR can be updated alone, by a button on its row that shows under the pointer or with the keys on it,
-  its room always kept so that nothing moves. The card then tells of that one as it does of all: the others stay listed
+  One package of the AUR can be updated alone, by a button on its row that takes the version's place under the pointer or
+  with the keys on it, the two cross-fading: the versions stay in one column with the official repos', and nothing moves. The card then tells of that one as it does of all: the others stay listed
   as they were, Try again repeats that one, and Update now is still everything. The official repos' rows have no button,
   as Arch supports no partial upgrade of its own, and a line under their heading says "Updated together", as beside it
   the words would widen the card. So one package never upgrades one of theirs that is installed, nor syncs their

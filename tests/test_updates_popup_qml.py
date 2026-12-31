@@ -198,11 +198,11 @@ ShellRoot {
         harness.each(harness.row(name), item => found = item.objectName === "updates:one" ? item : found);
         return found;
     }
-    // Of a row: whether its button shows, where its texts are and how tall it is
+    // Of a row: whether its button and its version show, where its texts are, where its version ends and how tall it is
     function one(name) {
         const row = harness.row(name), at = [];
         harness.each(row, item => { if (item.text === row.label || item.text === row.value) at.push(item.mapToItem(row, 0, 0).x, item.width); });
-        return { shown: harness.button(name).opacity, at, height: row.height };
+        return { shown: harness.button(name)?.opacity ?? 0, version: row.valueOpacity, at, end: Math.round(at[2] + at[3]), button: harness.button(name) ? Math.round(harness.button(name).mapToItem(row, harness.button(name).width, 0).x) : 0, height: row.height };
     }
     readonly property var steps: FixtureUpdates.states.map(state => [() => FixtureUpdates.show(state), () => harness.tell(state)]).concat([
         [() => FixtureUpdates.show("settings"), () => harness.find("updates:settings").tapped()],
@@ -234,7 +234,7 @@ ShellRoot {
         [() => { FixtureUpdates.show("waiting"); pointer.mouseMove(harness.find("updates:check"), 5, 5); }, () => {
             const buttons = SystemUpdates.pacmanUpdates.concat(SystemUpdates.aurUpdates).map(update => update.name).filter(name => harness.row(name) && harness.button(name));
             console.log("TEST with a button: " + JSON.stringify([buttons, harness.button("nightjar").tip, harness.button("nightjar").Accessible.name]));
-            console.log("TEST at rest: " + JSON.stringify(harness.one("nightjar")));
+            console.log("TEST at rest: " + JSON.stringify([harness.one("nightjar"), harness.one("harbor-sync")]));
             pointer.mouseMove(harness.row("nightjar"), 60, 10);
         }],
         [() => {}, () => {
@@ -380,13 +380,17 @@ class UpdatesCardStatesTest(ShellHarnessTest):
     def test_a_package_of_the_aur_has_a_button_of_its_own_and_none_of_the_repos(self):
         self.assertEqual(self.values['with a button'], [['glassbird-bin', 'nightjar'], 'Update only this one', 'Update only this one, nightjar'])
 
-    def test_the_button_shows_under_the_pointer_or_with_the_keys_and_moves_nothing(self):
-        rest = self.values['at rest']
+    def test_the_button_takes_the_versions_place_under_the_pointer_or_with_the_keys_and_moves_nothing(self):
+        rest, official = self.values['at rest']
+        self.assertEqual(rest['end'], official['end'])  # One column of versions, with no gap that says nothing
+        self.assertEqual(rest['button'], rest['end'])
+        self.assertEqual((rest['version'], official['version']), (1, 1))
         hovered, other = self.values['hovered']
         self.assertEqual((rest['shown'], hovered['shown'], other), (0, 1, 0))
         self.assertEqual((hovered['at'], hovered['height']), (rest['at'], rest['height']))
         left, focused = self.values['focused']
         self.assertEqual((left, focused['shown'], focused['height']), (0, 1, rest['height']))
+        self.assertEqual((hovered['version'], focused['version']), (0, 0))
 
     def test_pressed_from_the_keys_it_asks_for_that_one_and_the_focus_stays_on_its_row(self):
         self.assertEqual(self.values['from the keys'], [True, ['only glassbird-bin'], True])

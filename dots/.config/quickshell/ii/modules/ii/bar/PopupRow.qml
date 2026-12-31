@@ -48,6 +48,8 @@ Item {
     property bool showChevron: root.tappable
     property string chevron // Another glyph in the chevron's place: "expand_more" on a row that unfolds in place
     property alias trailing: trailingSlot.data
+    property bool trailingOverValue: false // They take the value's place as they show, whoever shows them fading it (valueOpacity)
+    property alias valueOpacity: valueText.opacity
     property alias leading: leadingSlot.data
     // A cover in place of the icon (a series' poster), in a poster's slot; the icon stands in while it
     // has none. Every row of a list with posters has the slot, so their labels keep one column: a section's
@@ -368,8 +370,10 @@ Item {
             tint: root.tagColor
         }
         StyledText { // A poster's extra width comes out of its room, so a row with one is no wider than one without
+            id: valueText
             visible: root.value.length > 0
             Layout.maximumWidth: root.valueRoom
+            Layout.rightMargin: root.trailingOverValue && trailingSlot.visible ? -row.spacing : 0
             elide: Text.ElideRight
             text: StringUtils.oneLine(root.value)
             font.pixelSize: root.compact ? Appearance.font.pixelSize.smallie : Appearance.font.pixelSize.small
@@ -378,6 +382,7 @@ Item {
         Row {
             id: trailingSlot
             visible: children.length > 0
+            Layout.leftMargin: root.trailingOverValue ? -trailingSlot.implicitWidth : 0 // In no room of its own: the value takes back the gap before it
             Layout.alignment: Qt.AlignVCenter
         }
         MaterialSymbol {

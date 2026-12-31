@@ -45,9 +45,10 @@ PopupFrame {
         readonly property string both: `${modelData.oldVer} → ${modelData.newVer}`
         property Item alone: null // Its button (UpdateOne)
         readonly property real room: updateRow.width - updateRow.labelInset - updateRow.sidePadding - Appearance.sizes.groupRowIconGap
-            - (updateRow.alone ? updateRow.alone.width + Appearance.sizes.groupRowIconGap : 0)
         objectName: "update"
         keyStop: updateRow.alone !== null
+        trailingOverValue: true
+        valueOpacity: 1 - (updateRow.alone?.opacity ?? 0)
         icon: ({ done: "check_circle", now: "arrow_circle_right", left: "circle" })[updateRow.standing] ?? (updateRow.critical ? "warning" : "package_2")
         iconColor: ["done", "now"].includes(updateRow.standing) ? Tokens.color.primary : Tokens.color.onSurfaceVariant
         muted: updateRow.standing === "done"
@@ -78,8 +79,8 @@ PopupFrame {
         last: index === ListView.view.count - 1
     }
 
-    // Updates the package of its row alone. Its room is kept on each row, so it moves nothing as it shows: under the
-    // pointer, or with the keys on the row, as a song's heart (SongRow)
+    // Updates the package of its row alone. It takes the version's place under the pointer, or with the keys on the row:
+    // at rest nothing says there is a button, so a gap kept for it would look like a mistake, and nothing moves as it shows
     component UpdateOne: PopupButton {
         id: updateOne
         required property UpdateRow row
