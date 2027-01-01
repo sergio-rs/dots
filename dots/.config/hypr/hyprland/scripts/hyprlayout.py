@@ -2,14 +2,14 @@
 """Save a Hyprland (dwindle) workspace's tiling layout and rebuild it later,
 choosing what goes into each slot.
 
-Bound to Super+Ctrl+L. Layouts live in ~/.config/hyprlayout/. Every slot is an
+Your own shortcut runs it (docs/shortcuts.md). Layouts live in ~/.config/hyprlayout/. Every slot is an
 mpv window (a "tile", see hyprlayout-tile.lua), so mpv has to be installed.
 
 Loading asks once what fills the layout: what was saved, files picked in one
 dialog (one per slot, in order; extras queue in the last slot), a folder's
 videos, or nothing. Videos play in the tile itself, so no window is replaced.
 Afterwards, drop a file onto any tile to play it there, click an empty one to
-choose what goes in it, or focus any tile and press Super+Ctrl+L. Other apps
+choose what goes in it, or focus any tile and press your shortcut. Other apps
 still take a slot's place: they split the tile and the tile closes.
 
   hyprlayout.py                     menu (the shell's search, else fuzzel): load a saved layout

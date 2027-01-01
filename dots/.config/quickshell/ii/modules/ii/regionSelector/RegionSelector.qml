@@ -16,6 +16,21 @@ Scope {
     property var action: RegionSelection.SnipAction.Copy
     property var selectionMode: RegionSelection.SelectionMode.RectCorners
     
+    // The screen in use has its selector first: a press there may be a moment after the key
+    readonly property var screenInUse: Quickshell.screens.find(screen => screen.name === Hyprland.focusedMonitor?.name)
+    property bool inUseFirst: true
+    Connections {
+        target: GlobalStates
+        function onRegionSelectorOpenChanged() {
+            root.inUseFirst = true;
+        }
+    }
+    Timer { // Its picture may never come
+        interval: 500
+        running: GlobalStates.regionSelectorOpen && root.inUseFirst
+        onTriggered: root.inUseFirst = false
+    }
+
     Variants {
         model: Quickshell.screens
         delegate: Loader {
@@ -25,11 +40,29 @@ Scope {
 
             sourceComponent: RegionSelection {
                 screen: regionSelectorLoader.modelData
+                waits: root.inUseFirst && root.screenInUse !== undefined && root.screenInUse !== regionSelectorLoader.modelData
+                onShown: root.inUseFirst = false
                 onDismiss: root.dismiss()
+                onRecordingStarted: area => {
+                    outline.screen = regionSelectorLoader.modelData;
+                    outline.area = area;
+                    recorderProc.running = true;
+                }
                 action: root.action
                 selectionMode: root.selectionMode
             }
         }
+    }
+
+    // The outline of the area being recorded, for as long as the recorder runs, whatever ends it
+    RecordingOutline {
+        id: outline
+        visible: recorderProc.running
+    }
+    Process {
+        id: recorderProc
+        // The record script takes a moment to start it
+        command: ["bash", "-c", "for _ in {1..30}; do pidof wf-recorder > /dev/null && exec pidwait -x wf-recorder; sleep 0.1; done"]
     }
 
     function screenshot() {

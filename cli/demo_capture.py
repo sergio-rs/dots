@@ -29,7 +29,7 @@ EN_ES = lambda en, es: {"en": en, "es": es}  # noqa: E731
 
 # The bar's pills: the type DemoProbe finds, the state a click on it opens, its key on the real desktop, what it does.
 # The library's, the house's and GitHub's open the left sidebar on their tab, the status icons the right sidebar, the rest their card.
-PILLS = [("ReadingBar", "read", "KeyY", EN_ES("Open books and manga", "Abrir libros y manga")),
+PILLS = [("ReadingBar", "read", None, EN_ES("Open books and manga", "Abrir libros y manga")),
          ("WatchingBar", "watch", None, EN_ES("Open films and series", "Abrir películas y series")),
          ("MusicBar", "music", "KeyM", EN_ES("Open the music", "Abrir la música")),
          ("PhotosBar", "photos", None, EN_ES("Open the photos", "Abrir las fotos")),

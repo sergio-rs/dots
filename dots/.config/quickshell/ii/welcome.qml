@@ -210,7 +210,7 @@ ApplicationWindow {
                         PopupButton {
                             symbol: "wallpaper"
                             label: Translation.tr("Choose file")
-                            tip: Translation.tr("Pick wallpaper image on your system (Ctrl+Super+T)")
+                            tip: Translation.tr("Pick wallpaper image on your system")
                             onClicked: {
                                 Quickshell.execDetached([`${Directories.wallpaperSwitchScriptPath}`]);
                             }

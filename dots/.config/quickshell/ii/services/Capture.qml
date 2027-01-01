@@ -2,14 +2,13 @@ pragma Singleton
 pragma ComponentBehavior: Bound
 
 import qs.modules.common
-import qs.modules.common.functions
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 
-// Screenshots and screen recordings, for the bar's capture pill and its card: end-4's region selector, grim and
-// his record script, as Super+Shift+S, Super+Shift+R and Ctrl+Alt+R run them. Hyprland says when something starts
+// Screenshots and screen recordings, for the bar's capture pill and its card: end-4's region selector, his
+// record script and the whole screen's, as Super and S or R run them, with Shift or without. Hyprland says when something starts
 // reading the screen, so a recording started from a key shows too: whether that is wf-recorder is asked then, and once a
 // second only while one runs, for how long it has.
 Singleton {
@@ -21,15 +20,7 @@ Singleton {
         Quickshell.execDetached(["qs", "-p", Quickshell.shellPath(""), "ipc", "call", "region", "screenshot"]);
     }
     function screenshotScreen(screenName) {
-        const captureCmd = `grim -o '${StringUtils.shellSingleQuoteEscape(screenName)}' -`;
-        const saveDir = Config.options.screenSnip.savePath;
-        if (saveDir === "") {
-            Quickshell.execDetached(["bash", "-c", `${captureCmd} | wl-copy && notify-send '${StringUtils.shellSingleQuoteEscape(Translation.tr("Screenshot copied to clipboard"))}' -a '${StringUtils.shellSingleQuoteEscape(Translation.tr("Screenshot"))}'`]);
-            return;
-        }
-        Quickshell.execDetached(["bash", "-c",
-            `dir='${StringUtils.shellSingleQuoteEscape(saveDir)}' && mkdir -p "$dir" && file="$dir/screenshot-$(date '+%Y-%m-%d_%H.%M.%S').png" && ` +
-            `${captureCmd} | tee >(wl-copy) > "$file" && notify-send '${StringUtils.shellSingleQuoteEscape(Translation.tr("Screenshot saved"))}' "$file" -a '${StringUtils.shellSingleQuoteEscape(Translation.tr("Screenshot"))}' -i "$file"`]);
+        Quickshell.execDetached([Quickshell.shellPath("scripts/images/screenshot-screen.sh"), screenName]);
     }
     function recordArea() {
         Quickshell.execDetached(["qs", "-p", Quickshell.shellPath(""), "ipc", "call", "region", "recordWithSound"]);

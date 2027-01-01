@@ -39,7 +39,8 @@ README's tour (`demo/tour/tour.toml`) is out of date, or why none is.
 ## What's end-4's and what's the fork's
 
 Restyle end-4's UI in his own files. `tests/test_token_lint.py` fails on any literal colour, radius,
-gap or duration: use the tokens. Hyprland changes go in `hypr/custom/*.lua`. The fork's settings are
+gap or duration: use the tokens. Hyprland changes go in `hypr/custom/*.lua`, except
+the shortcuts, which are all in `hypr/hyprland/keybinds.lua`. The fork's settings are
 in `ForkConfig` (`fork.json`). His fixes are cherry-picked, never merged whole.
 
 Every text the shell shows goes through `Translation.tr()` and has its Spanish in

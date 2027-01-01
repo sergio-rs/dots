@@ -360,6 +360,14 @@ class TranslationsLintTest(unittest.TestCase):
         found = re.findall(rf'''"([^"]*)"|'([^']*)'|{OPTIONS}''', '''-a "Recorder" -i 'icon' "No region for --region" 'Now' --urgency=low''')
         self.assertEqual([double or single for double, single in found if double or single], ['No region for --region', 'Now'])
 
+    def test_the_shell_translates_what_each_script_notifies_as(self):
+        scripts = [*(SHELL / 'scripts').rglob('*.sh'), *(CONFIG / 'hypr').rglob('*.sh'), *(CONFIG / 'hypr').rglob('*.lua')]
+        names = {name for path in scripts for line in path.read_text().replace('\\"', '"').split('\n') if 'notify-send' in line
+                 for name in re.findall(r"""\s-a (?:"([^"]+)"|'([^']+)'|(\w+))""", line) for name in name if name}
+        self.assertIn('Screenshot', names)
+        said = re.search(r'list<string> scripts: (\[.*\])', (SHELL / 'services/Notifications.qml').read_text())[1]
+        self.assertLessEqual(names, set(json.loads(said)))
+
     def test_it_says_what_to_change(self):
         found = {'Pick a folder': 'a.qml:1', '%1 of %2': 'a.qml:2', 'Home|folder': 'a.qml:3', 'Two\nlines': 'a.qml:4', '<b>Bold</b>': 'a.qml:5'}
         right = {'Pick a folder': 'Elige una carpeta', '%1 of %2': '%1 de %2', 'Home|folder': 'Carpeta personal', 'Two\nlines': 'Dos\nlíneas', '<b>Bold</b>': '<b>Negrita</b>'}

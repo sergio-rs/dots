@@ -14,6 +14,14 @@ Scope {
     id: bar
     property bool showBarBackground: Config.options.bar.showBackground
 
+    // Closed (the `bar` IPC), it has no edge to come back from: it opens, as it was
+    function toggleAutoHide() {
+        if (GlobalStates.barOpen)
+            Config.options.bar.autoHide.enable = !Config.options.bar.autoHide.enable;
+        else
+            GlobalStates.barOpen = true;
+    }
+
     Variants {
         // For each monitor
         model: {
@@ -268,7 +276,7 @@ Scope {
         }
 
         function toggleAutoHide(): void {
-            Config.options.bar.autoHide.enable = !Config.options.bar.autoHide.enable
+            bar.toggleAutoHide()
         }
     }
 
@@ -277,7 +285,7 @@ Scope {
         description: "Toggles bar auto-hide on press"
 
         onPressed: {
-            Config.options.bar.autoHide.enable = !Config.options.bar.autoHide.enable;
+            bar.toggleAutoHide();
         }
     }
 

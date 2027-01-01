@@ -309,7 +309,7 @@ ShellRoot {
 
 
 class ReadOffTest(ShellHarnessTest):
-    """Super+Y, `qs ipc call sidebarTab open read` and the cards ask for Read: with it off, the first tab that shows."""
+    """`qs ipc call sidebarTab open read` and the cards ask for Read: with it off, the first tab that shows."""
     SHELL = MODULES_OFF
     CONFIG = {'bar': {'jellyfin': {'enable': True}}, 'library': {'read': False}}
     KEPT_SERVICES = HomeSidebarTest.KEPT_SERVICES

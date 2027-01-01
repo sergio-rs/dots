@@ -335,7 +335,7 @@ ContentPage {
                         Layout.leftMargin: Appearance.sizes.rowPadding
                         color: Tokens.color.subtext
                         font.pixelSize: Appearance.font.pixelSize.smallie
-                        text: Translation.tr("Press Super+G to open the overlay and pin the crosshair")
+                        text: Translation.tr("Pin it in the widgets over your windows. They have no shortcut of their own: docs/shortcuts.md has the line to add")
                     }
                     Item {
                         Layout.fillWidth: true
