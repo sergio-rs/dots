@@ -46,7 +46,7 @@ press("super+shift+z")
 seen["sent"] = h.windows()["a"]
 press("super+z")
 seen["shown"] = [m["specialWorkspace"]["name"] for m in h.ask("monitors")]
-seen["asked"] = {{keys: press(keys, 0.7) for keys in ("super+alt+p", "super+alt+r", "ctrl+alt+r", "ctrl+super+l")}}
+seen["asked"] = {{keys: press(keys, 0.7) for keys in ("super+alt+p", "super+alt+r", "ctrl+alt+r", "super+o")}}
 answer(seen)
 '''
 
@@ -95,7 +95,7 @@ class ShortcutsTest(unittest.TestCase):
         self.assertEqual(asked['super+alt+p'], ['qs -c ii ipc call bitwarden autotypePassword'])
         self.assertEqual(asked['super+alt+r'], ['qs -c ii ipc call TEST_ALIVE', 'record.sh '])
         self.assertEqual(asked['ctrl+alt+r'], ['record.sh --fullscreen'])
-        self.assertTrue(any('picker' in line for line in asked['ctrl+super+l']), asked)
+        self.assertTrue(any('picker' in line for line in asked['super+o']), asked)
 
     def test_what_they_ask_the_shell_for_exists(self):
         shell = ROOT / 'dots/.config/quickshell/ii'
