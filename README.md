@@ -118,7 +118,7 @@ Keep the folder you cloned: `dots` runs from it. To have an AI agent install it 
 | <kbd>Super</kbd>+<kbd>F</kbd> | Full screen; with <kbd>Shift</kbd>, maximise |
 | <kbd>Super</kbd>+<kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> <kbd>↓</kbd> | Go to the window on that side; with <kbd>Shift</kbd>, move this one there; with <kbd>Alt</kbd>, change its size |
 | <kbd>Super</kbd>+<kbd>1</kbd> to <kbd>0</kbd> | Go to a workspace; with <kbd>Shift</kbd>, send the window there. The wheel goes to the one beside, and <kbd>Tab</kbd> back to the last one |
-| <kbd>Super</kbd>+<kbd>O</kbd> | Save the windows of this workspace as a layout, or open one you saved (it needs `mpv`) |
+| <kbd>Super</kbd>+<kbd>O</kbd> | Arrange your windows in a layout: for work, a film, two halves or a monitor, or one you saved. What is open moves there and only what is missing starts (videos need `mpv`) |
 | <kbd>Super</kbd>+<kbd>L</kbd>, <kbd>I</kbd> | Lock, settings |
 
 [docs/shortcuts.md](docs/shortcuts.md) says how to add your own, and has the lines for what has no shortcut until you give it one, such as

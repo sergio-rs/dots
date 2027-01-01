@@ -113,7 +113,8 @@ RippleButton {
     onClicked: {
         if (root.previewed && !root.current)
             return root.chosen();
-        GlobalStates.overviewOpen = false
+        if (!root.entry.stays)
+            GlobalStates.overviewOpen = false
         root.itemExecute()
     }
     function act(does) { // A key that does what one of its actions does; false if it has none

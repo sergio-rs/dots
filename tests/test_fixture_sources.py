@@ -54,6 +54,7 @@ ShellRoot {
             HomeAssistant.refresh();
             HomeAssistant.refreshHistory();
             Cliphist.refresh();
+            WindowLayouts.ask();
             Weather.getData();
             Github.refresh();
             GoogleCalendar.refresh();
@@ -95,6 +96,7 @@ ShellRoot {
                 Music.songs.filter(song => song.album === "[Unknown Album]").length]));
             console.log("TEST documents: " + JSON.stringify([Documents.state, Documents.waiting.length, Documents.waitingCount,
                 Documents.latest.length, Documents.count, [...Documents.waiting, ...Documents.latest].filter(doc => doc.title && doc.url).length]));
+            console.log("TEST layouts: " + JSON.stringify([WindowLayouts.layouts.map(layout => WindowLayouts.nameOf(layout)), WindowLayouts.line]));
             console.log("TEST load ok: true");
             Qt.quit();
         }
@@ -186,6 +188,11 @@ class DemoContentTest(FixtureSourcesHarness):
         self.assertTrue(0 < latest < count, 'a page of more than it shows')
         self.assertEqual(whole, waiting + latest, 'each with a title and its page in Paperless')
 
+    def test_super_o_has_the_demos_layouts(self):
+        names, line = json.loads(self.values['layouts'])
+        self.assertEqual(names, ['Work', 'Film', 'Halves', 'Monitor', 'garden'])
+        self.assertEqual(line, 'Your editor will move here. Your browser and a terminal will open. The other 2 windows go to workspace 4.')
+
     def test_the_music_tab_has_the_demo_library(self):
         songs, playlists, favourites = json.loads(self.values['music'])
         self.assertGreater(songs, 0)
@@ -219,7 +226,7 @@ class WithoutTheFixtureTest(FixtureSourcesHarness):
     # What each gate holds back, one per source, so an empty list above means the services were held back, not that
     # the stand-ins went unseen. (Not seen here, so not proven by this test: Homeserver's machine stream, Home
     # Assistant's history, Bitwarden's sync and Google Calendar, which need more than a fetch to start.)
-    EXPECTED = ('secret-tool lookup', 'gh api user', 'gh api graphql', 'bw status', 'clipboard/clipboard.py', 'whoami',
+    EXPECTED = ('secret-tool lookup', 'gh api user', 'gh api graphql', 'bw status', 'clipboard/clipboard.py', 'hyprlayout.py layouts', 'whoami',
                 'checkupdates', 'yay -Qua', 'open-meteo.com', 'agents/pc-agents.py',
                 'homeserver.py alerts', 'homeserver.py backrest', 'homeserver.py downloads', 'homeserver.py ha ',
                 'homeserver.py ha-still', 'homeserver.py ha-stream', 'homeserver.py jellyfin', 'homeserver.py site',

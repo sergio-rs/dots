@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Open a layout of windows on a Hyprland (dwindle) workspace: a ready-made one (READY: work, film,
-halves, monitor) or one saved from a workspace, in ~/.config/hyprlayout/. Super+O runs it.
+halves, monitor) or one saved from a workspace, in ~/.config/hyprlayout/. Super+O's chooser, the
+shell's LayoutChooser.qml, runs it; without the shell, Super+O is its menu.
 
 Opening one arranges the windows that are open already, wherever they are, and starts only what is
 missing. What else is tiled on the workspace goes together, as it is, to the next free one. No
@@ -21,7 +22,9 @@ those need mpv.
         --replace                   in place of the one of that name, which it otherwise leaves and refuses
         --fill JSON                 of these three: other contents for some slots, by number,
                                     {"2": {"kind": "app", "app": "org.kde.kate"}} (see KINDS)
-  hyprlayout.py save NAME [-w WS]   save the tiled windows of WS (default: active workspace)
+  hyprlayout.py save NAME [-w WS]   save the tiled windows of WS (default: active workspace), and say so as JSON
+        --replace                   in place of the one of that name, which it otherwise leaves and refuses
+  hyprlayout.py rename NAME NEW     give it another name, and say so as JSON
   hyprlayout.py load NAME [-w WS]   open the saved NAME, asking what fills it: what was saved, files
                                     (one per slot, in order; extras queue in the last), a folder's
                                     videos, or nothing
@@ -232,29 +235,50 @@ def as_saved(c):
     return {**leaf, "drives": drives_used} if drives_used else leaf
 
 
-def cmd_save(name, ws):
-    ws_id = ws if ws is not None else hypr_json("activeworkspace")["id"]
-    wins = [c for c in clients_on(ws_id) if not c["floating"] and not c["fullscreen"]]
-    if not wins:
-        notify(f"No tiled windows on workspace {number(ws_id)}", urgent=True)
-        return 1
-    mon = next(m for m in hypr_json("monitors") if m["id"] == wins[0]["monitor"])
-    rects = [{"x": c["at"][0] - mon["x"], "y": c["at"][1] - mon["y"], "w": c["size"][0], "h": c["size"][1], **as_saved(c)}
-             for c in wins]
-    tree = build_tree(rects)
+def tiled(clients, ws_id):
+    """What saving a workspace keeps: its tiled windows, one for each group."""
+    return [c for c in units(clients) if c["workspace"].get("id") == ws_id and not c["floating"] and not c.get("fullscreen")]
+
+
+def tree_of(windows, about):
+    """The split tree of some tiled windows, its slots numbered, with about(window) in each."""
+    tree = build_tree([{"x": c["at"][0], "y": c["at"][1], "w": c["size"][0], "h": c["size"][1], **about(c)} for c in windows])
     for i, leaf in enumerate(leaves(tree), 1):
         leaf["slot"] = i
-    write_layout(name, ws_id, mon, tree)
-    notify(f"Saved '{name}': {len(rects)} windows from workspace {number(ws_id)}")
-    return 0
+    return tree
+
+
+def save_workspace(name, ws, replace):
+    """None once it is saved, or why it isn't (see outcome())."""
+    ws_id = ws if ws is not None else hypr_json("activeworkspace")["id"]
+    windows = tiled(all_clients(), ws_id)
+    if not name or not windows:
+        return "no_windows" if name else "no_name"
+    mon = next(m for m in hypr_json("monitors") if m["id"] == windows[0]["monitor"])
+    tree = tree_of(windows, as_saved)
+    for leaf in leaves(tree):
+        leaf.update(x=leaf["x"] - mon["x"], y=leaf["y"] - mon["y"])
+    return None if write_layout(name, ws_id, mon, tree, replace) else "exists"
+
+
+def outcome(name, why):
+    """Say as JSON whether a layout was kept, for the chooser, and give the exit code: {"kept": true, "id", "name"}, the
+    name as its file has it, or {"kept": false, "why", "name"}: `exists` (replace says to have it anyway), `no_name`,
+    `no_windows` (to save) or `window_closed` (one chosen for a slot)."""
+    print(json.dumps({"kept": False, "why": why, "name": name} if why else {"kept": True, "id": f"saved:{name}", "name": name},
+                     ensure_ascii=False))
+    return 1 if why else 0
 
 
 def write_layout(name, ws_id, mon, tree, replace=True):
     """False, and nothing written, if there is one of that name and it isn't to be replaced."""
+    return write_file(name, {"name": name, "saved": time.strftime("%Y-%m-%d %H:%M"), "workspace": ws_id,
+                             "monitor": {"name": mon["name"], "width": mon["width"], "height": mon["height"]},
+                             "slots": len(leaves(tree)), "tree": tree}, replace)
+
+
+def write_file(name, data, replace):
     LAYOUT_DIR.mkdir(parents=True, exist_ok=True)
-    data = {"name": name, "saved": time.strftime("%Y-%m-%d %H:%M"), "workspace": ws_id,
-            "monitor": {"name": mon["name"], "width": mon["width"], "height": mon["height"]},
-            "slots": len(leaves(tree)), "tree": tree}
     handle, part = tempfile.mkstemp(".part", ".", LAYOUT_DIR)
     with open(handle, "w") as f:
         f.write(json.dumps(data, indent=1))
@@ -265,6 +289,18 @@ def write_layout(name, ws_id, mon, tree, replace=True):
         return False
     finally:
         Path(part).unlink(missing_ok=True)
+
+
+def rename_layout(name, new):
+    """None once it has the new name, or why it hasn't (see outcome())."""
+    if not new:
+        return "no_name"
+    if new != name:
+        data = json.loads((LAYOUT_DIR / f"{name}.json").read_text())
+        if not write_file(new, {**data, "name": new}, False):
+            return "exists"
+        (LAYOUT_DIR / f"{name}.json").unlink()
+    return None
 
 
 # ---------------------------------------------------------------- load
@@ -875,14 +911,14 @@ def a_monitor(desk, spec):
 def a_film(desk, spec):
     """The film chosen; without one, a film that is open, or the last one this opened, where it was left."""
     chosen = spec.get("files")
-    slot = desk.take(lambda c: plays_films(c) and (not chosen or chosen[0] in (proc_info(c["pid"])[0] or [])))
+    slot = None if spec.get("choose") else desk.take(lambda c: plays_films(c) and (not chosen or chosen[0] in (proc_info(c["pid"])[0] or [])))
     if slot:
         slot.name, slot.icon = window_app(slot.window)[1:]
         return slot
     if not shutil.which("mpv"):
         return Slot("missing", "not_installed", name="mpv")
     files = [f for f in chosen or load_state().get("last_film") or [] if there(f)]
-    return film_slot(files) if files else Slot("asks")
+    return film_slot(files) if files and not spec.get("choose") else Slot("asks")
 
 
 def film_slot(files):
@@ -921,7 +957,7 @@ KINDS = {
     "lost": a_lost_video,       # videos that can't be found, where that leaves the whole layout with nothing
     "saved": a_saved_window,    # class, title, cmd, cwd
     "monitor": a_monitor,       # monitor: one of MONITORS
-    "film": a_film,             # files: the film's, or none for the last one
+    "film": a_film,             # files: the film's, or none for the last one; choose: true to ask for it each time
     "app": an_app,              # app: one of ROLES, or a .desktop id
     "recent": a_recent_window,
 }
@@ -1751,13 +1787,18 @@ def cmd_layouts(ref, fill):
     turned = mon["transform"] % 2
     to = free_workspace(ws_id)
     refs = [ref] if ref else [*(f"ready:{n}" for n in READY), *(f"saved:{n}" for n in saved_names())]
-    here = [c for c in units(clients) if c["workspace"].get("id") == ws_id and not c["floating"]]
-    windows = []
+    here, windows, place = tiled(clients, ws_id), [], {}
+    try:
+        tree = tree_of(here, lambda c: {"address": c["address"]}) if here else None
+        place = {leaf["address"]: boxes(tree)[leaf["slot"]] for leaf in leaves(tree)} if tree else {}
+    except RuntimeError:  # in no tiling, which can't be saved either
+        pass
     for c in Desk(ws_id, clients, None, 0).windows:
         app, name, icon = window_app(c)
         windows.append({"window": c["address"], "app": app, "name": name, "icon": icon, "title": c["title"],
-                        "workspace": number(c["workspace"]["id"]), "here": c["workspace"]["id"] == ws_id})
-    print(json.dumps({"workspace": number(ws_id), "screen": [mon["width"], mon["height"]][::-1 if turned else 1], "tiled": len(here),
+                        "workspace": number(c["workspace"]["id"]), "here": c["workspace"]["id"] == ws_id,
+                        "box": place.get(c["address"])})  # its part of the screen, if saving the workspace would keep it
+    print(json.dumps({"workspace": number(ws_id), "screen": [mon["width"], mon["height"]][::-1 if turned else 1], "tiled": len(place),
                       "empty_slots": len(find_slots(here)), "layouts": [told(r, ws_id, clients, to, fill) for r in refs],
                       "windows": windows}, ensure_ascii=False))
     return 0
@@ -1781,23 +1822,17 @@ def cmd_open(ref, fill, ws):
 
 
 def cmd_keep(ref, name, fill, replace=False):
-    """Save a layout, with what was chosen for its slots, as one of the user's own. Says {"kept": true, "id", "name"}, the
-    name as its file has it, or {"kept": false, "why", "name"}: `exists` (replace says to have it anyway), `no_name` or
-    `window_closed` (one chosen for a slot)."""
-    def say(why=None):
-        print(json.dumps({"kept": False, "why": why, "name": name} if why else {"kept": True, "id": f"saved:{name}", "name": name},
-                         ensure_ascii=False))
-        return 1 if why else 0
+    """Save a layout, with what was chosen for its slots, as one of the user's own, and say so (see outcome())."""
     name = file_name(name)
     if not name:
-        return say("no_name")
+        return outcome(name, "no_name")
     _, tree = find_layout(ref)
     specs, place = fill_specs(tree, fill), boxes(tree)
     ws_id = hypr_json("activeworkspace")["id"]
     mon = next(m for m in hypr_json("monitors") if m["activeWorkspace"]["id"] == ws_id)
     open_now = {c["address"]: c for c in all_clients()}
     if any(spec["kind"] == "window" and spec["window"] not in open_now for spec in specs.values()):
-        return say("window_closed")
+        return outcome(name, "window_closed")
 
     def kept(node):
         if "split" in node:
@@ -1811,7 +1846,7 @@ def cmd_keep(ref, name, fill, replace=False):
         x, y, w, h = place[n]
         return {**spec, "slot": n, "x": round(x * mon["width"]), "y": round(y * mon["height"]),
                 "w": round(w * mon["width"]), "h": round(h * mon["height"])}
-    return say(None if write_layout(name, ws_id, mon, kept(tree), replace) else "exists")
+    return outcome(name, None if write_layout(name, ws_id, mon, kept(tree), replace) else "exists")
 
 
 def cmd_fill(pid=None):
@@ -1891,19 +1926,23 @@ def cmd_menu():
         return cmd_menu()
     if name and action == "Rename":
         new = file_name(ask_text(f"Rename {name} to › ", "Rename", "edit") or "")
-        if new and new != name:
-            if (LAYOUT_DIR / f"{new}.json").exists():
-                notify(f"There is a layout called {new} already", urgent=True)
-            else:
-                d = json.loads((LAYOUT_DIR / f"{name}.json").read_text())
-                (LAYOUT_DIR / f"{new}.json").write_text(json.dumps({**d, "name": new}, indent=1))
-                (LAYOUT_DIR / f"{name}.json").unlink()
+        if rename_layout(name, new) == "exists":
+            notify(f"There is a layout called {new} already", urgent=True)
         return cmd_menu()
     if choice == RESUME:
         return cmd_resume()
     if choice == save_entry:
         name = file_name(ask_text("Layout name › ", "Save", "save") or "")
-        return cmd_save(name, None) if name else 0
+        if not name:
+            return 0
+        why = save_workspace(name, None, False)
+        if why == "exists":
+            notify(f"There is a layout called {name} already", urgent=True)
+        elif why:
+            notify(f"No tiled windows on workspace {number(hypr_json('activeworkspace')['id'])}", urgent=True)
+        else:
+            notify(f"Saved {name}")
+        return 1 if why else 0
     return cmd_load(name, None, "ask") if name else 0
 
 
@@ -1911,6 +1950,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd")
     p = sub.add_parser("save"); p.add_argument("name"); p.add_argument("-w", "--workspace", type=int)
+    p.add_argument("--replace", action="store_true")
+    p = sub.add_parser("rename"); p.add_argument("name"); p.add_argument("new")
     p = sub.add_parser("load"); p.add_argument("name"); p.add_argument("-w", "--workspace", type=int)
     g = p.add_mutually_exclusive_group()
     g.add_argument("--saved", action="store_const", const="saved", dest="mode")
@@ -1931,7 +1972,11 @@ def main():
         if a.cmd is None:
             return cmd_menu()
         if a.cmd == "save":
-            return cmd_save(a.name, a.workspace)
+            name = file_name(a.name)
+            return outcome(name, save_workspace(name, a.workspace, a.replace))
+        if a.cmd == "rename":
+            new = file_name(a.new)
+            return outcome(new, rename_layout(a.name, new))
         if a.cmd == "load":
             return cmd_load(a.name, a.workspace, a.mode or "ask")
         if a.cmd == "layouts":

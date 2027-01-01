@@ -32,6 +32,13 @@ RowLayout {
             searchInput.cursorPosition = Math.max(0, at - LauncherSearch.clipboardPrefix.length);
         }
     }
+    Connections {
+        target: LauncherSearch
+        function onTextGiven(text) {
+            root.setText(text);
+            searchInput.selectAll(); // A name to change: typing puts another in its place
+        }
+    }
     // Deleting back past the clipboard's prefix leaves it, for a search of what is left
     function leavesClipboard(event) {
         return LauncherSearch.clipboard && event.key === Qt.Key_Backspace && searchInput.cursorPosition === 0 && searchInput.selectedText === "";
@@ -44,6 +51,7 @@ RowLayout {
     enum SearchPrefixType { Action, App, Clipboard, Emojis, Math, ShellCommand, WebSearch, DefaultSearch }
 
     property var searchPrefixType: {
+        if (LauncherSearch.layouts) return SearchBar.SearchPrefixType.DefaultSearch;
         if (root.searchingText.startsWith(Config.options.search.prefix.action)) return SearchBar.SearchPrefixType.Action;
         if (root.searchingText.startsWith(Config.options.search.prefix.app)) return SearchBar.SearchPrefixType.App;
         if (root.searchingText.startsWith(Config.options.search.prefix.clipboard)) return SearchBar.SearchPrefixType.Clipboard;
@@ -59,6 +67,7 @@ RowLayout {
         implicitHeight: Appearance.sizes.launcherFieldHeight
         MaterialShapeWrappedMaterialSymbol {
             id: searchIcon
+            visible: !backButton.visible
             anchors.centerIn: parent
             iconSize: Appearance.font.pixelSize.huge
             animation: NumberAnimation { duration: 0 } // A prefix is typed: the shape changes at once
@@ -73,6 +82,8 @@ RowLayout {
                 default: return MaterialShape.Shape.Cookie7Sided;
             }
             text: {
+                if (LauncherSearch.layouts)
+                    return "view_quilt";
                 if (ShellPicker.inSearch && ShellPicker.mode !== "apps")
                     return ShellPicker.icon;
                 switch (root.searchPrefixType) {
@@ -88,6 +99,18 @@ RowLayout {
                 }
             }
         }
+        PopupButton { // Past the layouts' first page
+            id: backButton
+            objectName: "layoutBack"
+            visible: LauncherSearch.layouts && WindowLayouts.page !== "choose"
+            anchors.centerIn: parent
+            variant: "icon"
+            size: "small"
+            symbol: "arrow_back"
+            tip: Translation.tr("Back (Escape)")
+            focusPolicy: Qt.NoFocus
+            onClicked: WindowLayouts.back()
+        }
     }
     ToolbarTextField { // Search box: the Pixel's field has no fill of its own, the pill is the card
         id: searchInput
@@ -98,9 +121,9 @@ RowLayout {
         focus: GlobalStates.overviewOpen
         font.pixelSize: Appearance.font.pixelSize.larger
         // A script's choice (ShellPicker) says what it asks, and is as wide as the results
-        placeholderText: ShellPicker.inSearch && ShellPicker.prompt ? ShellPicker.prompt
+        placeholderText: LauncherSearch.layouts ? WindowLayouts.hint : ShellPicker.inSearch && ShellPicker.prompt ? ShellPicker.prompt
             : LauncherSearch.clipboard ? Translation.tr("Search what you copied") : Translation.tr("Search or run")
-        Layout.fillWidth: LauncherSearch.clipboard
+        Layout.fillWidth: LauncherSearch.clipboard || LauncherSearch.layouts
         // Widens at once as typing starts: what typing changes doesn't wait on motion (DESIGN.md, "Motion")
         implicitWidth: root.searchingText == "" && !ShellPicker.inSearch ? Appearance.sizes.searchWidthCollapsed : Appearance.sizes.searchWidth
 
@@ -113,7 +136,7 @@ RowLayout {
     PopupButton {
         variant: "icon"
         size: "toolbar"
-        visible: !ShellPicker.inSearch && !LauncherSearch.clipboard
+        visible: !ShellPicker.inSearch && !LauncherSearch.clipboard && !LauncherSearch.layouts
         onClicked: {
             GlobalStates.overviewOpen = false;
             Quickshell.execDetached(["qs", "-p", Quickshell.shellPath(""), "ipc", "call", "region", "search"]);
@@ -126,7 +149,7 @@ RowLayout {
     PopupButton {
         variant: "icon"
         size: "toolbar"
-        visible: !ShellPicker.inSearch && !LauncherSearch.clipboard
+        visible: !ShellPicker.inSearch && !LauncherSearch.clipboard && !LauncherSearch.layouts
         toggled: SongRec.running
         onClicked: SongRec.toggleRunning()
         symbol: "music_cast"

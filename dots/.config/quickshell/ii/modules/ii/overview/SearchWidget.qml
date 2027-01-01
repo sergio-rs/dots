@@ -21,9 +21,13 @@ Item { // Wrapper
     readonly property int typingResultLimit: 15 // Should be enough to cover the whole view
 
     property string searchingText: LauncherSearch.query
-    property bool showResults: searchingText != "" || (ShellPicker.inSearch && ShellPicker.mode === "list")
+    property bool showResults: LauncherSearch.layouts ? WindowLayouts.page === "pick" : searchingText != "" || (ShellPicker.inSearch && ShellPicker.mode === "list")
     implicitWidth: searchWidgetContent.implicitWidth + Appearance.sizes.elevationMargin * 2
     implicitHeight: searchWidgetContent.implicitHeight + searchBar.verticalPadding * 2 + Appearance.sizes.elevationMargin * 2
+
+    function roomUnder(item) { // From where it starts to the screen's foot
+        return root.Window.height > 0 ? root.Window.height - Appearance.sizes.elevationMargin * 2 - item.y : Infinity;
+    }
 
     // Results come in the Pixel's sections: a group of rows per kind, its heading over it (a result's `section`), and
     // the apps a group of their own
@@ -108,6 +112,10 @@ Item { // Wrapper
     }
 
     function navigate(event) {
+        if (chooser.item?.take(event, searchBar.searchInput)) {
+            event.accepted = true;
+            return;
+        }
         if (LauncherSearch.clipboard && root.clipboardKey(event)) {
             event.accepted = true;
             return;
@@ -170,6 +178,8 @@ Item { // Wrapper
     }
 
     function openSelected() {
+        if (LauncherSearch.layouts && !root.showResults)
+            return chooser.item.accept();
         const target = appResults.currentItem?.target;
         if (resultModel.values[appResults.currentIndex]?.apps)
             target.open(root.cell);
@@ -225,8 +235,10 @@ Item { // Wrapper
 
     Keys.onPressed: event => {
         // Prevent Esc and Backspace from registering
-        if (event.key === Qt.Key_Escape)
+        if (event.key === Qt.Key_Escape) {
+            event.accepted = LauncherSearch.layouts && WindowLayouts.back(); // From the first page it closes the launcher (Overview)
             return;
+        }
 
         // Handle Backspace: focus and delete character if not focused
         if (event.key === Qt.Key_Backspace) {
@@ -358,17 +370,28 @@ Item { // Wrapper
                 }
             }
 
+            Loader { // The layouts of windows, but for the list of what goes in a slot, in the same card
+                id: chooser
+                active: LauncherSearch.layouts
+                visible: active && !root.showResults
+                Layout.preferredWidth: appResults.layoutsWidth
+                Layout.preferredHeight: Math.min(appResults.layoutsHeight, root.roomUnder(chooser))
+                sourceComponent: LayoutChooser {}
+            }
+
             ListView { // App results
                 id: appResults
                 visible: root.showResults
                 Layout.fillWidth: true
                 // Never past the screen under the bar: it scrolls. The clipboard's card has one size, whatever it holds,
                 // so nothing moves as a search, a filter or the selection changes what it shows
-                readonly property real roomLeft: root.Window.height > 0 ? root.Window.height - Appearance.sizes.elevationMargin * 2 - y : Infinity
+                readonly property real roomLeft: root.roomUnder(appResults)
+                readonly property real layoutsWidth: Math.min(Appearance.sizes.layoutsWidth, root.Window.width > 0 ? root.Window.width - Appearance.sizes.elevationMargin * 2 : Infinity)
+                readonly property real layoutsHeight: LauncherSearch.layouts && WindowLayouts.tall ? Appearance.sizes.layoutsTallHeight : Appearance.sizes.layoutsHeight
                 readonly property real clipboardWidth: Math.min(Appearance.sizes.clipboardWidth, root.Window.width > 0 ? root.Window.width - Appearance.sizes.elevationMargin * 2 : Infinity)
-                implicitWidth: LauncherSearch.clipboard ? Math.round(clipboardWidth * Appearance.sizes.clipboardListShare) : 0
+                implicitWidth: LauncherSearch.layouts ? layoutsWidth : LauncherSearch.clipboard ? Math.round(clipboardWidth * Appearance.sizes.clipboardListShare) : 0
                 Layout.rightMargin: LauncherSearch.clipboard ? clipboardWidth - implicitWidth : 0 // The preview's
-                implicitHeight: LauncherSearch.clipboard ? Math.min(Appearance.sizes.clipboardHeight, roomLeft)
+                implicitHeight: LauncherSearch.layouts ? Math.min(layoutsHeight, roomLeft) : LauncherSearch.clipboard ? Math.min(Appearance.sizes.clipboardHeight, roomLeft)
                     : Math.min(600, roomLeft, appResults.contentHeight + topMargin + bottomMargin)
                 clip: true
                 layer.enabled: true
@@ -509,13 +532,13 @@ Item { // Wrapper
             }
         }
         Item { // No entry to show
-            visible: LauncherSearch.clipboard && appResults.count === 0
+            visible: (LauncherSearch.clipboard || LauncherSearch.layouts && root.showResults) && appResults.count === 0
             anchors.fill: columnLayout
             anchors.topMargin: appResults.y
             PagePlaceholder {
                 instant: true
                 readonly property var kind: LauncherSearch.clipboardKinds.find(kind => kind.key === LauncherSearch.clipboardKind)
-                readonly property bool searched: LauncherSearch.query.slice(LauncherSearch.clipboardPrefix.length).trim() !== ""
+                readonly property bool searched: LauncherSearch.layouts || LauncherSearch.query.slice(LauncherSearch.clipboardPrefix.length).trim() !== ""
                 icon: searched ? "search_off" : kind.symbol
                 title: searched ? Translation.tr("Nothing matches") : kind.none
                 description: ""

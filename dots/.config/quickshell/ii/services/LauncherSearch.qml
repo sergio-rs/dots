@@ -16,10 +16,18 @@ Singleton {
     property string query: ""
     onQueryChanged: nonAppResultsTimer.restart() // Asked as the query changes, never again as an answer lands
 
+    // The layouts of windows in the results' place (Super+O): what is typed is then theirs (WindowLayouts), with no prefix
+    property bool layouts: false
+    signal textGiven(string text) // For the field, which SearchBar says back as the query
+    function setText(text) {
+        root.textGiven(text);
+    }
+    onLayoutsChanged: root.setText("") // A search in one is none in the other
+
     // The clipboard is what the query's prefix asks for, and its filter the kind of entry shown ("" for all), which an
     // opening starts without
     readonly property string clipboardPrefix: Config.options.search.prefix.clipboard
-    readonly property bool clipboard: !ShellPicker.inSearch && root.clipboardPrefix !== "" && root.query.startsWith(root.clipboardPrefix)
+    readonly property bool clipboard: !root.layouts && !ShellPicker.inSearch && root.clipboardPrefix !== "" && root.query.startsWith(root.clipboardPrefix)
     readonly property var clipboardKinds: [
         {"key": "", "label": Translation.tr("All"), "none": Translation.tr("No copied items"), "symbol": "content_paste_off"},
         {"key": "text", "label": Translation.tr("Text"), "none": Translation.tr("No copied text"), "symbol": "notes"},
@@ -33,6 +41,8 @@ Singleton {
         target: GlobalStates
         function onOverviewOpenChanged() {
             root.clipboardKind = "";
+            if (!GlobalStates.overviewOpen)
+                root.layouts = false;
         }
     }
     function stepClipboardKind(by) { // To the next kind, and round
@@ -150,7 +160,7 @@ Singleton {
     // qalc is asked only for an expression the Math row shows: with none it waits on its input, and stays
     readonly property bool asksMath: {
         const prefixes = Config.options.search.prefix;
-        if (ShellPicker.inSearch || root.mathExpression.trim() === "" || root.query.startsWith(prefixes.clipboard) || root.query.startsWith(prefixes.emojis))
+        if (root.layouts || ShellPicker.inSearch || root.mathExpression.trim() === "" || root.query.startsWith(prefixes.clipboard) || root.query.startsWith(prefixes.emojis))
             return false;
         return prefixes.showDefaultActionsWithoutPrefix || /^\d/.test(root.query) || root.query.startsWith(prefixes.math);
     }
@@ -164,7 +174,7 @@ Singleton {
     readonly property string libraryWords: {
         const prefixes = Config.options.search.prefix;
         const words = root.query.trim();
-        if (ShellPicker.inSearch || words.length < 3 || [prefixes.action, prefixes.app, prefixes.clipboard, prefixes.emojis, prefixes.math, prefixes.shellCommand, prefixes.webSearch].some(prefix => prefix && root.query.startsWith(prefix)))
+        if (root.layouts || ShellPicker.inSearch || words.length < 3 || [prefixes.action, prefixes.app, prefixes.clipboard, prefixes.emojis, prefixes.math, prefixes.shellCommand, prefixes.webSearch].some(prefix => prefix && root.query.startsWith(prefix)))
             return "";
         return words;
     }
@@ -232,6 +242,21 @@ Singleton {
         }
     }
 
+    // What can go in a layout's slot
+    function layoutResults() {
+        return WindowLayouts.choicesFor(root.query).map(choice => resultComp.createObject(null, {
+            key: choice.key,
+            name: choice.name,
+            type: choice.type,
+            section: choice.section,
+            verb: Translation.tr("Choose"),
+            iconName: choice.symbol ?? choice.icon,
+            iconType: choice.symbol ? LauncherSearchResult.IconType.Material : LauncherSearchResult.IconType.System,
+            stays: true,
+            execute: () => WindowLayouts.put(choice.spec)
+        }));
+    }
+
     // A script's choice (ShellPicker): its items, or a row for what was typed
     function pickerResults() {
         if (ShellPicker.mode === "text") {
@@ -273,6 +298,8 @@ Singleton {
 
     property list<var> results: {
         // Search results are handled here
+        if (root.layouts)
+            return WindowLayouts.page === "pick" ? root.layoutResults() : [];
         if (ShellPicker.inSearch && ShellPicker.mode !== "apps")
             return root.pickerResults();
         ////////////////// Skip? //////////////////

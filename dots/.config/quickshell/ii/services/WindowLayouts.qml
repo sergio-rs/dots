@@ -1,0 +1,455 @@
+pragma Singleton
+
+import qs
+import qs.modules.common
+import qs.modules.common.functions
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+/**
+ * The layouts of windows, in the launcher on Super+O (LayoutChooser.qml): what hyprlayout.py says each one holds and
+ * what opening it would do, which one is chosen, and what each page does. While LauncherSearch.layouts is on, what is
+ * typed in the field is the page's: a search, an app for a slot or a name.
+ *
+ * The last answer is kept, so the chooser opens with it; another is asked for at each opening, and the line about what
+ * would happen waits for that one (`fresh`), as the windows have moved since.
+ */
+Singleton {
+    id: root
+
+    readonly property list<string> script: ["python3", `${FileUtils.trimFileProtocol(Directories.config)}/hypr/hyprland/scripts/hyprlayout.py`]
+    property var answer: null // What `hyprlayout.py layouts` said last
+    property bool fresh: false // It is of this opening
+    property string page: "choose" // or "slots", "pick" (what goes in a slot) and "name"
+    property string chosen: "ready:work" // A layout's id, "save" or "fill"
+    property bool tall: false // Three rows of tiles instead of two: said as it opens, so the card keeps its size
+    // The chosen layout with other contents for some slots, by number, and what the script says of it so
+    property var fill: ({})
+    property var edited: null
+    property int slot: 1
+    property string naming: "" // What the name is for: "save", "keep" or "rename"
+    property string taken: "" // The name there is a layout of already
+    property string asking: "" // "delete", while the foot asks
+    property string note: "" // What was done, or why it wasn't
+
+    readonly property var readyNames: ({"ready:work": Translation.tr("Work"), "ready:film": Translation.tr("Film"), "ready:halves": Translation.tr("Halves"), "ready:monitor": Translation.tr("Monitor")})
+    readonly property var readyAbout: ({"ready:work": Translation.tr("Editor and 2 more"), "ready:film": Translation.tr("Film and browser"), "ready:halves": Translation.tr("Your last two"), "ready:monitor": Translation.tr("PC, server, sound")})
+    readonly property var layouts: root.answer?.layouts ?? Object.keys(root.readyNames).map(id => ({"id": id, "name": "", "can_open": true, "slots": [], "others": null}))
+    readonly property var layout: (root.page === "choose" ? null : root.edited) ?? root.layouts.find(layout => layout.id === root.chosen) ?? null
+    readonly property bool own: root.chosen.startsWith("saved:")
+    readonly property string savedName: root.chosen.slice("saved:".length)
+    readonly property real ratio: root.answer ? root.answer.screen[0] / root.answer.screen[1] : 16 / 9
+    readonly property var tiledWindows: (root.answer?.windows ?? []).filter(window => window.box) // What saving the workspace keeps
+    readonly property int emptySlots: root.answer?.empty_slots ?? 0
+    readonly property var tiles: root.tilesFor(LauncherSearch.query)
+
+    function nameOf(layout) {
+        return root.readyNames[layout?.id] ?? layout?.name ?? "";
+    }
+
+    // ------------------------------------------------------------ asking and doing
+
+    function ask() {
+        if (Fixture.active) {
+            root.fresh = true;
+            return;
+        }
+        reader.again = reader.running; // What it is saying can be from before
+        if (!reader.again)
+            reader.running = true;
+    }
+    property string landing: "" // The layout to choose once the next answer has it
+    Process {
+        id: reader
+        property bool again: false
+        command: [...root.script, "layouts"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    root.answer = JSON.parse(text);
+                    root.fresh = true;
+                } catch (e) {} // The script has told the user
+            }
+        }
+        onExited: {
+            if (reader.again)
+                return root.ask();
+            if (root.landing === "")
+                return;
+            root.show("choose");
+            root.chosen = root.tiles.some(tile => tile.id === root.landing) ? root.landing : root.tiles[0].id;
+            root.landing = "";
+        }
+    }
+    function tell() {
+        if (Fixture.active)
+            return;
+        teller.running = false;
+        teller.command = [...root.script, "layouts", "--fill", JSON.stringify(root.fill), "--", root.chosen];
+        teller.running = true;
+    }
+    Process {
+        id: teller
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    root.edited = JSON.parse(text).layouts[0];
+                } catch (e) {}
+            }
+        }
+    }
+    function run(args) { // What works on the windows, with the launcher out of its way
+        GlobalStates.overviewOpen = false;
+        if (!Fixture.active)
+            Quickshell.execDetached([...root.script, ...args]);
+    }
+    readonly property bool busy: writer.running || root.landing !== ""
+    function write(args) {
+        if (root.busy || Fixture.active)
+            return;
+        writer.said = "";
+        writer.typed = LauncherSearch.query;
+        writer.command = [...root.script, ...args];
+        writer.running = true;
+    }
+    Process {
+        id: writer
+        property string said: ""
+        property string typed: "" // What the field had then
+        stdout: StdioCollector {
+            onStreamFinished: writer.said = text
+        }
+        onExited: code => {
+            let reply = {"kept": code === 0, "why": ""}; // `delete` has nothing to say
+            try {
+                reply = JSON.parse(writer.said);
+            } catch (e) {}
+            root.done(reply);
+        }
+    }
+    function done(reply) {
+        if (root.page === "choose") { // Deleted
+            const at = root.tiles.findIndex(tile => tile.id === root.chosen);
+            root.note = reply.kept ? Translation.tr("%1 is deleted").arg(root.savedName) : Translation.tr("It couldn't be deleted");
+            root.asking = "";
+            root.landing = reply.kept ? root.tiles[at + 1]?.id ?? "save" : root.chosen;
+            return root.ask();
+        }
+        if (reply.kept) {
+            root.note = root.naming === "rename" ? Translation.tr("It is called %1 now").arg(reply.name) : Translation.tr("Saved as %1").arg(reply.name);
+            root.landing = reply.id;
+            return root.ask();
+        }
+        if (LauncherSearch.query !== writer.typed)
+            return; // Another name by now, not asked about yet
+        root.taken = reply.why === "exists" ? reply.name : "";
+        root.note = reply.why === "exists" ? Translation.tr("There is a layout called %1 already").arg(reply.name)
+            : reply.why === "window_closed" ? Translation.tr("A window you chose was closed. Choose again what goes there.")
+            : reply.why === "no_windows" ? Translation.tr("There are no tiled windows here to save")
+            : reply.why === "no_name" ? Translation.tr("That name can't be used") : Translation.tr("It couldn't be saved");
+    }
+
+    // ------------------------------------------------------------ the pages
+
+    function start() {
+        root.page = "choose";
+        root.fresh = false;
+        root.fill = {};
+        root.edited = null;
+        root.asking = "";
+        root.note = "";
+        root.taken = "";
+        root.landing = "";
+        root.chosen = root.layouts[0].id;
+        root.ask();
+        root.tall = root.layouts.length + 1 + (root.emptySlots > 0 ? 1 : 0) > 8; // Four to a row, the ready ones the first
+    }
+    Component.onCompleted: if (LauncherSearch.layouts) // It is what made it
+        root.start()
+    Connections {
+        target: LauncherSearch
+        function onLayoutsChanged() {
+            if (LauncherSearch.layouts)
+                root.start();
+        }
+        function onQueryChanged() {
+            if (!LauncherSearch.layouts)
+                return;
+            if (root.page === "slots" && LauncherSearch.query !== "")
+                root.page = "pick"; // With what was typed
+            if (root.page === "choose" && root.landing === "") {
+                root.asking = "";
+                root.note = "";
+                root.chosen = root.tilesFor(LauncherSearch.query)[0]?.id ?? "";
+            } else if (root.page === "name") {
+                root.note = "";
+                root.taken = "";
+            }
+        }
+    }
+    function show(page, text) {
+        root.page = page;
+        LauncherSearch.setText(text ?? "");
+    }
+    function choose(id) {
+        root.asking = "";
+        root.note = "";
+        root.chosen = id;
+    }
+    function back() { // One page, or the question in the foot; false from the first
+        if (root.asking !== "")
+            root.asking = "";
+        else if (root.page === "pick")
+            root.show("slots");
+        else if (root.page === "name" && root.naming === "keep")
+            root.show("slots");
+        else if (root.page !== "choose") {
+            const at = root.chosen;
+            root.note = "";
+            root.show("choose");
+            root.chosen = at;
+        } else
+            return false;
+        return true;
+    }
+    function change() {
+        root.fill = {};
+        root.edited = null;
+        root.slot = root.layout.slots[0].slot;
+        root.note = "";
+        root.show("slots");
+    }
+    function put(spec) { // In the slot; null for what it had
+        const fill = Object.assign({}, root.fill);
+        if (spec)
+            fill[root.slot] = spec;
+        else
+            delete fill[root.slot];
+        root.fill = fill;
+        root.note = "";
+        root.show("slots");
+        root.tell();
+    }
+    function name(what) {
+        root.naming = what;
+        root.taken = "";
+        root.note = "";
+        root.show("name", what === "rename" ? root.savedName : "");
+    }
+    function keep() {
+        const name = LauncherSearch.query.trim();
+        if (name === "" || root.naming === "rename" && root.taken !== "")
+            return;
+        const replace = root.taken !== "" ? ["--replace"] : [];
+        if (root.naming === "rename")
+            root.write(["rename", "--", root.savedName, name]);
+        else if (root.naming === "keep")
+            root.write(["keep", ...replace, "--fill", JSON.stringify(root.fill), "--", root.chosen, name]);
+        else
+            root.write(["save", ...replace, "--", name]);
+    }
+    function open() {
+        if (root.chosen === "save") {
+            if (root.tiledWindows.length > 0)
+                root.name("save");
+        } else if (root.chosen === "fill") {
+            root.run(["resume"]);
+        } else if (root.layout?.can_open) {
+            const changed = root.page === "slots" && Object.keys(root.fill).length > 0;
+            root.run(["open", ...(changed ? ["--fill", JSON.stringify(root.fill)] : []), "--", root.chosen]);
+        }
+    }
+    function openOtherwise() { // The script's own questions: what was saved, files, a folder, slot by slot or empty
+        root.run(["load", "--", root.savedName]);
+    }
+    function fillFocused() {
+        root.run(["fill"]);
+    }
+    function remove() {
+        root.write(["delete", "--", root.savedName]);
+    }
+
+    // ------------------------------------------------------------ what it says
+
+    // The tiles there are for some words, the best first, or all. Each: id, section, name, about and its layout
+    function tilesFor(words) {
+        const tiles = root.layouts.map(layout => ({"id": layout.id, "section": layout.id in root.readyNames ? "ready" : "own", "name": root.nameOf(layout), "about": root.about(layout), "layout": layout}));
+        const windows = root.tiledWindows.length;
+        tiles.push({"id": "save", "section": "own", "name": Translation.tr("Save these windows"), "about": windows === 1 ? Translation.tr("1 window") : Translation.tr("%1 windows").arg(windows), "symbol": "add"});
+        if (root.emptySlots > 0)
+            tiles.push({"id": "fill", "section": "own", "name": Translation.tr("Fill the empty slots"), "about": root.emptySlots === 1 ? Translation.tr("1 slot") : Translation.tr("%1 slots").arg(root.emptySlots), "symbol": "dashboard_customize"});
+        if (words.trim() === "")
+            return tiles;
+        const found = root.matching(words, tiles, tile => `${tile.name} ${tile.layout?.name ?? ""}`);
+        return found.length > 0 ? found : root.matching(words, tiles, tile => tile.about); // By what is in it, if none is called so
+    }
+    function matching(words, things, text) {
+        return Fuzzy.go(words.trim(), things.map(thing => ({"name": Fuzzy.prepare(`${text(thing)} `), "thing": thing})), {"all": false, "key": "name"}).map(result => result.obj.thing);
+    }
+    function videosIn(slots) {
+        return slots.reduce((sum, slot) => sum + slot.files, 0);
+    }
+    function about(layout) { // A tile's second line: what is in it
+        if (root.readyAbout[layout.id])
+            return root.readyAbout[layout.id];
+        const walls = layout.slots.filter(slot => slot.kind === "files");
+        if (walls.length > 0 && layout.slots.every(slot => ["files", "empty"].includes(slot.kind)))
+            return root.videos(root.videosIn(walls));
+        if (layout.slots.every(slot => slot.kind === "empty"))
+            return root.empties(layout.slots.length);
+        const first = root.title(layout.slots[0]);
+        if (layout.slots.length === 1)
+            return first;
+        return layout.slots.length === 2 ? Translation.tr("%1 and %2").arg(first).arg(root.title(layout.slots[1])) : Translation.tr("%1 and %2 more").arg(first).arg(layout.slots.length - 1);
+    }
+    function videos(count) {
+        return count === 1 ? Translation.tr("1 video") : Translation.tr("%1 videos").arg(count);
+    }
+    function empties(count) {
+        return count === 1 ? Translation.tr("1 empty slot") : Translation.tr("%1 empty slots").arg(count);
+    }
+    readonly property var roleTitles: ({"editor": Translation.tr("Editor"), "browser": Translation.tr("Browser"), "terminal": Translation.tr("Terminal"), "pc": Translation.tr("This PC"), "server": Translation.tr("Your server"), "sound": Translation.tr("Sound")})
+    function title(slot) { // What a slot is for
+        switch (slot.kind) {
+        case "film": return Translation.tr("Film");
+        case "files": return root.videos(slot.files);
+        case "empty": return Translation.tr("Empty slot");
+        case "recent": return Translation.tr("Last window used");
+        }
+        return root.roleTitles[slot.role] ?? slot.name;
+    }
+    function state(slot) { // And what opening the layout does there
+        switch (slot.does) {
+        case "stays": return Translation.tr("Here already");
+        case "moves": return Translation.tr("On workspace %1").arg(slot.from);
+        case "starts": return slot.why === "not_found" ? Translation.tr("Not found") : slot.kind === "empty" ? "" : Translation.tr("Will open");
+        case "asks": return Translation.tr("You choose it first");
+        }
+        return ({"not_installed": Translation.tr("Not installed"), "no_command": Translation.tr("No command yet"), "no_window": Translation.tr("No window for it")})[slot.why] ?? Translation.tr("Not found");
+    }
+    function detail(slot) {
+        const thing = slot.kind === "film" && slot.title ? slot.title : slot.name;
+        return [thing !== root.title(slot) ? thing : "", root.state(slot)].filter(part => part).join(" · ");
+    }
+    function symbol(slot) { // For what has no icon of its own, or is told sooner by what it does
+        if (["film", "files"].includes(slot.kind))
+            return "movie";
+        if (slot.kind === "empty")
+            return "add";
+        return ({"pc": "monitoring", "server": "dns", "sound": "graphic_eq", "editor": "code", "browser": "language", "terminal": "terminal"})[slot.role] ?? "web_asset";
+    }
+    function icon(slot) {
+        return ["film", "files", "empty"].includes(slot.kind) || ["pc", "server", "sound"].includes(slot.role) ? "" : slot.icon;
+    }
+    // A layout's slots as they are drawn: as it will open, or whole and faint if it can't. `whole` draws the ones left out too
+    function drawn(layout, whole) {
+        return (layout?.slots ?? []).filter(slot => whole || slot.place || !layout.can_open).map(slot => ({"slot": slot, "box": whole || !slot.place ? slot.box : slot.place, "icon": root.icon(slot), "symbol": root.symbol(slot), "faint": slot.does === "missing"}));
+    }
+    readonly property var windowsDrawn: root.tiledWindows.map(window => ({"box": window.box, "icon": window.icon, "symbol": "web_asset", "faint": false}))
+
+    function spoken(slot) { // Inside a sentence
+        switch (slot.role) {
+        case "editor": return Translation.tr("your editor");
+        case "browser": return Translation.tr("your browser");
+        case "terminal": return slot.does === "starts" ? Translation.tr("a terminal") : Translation.tr("your terminal");
+        case "pc": return Translation.tr("the PC's monitor");
+        case "server": return Translation.tr("the server's monitor");
+        case "sound": return Translation.tr("the sound monitor");
+        }
+        if (slot.kind === "film")
+            return slot.title && slot.does === "starts" ? `“${slot.title}”` : Translation.tr("the film");
+        return slot.name;
+    }
+    function listed(names, appFirst) { // To start a sentence; an app keeps its name as it writes it
+        const list = names.length > 1 ? Translation.tr("%1 and %2").arg(names.slice(0, -1).join(", ")).arg(names[names.length - 1]) : names[0];
+        return appFirst ? list : list.charAt(0).toUpperCase() + list.slice(1);
+    }
+    // One sentence about some slots, by how many things it names
+    function sentence(slots, one, many) {
+        const videos = root.videosIn(slots.filter(slot => slot.kind === "files"));
+        const empty = slots.filter(slot => slot.kind === "empty").length;
+        const apps = slots.filter(slot => !["files", "empty"].includes(slot.kind));
+        const names = apps.map(slot => slot.why === "not_installed" && slot.name || root.spoken(slot));
+        if (videos > 0)
+            names.push(root.videos(videos));
+        if (empty > 0)
+            names.push(root.empties(empty));
+        if (names.length === 0)
+            return "";
+        return (names.length > 1 || videos > 1 || empty > 1 ? many : one).arg(root.listed(names, names[0] === apps[0]?.name));
+    }
+    function happens(layout) { // What opening it will do
+        const slots = layout.slots;
+        if (slots.length > 0 && slots.every(slot => slot.does === "stays") && !layout.others)
+            return Translation.tr("Everything is here already.");
+        const that = (does, why) => slots.filter(slot => slot.does === does && (why === undefined || slot.why === why));
+        const lost = slots.filter(slot => slot.why === "not_found" && slot.does === "starts").length;
+        const unopened = that("missing", "no_window");
+        return [
+            root.sentence(that("stays"), Translation.tr("%1 stays here."), Translation.tr("%1 stay here.")),
+            root.sentence(that("moves"), Translation.tr("%1 will move here."), Translation.tr("%1 will move here.", "several")),
+            root.sentence(that("starts"), Translation.tr("%1 will open."), Translation.tr("%1 will open.", "several")),
+            that("asks").length > 0 ? Translation.tr("You'll choose a film first.") : "",
+            root.sentence(that("missing", "not_installed"), Translation.tr("%1 isn't installed."), Translation.tr("%1 aren't installed.")),
+            that("missing", "no_command").length > 0 ? Translation.tr("The server's slot needs a command, in Settings, Services.") : "",
+            unopened.length === 0 ? "" : unopened.length === slots.length ? Translation.tr("No window is open.") : unopened.some(slot => slot.kind === "recent") ? Translation.tr("No other window is open.") : Translation.tr("A window chosen for it was closed."),
+            that("missing", "not_found").length > 0 ? Translation.tr("Its videos weren't found. Is their drive connected?") : "",
+            lost === 0 ? "" : lost === 1 ? Translation.tr("The video of 1 slot wasn't found.") : Translation.tr("The videos of %1 slots weren't found.").arg(lost),
+            !layout.others ? "" : layout.others.windows === 1 ? Translation.tr("The other window goes to workspace %1.").arg(layout.others.to)
+                : Translation.tr("The other %1 windows go to workspace %2.").arg(layout.others.windows).arg(layout.others.to)
+        ].filter(part => part).join(" ");
+    }
+    readonly property string line: { // The foot's
+        if (root.asking === "delete")
+            return Translation.tr("Delete %1? Your windows stay as they are.").arg(root.savedName);
+        if (root.note !== "")
+            return root.note;
+        if (root.page === "name")
+            return root.naming === "rename" ? "" : Translation.tr("It will be with your layouts, to open it again with Super+O.");
+        if (!root.fresh)
+            return "";
+        if (root.chosen === "save")
+            return root.tiledWindows.length > 0 ? Translation.tr("Keeps the windows of this workspace, each in its place, to open them again another day.") : Translation.tr("There are no tiled windows here to save");
+        if (root.chosen === "fill")
+            return Translation.tr("Asks what goes in each empty slot of this workspace.");
+        return root.layout ? root.happens(root.layout) : "";
+    }
+    readonly property string hint: { // The field's
+        switch (root.page) {
+        case "slots": return Translation.tr("%1: choose a slot and type what goes in it").arg(root.nameOf(root.layout));
+        case "pick": return Translation.tr("Search apps and open windows");
+        case "name": return Translation.tr("A name for the layout");
+        }
+        return Translation.tr("Search your layouts");
+    }
+
+    // ------------------------------------------------------------ what can go in a slot
+
+    // Each: name, type (its second line), section, its icon or else its symbol, and the spec the script takes
+    function choicesFor(words) {
+        const windows = (root.answer?.windows ?? []).filter(window => window.name !== "hyprlayout-slot").map(window => ({
+            "key": window.window, "words": `${window.title} ${window.name}`, "name": window.title || window.name, "type": window.here ? window.name : `${window.name} · ${Translation.tr("workspace %1").arg(window.workspace)}`,
+            "section": Translation.tr("Open windows"), "icon": window.icon, "spec": {"kind": "window", "window": window.window}}));
+        const usual = ref => (root.layouts.find(layout => layout.id === ref)?.slots ?? []).filter(slot => slot.does !== "missing");
+        const apps = usual("ready:work").map(slot => ({
+            "key": slot.role, "words": root.title(slot), "name": slot.name, "type": root.title(slot), "section": Translation.tr("Apps"), "icon": slot.icon, "spec": {"kind": "app", "app": slot.role}}));
+        const film = usual("ready:film").filter(slot => slot.kind === "film").reduce((rows, slot) => [...rows,
+            ...(slot.does === "asks" ? [] : [{"key": "film", "name": slot.title || slot.name, "type": Translation.tr("The last film"), "section": Translation.tr("Film"), "symbol": "movie", "spec": {"kind": "film"}}]),
+            {"key": "choose", "name": Translation.tr("Choose a film as it opens"), "type": "", "section": Translation.tr("Film"), "symbol": "video_file", "spec": {"kind": "film", "choose": true}}], []);
+        const other = [...usual("ready:monitor").map(slot => ({
+            "key": slot.role, "name": root.title(slot), "type": slot.name, "section": Translation.tr("Something else"), "symbol": root.symbol(slot), "spec": {"kind": "monitor", "monitor": slot.role}})),
+            {"key": "recent", "name": Translation.tr("Last window used"), "type": "", "section": Translation.tr("Something else"), "symbol": "history", "spec": {"kind": "recent"}},
+            {"key": "empty", "name": Translation.tr("Empty slot"), "type": "", "section": Translation.tr("Something else"), "symbol": "add", "spec": {"kind": "empty"}}];
+        const had = root.slot in root.fill ? [{"key": "had", "name": Translation.tr("What it had"), "type": "", "section": "", "symbol": "undo", "spec": null}] : [];
+        const all = [...had, ...windows, ...apps, ...film, ...other];
+        if (words.trim() === "")
+            return all;
+        const found = root.matching(words, all, choice => choice.words ?? `${choice.name} ${choice.type}`);
+        const usualApps = found.filter(choice => choice.spec?.kind === "app");
+        const named = AppSearch.fuzzyQuery(words.trim()).filter(entry => !usualApps.some(choice => choice.name === entry.name)).map(entry => ({
+            "key": `app:${entry.id}`, "name": entry.name, "type": "", "section": Translation.tr("Apps"), "icon": entry.icon, "spec": {"kind": "app", "app": entry.id}}));
+        const open = found.filter(choice => choice.spec?.kind === "window");
+        return [...open, ...usualApps, ...named, ...found.filter(choice => !open.includes(choice) && !usualApps.includes(choice))];
+    }
+}

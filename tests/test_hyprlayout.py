@@ -569,7 +569,7 @@ class WhatOpeningDoes(unittest.TestCase):
 
     def hyprland(self, *asked):
         return {'clients': self.windows, 'activeworkspace': {'id': 2}, 'workspaces': [{'id': 1}, {'id': 2}, {'id': 3}],
-                'monitors': [{'name': 'A', 'width': 1920, 'height': 1080, 'transform': 0, 'activeWorkspace': {'id': 2}}]}[asked[0]]
+                'monitors': [{'id': 0, 'name': 'A', 'x': 0, 'y': 0, 'width': 1920, 'height': 1080, 'transform': 0, 'activeWorkspace': {'id': 2}}]}[asked[0]]
 
     def lua(self, code):
         """Hyprland, as its config has the apps' variables."""
@@ -582,7 +582,7 @@ class WhatOpeningDoes(unittest.TestCase):
         for c in self.windows:
             c['focusHistoryID'] += 1
         self.windows.append({'address': f'0x{len(self.windows) + 1}', 'class': cls, 'title': f'a {cls}', 'pid': 0, 'mapped': True, 'floating': False,
-                             'workspace': {'id': workspace, 'name': str(workspace)}, 'grouped': [], 'focusHistoryID': 0, **more})
+                             'at': [0, 0], 'size': [1920, 1080], 'monitor': 0, 'workspace': {'id': workspace, 'name': str(workspace)}, 'grouped': [], 'focusHistoryID': 0, **more})
 
     def told(self, ref, **fill):
         self.forget()
@@ -775,6 +775,44 @@ class WhatOpeningDoes(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as said:
             code = hyprlayout.cmd_keep(*args, **more)
         return code, json.loads(said.getvalue())
+
+    def run_script(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as said, unittest.mock.patch('sys.argv', ['hyprlayout.py', *args]):
+            hyprlayout.main()
+        return json.loads(said.getvalue())
+
+    def test_saving_the_workspace_keeps_its_tiled_windows_and_no_name_twice(self):
+        self.assertEqual(self.run_script('save', 'day')['why'], 'no_windows')
+        self.window('web', at=[10, 40], size=[1140, 1030])
+        self.window('notes', floating=True)
+        self.window('pen', at=[1160, 40], size=[750, 1030], pid=7)
+        self.commands[7] = ['pen', 'plan.md']
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            hyprlayout.cmd_layouts(None, {})
+        boxes = {w['app']: w['box'] for w in json.loads(said.getvalue())['windows']}
+        self.assertEqual(boxes, {'web': [0, 0, .6027, 1], 'pen': [.6027, 0, .3973, 1], None: None})
+        self.assertEqual(self.run_script('save', 'day'), {'kept': True, 'id': 'saved:day', 'name': 'day'})
+        self.assertEqual([w['cmd'] for w in hyprlayout.leaves(hyprlayout.load_layout('day')['tree'])], [None, ['pen', 'plan.md']])
+        self.windows.pop()
+        self.assertEqual(self.run_script('save', 'day')['why'], 'exists')
+        self.assertEqual(hyprlayout.load_layout('day')['slots'], 2)
+        self.assertEqual(self.run_script('save', ' ')['why'], 'no_name')
+        self.assertTrue(self.run_script('save', 'day', '--replace')['kept'])
+        self.assertEqual(hyprlayout.load_layout('day')['slots'], 1)
+
+    def test_renaming_refuses_a_name_that_is_taken(self):
+        self.keep('ready:work', 'one', {})
+        self.keep('ready:film', 'two', {})
+        self.assertEqual(self.run_script('rename', 'one', 'two'), {'kept': False, 'why': 'exists', 'name': 'two'})
+        self.assertEqual(self.run_script('rename', 'one', ' ')['why'], 'no_name')
+        self.assertTrue(self.run_script('rename', 'one', 'one')['kept'])
+        self.assertEqual(self.run_script('rename', 'one', 'a/b'), {'kept': True, 'id': 'saved:a-b', 'name': 'a-b'})
+        self.assertEqual((hyprlayout.saved_names(), hyprlayout.load_layout('a-b')['name']), (['a-b', 'two'], 'a-b'))
+
+    def test_a_film_to_choose_is_asked_for_with_another_open(self):
+        self.window('mpv', title='Night Train')
+        self.assertEqual(self.does('ready:film'), ['stays', 'starts'])
+        self.assertEqual(self.does('ready:film', _1={'kind': 'film', 'choose': True}), ['asks', 'starts'])
 
     def test_keep_refuses_a_name_that_is_taken_until_told_to_replace(self):
         self.assertEqual(self.keep('ready:work', 'Work/2027', {}), (0, {'kept': True, 'id': 'saved:Work-2027', 'name': 'Work-2027'}))

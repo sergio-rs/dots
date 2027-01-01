@@ -184,6 +184,27 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   Why: cliphist leaves out only what a password manager marks, a home server's name is nobody else's business, and the
   decoded images were once in a folder every user of the computer could read. *checked: tests/test_clipboard.py,
   tests/test_launcher_clipboard_preview_qml.py (the sites asked for, the log, the folder and what is left in it)*
+- **The layouts of windows (Super+O) are a page of the launcher: tiles of one size under "Ready to use" and "Yours", each
+  the layout drawn to the screen's own scale with its apps' icons, its name and what is in it. The card is one size on
+  every page and opens with the tiles there, from the last answer: what a new answer changes is the icons, the user's own
+  tiles and the line, each in room kept for it. Under them one panel (`surfaceContainerHigh`) has the line that says what
+  will happen, in words and not in numbers of slots, and the one `filled` button, Enter's; what else the selected one can do is `icon`
+  buttons beside it with their key in the tip. The line is empty until this opening's answer is in, as the windows moved
+  since the last one. An app that isn't installed is named there and its slot says so; the button is off only when
+  nothing would open.**
+  Why: a layout was a name in a list, so which one it was and what it would do to the windows was known only after
+  opening it. *checked: tests/test_launcher_layouts_qml.py (the tiles, the line, a missing app, none of one's own, Spanish whole in its tiles,
+  one size through every step); the look by eye*
+- **The layouts' keys. The arrows move in two directions through the tiles and through a layout's slots as they lie, typing searches,
+  and Enter opens. A click selects and a click on the selected one opens it, and the field keeps the keys. Ctrl+E goes to
+  the page that changes what goes in each slot, where Enter still opens, Space or typing picks for the slot, and Ctrl+S saves it
+  as one's own. F2 renames, Shift+Delete deletes, Shift+Enter opens it asking what fills it. Escape goes back one page
+  and closes from the first. A name that is taken turns the button to Replace (`destructive`), and another letter turns it back; renaming never
+  replaces. Deleting asks in the same panel. Nothing the keys bring has motion.**
+  Why: the second page is for the few times it is wanted, so the first never needs it. Replacing and deleting are the only
+  things here that lose something, and both ask where the eyes already are. *checked:
+  tests/test_launcher_layouts_qml.py (the keys, the clicks, each page, saving, replacing, renaming, deleting),
+  tests/test_hyprlayout.py and tests/test_hyprlayout_nested_hyprland.py (the script, real windows)*
 - **The settings app (Super+I) and the welcome window are M3 windows on the tokens: the window
   `Tokens.color.background`, its pane `surfaceContainerLow` at `Tokens.shape.large`, every button a `PopupButton`
   (tonal, the close button `icon`), every choice a `ConfigSelectionArray` (Quick's Light and Dark too; the welcome

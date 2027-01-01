@@ -140,8 +140,9 @@ hl.bind("SUPER + Q", hl.dsp.window.close(), { description = "Start here: Close t
 hl.bind("ALT + F4", hl.dsp.window.close())
 hl.bind("SUPER + SHIFT + Q", hl.dsp.exec_cmd("hyprctl kill"), { description = "Windows: Kill a frozen window: click it" })
 
--- O for organise: this workspace's windows saved as they are, and opened again (it needs mpv, and says so)
-hl.bind("SUPER + O", hl.dsp.exec_cmd(hyprScripts .. "/hyprlayout.py"), { description = "Windows: Save or load a layout" })
+-- O for organise: the windows put in a layout, a ready-made one or one of your own, saved from a workspace
+hl.bind("SUPER + O", hl.dsp.global("quickshell:overviewLayoutsToggle"), { description = "Windows: Open or save a layout" })
+hl.bind("SUPER + O", hl.dsp.exec_cmd(qsIsAlive .. " || pkill fuzzel || " .. hyprScripts .. "/hyprlayout.py"))
 
 --# Positioning mode
 hl.bind("SUPER + Space", hl.dsp.window.float({ action = "toggle" }), { description = "Windows: Float, or back in its place" })

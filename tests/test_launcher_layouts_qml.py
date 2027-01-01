@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""The layouts of windows in the launcher, on Super+O (services/WindowLayouts.qml, modules/ii/overview/LayoutChooser.qml):
+what each tile and the line under them say, the keys, a click, the page that changes what goes in a slot, saving, replacing,
+renaming and deleting. In isolated, offscreen Quickshell, with the real hyprlayout.py on layouts of the test's own and a
+stand-in for hyprctl; what would work on the windows (open, load, fill, resume) is only written down.
+Run with: python3 tests/run.py launcher_layouts
+"""
+import json
+import os
+import shutil
+import unittest
+from unittest import mock
+
+from shell_harness import SOURCE
+from test_launcher_rows_qml import LauncherHarness
+
+SCRIPT = SOURCE.parents[1] / 'hypr/hyprland/scripts/hyprlayout.py'
+WRAPPER = f'''#!/usr/bin/env python3
+import json, os, sys
+with open(os.environ["FAKES"] + "/asked", "a") as asked:
+    asked.write(json.dumps(sys.argv[1:]) + "\\n")
+if sys.argv[1] not in ("open", "load", "fill", "resume"):
+    os.execv(sys.executable, [sys.executable, "{SCRIPT}", *sys.argv[1:]])
+'''
+HYPRCTL = '''#!/usr/bin/env python3
+import json, os, re, sys
+if sys.argv[1] == "eval":  # The default apps, as Hyprland's config has them
+    apps = {"codeEditor": "pen", "browser": "web", "terminal": "kitty"}
+    path = re.search(r'io.open\\("([^"]+)', sys.argv[2])[1]
+    open(path, "w").write("".join(apps.get(name, "") + "\\0" for name in re.findall(r"tostring\\((\\w+) or", sys.argv[2])))
+    print("ok")
+else:
+    print(json.dumps(json.load(open(os.environ["FAKES"] + "/hyprland.json"))[sys.argv[2]]))
+'''
+APPS = {'pen': ('Pen', 'accessories-text-editor'), 'web': ('Web', 'internet-web-browser'), 'kitty': ('kitty', 'utilities-terminal'),
+        'chat': ('Chat', 'internet-chat'), 'mpv': ('mpv', 'mpv'), 'btop': ('btop', 'utilities-system-monitor'), 'cava': None}
+
+HARNESS = '''//@ pragma UseQApplication
+//@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
+
+import qs
+import qs.modules.common
+import qs.modules.ii.overview
+import qs.services
+import QtQuick
+import QtTest
+import Quickshell
+
+ShellRoot {
+    id: harnessRoot
+    TestCase { id: keys; when: false }
+    FloatingWindow {
+        visible: true
+        implicitWidth: WIDTH
+        implicitHeight: HEIGHT
+        Rectangle {
+            id: screen
+            anchors.fill: parent
+            color: Tokens.color.surfaceContainerLowest
+            SearchWidget {
+                id: searchWidget
+                anchors.horizontalCenter: parent.horizontalCenter
+            }
+        }
+    }
+    function all(item, test, out) {
+        for (const child of item.children ?? []) {
+            if (!child.visible)
+                continue;
+            if (test(child))
+                out.push(child);
+            harnessRoot.all(child, test, out);
+        }
+        return out;
+    }
+    function found(test) {
+        return harnessRoot.all(searchWidget, test, []);
+    }
+    function named(name) {
+        return harnessRoot.found(item => item.objectName === name)[0] ?? null;
+    }
+    function tile(name) {
+        return harnessRoot.found(item => item.hasOwnProperty("tile") && item.tile.name === name)[0];
+    }
+    function slots() {
+        return harnessRoot.found(item => item.hasOwnProperty("drawn") && item.hasOwnProperty("detail"));
+    }
+    function button(tip) {
+        return harnessRoot.found(item => item.hasOwnProperty("tip") && (item.tip.startsWith(tip) || item.label === tip))[0];
+    }
+    function field() {
+        return searchWidget.Window.activeFocusItem;
+    }
+    function log(name) {
+        const main = harnessRoot.named("layoutMain");
+        const chosen = harnessRoot.found(item => item.hasOwnProperty("tile") && item.current)[0];
+        const rows = harnessRoot.found(item => item.hasOwnProperty("startsGroup") && item.index >= 0);
+        console.log("TEST " + name + ": " + JSON.stringify({
+            open: GlobalStates.overviewOpen, page: WindowLayouts.page,
+            tiles: harnessRoot.found(item => item.hasOwnProperty("tile")).map(item => [item.tile.name, item.tile.about]),
+            cut: harnessRoot.found(item => ["layoutName", "layoutAbout", "layoutLine"].includes(item.objectName) && item.truncated).map(item => item.text),
+            chosen: chosen?.tile.name ?? null, line: harnessRoot.named("layoutLine")?.text ?? null,
+            main: main ? [main.label, main.enabled] : null,
+            buttons: harnessRoot.found(item => item.hasOwnProperty("tip") && item.hasOwnProperty("deed")).map(item => item.label || item.tip),
+            slots: harnessRoot.slots().map(slot => [slot.name, slot.detail]), slot: harnessRoot.slots().find(slot => slot.current)?.name ?? null,
+            rows: rows.map(row => (row.heading ? `[${row.heading}] ` : "") + row.modelData.name + (row.target.subtitle ? ` (${row.target.subtitle})` : "")),
+            row: rows.find(row => row.target?.current)?.modelData.name ?? null,
+            text: harnessRoot.field()?.text ?? null, hint: harnessRoot.field()?.placeholderText ?? null,
+            size: [searchWidget.implicitWidth, searchWidget.implicitHeight]}));
+    }
+    function start() { // As the overview does
+        GlobalStates.overviewOpen = true;
+        LauncherSearch.layouts = true;
+        searchWidget.focusSearchInput();
+    }
+    function leave() { // As the overview does too
+        GlobalStates.overviewOpen = false;
+        LauncherSearch.layouts = false;
+    }
+    function press(key, modifiers) {
+        keys.keyClick(key, modifiers ?? Qt.NoModifier);
+    }
+    function type(text) {
+        for (const letter of text)
+            keys.keyClick(letter);
+    }
+    function click(item) {
+        keys.mouseClick(item);
+    }
+    function shot(name) {
+        const folder = Quickshell.env("SHOTS");
+        if (!folder)
+            return;
+        screen.grabToImage(result => result.saveToFile(`${folder}/${name}.png`));
+        keys.wait(200); // It is drawn on the next frame
+    }
+    readonly property bool told: WindowLayouts.fresh && !WindowLayouts.busy
+    // A step is what it does, or what it waits for and then does, as the script's answer comes when it comes. After ten
+    // seconds it goes on without it, so the test says what was there instead
+    property var script: SCRIPT
+    property int at: 0
+    property int waits: 0
+    Timer {
+        id: step
+        running: true
+        interval: 800
+        onTriggered: {
+            const now = harnessRoot.script[harnessRoot.at];
+            if (Array.isArray(now) && !now[0]() && harnessRoot.waits < 100) {
+                harnessRoot.waits += 1;
+                step.interval = 100;
+                return step.start();
+            }
+            if (harnessRoot.waits === 100)
+                console.log("TEST in vain: " + harnessRoot.at);
+            harnessRoot.waits = 0;
+            (Array.isArray(now) ? now[1] : now)();
+            harnessRoot.at += 1;
+            step.interval = 350; // Past the typing's debounce
+            if (harnessRoot.at < harnessRoot.script.length)
+                return step.start();
+            console.log("TEST load ok: true");
+            Qt.quit();
+        }
+    }
+}
+'''
+
+
+def window(number, cls, title, workspace=2, box=None, **more):
+    at, size = (box[:2], box[2:]) if box else ([0, 0], [100, 100])
+    return {'address': f'0x{number}', 'class': cls, 'title': title, 'pid': 0, 'mapped': True, 'floating': box is None, 'at': at, 'size': size, 'monitor': 0,
+            'workspace': {'id': workspace, 'name': str(workspace)}, 'grouped': [], 'focusHistoryID': number, **more}
+
+
+def saved(name, *cmds, split='v'):
+    """A layout's file, in the format from before there were kinds: a window for each command, None for an empty slot."""
+    slots = [{'slot': n, 'class': cmd[0] if cmd else 'hyprlayout-slot', 'title': cmd[-1] if cmd else '', 'cmd': cmd, 'cwd': None}
+             for n, cmd in enumerate(cmds, 1)]
+    tree = slots[-1]
+    for n, slot in reversed(list(enumerate(slots[:-1], 1))):
+        tree = {'split': split, 'ratio': round(2 / (len(slots) - n + 1), 4), 'a': slot, 'b': tree}
+    return {'name': name, 'saved': '2026-11-13 00:02', 'slots': len(cmds), 'tree': tree}
+
+
+class LayoutsHarness(LauncherHarness):
+    """The launcher with the windows, apps and layouts of a class, and its STEPS."""
+    HAS = tuple(APPS)
+    WINDOWS = ()
+    LAYOUTS = {}
+    SERVER = ''
+    STEPS = '[]'
+    WIDTH, HEIGHT = 1280, 720
+    SCREEN = (1920, 1080)
+
+    @property
+    def harness(self):
+        return HARNESS.replace('SCRIPT', self.STEPS).replace('WIDTH', str(self.WIDTH)).replace('HEIGHT', str(self.HEIGHT))
+
+    def setUp(self):
+        self.CONFIG = {'layouts': {'serverCommand': self.SERVER}}
+        self.SCREEN_WIDTH, self.SCREEN_HEIGHT = self.WIDTH, self.HEIGHT
+        super().setUp()
+        (self.config / 'services/WindowLayouts.qml').write_text((SOURCE / 'services/WindowLayouts.qml').read_text())
+        self.fakes = self.home / 'fakes'
+        config = self.home / 'config'
+        for folder in (self.fakes, self.home / 'share/applications', config / 'hypr/hyprland/scripts', config / 'hyprlayout'):
+            folder.mkdir(parents=True)
+        for path, text in {config / 'hypr/hyprland/scripts/hyprlayout.py': WRAPPER, self.fakes / 'hyprctl': HYPRCTL,
+                           self.fakes / 'notify-send': '#!/bin/sh\n', **{self.fakes / app: '#!/bin/sh\n' for app in self.HAS}}.items():
+            path.write_text(text)
+            path.chmod(0o755)
+        for app in self.HAS:
+            if APPS[app]:
+                (self.home / f'share/applications/{app}.desktop').write_text(
+                    '[Desktop Entry]\nType=Application\nExec={0} %U\nName={1}\nIcon={2}\n'.format(app, *APPS[app]))
+        (self.fakes / 'hyprland.json').write_text(json.dumps({
+            'clients': list(self.WINDOWS), 'activeworkspace': {'id': 2}, 'workspaces': [{'id': 1}, {'id': 2}, {'id': 3}],
+            'monitors': [{'id': 0, 'name': 'A', 'x': 0, 'y': 0, 'width': self.SCREEN[0], 'height': self.SCREEN[1], 'transform': 0, 'activeWorkspace': {'id': 2}}]}))
+        for name, layout in self.LAYOUTS.items():
+            (config / f'hyprlayout/{name}.json').write_text(json.dumps(layout))
+        # Of the machine only what starts the script, so what is installed here changes nothing
+        (self.fakes / 'python3').symlink_to('/usr/bin/python3')
+        (self.fakes / 'env').symlink_to('/usr/bin/env')
+        self.qs = self.fakes / 'qs'
+        self.qs.symlink_to(os.path.realpath(shutil.which('qs')))
+        patch = mock.patch.dict(os.environ, FAKES=str(self.fakes), PATH=str(self.fakes), XDG_DATA_HOME=str(self.home / 'share'), XDG_DATA_DIRS=self.DATA)
+        patch.start()
+        self.addCleanup(patch.stop)
+    DATA = '/nonexistent'
+
+    def seen(self):
+        values = self.run_harness()
+        self.assertNotIn('in vain', values, 'a step waited ten seconds for nothing')
+        asked = self.fakes / 'asked'
+        self.asked = [json.loads(line) for line in asked.read_text().splitlines()] if asked.exists() else []
+        self.did = [words for words in self.asked if words[0] != 'layouts']
+        return {name: json.loads(value) for name, value in values.items() if value.startswith('{')}
+
+    def saved_layouts(self):
+        return sorted(path.stem for path in (self.home / 'config/hyprlayout').glob('*.json'))
+
+
+class TilesTest(LayoutsHarness):
+    WINDOWS = (window(1, 'pen', 'plan.md', workspace=1, box=[10, 40, 1900, 1030]), window(2, 'chat', 'Chat', box=[10, 40, 1140, 1030]),
+               window(3, 'notes', 'Notes', box=[1160, 40, 750, 1030]))
+    LAYOUTS = {'reading': saved('reading', ['web', 'docs'], ['pen', 'notes.md']), 'wall': saved('wall', None, None, None)}
+    STEPS = '''[
+    () => { harnessRoot.start(); harnessRoot.log("at once"); },
+    [() => harnessRoot.told, () => { harnessRoot.log("told"); harnessRoot.shot("tiles"); harnessRoot.press(Qt.Key_Right); }],
+    () => { harnessRoot.log("right"); harnessRoot.press(Qt.Key_Down); },
+    () => { harnessRoot.log("down"); harnessRoot.press(Qt.Key_Right); harnessRoot.press(Qt.Key_Right); },
+    () => { harnessRoot.log("save"); harnessRoot.press(Qt.Key_Up); harnessRoot.press(Qt.Key_Home); harnessRoot.type("rea"); },
+    () => { harnessRoot.log("searched"); harnessRoot.type("zz"); },
+    () => { harnessRoot.log("nothing"); harnessRoot.press(Qt.Key_Return); for (let i = 0; i < 5; i++) harnessRoot.press(Qt.Key_Backspace); harnessRoot.click(harnessRoot.tile("Halves")); },
+    () => { harnessRoot.log("clicked"); harnessRoot.type("w"); harnessRoot.press(Qt.Key_Backspace); harnessRoot.press(Qt.Key_Return); },
+    () => harnessRoot.log("opened"),
+]'''
+
+    def test_the_tiles_what_they_say_and_the_keys(self):
+        seen = self.seen()
+        ready = [['Work', 'Editor and 2 more'], ['Film', 'Film and browser'], ['Halves', 'Your last two'], ['Monitor', 'PC, server, sound']]
+        # With no answer yet: the ready ones, and nothing said about what will happen
+        self.assertEqual(seen['at once']['tiles'][:4], ready)
+        self.assertEqual((seen['at once']['chosen'], seen['at once']['line']), ('Work', ''))
+        told = seen['told']
+        self.assertEqual(told['tiles'], [*ready, ['reading', 'Web and Pen'], ['wall', '3 empty slots'], ['Save these windows', '2 windows']])
+        self.assertEqual(told['line'], 'Your editor will move here. Your browser and a terminal will open. The other 2 windows go to workspace 4.')
+        self.assertEqual((told['main'], told['cut']), (['Open', True], []))
+        self.assertEqual(seen['right']['line'], "Your browser will open. You'll choose a film first. The other 2 windows go to workspace 4.")
+        self.assertEqual((seen['right']['chosen'], seen['down']['chosen'], seen['save']['chosen']), ('Film', 'wall', 'Save these windows'))
+        self.assertEqual(len(seen['down']['buttons']), 4)
+        self.assertEqual(seen['save']['main'], ['Save', True])
+        self.assertEqual((seen['searched']['tiles'], seen['searched']['chosen']), ([['reading', 'Web and Pen']], 'reading'))
+        self.assertEqual((seen['nothing']['tiles'], seen['nothing']['main']), ([], None))
+        # A click chooses, and leaves the keys in the field
+        self.assertEqual((seen['clicked']['chosen'], seen['clicked']['text'], seen['clicked']['open']), ('Halves', '', True))
+        self.assertEqual({tuple(step['size']) for name, step in seen.items() if name not in ('at once', 'opened')}, {tuple(told['size'])}, 'one size, whatever it shows')
+        self.assertFalse(seen['opened']['open'])
+        self.assertEqual(self.did, [['open', '--', 'ready:work']])
+
+
+class SpanishTest(LayoutsHarness):
+    """Every tile's words are whole in Spanish, and the line's sentences agree."""
+    LANGUAGE = 'es_ES'
+    WINDOWS = TilesTest.WINDOWS
+    LAYOUTS = {'reading': saved('reading', ['web', 'docs'], ['pen', 'notes.md']), 'wall': saved('wall', None, None, None)}
+    STEPS = '''[
+    () => harnessRoot.start(),
+    [() => harnessRoot.told, () => { harnessRoot.log("told"); harnessRoot.shot("spanish"); harnessRoot.press(Qt.Key_Right); }],
+    () => { harnessRoot.log("film"); harnessRoot.type("trabajo"); },
+    () => { harnessRoot.log("searched"); harnessRoot.press(Qt.Key_E, Qt.ControlModifier); },
+    () => { harnessRoot.log("slots"); harnessRoot.shot("spanish-slots"); },
+]'''
+
+    def test_it_fits_and_reads_well_in_spanish(self):
+        seen = self.seen()
+        self.assertEqual([name for name, _ in seen['told']['tiles']], ['Trabajo', 'Película', 'Mitades', 'Monitor', 'reading', 'wall', 'Guardar estas ventanas'])
+        self.assertEqual(seen['told']['line'], 'Tu editor vendrá aquí. Tu navegador y un terminal se abrirán. Las otras 2 ventanas van al espacio de trabajo 4.')
+        self.assertEqual([step['cut'] for step in seen.values()], [[]] * 4)
+        self.assertEqual(seen['searched']['chosen'], 'Trabajo')
+        self.assertEqual(seen['slots']['slots'][0], ['Editor', 'Pen · En el espacio de trabajo 1'])
+
+
+class SlotsTest(LayoutsHarness):
+    WINDOWS = (window(1, 'pen', 'plan.md', workspace=1, box=[10, 40, 1900, 1030]), window(2, 'chat', 'Holiday plans', box=[10, 40, 1900, 1030]))
+    STEPS = '''[
+    () => harnessRoot.start(),
+    [() => harnessRoot.told, () => { harnessRoot.press(Qt.Key_E, Qt.ControlModifier); }],
+    () => { harnessRoot.log("slots"); harnessRoot.shot("slots"); harnessRoot.press(Qt.Key_Right); harnessRoot.press(Qt.Key_Down); },
+    () => { harnessRoot.log("moved"); harnessRoot.press(Qt.Key_Space); },
+    () => { harnessRoot.log("pick"); harnessRoot.shot("pick"); harnessRoot.press(Qt.Key_Return); },
+    [() => WindowLayouts.edited !== null, () => { harnessRoot.log("put"); harnessRoot.press(Qt.Key_Left); harnessRoot.type("w"); }],
+    () => { harnessRoot.log("typed"); harnessRoot.press(Qt.Key_Escape); },
+    () => { harnessRoot.log("back"); harnessRoot.click(harnessRoot.slots()[1]); },
+    () => { harnessRoot.log("clicked"); harnessRoot.click(harnessRoot.named("layoutBack")); },
+    () => { harnessRoot.log("back again"); harnessRoot.press(Qt.Key_Tab); harnessRoot.press(Qt.Key_Space); },
+    () => { harnessRoot.log("had"); harnessRoot.press(Qt.Key_Escape); harnessRoot.press(Qt.Key_Return); },
+    () => { harnessRoot.log("opened"); harnessRoot.start(); },
+    [() => harnessRoot.told, () => { harnessRoot.press(Qt.Key_E, Qt.ControlModifier); harnessRoot.press(Qt.Key_Escape); harnessRoot.log("left"); harnessRoot.press(Qt.Key_Return); }],
+]'''
+
+    def test_what_goes_in_a_slot_is_changed_before_it_opens(self):
+        seen = self.seen()
+        slots = seen['slots']
+        self.assertEqual(slots['slots'], [['Editor', 'Pen · On workspace 1'], ['Browser', 'Web · Will open'], ['Terminal', 'kitty · Will open']])
+        self.assertEqual((slots['slot'], slots['main'], slots['buttons']), ('Editor', ['Open', True], ['Save as mine']))
+        self.assertEqual(slots['hint'], 'Work: choose a slot and type what goes in it')
+        self.assertEqual(seen['moved']['slot'], 'Terminal')
+        # What is open, the usual apps, a film and the rest, with nothing typed
+        self.assertEqual(seen['pick']['rows'][:5], ['[Open windows] plan.md (Pen · workspace 1)', 'Holiday plans (Chat)', '[Apps] Pen (Editor)', 'Web (Browser)', 'kitty (Terminal)'])
+        self.assertEqual((seen['pick']['row'], seen['pick']['text'], seen['pick']['size']), ('plan.md', '', slots['size']))
+        # Its window went to another slot, so the editor's starts
+        self.assertEqual(seen['put']['slots'], [['Editor', 'Pen · Will open'], ['Browser', 'Web · Will open'], ['Pen', 'On workspace 1']])
+        self.assertEqual(seen['put']['line'], 'Pen will move here. Your editor and your browser will open. The other window goes to workspace 4.')
+        self.assertEqual((seen['typed']['page'], seen['typed']['text'], seen['typed']['row']), ('pick', 'w', 'Web'))
+        self.assertTrue(all(step['open'] for name, step in seen.items() if name != 'opened'), 'choosing and going back leave it open')
+        self.assertEqual([(seen[name]['page'], seen[name]['text']) for name in ('back', 'clicked', 'back again')], [('slots', ''), ('pick', ''), ('slots', '')])
+        self.assertEqual(seen['had']['rows'][0], 'What it had')
+        self.assertEqual((seen['left']['page'], seen['left']['chosen']), ('choose', 'Work'))
+        # Left without opening, what was changed is gone
+        self.assertEqual(self.did, [['open', '--fill', '{"3":{"kind":"window","window":"0x1"}}', '--', 'ready:work'], ['open', '--', 'ready:work']])
+
+
+class MineTest(LayoutsHarness):
+    WINDOWS = (window(1, 'web', 'Docs', box=[10, 40, 1140, 1030], pid=os.getpid()), window(2, 'pen', 'plan.md', box=[1160, 40, 750, 1030], pid=os.getpid()))
+    LAYOUTS = {'day': saved('day', ['web'])}
+    STEPS = '''[
+    () => harnessRoot.start(),
+    [() => harnessRoot.told, () => { harnessRoot.press(Qt.Key_End); harnessRoot.press(Qt.Key_Return); }],
+    () => { harnessRoot.log("name"); harnessRoot.press(Qt.Key_Return); harnessRoot.type("day"); },
+    () => { harnessRoot.log("typed"); harnessRoot.shot("name"); harnessRoot.press(Qt.Key_Return); },
+    [() => WindowLayouts.taken !== "", () => { harnessRoot.log("taken"); harnessRoot.shot("taken"); harnessRoot.type("2"); }],
+    () => { harnessRoot.log("another"); harnessRoot.press(Qt.Key_Backspace); harnessRoot.press(Qt.Key_Return); },
+    [() => WindowLayouts.taken !== "", () => harnessRoot.press(Qt.Key_Return)],
+    [() => harnessRoot.told && WindowLayouts.page === "choose", () => { harnessRoot.log("replaced"); harnessRoot.press(Qt.Key_Home); harnessRoot.press(Qt.Key_E, Qt.ControlModifier); harnessRoot.press(Qt.Key_S, Qt.ControlModifier); }],
+    () => { harnessRoot.log("keep"); harnessRoot.type("desk"); harnessRoot.press(Qt.Key_Return); },
+    [() => harnessRoot.told && WindowLayouts.page === "choose", () => { harnessRoot.log("kept"); harnessRoot.press(Qt.Key_F2); }],
+    () => { harnessRoot.log("rename"); harnessRoot.type("day"); harnessRoot.press(Qt.Key_Return); },
+    [() => WindowLayouts.taken !== "", () => { harnessRoot.log("rename taken"); harnessRoot.press(Qt.Key_Return); harnessRoot.type("s"); harnessRoot.press(Qt.Key_Return); }],
+    [() => harnessRoot.told && WindowLayouts.page === "choose", () => { harnessRoot.log("renamed"); harnessRoot.press(Qt.Key_Delete, Qt.ShiftModifier); }],
+    () => { harnessRoot.log("delete"); harnessRoot.shot("delete"); harnessRoot.press(Qt.Key_Escape); },
+    () => { harnessRoot.log("not deleted"); harnessRoot.click(harnessRoot.button("Delete")); harnessRoot.click(harnessRoot.named("layoutMain")); },
+    [() => WindowLayouts.note !== "" && harnessRoot.told, () => { harnessRoot.log("deleted"); harnessRoot.press(Qt.Key_Left); harnessRoot.press(Qt.Key_Return, Qt.ShiftModifier); }],
+    () => harnessRoot.log("otherwise"),
+]'''
+
+    def test_saving_replacing_renaming_and_deleting(self):
+        seen = self.seen()
+        self.assertEqual((seen['name']['page'], seen['name']['main']), ('name', ['Save', False]))
+        self.assertEqual(seen['typed']['main'], ['Save', True])
+        self.assertEqual((seen['taken']['main'], seen['taken']['line']), (['Replace', True], 'There is a layout called day already'))
+        self.assertEqual(seen['another']['main'], ['Save', True], 'another name is asked about anew')
+        self.assertEqual((seen['replaced']['chosen'], seen['replaced']['line']), ('day', 'Saved as day'))
+        self.assertIn(['day', 'Web and Pen'], seen['replaced']['tiles'])
+        self.assertEqual((seen['keep']['page'], seen['kept']['chosen'], seen['kept']['line']), ('name', 'desk', 'Saved as desk'))
+        self.assertEqual((seen['rename']['text'], seen['rename']['main']), ('desk', ['Rename', True]))
+        self.assertEqual(seen['rename taken']['main'], ['Rename', False], 'a name that is taken is never replaced by another layout')
+        self.assertEqual((seen['renamed']['chosen'], seen['renamed']['line']), ('days', 'It is called days now'))
+        self.assertEqual((seen['delete']['line'], seen['delete']['main']), ('Delete days? Your windows stay as they are.', ['Delete', True]))
+        self.assertTrue(any(name == 'days' for name, _ in seen['not deleted']['tiles']))
+        self.assertEqual((seen['deleted']['chosen'], seen['deleted']['line']), ('Save these windows', 'days is deleted'))
+        self.assertFalse(seen['otherwise']['open'])
+        self.assertEqual(self.did, [['save', '--', 'day'], ['save', '--', 'day'], ['save', '--replace', '--', 'day'], ['keep', '--fill', '{}', '--', 'ready:work', 'desk'],
+                                    ['rename', '--', 'desk', 'day'], ['rename', '--', 'desk', 'days'], ['delete', '--', 'days'], ['load', '--', 'day']])
+        self.assertEqual(self.saved_layouts(), ['day'])
+
+
+class NothingYetTest(LayoutsHarness):
+    """No layouts of one's own, no windows, an app that isn't installed and no command for the server."""
+    HAS = ('web', 'kitty', 'btop')
+    STEPS = '''[
+    () => harnessRoot.start(),
+    [() => harnessRoot.told, () => { harnessRoot.log("work"); harnessRoot.press(Qt.Key_Right); }],
+    () => { harnessRoot.log("film"); harnessRoot.press(Qt.Key_Right); },
+    () => { harnessRoot.log("halves"); harnessRoot.press(Qt.Key_Return); harnessRoot.press(Qt.Key_Right); },
+    () => { harnessRoot.log("monitor"); harnessRoot.press(Qt.Key_E, Qt.ControlModifier); },
+    () => { harnessRoot.log("slots"); harnessRoot.shot("missing"); harnessRoot.press(Qt.Key_Escape); harnessRoot.press(Qt.Key_Right); },
+    () => { harnessRoot.log("save"); harnessRoot.press(Qt.Key_Return); },
+    () => { harnessRoot.log("still"); harnessRoot.press(Qt.Key_F2); harnessRoot.press(Qt.Key_Delete, Qt.ShiftModifier); harnessRoot.log("no more keys"); },
+]'''
+
+    def test_what_is_missing_is_said_and_the_rest_opens(self):
+        seen = self.seen()
+        self.assertEqual([name for name, _ in seen['work']['tiles']], ['Work', 'Film', 'Halves', 'Monitor', 'Save these windows'])
+        self.assertEqual((seen['work']['line'], seen['work']['main']), ("Your browser and a terminal will open. Your editor isn't installed.", ['Open', True]))
+        self.assertEqual(seen['film']['line'], "Your browser will open. mpv isn't installed.")
+        self.assertEqual((seen['halves']['line'], seen['halves']['main']), ('No window is open.', ['Open', False]))
+        self.assertEqual(seen['monitor']['line'], "The PC's monitor will open. cava isn't installed. The server's slot needs a command, in Settings, Services.")
+        self.assertEqual(seen['slots']['slots'], [['This PC', 'btop · Will open'], ['Your server', 'No command yet'], ['Sound', 'cava · Not installed']])
+        self.assertEqual((seen['save']['line'], seen['save']['main']), ('There are no tiled windows here to save', ['Save', False]))
+        self.assertEqual((seen['still']['page'], seen['no more keys']['page'], seen['no more keys']['line']), ('choose', 'choose', seen['save']['line']))
+        self.assertEqual(self.did, [])
+
+
+class ManyTest(LayoutsHarness):
+    """Three rows of tiles on a portrait screen: a wall of videos, a workspace with an empty slot, and the launcher's own search after them."""
+    SCREEN = (1080, 1920)
+    HEIGHT = 1080
+    WINDOWS = (window(1, 'hyprlayout-slot', 'Slot 1/2', box=[10, 40, 1060, 900]), window(2, 'pen', 'plan.md', box=[10, 960, 1060, 900]))
+    LAYOUTS = {'clips': saved('clips', ['mpv', '--', 'a.mp4', 'b.mp4'], None), **{f'day {n}': saved(f'day {n}', ['web'], ['pen']) for n in range(1, 6)}}
+    STEPS = '''[
+    () => harnessRoot.start(),
+    [() => harnessRoot.told, () => harnessRoot.leave()],
+    () => harnessRoot.start(),
+    [() => harnessRoot.told, () => { harnessRoot.log("told"); harnessRoot.shot("many"); harnessRoot.type("clips"); }],
+    () => { harnessRoot.log("wall"); harnessRoot.leave(); harnessRoot.start(); },
+    [() => harnessRoot.told, () => { harnessRoot.press(Qt.Key_End); harnessRoot.log("fill"); harnessRoot.press(Qt.Key_Return); }],
+    () => { harnessRoot.leave(); GlobalStates.overviewOpen = true; searchWidget.focusSearchInput(); harnessRoot.type("pen"); },
+    () => harnessRoot.log("launcher"),
+]'''
+
+    def setUp(self):
+        super().setUp()
+        for name in 'ab':
+            (self.home / f'{name}.mp4').touch()
+        wall = self.home / 'config/hyprlayout/clips.json'
+        wall.write_text(wall.read_text().replace('"cwd": null', f'"cwd": "{self.home}"'))
+
+    def test_three_rows_a_wall_empty_slots_and_the_search_after(self):
+        seen = self.seen()
+        self.assertEqual(len(seen['told']['tiles']), 12)
+        self.assertEqual(dict(seen['told']['tiles'])['clips'], '2 videos')
+        self.assertEqual(seen['wall']['tiles'], [['clips', '2 videos']])
+        self.assertEqual(seen['wall']['line'], '2 videos and 1 empty slot will open. The other 2 windows go to workspace 4.')
+        self.assertEqual((seen['fill']['chosen'], seen['fill']['main']), ('Fill the empty slots', ['Fill', True]))
+        self.assertEqual(seen['told']['cut'], [])
+        self.assertEqual(self.did, [['resume']])
+        # Nothing of the layouts is left in the launcher
+        self.assertEqual((seen['launcher']['text'], seen['launcher']['tiles'], seen['launcher']['main']), ('pen', [], None))
+        self.assertIn('pen (Web search)', seen['launcher']['rows'])
+
+
+if __name__ == '__main__':
+    unittest.main()

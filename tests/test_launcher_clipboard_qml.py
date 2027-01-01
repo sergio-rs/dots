@@ -276,6 +276,7 @@ class LauncherClipboardTest(ClipboardHarness):
     def openings(self):
         for number in range(60):
             self.fakes.cliphist('store', given=f'entry {number}'.encode())
+        shutil.copy(SOURCE / 'services/WindowLayouts.qml', self.config / 'services')  # Super+O's, which the overview asks for its first answer
         overview = (self.config / 'modules/ii/overview/Overview.qml').read_text()
         # Offscreen there is no layer to put it in, so in a window
         for layer, window in ((r'\bPanelWindow \{', 'FloatingWindow {'), (r'(?m)^ +WlrLayershell\..*\n', ''), (r'\n        mask: Region \{.*?\n        \}', ''),
