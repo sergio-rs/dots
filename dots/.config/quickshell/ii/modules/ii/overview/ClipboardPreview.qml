@@ -170,8 +170,12 @@ Rectangle {
 
             PopupCallout {
                 visible: root.problem !== ""
-                anchors.centerIn: parent
-                width: Math.min(implicitWidth, well.width - 2 * Tokens.space.inset.medium)
+                anchors { // Where the text starts
+                    top: parent.top
+                    left: parent.left
+                    right: parent.right
+                    margins: Tokens.space.inset.medium
+                }
                 text: root.problem
             }
         }
