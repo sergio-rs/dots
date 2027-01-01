@@ -616,6 +616,7 @@ ColumnLayout {
                 }
                 ListView { // Its rows' plates reach popupRowInset past the column's edges, their text on them
                     id: list
+                    objectName: "items"
                     anchors.fill: parent
                     anchors.leftMargin: -Appearance.sizes.popupRowInset
                     anchors.rightMargin: -Appearance.sizes.popupRowInset
@@ -627,8 +628,8 @@ ColumnLayout {
                     }
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: StyledScrollBar {}
-                    model: ScriptModel { // A sync keeps the rows, and where the list is scrolled to
-                        values: root.shown
+                    model: KeyedRows { // A sync keeps the rows, and where the list is scrolled to
+                        rows: root.shown
                         objectProp: "id"
                     }
                     currentIndex: root.index

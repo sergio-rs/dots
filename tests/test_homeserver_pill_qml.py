@@ -742,6 +742,17 @@ ShellRoot {
         () => {
             harnessRoot.say("no checks", harnessRoot.section("checks"));
             harnessRoot.say("backrest lost", popup.issues.map(row => [row.label, row.subtitle, row.facts]));
+            harnessRoot.read(harnessRoot.checks);
+            harnessRoot.named("checksRow").tapped();
+        },
+        () => { // One reading, in which two checks get worse and so move up, and one gets better
+            const list = harnessRoot.named("pageList");
+            const said = names => names.map(name => harnessRoot.visibleText(harnessRoot.find(list, child => child.modelData?.name === name))[1]);
+            const issue = name => harnessRoot.issue(name).subtitle;
+            harnessRoot.say("before they moved", [said(["Vikunja", "Seerr"]), issue("Seerr")]);
+            harnessRoot.read(harnessRoot.checks.map(check => ["Vikunja", "Seerr"].includes(check.name) ? harnessRoot.check(check.name, "down", { since: harnessRoot.now - 5 * harnessRoot.minute })
+                : check.name === "Jellyfin" ? harnessRoot.check("Jellyfin", "pending", {}) : check));
+            harnessRoot.say("moved", [said(["Vikunja", "Seerr"]), issue("Seerr")]);
             console.log("TEST load ok: true");
             Qt.quit();
         }
@@ -850,6 +861,13 @@ class HomeserverDetailsTest(ShellHarnessTest):
     def test_a_page_with_no_checks_and_backrest_out_say_so(self):
         self.assertEqual(self.values['no checks'], ['Checks', 'The status page lists no checks'])
         self.assertEqual(self.values['backrest lost'], [['Backup', 'no answer from backup.example', ['no answer from backup.example', 'Last backup: appdata · 2 h']]])
+
+    def test_a_check_that_gets_worse_moves_up_saying_so(self):
+        """On the page of checks and on the card, in the reading that moves it."""
+        self.assertEqual(self.values['before they moved'], [['Was down 9 min', 'Not answering'], 'Not answering for 2 min'])
+        page, card = self.values['moved']
+        self.assertEqual({text.replace(' for', '') for text in page}, {'Down 5 min'}, 'the short one where the whole one has no room')
+        self.assertEqual(card, 'Down for 5 min')
 
 
 NEEDS_YOU_POPUP_HARNESS = '''//@ pragma UseQApplication
