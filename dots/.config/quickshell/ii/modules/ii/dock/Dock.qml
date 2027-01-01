@@ -25,6 +25,12 @@ Scope { // Scope
             // Window
             required property var modelData
             screen: modelData
+            visible: !fullscreenWait.holds
+
+            FullscreenWait {
+                id: fullscreenWait
+                screenName: dockRoot.modelData.name
+            }
 
             property bool reveal: root.pinned || (Config.options?.dock.hoverToReveal && dockMouseArea.containsMouse) || dockApps.requestDockShow || (!ToplevelManager.activeToplevel?.activated)
 

@@ -13,6 +13,13 @@ import qs.modules.common.widgets
 Scope {
     id: bar
     property bool showBarBackground: Config.options.bar.showBackground
+    property bool reopened: false // By a shortcut or the IPC: asked for, it opens over a full-screen window too
+    Connections {
+        target: GlobalStates
+        function onBarOpenChanged() {
+            bar.reopened = true;
+        }
+    }
 
     // Closed (the `bar` IPC), it has no edge to come back from: it opens, as it was
     function toggleAutoHide() {
@@ -38,6 +45,12 @@ Scope {
             component: PanelWindow { // Bar window
                 id: barRoot
                 screen: barLoader.modelData
+                visible: bar.reopened || !fullscreenWait.holds
+
+                FullscreenWait {
+                    id: fullscreenWait
+                    screenName: barLoader.modelData.name
+                }
 
                 Timer {
                     id: showBarTimer
