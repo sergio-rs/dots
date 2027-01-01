@@ -309,7 +309,7 @@ class SpanishTest(LayoutsHarness):
 
     def test_it_fits_and_reads_well_in_spanish(self):
         seen = self.seen()
-        self.assertEqual([name for name, _ in seen['told']['tiles']], ['Trabajo', 'Película', 'Mitades', 'Monitor', 'reading', 'wall', 'Guardar estas ventanas'])
+        self.assertEqual([name for name, _ in seen['told']['tiles']], ['Trabajo', 'Película', 'Mitades', 'Monitor', 'reading', 'wall', 'Guardar ventanas'])
         self.assertEqual(seen['told']['line'], 'Tu editor vendrá aquí. Tu navegador y un terminal se abrirán. Las otras 2 ventanas van al espacio de trabajo 4.')
         self.assertEqual([step['cut'] for step in seen.values()], [[]] * 4)
         self.assertEqual(seen['searched']['chosen'], 'Trabajo')
