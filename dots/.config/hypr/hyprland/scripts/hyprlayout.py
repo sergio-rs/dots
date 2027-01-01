@@ -1324,10 +1324,16 @@ class Builder:
                     self.cancel_preselect()
 
     def cancel_preselect(self):
-        """Hyprland takes it for the workspace in view alone: from another, in one go there and back."""
-        here, none = hypr_json("activeworkspace")["id"], self.message("preselect none")
-        there, back = (f'hl.dsp.focus({{ workspace = "{ws}" }})' for ws in (self.ws_id, here))
-        lua(" ".join(f"hl.dispatch({step})" for step in ([none] if here == self.ws_id else [there, none, back])))
+        """Hyprland takes it for the workspace in view alone: from another, in one go there and back. The pointer stays, as
+        nothing may warp it meanwhile, and the window that had the focus gets it again."""
+        none = f'hl.dispatch({self.message("preselect none")})'
+        if not left(self.ws_id):
+            return lua(none)
+        lua(f"""local here, window, still = hl.get_active_workspace(), hl.get_active_window(), hl.get_config("cursor.no_warps")
+            hl.config({{ cursor = {{ no_warps = true }} }})
+            hl.dispatch(hl.dsp.focus({{ workspace = "{self.ws_id}" }})) {none} hl.dispatch(hl.dsp.focus({{ workspace = here }}))
+            if window then hl.dispatch(hl.dsp.focus({{ window = window }})) end
+            hl.config({{ cursor = {{ no_warps = still }} }})""")
 
 
 def unstage(ws_id):

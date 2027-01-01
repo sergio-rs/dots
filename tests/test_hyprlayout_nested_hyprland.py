@@ -447,26 +447,44 @@ class ArrivalsTest(Nested):
 
 
 class LeftTest(Nested):
-    """A layout left for another workspace while an app that opens no window is waited for, in the lower half."""
+    """A layout left while an app that opens no window is waited for in its lower half: for another workspace of its
+    screen and for the other screen, with the focus there on one window and the pointer over its neighbour."""
     STEPS = '''
     (Path.home() / ".config/hyprlayout/two.json").write_text(json.dumps({"name": "two", "saved": "x", "slots": 2, "tree": {"split": "h", "ratio": 1.0,
         "a": {"slot": 1, "class": "demo-editor", "title": "Editor", "cmd": ["demo-editor"], "cwd": "/"},
         "b": {"slot": 2, "class": "never", "title": "", "cmd": ["sleep", "1000"], "cwd": "/"}}}))
-    other = {"FHD": 12, "QHD": 22}[NAME]
-    later(0, "sh", "-c", "until hyprctl clients | grep -q 'class: demo-editor'; do sleep 0.1; done; sleep 1.5; hyprctl eval 'hl.dispatch(hl.dsp.focus({ workspace = %d }))'" % other)
-    at = {"ran": layout("load", "two", "--saved")[0], "stays there": screen()["activeWorkspace"]["id"] == other}
-    go(1)
-    window("next")
-    at["next"] = seen()
+    at = {}
+    for to, other in {"its screen": {"FHD": 12, "QHD": 22}[NAME], "the other": {"FHD": 21, "QHD": 11}[NAME]}.items():
+        h.do("hl.dsp.focus({ workspace = %d })" % other)
+        window("mine")
+        window("beside")
+        x, y = next([c["at"][0] + 40, c["at"][1] + 50] for c in h.ask("clients") if c["class"] == "beside")
+        go(1)
+        leave = """hl.dispatch(hl.dsp.focus({ workspace = %d })) hl.dispatch(hl.dsp.cursor.move({ x = %d, y = %d })) hl.config({ cursor = { no_warps = true } })
+            hl.dispatch(hl.dsp.focus({ window = "class:mine" })) hl.config({ cursor = { no_warps = false } })""" % (other, x, y)
+        later(0, "sh", "-c", "until hyprctl clients | grep -q 'class: demo-editor'; do sleep 0.1; done; sleep 1.5; hyprctl eval \\"$0\\"", leave)
+        was = {"workspace": other, "window": "mine", "pointer": [x, y], "no warps": False}
+        at[to] = {"ran": layout("load", "two", "--saved")[0], "was": was}
+        pointer = h.ask("cursorpos")
+        at[to]["is"] = {"workspace": screen()["activeWorkspace"]["id"], "window": h.ask("activewindow")["class"], "pointer": [pointer["x"], pointer["y"]],
+                        "no warps": "bool: true" in h.ctl("getoption", "cursor:no_warps")}
+        go(1)
+        window("next")
+        at[to]["next"] = seen()
+        close()
     return at
 '''
 
     @each_screen
+    def test_the_user_stays_where_they_went(self, seen):
+        self.assertEqual(seen['said'].count('Left workspace'), 2)
+        for to in ('its screen', 'the other'):
+            self.assertEqual((seen[to]['ran'], seen[to]['is']), (1, seen[to]['was']), to)
+
+    @each_screen
     def test_the_next_window_opens_where_any_other_would(self, seen):
-        self.assertEqual(seen['ran'], 1)
-        self.assertIn('Left workspace', seen['said'])
-        self.assertTrue(seen['stays there'])
-        self.assertPlaces(seen['next'], {'demo-editor': (0, 0, .5, 1), 'next': (.5, 0, .5, 1)})
+        for to in ('its screen', 'the other'):
+            self.assertPlaces(seen[to]['next'], {'demo-editor': (0, 0, .5, 1), 'next': (.5, 0, .5, 1)})
 
 
 class CommandsTest(Nested):
