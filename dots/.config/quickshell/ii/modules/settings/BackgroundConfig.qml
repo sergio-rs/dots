@@ -64,8 +64,7 @@ ContentPage {
             ConfigSwitch {
                 Layout.fillWidth: false
                 buttonIcon: "check"
-                text: Translation.tr("Enable")
-                about: Translation.tr("Widget: Clock")
+                text: Translation.tr("Show the clock")
                 checked: Config.desktopClock
                 onCheckedChanged: {
                     if (checked === Config.desktopClock)
@@ -214,8 +213,7 @@ ContentPage {
 
             ConfigSwitch {
                 buttonIcon: "check"
-                text: Translation.tr("Enable")
-                about: Translation.tr("Quote")
+                text: Translation.tr("Show a quote")
                 checked: Config.options.background.widgets.clock.quote.enable
                 onCheckedChanged: {
                     Config.options.background.widgets.clock.quote.enable = checked;
@@ -243,8 +241,7 @@ ContentPage {
             ConfigSwitch {
                 Layout.fillWidth: false
                 buttonIcon: "check"
-                text: Translation.tr("Enable")
-                about: Translation.tr("Widget: Weather")
+                text: Translation.tr("Show the weather")
                 checked: Config.options.background.widgets.weather.enable
                 onCheckedChanged: {
                     Config.options.background.widgets.weather.enable = checked;
