@@ -573,6 +573,24 @@ class NarrowBarTest(BarChecks, BarRegroupTest):
     WIDTH = 1920
 
 
+class BusyWorkspacesTest(BarPlacement, BarRegroupTest):
+    """Six apps on each of the first three workspaces of a laptop's screen, and an island as wide as it gets (its texts
+    elide at a maximum): the workspaces take their room from the empty bar before the island, which stays on the centre."""
+    WIDTH = 1920
+    NEXT_TITLE = 'Quarterly planning with the infrastructure platform operations team'
+
+    def install_services(self):
+        super().install_services()
+        data = self.config / 'services/HyprlandData.qml'
+        windows = [{'class': f'app{n}', 'workspace': {'id': workspace}} for workspace in (1, 2, 3) for n in range(6)]
+        text = data.read_text()
+        self.assertIn('property var windowList: []', text)
+        data.write_text(text.replace('property var windowList: []', f'property var windowList: {json.dumps(windows)}'))
+
+    def test_the_workspaces_are_wide(self):
+        self.assertGreater(min(self.bar['groups'])[1] - min(self.bar['groups'])[0], 250)
+
+
 class CrampedBarTest(BarRegroupTest):
     """A screen too narrow for everything once CPU is past its warning and updates wait, the day's next item a long one:
     nothing on the right gives way, the day's weather and the clock included, and the island keeps between the groups

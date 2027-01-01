@@ -13,6 +13,7 @@ QtObject {
     readonly property color onPrimaryFixed: Appearance.m3colors.m3onPrimaryFixed
     readonly property color onSecondary: Appearance.m3colors.m3onSecondary
     readonly property color onSecondaryContainer: Appearance.m3colors.m3onSecondaryContainer
+    readonly property color onSecondaryFixed: Appearance.m3colors.m3onSecondaryFixed
     readonly property color onTertiary: Appearance.m3colors.m3onTertiary
     readonly property color onTertiaryContainer: Appearance.m3colors.m3onTertiaryContainer
     readonly property color onError: Appearance.m3colors.m3onError

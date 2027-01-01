@@ -43,7 +43,19 @@ NestableObject {
     }
     readonly property int count: shownIds.length
     readonly property list<bool> occupied: shownIds.map(id => root.withWindows.includes(id))
-    readonly property list<var> biggestWindow: shownIds.map(id => HyprlandData.biggestWindowForWorkspace(id))
+    // Each one's apps, one for all of an app's windows, in the order they opened: { entry, name, icon, symbol }, as AppSearch
+    // has them. By Hyprland's stableId, which only counts up: a window's place changes as it is maximised, and its place in
+    // hyprctl's list as it floats.
+    readonly property var apps: shownIds.map(id => root.appsOn(id))
+
+    function appsOn(id) {
+        const opened = window => parseInt(window.stableId, 16) || 0;
+        const windows = HyprlandData.windowList.filter(window => window.workspace?.id === id).sort((a, b) => opened(a) - opened(b));
+        return windows.filter((window, index) => windows.findIndex(other => other.class === window.class) === index).map(window => {
+            const app = AppSearch.forWindow(window.class);
+            return { entry: app.entry, name: app.name || window.class || window.title || "", icon: app.icon, symbol: app.symbol };
+        }).filter((app, index, all) => !app.entry || all.findIndex(other => other.entry === app.entry) === index); // Two classes of one app's
+    }
 
     function getWorkspaceIdAt(index) {
         return root.shownIds[index] ?? root.activeWorkspace;
