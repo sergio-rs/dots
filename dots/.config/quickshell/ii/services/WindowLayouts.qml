@@ -226,8 +226,10 @@ Singleton {
         function onLayoutsChanged() {
             if (LauncherSearch.layouts)
                 root.start();
-            else
+            else {
                 root.move(); // Nothing it was asked acts once it is closed
+                root.forgetVideos();
+            }
         }
         function onQueryChanged() {
             if (!LauncherSearch.layouts || root.showing)
@@ -235,12 +237,16 @@ Singleton {
             if (root.page === "slots" && LauncherSearch.query !== "") {
                 root.move();
                 root.page = "pick"; // With what was typed
+            } else if (root.page === "pick") {
+                root.found = [...root.found.filter(had => had.folder), ...root.found.filter(had => !had.folder)];
             } else if (root.page === "choose") {
                 root.choose(root.tilesFor(LauncherSearch.query)[0]?.id ?? "");
             } else if (root.page === "name") {
                 root.note = "";
                 root.taken = "";
             }
+            if (root.page === "pick")
+                finder.ask();
         }
     }
     function forget() { // What was changed in a layout's slots, which is of that one alone; an answer about it is then for none
@@ -377,7 +383,7 @@ Singleton {
     readonly property var roleTitles: ({"editor": Translation.tr("Editor"), "browser": Translation.tr("Browser"), "terminal": Translation.tr("Terminal"), "pc": Translation.tr("This PC"), "server": Translation.tr("Your server"), "sound": Translation.tr("Sound")})
     function title(slot) { // What a slot is for
         switch (slot.kind) {
-        case "film": return Translation.tr("Film");
+        case "film": return slot.series ? Translation.tr("Series") : Translation.tr("Film");
         case "files": return root.videos(slot.files);
         case "empty": return Translation.tr("Empty slot");
         case "recent": return Translation.tr("Last window used");
@@ -391,7 +397,8 @@ Singleton {
         case "starts": return slot.why === "not_found" ? Translation.tr("Not found") : slot.kind === "empty" ? "" : Translation.tr("Will open");
         case "asks": return Translation.tr("You choose it first");
         }
-        return ({"not_installed": Translation.tr("Not installed"), "no_command": Translation.tr("No command yet"), "no_window": Translation.tr("No window for it")})[slot.why] ?? Translation.tr("Not found");
+        return ({"not_installed": Translation.tr("Not installed"), "no_command": Translation.tr("No command yet"), "no_window": Translation.tr("No window for it"),
+            "no_jellyfin": Translation.tr("Left out"), "one_player": Translation.tr("Left out"), "set_aside": Translation.tr("Left out")})[slot.why] ?? Translation.tr("Not found");
     }
     function detail(slot) {
         const thing = slot.kind === "film" && slot.title ? slot.title : slot.name;
@@ -422,8 +429,10 @@ Singleton {
         case "server": return Translation.tr("the server's monitor");
         case "sound": return Translation.tr("the sound monitor");
         }
+        if (slot.why === "changes")
+            return Translation.tr("Jellyfin's player");
         if (slot.kind === "film")
-            return slot.title && slot.does === "starts" ? `“${slot.title}”` : Translation.tr("the film");
+            return slot.title && slot.does === "starts" ? Translation.tr("“%1”").arg(slot.title) : Translation.tr("the film");
         return slot.name;
     }
     function listed(names, appFirst) { // To start a sentence; an app keeps its name as it writes it
@@ -446,7 +455,7 @@ Singleton {
     }
     function happens(layout) { // What opening it will do
         const slots = layout.slots;
-        if (slots.length > 0 && slots.every(slot => slot.does === "stays") && !layout.others)
+        if (slots.length > 0 && slots.every(slot => slot.does === "stays" && slot.why !== "changes") && !layout.others)
             return Translation.tr("Everything is here already.");
         const that = (does, why) => slots.filter(slot => slot.does === does && (why === undefined || slot.why === why));
         const lost = slots.filter(slot => slot.why === "not_found" && slot.does === "starts").length;
@@ -457,7 +466,11 @@ Singleton {
             root.sentence(that("stays"), Translation.tr("%1 stays here."), Translation.tr("%1 stay here.")),
             root.sentence(that("moves"), Translation.tr("%1 will move here."), Translation.tr("%1 will move here.", "several")),
             root.sentence(that("starts"), Translation.tr("%1 will open."), Translation.tr("%1 will open.", "several")),
+            ...slots.filter(slot => slot.why === "changes").map(slot => Translation.tr("It will play “%1” instead of what it has now.").arg(slot.title)),
             that("asks").length > 0 ? Translation.tr("You'll choose a film first.") : "",
+            ...that("missing", "one_player").map(slot => Translation.tr("“%1” is left out: Jellyfin's player shows one thing at a time.").arg(slot.title)),
+            ...that("missing", "set_aside").map(slot => Translation.tr("“%1” is left out: Jellyfin's window is pinned or in the scratchpad.").arg(slot.title)),
+            that("missing", "no_jellyfin").length > 0 ? Translation.tr("Jellyfin isn't set up, in Settings, Services.") : "",
             absent.length === 0 ? "" : (absent.length > 1 ? Translation.tr("%1 aren't installed.") : Translation.tr("%1 isn't installed.")).arg(root.listed(absent, absent[0] === uninstalled[0].name)),
             that("missing", "no_command").length > 0 ? Translation.tr("The server's slot needs a command, in Settings, Services.") : "",
             unopened.length === 0 ? "" : unopened.length === slots.length ? Translation.tr("No window is open.") : unopened.some(slot => slot.kind === "recent") ? Translation.tr("No other window is open.") : Translation.tr("A window chosen for it was closed."),
@@ -487,10 +500,89 @@ Singleton {
     readonly property string hint: { // The field's
         switch (root.page) {
         case "slots": return Translation.tr("%1: choose a slot and type what goes in it").arg(root.nameOf(root.layout));
-        case "pick": return Translation.tr("Search apps and open windows");
+        case "pick": return Translation.tr("Search apps, open windows and films");
         case "name": return Translation.tr("A name for the layout");
         }
         return Translation.tr("Search your layouts");
+    }
+
+    // ------------------------------------------------------------ the films there are
+
+    // What has been found while choosing for a slot, in the order it came: {folder, words, films, failed}, of a folder of this
+    // PC or, without one, of Jellyfin. Typing puts Jellyfin's last. The script looks for the videos once in each opening and
+    // then searches them, as they can be thousands; it leaves as the chooser closes
+    property var found: []
+    readonly property int most: 8 // From each, as they give
+    function called(had, words) { // Of what was found for other words, until the answer for these, only what they name
+        const typed = root.plain(words).split(" ");
+        return had.words === words.trim() ? had.films : had.films.filter(film => typed.every(word => root.plain(film.name).includes(word)));
+    }
+    // `found` with one more answer. Its films that are on show stay where they are and the others go under all there is, so
+    // what comes late moves no film and takes none away, and Enter picks the one it was going to
+    function landed(found, folder, words, films, failed) {
+        const typed = LauncherSearch.query.trim();
+        const kept = found.map(had => had.folder === folder ? {"folder": folder, "words": typed, "films": root.called(had, typed), "failed": false} : had).filter(had => had.folder !== folder || had.films.length > 0);
+        const shown = [].concat(...kept.filter(had => had.folder === folder).map(had => had.films));
+        const more = films.filter(film => !shown.some(had => had.key === film.key)).slice(0, Math.max(0, root.most - shown.length));
+        return more.length === 0 && shown.length > 0 && !failed ? kept : [...kept, {"folder": folder, "words": words, "films": more, "failed": failed}];
+    }
+    property bool looked: false
+    function findVideos() {
+        if (root.looked)
+            return;
+        root.looked = true;
+        finder.running = true;
+    }
+    function forgetVideos() {
+        finder.running = false;
+        root.looked = false;
+        root.found = [];
+    }
+    function plain(text) { // A name as it is typed: "Señal.Lenta_(1977)" is "senal lenta 1977". As the script's own
+        return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[\s.,_()\[\]{}'’"!?¿¡:;&+-]+/g, " ").trim();
+    }
+    Process {
+        id: finder
+        command: [...root.script, "videos"]
+        stdinEnabled: true
+        function ask() {
+            if (finder.running)
+                finder.write(LauncherSearch.query.trim() + "\n");
+        }
+        onStarted: finder.ask()
+        stdout: SplitParser {
+            onRead: line => {
+                let answer;
+                try {
+                    answer = JSON.parse(line);
+                } catch (e) {
+                    return;
+                }
+                if (!root.looked || answer.words !== LauncherSearch.query.trim())
+                    return; // Closed since, or other words typed
+                root.found = answer.folders.reduce((found, folder) => root.landed(found, folder.folder, answer.words, folder.videos.map(video => ({
+                    "key": `video:${video.path}`, "name": video.name, "type": video.folder, "section": Translation.tr("Videos on this PC"), "symbol": "movie", "spec": {"kind": "film", "files": [video.path]}})), false), root.found);
+            }
+        }
+    }
+    Connections {
+        target: LauncherSearch
+        function onLibraryAnswerChanged() {
+            const answer = LauncherSearch.libraryAnswer;
+            if (!LauncherSearch.layouts)
+                return;
+            if (answer.words === "") // No answer: what is typed no longer asks Jellyfin
+                root.found = root.found.filter(had => had.folder);
+            else
+                root.found = root.landed(root.found, undefined, answer.words, answer.items.map(item => ({
+                    "key": `jellyfin:${item.itemId}`, "name": item.title, "type": [LauncherSearch.libraryKinds[item.kind], item.subtitle].filter(part => part).join(" · "), "section": "Jellyfin",
+                    "symbol": LauncherSearch.libraryIcons[item.kind], "spec": {"kind": "film", "item": item.itemId, "title": item.title, "series": item.kind === "series", "year": item.kind === "series" ? undefined : Number(item.subtitle)}})), answer.failed);
+        }
+    }
+    function filmsFor(words) {
+        const films = [].concat(...root.found.map(had => root.called(had, words)));
+        return !root.found.some(had => had.failed) ? films : [...films,
+            {"key": "jellyfin", "name": Translation.tr("Jellyfin couldn't be searched"), "type": "", "section": "Jellyfin", "symbol": "cloud_off", "act": () => LauncherSearch.searchLibrary()}];
     }
 
     // ------------------------------------------------------------ what can go in a slot
@@ -519,6 +611,6 @@ Singleton {
         const named = AppSearch.fuzzyQuery(words.trim()).filter(entry => !usualApps.some(choice => choice.name === entry.name)).map(entry => ({
             "key": `app:${entry.id}`, "name": entry.name, "type": "", "section": Translation.tr("Apps"), "icon": entry.icon, "spec": {"kind": "app", "app": entry.id}}));
         const open = found.filter(choice => choice.spec?.kind === "window");
-        return [...open, ...usualApps, ...named, ...found.filter(choice => !open.includes(choice) && !usualApps.includes(choice))];
+        return [...open, ...usualApps, ...named, ...found.filter(choice => !open.includes(choice) && !usualApps.includes(choice)), ...root.filmsFor(words)];
     }
 }

@@ -35,6 +35,7 @@ if is_file_exists(HOME .. "/.config/hypr/workspaces.lua") then require("workspac
 OUTER = '''
 set -eu
 work=$1 home=$2 uid=$3 gid=$4
+ip link set lo up  # For a server of the test's own: nothing else is within reach
 mount -t tmpfs none /dev/input
 for device in /dev/dri/card* /dev/uinput /dev/hidraw* /dev/video*; do
     [ -e "$device" ] && mount --bind /dev/null "$device"

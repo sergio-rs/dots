@@ -172,16 +172,19 @@ Singleton {
         return prefixes.showDefaultActionsWithoutPrefix || /^\d/.test(root.query) || root.query.startsWith(prefixes.math);
     }
     // The library's matches for some words (Kavita's series, Jellyfin's films and series), asked for
-    // as the math is: { words, items: [{ title, subtitle, kind, url }] } from library.py search. Its rows stay
-    // until the next answer replaces them
-    property var libraryAnswer: ({"words": "", "items": []})
+    // as the math is: { words, items: [{ title, subtitle, kind, url }], failed } from library.py search. Its rows stay
+    // until the next answer replaces them. For a layout's slot it is asked for Jellyfin's alone (WindowLayouts has the rows)
+    property var libraryAnswer: ({"words": "", "items": [], "failed": false})
     readonly property var libraryIcons: ({"manga": "menu_book", "book": "book", "film": "movie", "series": "tv"})
     readonly property var libraryKinds: ({"manga": Translation.tr("Manga"), "book": Translation.tr("Book"), "film": Translation.tr("Film"), "series": Translation.tr("Series")})
-    // Words worth asking the library for: three letters or more, and no prefix of another source
+    // Words worth asking the library for: three letters or more, and no prefix of another source. In a slot, two: a film
+    // can be called so, and there are fewer other rows
     readonly property string libraryWords: {
         const prefixes = Config.options.search.prefix;
         const words = root.query.trim();
-        if (root.layouts || ShellPicker.inSearch || words.length < 3 || [prefixes.action, prefixes.app, prefixes.clipboard, prefixes.emojis, prefixes.math, prefixes.shellCommand, prefixes.webSearch].some(prefix => prefix && root.query.startsWith(prefix)))
+        if (root.layouts)
+            return WindowLayouts.page === "pick" && words.length > 1 ? words : "";
+        if (ShellPicker.inSearch || words.length < 3 || [prefixes.action, prefixes.app, prefixes.clipboard, prefixes.emojis, prefixes.math, prefixes.shellCommand, prefixes.webSearch].some(prefix => prefix && root.query.startsWith(prefix)))
             return "";
         return words;
     }
@@ -191,7 +194,14 @@ Singleton {
             return;
         libraryProc.running = false;
         libraryProc.words = "";
-        root.libraryAnswer = {"words": "", "items": []};
+        root.libraryAnswer = {"words": "", "items": [], "failed": false};
+    }
+    function searchLibrary() {
+        if (!root.layouts)
+            return libraryProc.search(ForkConfig.options.library.kavitaUrl, root.libraryWords);
+        WindowLayouts.findVideos();
+        if (ForkConfig.options.bar.jellyfin.url !== "")
+            libraryProc.search("", root.libraryWords);
     }
 
     Timer {
@@ -203,18 +213,18 @@ Singleton {
             else
                 mathProc.running = false;
             if (!Fixture.active && root.libraryWords.length > 0 && root.libraryWords !== libraryProc.words)
-                libraryProc.search(root.libraryWords);
+                root.searchLibrary();
         }
     }
 
     Process {
         id: libraryProc
         property string words: ""
-        function search(words) {
+        function search(kavitaUrl, words) {
             libraryProc.running = false;
             libraryProc.words = words;
             libraryProc.command = ["python3", Quickshell.shellPath("scripts/homeserver/library.py"), "search",
-                ForkConfig.options.library.kavitaUrl, ForkConfig.options.bar.jellyfin.url, words];
+                kavitaUrl, ForkConfig.options.bar.jellyfin.url, words];
             libraryProc.running = true;
         }
         stdout: StdioCollector {
@@ -227,7 +237,7 @@ Singleton {
                     return;
                 }
                 if (answer.words === libraryProc.words)
-                    root.libraryAnswer = {"words": answer.words, "items": answer.items ?? []};
+                    root.libraryAnswer = {"words": answer.words, "items": answer.items ?? [], "failed": !["ok", "not_configured"].includes(answer.state)};
             }
         }
     }
@@ -256,11 +266,11 @@ Singleton {
             name: choice.name,
             type: choice.type,
             section: choice.section,
-            verb: Translation.tr("Choose"),
+            verb: choice.act ? Translation.tr("Try again") : Translation.tr("Choose"),
             iconName: choice.symbol ?? choice.icon,
             iconType: choice.symbol ? LauncherSearchResult.IconType.Material : LauncherSearchResult.IconType.System,
             stays: true,
-            execute: () => WindowLayouts.put(choice.spec)
+            execute: choice.act ?? (() => WindowLayouts.put(choice.spec))
         }));
     }
 

@@ -18,7 +18,7 @@ URL = 'https://jellyfin.example'
 ANSWERS = {'none': ('not_installed', 'jellyfin-mpv-shim is not installed'), 'nologin': ('no_login', 'Quick Connect is off in Jellyfin'),
            'nokey': ('not_configured', 'no jellyfin token in the keyring'),
            'down': ('unreachable', 'no answer from jellyfin.example'), 'refused': ('rejected', 'the server refused the token (401)'),
-           'stopped': ('failed', "the player didn't start"), 'crash': None}
+           'stopped': ('failed', "the player didn't start"), 'overtaken': ('overtaken', 'something else was asked for since'), 'crash': None}
 
 PLAYER = '''import json, sys, time
 open(%r, 'a').write(' '.join(sys.argv[1:]) + '\\n')
@@ -183,7 +183,7 @@ class PlayVideoTest(ShellHarnessTest):
     def test_without_a_player_that_can_log_in_the_web_client_opens(self):
         self.assertEqual(self.opened, [f'{URL}/none', f'{URL}/nologin', f'{URL}/nokey'])
 
-    def test_any_other_failure_says_why(self):
+    def test_any_other_failure_says_why_but_not_that_something_else_was_asked_for(self):
         self.assertEqual(self.notified, ["-a Shell Couldn't play Film first no answer from jellyfin.example"] + [f"-a Shell Couldn't play Film {id} {error}" for id, error in (
             ('down', 'no answer from jellyfin.example'), ('refused', 'the server refused the token (401)'),
             ('stopped', "the player didn't start"), ('crash', 'jellyfin_player.py gave no answer'))])

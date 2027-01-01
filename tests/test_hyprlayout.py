@@ -18,8 +18,11 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
+import threading
 import time
 import unittest
 import unittest.mock
@@ -826,6 +829,281 @@ class WhatOpeningDoes(unittest.TestCase):
         self.window('mpv', title='Night Train')
         self.assertEqual(self.does('ready:film'), ['stays', 'starts'])
         self.assertEqual(self.does('ready:film', _1={'kind': 'film', 'choose': True}), ['asks', 'starts'])
+
+    JELLYFIN = 'com.github.iwalton3.jellyfin-mpv-shim'
+    TRAIN = {'kind': 'film', 'item': 'film', 'title': 'Night Train', 'year': 1977}
+    SHOW = {'kind': 'film', 'item': 'show', 'title': 'Nightly Show', 'series': True}
+
+    def set_up_jellyfin(self):
+        self.install('jellyfin-mpv-shim', f'Name=Jellyfin MPV Shim\nCategories=Video;AudioVideo;TV;Player\nStartupWMClass={self.JELLYFIN}')
+        (self.home / 'illogical-impulse').mkdir()
+        (self.home / 'illogical-impulse/fork.json').write_text(json.dumps({'bar': {'jellyfin': {'url': 'http://jellyfin.example:8096'}}}))
+
+    def about(self, ref, **fill):
+        return [(s['name'], s['title'], s['does'], s['why']) for s in self.told(ref, **fill)['slots']]
+
+    def test_a_film_of_jellyfins_needs_its_address_and_its_player(self):
+        self.assertEqual(self.about('ready:film', _1=self.TRAIN)[0], ('', 'Night Train', 'missing', 'no_jellyfin'))
+        self.set_up_jellyfin()
+        self.assertEqual(self.about('ready:film', _1=self.TRAIN)[0], ('Jellyfin', 'Night Train', 'starts', ''))
+        self.assertEqual([s['series'] for s in self.told('ready:film', _1=self.SHOW)['slots']], [True, False])
+        self.remove('jellyfin-mpv-shim', 'mpv')  # mpv isn't what it waits for
+        self.assertEqual(self.about('ready:film', _1=self.TRAIN)[0], ('jellyfin-mpv-shim', 'Night Train', 'missing', 'not_installed'))
+
+    def test_jellyfins_open_window_is_the_one_whatever_it_plays(self):
+        self.set_up_jellyfin()
+        self.window(self.JELLYFIN, title='Night Train (1977) - Jellyfin MPV Shim', workspace=1)
+        self.assertEqual(self.about('ready:film', _1=self.TRAIN)[0], ('Jellyfin', 'Night Train', 'moves', ''))
+        self.assertEqual(self.about('ready:film', _1=self.SHOW)[0], ('Jellyfin', 'Nightly Show', 'moves', 'changes'))
+        self.windows[0]['title'] = 'Nightly Show - s1e02 - Night Train - Jellyfin MPV Shim'
+        self.assertEqual(self.about('ready:film', _1=self.TRAIN)[0][3], 'changes')
+        self.assertEqual(self.about('ready:film', _1=self.SHOW)[0][3], 'changes', "another series can have its name, and the title has no year")
+        self.told_to_play(item='show', title='Nightly Show', series=True)
+        self.assertEqual(self.about('ready:film', _1=self.SHOW)[0][3], '')
+
+    def told_to_play(self, **film):
+        (self.home / 'jellyfin-mpv-shim').mkdir(exist_ok=True)
+        (self.home / 'jellyfin-mpv-shim/playing').write_text(json.dumps({'series': False, 'year': None, 'plays': True, **film}))
+
+    def test_of_two_films_with_one_title_only_the_one_it_plays_stays_as_it_is(self):
+        self.set_up_jellyfin()
+        self.window(self.JELLYFIN, title='Night Train (1977) - Jellyfin MPV Shim')
+        self.told_to_play(item='film', title='Night Train', year=1977)
+        whys = lambda: [self.about('ready:film', _1={**self.TRAIN, 'item': item})[0][3] for item in ('film', 'remake')]
+        self.assertEqual(whys(), ['', 'changes'])
+        self.told_to_play(item='remake', title='Night Train', year=1977)
+        self.assertEqual(whys(), ['changes', ''])
+        self.windows[0]['title'] = 'Night Train (2009) - Jellyfin MPV Shim'  # The other, played from elsewhere: no id is known
+        self.assertEqual(whys(), ['changes', 'changes'])
+        self.assertEqual(hyprlayout.jellyfin_plays(self.windows[0]), {}, 'nor is the one before kept for it')
+        for year, why in ((2009, ''), (None, 'changes')):  # Without its year it can't be told which it is
+            self.assertEqual(self.about('ready:film', _1={**self.TRAIN, 'year': year})[0][3], why)
+
+    def test_a_film_isnt_the_series_of_its_name(self):
+        self.set_up_jellyfin()
+        self.window(self.JELLYFIN, title='Night Train - s1e02 - Two - Jellyfin MPV Shim')
+        self.told_to_play(item='show', title='Night Train', series=True)
+        whys = lambda: [self.about('ready:film', _1=film)[0][3] for film in (self.TRAIN, {**self.SHOW, 'title': 'Night Train'})]
+        self.assertEqual(whys(), ['changes', ''])
+        self.windows[0]['title'] = 'Night Train (1977) - Jellyfin MPV Shim'
+        self.assertEqual(whys(), ['', 'changes'])
+
+    def test_a_film_overtaken_by_another_is_nothing_to_tell(self):
+        with unittest.mock.patch.object(hyprlayout, 'notify') as told:
+            self.assertTrue(hyprlayout.unplayed(self.TRAIN, '{"state": "overtaken", "error": "something else was asked for since"}'))
+            told.assert_not_called()
+
+    def test_an_open_player_is_the_film_it_plays_not_one_in_its_playlist(self):
+        films = [self.home / name for name in ('First.mkv', 'Second.mkv', 'notes.txt')]
+        for film in films:
+            film.touch()
+        (self.home / 'linked.mkv').symlink_to(films[1])
+
+        def plays(*paths):
+            player = subprocess.Popen([sys.executable, '-c', 'import sys; held = [open(path) for path in sys.argv[1:]]; print(flush=True); input()', *map(str, paths)],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            self.addCleanup(lambda: (player.communicate(b'\n')))
+            player.stdout.readline()
+            self.windows.clear()
+            self.window('mpv', title='mpv', pid=player.pid)
+            self.commands[player.pid] = ['mpv', '--', str(films[0]), str(films[1])]
+            return [self.about('ready:film', _1={'kind': 'film', 'files': [str(film)]})[0][2] for film in (films[0], films[1], self.home / 'linked.mkv')]
+        self.assertEqual(plays(films[0], films[2]), ['stays', 'starts', 'starts'])
+        self.assertEqual(plays(films[1]), ['starts', 'stays', 'stays'])
+        self.assertEqual(plays(films[0], films[1]), ['starts'] * 3, 'the next one can be opened early: it is not known which plays')
+        self.assertEqual(plays(), ['starts'] * 3)
+
+    def test_a_second_slot_for_jellyfin_is_left_out(self):
+        self.set_up_jellyfin()
+        for opens in ('starts', 'stays'):
+            slots = self.told('ready:film', _1=self.TRAIN, _2=self.SHOW)['slots']
+            self.assertEqual([(s['does'], s['why'], s['place'] is None) for s in slots], [(opens, '', False), ('missing', 'one_player', True)])
+            self.window(self.JELLYFIN, title='Night Train (1977) - Jellyfin MPV Shim')
+        window = {'kind': 'window', 'window': '0x1'}
+        self.assertEqual(self.about('ready:film', _1=self.SHOW, _2=window)[0][2:], ('missing', 'one_player'))
+
+    def test_jellyfins_window_out_of_the_tiling_isnt_played_in_unseen(self):
+        self.set_up_jellyfin()
+        self.window(self.JELLYFIN, pinned=True, floating=True)
+        self.assertEqual(self.about('ready:film', _1=self.TRAIN)[0][2:], ('missing', 'set_aside'))
+
+    def test_the_last_film_can_be_jellyfins(self):
+        (self.home / 'layouts').mkdir()
+        (self.home / 'layouts/.state.json').write_text(json.dumps({'last_film': {'item': 'film', 'title': 'Night Train'}}))
+        self.assertEqual(self.about('ready:film')[0], ('', '', 'asks', ''))  # Nothing to play it with
+        self.set_up_jellyfin()
+        self.assertEqual(self.about('ready:film')[0], ('Jellyfin', 'Night Train', 'starts', ''))
+        self.assertEqual([does for _, _, does, _ in self.about('ready:film', _2=self.SHOW)], ['asks', 'starts'])  # The chosen one has the player
+        self.window('mpv', title='Another')
+        self.assertEqual(self.about('ready:film')[0], ('mpv', 'Another', 'stays', ''))
+
+    def test_what_is_saved_of_a_film_finds_it_another_day(self):
+        self.set_up_jellyfin()
+        film = self.home / 'disk/Slow Signal.mkv'
+        film.parent.mkdir()
+        film.touch()
+        with unittest.mock.patch.object(hyprlayout, 'drives', lambda: {'Films': [str(self.home / 'disk')]}):
+            self.keep('ready:film', 'mine', {'1': {'kind': 'film', 'files': [str(film)]}, '2': self.TRAIN})
+        kept = (self.home / 'layouts/mine.json').read_text()
+        self.assertNotIn('://', kept)
+        self.assertNotIn('jellyfin.example', kept)
+        self.assertEqual([hyprlayout.describe(leaf) for leaf in hyprlayout.leaves(json.loads(kept)['tree'])], ['Slow Signal.mkv', 'Night Train'])
+        self.assertEqual([t[1:] for t in self.about('saved:mine')], [('Slow Signal', 'starts', ''), ('Night Train', 'starts', '')])
+        film.parent.rename(self.home / 'elsewhere')  # Its drive, mounted in another place
+        with unittest.mock.patch.object(hyprlayout, 'drives', lambda: {'Films': [str(self.home / 'elsewhere')]}):
+            self.assertEqual(self.about('saved:mine')[0][1:], ('Slow Signal', 'starts', ''))
+        slots = self.told('saved:mine')['slots']  # Not there at all: an empty slot has its place, to click and choose
+        self.assertEqual([(s['kind'], s['does'], s['why']) for s in slots], [('empty', 'starts', 'not_found'), ('film', 'starts', '')])
+
+    def test_saving_jellyfins_window_keeps_what_it_plays(self):
+        self.set_up_jellyfin()
+        (self.home / 'jellyfin-mpv-shim').mkdir()
+        (self.home / 'jellyfin-mpv-shim/playing').write_text(json.dumps({'item': 'show', 'title': 'Nightly Show', 'series': True}))
+        self.window(self.JELLYFIN, title='Nightly Show - s1e02 - Two - Jellyfin MPV Shim', pid=7)
+        self.commands[7] = ['python', '/usr/bin/jellyfin-mpv-shim', '--config', '/run/login']
+        self.assertTrue(self.run_script('save', 'day')['kept'])
+        leaf = hyprlayout.load_layout('day')['tree']
+        self.assertEqual({key: leaf.get(key) for key in ('kind', 'item', 'title', 'series', 'cmd')}, {**self.SHOW, 'cmd': None})
+        self.keep('ready:film', 'mine', {'1': {'kind': 'window', 'window': '0x1'}})
+        self.assertEqual(hyprlayout.leaves(hyprlayout.load_layout('mine')['tree'])[0]['item'], 'show')
+        self.windows[0]['title'] = 'Slow Signal (2011) - Jellyfin MPV Shim'  # Played from elsewhere since
+        self.run_script('save', 'day', '--replace')
+        self.assertEqual((hyprlayout.load_layout('day')['tree']['kind'], hyprlayout.load_layout('day')['tree'].get('item')), ('film', None))
+
+    def videos(self, *folders, words='', drives=list):
+        """The last answer for some words, all the videos there are for none."""
+        with contextlib.redirect_stdout(io.StringIO()) as said, unittest.mock.patch.multiple(
+                hyprlayout, known_folders=lambda: [str(f) for f in folders], drive_folders=drives), unittest.mock.patch('sys.stdin', io.StringIO(words + '\n')):
+            hyprlayout.cmd_videos()
+        answer = json.loads(said.getvalue().splitlines()[-1])
+        self.assertEqual(answer['words'], words)
+        return {Path(found['folder']).name: [str(Path(video['path']).relative_to(self.home)) for video in found['videos']] for found in answer['folders']}
+
+    def files(self, *paths):
+        for path in paths:
+            (self.home / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.home / path).touch()
+
+    def test_the_videos_of_some_folders(self):
+        self.files('a/Film 10.mkv', 'a/Film 2.MP4', 'a/notes.txt', 'a/.hidden/x.mkv', 'a/$RECYCLE.BIN/x.mkv', 'a/code/index.ts', 'a/Show/Season 1/01.mkv',
+                   'a/mounted/x.mkv', 'b/clip.webm', 'a/1/2/3/4/5/6/7/far.mkv')
+        deep = {**hyprlayout.mounts(), str(self.home / 'a/mounted'): 'ext4'}
+        with unittest.mock.patch.multiple(hyprlayout, mounts=lambda: deep, unplugged=list):
+            self.assertEqual(self.videos(self.home / 'a', self.home / 'b', self.home / 'gone'), {
+                'a': ['a/Show/Season 1/01.mkv', 'a/Film 2.MP4', 'a/Film 10.mkv'], 'b': ['b/clip.webm'], 'gone': []})
+            twice = self.videos(self.home / 'a', self.home / 'a/Show')  # One in the other: each video once, whichever is done first
+            self.assertEqual(sorted(twice['a'] + twice['Show']), ['a/Film 10.mkv', 'a/Film 2.MP4', 'a/Show/Season 1/01.mkv'])
+            with unittest.mock.patch.dict(os.environ, HOME=str(self.home / 'a/Show')):  # A folder with the home folder in it is not gone through
+                self.assertEqual(self.videos(self.home / 'a')['a'], ['a/Film 2.MP4', 'a/Film 10.mkv'])
+            with unittest.mock.patch.object(hyprlayout, 'LOOK_ENTRIES', 3):
+                self.assertLess(len(self.videos(self.home / 'a')['a']), 3)
+
+    def test_a_disk_that_sleeps_holds_no_other_and_is_waited_for_so_long(self):
+        self.files('awake/one.mkv', 'asleep/two.mkv')
+        real = os.scandir
+
+        def scandir(folder):
+            if str(folder).endswith('asleep'):
+                time.sleep(3)
+            return real(folder)
+        began = time.monotonic()
+        with unittest.mock.patch('os.scandir', scandir), unittest.mock.patch.multiple(hyprlayout, LOOK_SECONDS=0.3, unplugged=list):
+            self.assertEqual(self.videos(self.home / 'asleep', self.home / 'awake'), {'awake': ['awake/one.mkv'], 'asleep': []})
+        self.assertLess(time.monotonic() - began, 2)
+
+    def test_the_disks_are_asked_apart_from_the_folders_known_and_for_so_long(self):
+        self.files('known/one.mkv', 'drive/two.mkv')
+        lsblk = self.home / 'bin/lsblk'
+        (self.home / 'bin/timeout').symlink_to('/usr/bin/timeout')
+        hyprlayout.drives.cache_clear()
+        self.addCleanup(hyprlayout.drives.cache_clear)
+        for wait, most in ((0.5, 2), (60, 2.5)):  # It answers late, or never
+            lsblk.write_text(f'#!{sys.executable}\nimport time\ntime.sleep({wait})\nprint(\'{{"blockdevices": [{{"label": "Disk", "mountpoints": ["/mnt/disk"]}}]}}\')\n')
+            lsblk.chmod(0o755)
+            hyprlayout.drives.cache_clear()
+            began, found = time.monotonic(), []
+            with unittest.mock.patch.multiple(hyprlayout, LOOK_SECONDS=1.5, DISK_TIMEOUT=1, fstab=list, unplugged=list):
+                real = hyprlayout.drive_folders
+                found = self.videos(self.home / 'known', drives=lambda: [str(self.home / 'drive') for _ in real()])
+                self.assertEqual(found, {'known': ['known/one.mkv'], **({'drive': ['drive/two.mkv']} if wait < 1 else {})})
+            self.assertLess(time.monotonic() - began, most)
+        for stuck in (hyprlayout.fstab, hyprlayout.drives):  # As are the other questions to them
+            (self.home / 'bin/findmnt').write_text(lsblk.read_text())
+            (self.home / 'bin/findmnt').chmod(0o755)
+            stuck.cache_clear()
+            self.addCleanup(stuck.cache_clear)
+            began = time.monotonic()
+            with unittest.mock.patch.object(hyprlayout, 'DISK_TIMEOUT', 0.2):
+                self.assertFalse(stuck())
+            self.assertLess(time.monotonic() - began, 2)
+
+    def test_a_question_to_the_disks_ends_though_the_chooser_was_closed(self):
+        asked = self.home / 'asked'
+        (self.home / 'bin/timeout').symlink_to('/usr/bin/timeout')
+        for program in ('lsblk', 'findmnt'):  # Neither ends when it is told to
+            (self.home / 'bin' / program).write_text(f'#!{sys.executable}\nimport os, signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nopen({str(asked)!r}, "a").write(f"{{os.getpid()}}\\n")\ntime.sleep(30)\n')
+            (self.home / 'bin' / program).chmod(0o755)
+        search = subprocess.Popen([sys.executable, '-c', f'import sys; sys.path.insert(0, {str(SCRIPT.parent)!r}); import hyprlayout; hyprlayout.DISK_TIMEOUT = 1; hyprlayout.cmd_videos()'],
+                                  env={**os.environ, 'HOME': str(self.home), 'PYTHONDONTWRITEBYTECODE': '1'}, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        until = time.monotonic() + 10
+        while not asked.exists() or not asked.read_text().endswith('\n'):
+            self.assertLess(time.monotonic(), until, 'the disks were not asked')
+            time.sleep(0.02)
+        search.terminate()
+        search.communicate()
+        runs = lambda: [int(pid) for pid in asked.read_text().split() if hyprlayout.process(int(pid))]
+        until = time.monotonic() + 8
+        while runs() and time.monotonic() < until:
+            time.sleep(0.05)
+        left = runs()
+        for pid in left:
+            os.kill(pid, signal.SIGKILL)
+        self.assertEqual(left, [])
+
+    def test_a_video_is_found_while_the_disks_dont_answer(self):
+        self.files('Videos/one.mkv')
+        (self.home / 'bin/timeout').symlink_to('/usr/bin/timeout')
+        (self.home / 'bin/lsblk').write_text(f'#!{sys.executable}\nimport time\ntime.sleep(20)\n')
+        (self.home / 'bin/lsblk').chmod(0o755)
+        search = subprocess.Popen([sys.executable, SCRIPT, 'videos'], env={**os.environ, 'HOME': str(self.home)}, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        late = threading.Timer(4, search.kill)
+        late.start()
+        search.stdin.write('one\n')
+        search.stdin.flush()
+        found = any('Videos/one.mkv' in line for line in search.stdout)
+        late.cancel()
+        search.kill()
+        search.communicate()
+        self.assertTrue(found)
+
+    def test_a_video_is_found_by_the_words_in_its_name(self):
+        self.files(*(f'a/Night {n}.mkv' for n in range(1, 13)), 'a/A Long Night.mkv', 'a/Señal.Lenta_(1977).mkv', 'a/Ferry.mkv')
+        with unittest.mock.patch.object(hyprlayout, 'unplugged', list):
+            self.assertEqual(self.videos(self.home / 'a', words='night')['a'], [f'a/Night {n}.mkv' for n in range(1, 9)], 'as many as Jellyfin gives')
+            self.assertEqual(self.videos(self.home / 'a', words='night long')['a'], ['a/A Long Night.mkv'])
+            self.assertEqual(self.videos(self.home / 'a', words='1977 senal')['a'], ['a/Señal.Lenta_(1977).mkv'])
+            self.assertEqual(self.videos(self.home / 'a', words='nothing so')['a'], [])
+
+    def test_where_videos_are_looked_for(self):
+        (self.home / 'user-dirs.dirs').write_text('XDG_MUSIC_DIR="$HOME/Music"\nXDG_VIDEOS_DIR="$HOME/Films"\n')
+        (self.home / 'layouts').mkdir()
+        (self.home / 'layouts/.state.json').write_text(json.dumps({'last_dir': '/data/clips'}))
+        with unittest.mock.patch.dict(os.environ, HOME='/home/user'), unittest.mock.patch.multiple(
+                hyprlayout, unplugged=lambda: [f'{self.home}/away/'], drives=lambda: {'System': ['/', '/boot'], 'Disk': ['/mnt/disk']}):
+            self.assertEqual((hyprlayout.known_folders(), hyprlayout.drive_folders()), (['/home/user/Films', '/data/clips'], ['/mnt/disk']))
+            (self.home / 'user-dirs.dirs').unlink()
+            self.assertEqual(hyprlayout.known_folders()[0], '/home/user/Videos')
+            self.files('away/one.mkv')  # A look in it would wait for its drive
+            self.assertEqual(self.videos(self.home / 'away'), {'away': []})
+
+    def test_a_network_folder_and_an_opened_vault_arent_looked_in(self):
+        kinds = {'/': 'ext4', '/home/user/vault': 'fuse.fuse-nio-adapter', '/mnt/nas': 'nfs4', '/mnt/disk': 'fuseblk', '/mnt/auto': 'autofs', '/mnt/auto-nas': 'autofs'}
+        table = [{'target': '/mnt/auto', 'source': 'LABEL=Films'}, {'target': '/mnt/auto-nas', 'source': 'nas:/films'}]
+        with unittest.mock.patch.dict(os.environ, HOME='/home/user'), unittest.mock.patch.multiple(hyprlayout, mounts=lambda: kinds, fstab=lambda: table):
+            self.assertEqual([f for f in ('/home/user/Videos', '/home/user/vault/films', '/home/user/vaulted', '/mnt/nas', '/mnt/disk/films', '/mnt/auto/films', '/mnt/auto-nas')
+                              if hyprlayout.slow_or_private(f)], ['/home/user/vault/films', '/mnt/nas', '/mnt/auto-nas'])
+            kinds['/home'] = 'nfs4'  # Where all is, there is nothing else to look in
+            self.assertFalse(hyprlayout.slow_or_private('/home/user/Videos'))
 
     def test_keep_refuses_a_name_that_is_taken_until_told_to_replace(self):
         self.assertEqual(self.keep('ready:work', 'Work/2027', {}), (0, {'kept': True, 'id': 'saved:Work-2027', 'name': 'Work-2027'}))
