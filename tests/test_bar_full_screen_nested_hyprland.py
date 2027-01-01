@@ -37,6 +37,10 @@ lua 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" })'
 say full
 restart
 say restarted
+call bar close
+call bar open
+sleep 1
+say reopened
 lua 'hl.dsp.focus({ workspace = 2 })'
 say elsewhere
 lua 'hl.dsp.focus({ workspace = 1 })'
@@ -72,6 +76,9 @@ class BarFullScreenTest(unittest.TestCase):
     def test_a_shell_started_under_a_full_screen_window_leaves_it_alone(self):
         self.assertEqual(self.said['full'], HIDDEN)
         self.assertNotIn('shown', self.said['restarted'].values())
+
+    def test_a_bar_reopened_over_it_shows(self):
+        self.assertEqual(self.said['reopened'], {'bar': 'shown'})
 
     def test_they_come_on_another_workspace_and_go_again_with_the_window(self):
         self.assertEqual([self.said[when] for when in ('elsewhere', 'back', 'ended')], [SHOWN, HIDDEN, SHOWN])

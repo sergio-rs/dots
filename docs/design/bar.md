@@ -233,5 +233,6 @@ Its pills, their groups and the island. The cards they open are in [cards.md](ca
   names in a menu they said nothing until opened. *checked: tests/test_bar_regroup_qml.py (TrayTest)*
 - **A panel always on screen (the bar, the dock) has a `FullscreenWait`, and isn't made visible while it `holds`.**
   Why: Hyprland hides under a full-screen window only the panels that were there first. A shell restarted under a film
-  drew its bar over it until the film left full screen. What you open yourself (the launcher, a sidebar) still opens over it.
+  drew its bar over it until the film left full screen. What you open yourself (the launcher, a sidebar, the bar
+  by its shortcut) still opens over it.
   *checked: tests/test_bar_full_screen_nested_hyprland.py*
