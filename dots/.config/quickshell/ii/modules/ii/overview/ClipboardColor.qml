@@ -7,10 +7,11 @@ import qs.services
 import QtQuick
 import QtQuick.Layouts
 
-// A copied colour: itself, and each way to write it, which a click copies as a style sheet takes it
+// A copied colour: what was copied, the colour, and each way to write it, which a click copies as a style sheet takes it
 ColumnLayout {
     id: root
     property var ways: null // Cliphist.content's `color`
+    property string text
     signal copied(string text)
 
     readonly property var rows: !root.ways ? [] : [
@@ -20,6 +21,14 @@ ColumnLayout {
     ]
     spacing: Tokens.space.inset.medium
 
+    StyledText {
+        objectName: "previewCopied"
+        Layout.fillWidth: true
+        text: root.text
+        wrapMode: Text.Wrap
+        font.pixelSize: Appearance.font.pixelSize.title
+        color: Tokens.color.onSurface
+    }
     Rectangle {
         objectName: "previewSwatch"
         Layout.fillWidth: true

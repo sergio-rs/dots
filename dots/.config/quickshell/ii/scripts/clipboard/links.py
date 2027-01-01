@@ -17,7 +17,7 @@ ANSWER, PICTURE = 1_000_000, 3_000_000  # Bytes of each that are read
 WAIT = 5  # Seconds without a byte; the whole is clipboard.py's to end
 NOTHING = {400, 401, 404, 410}  # The site has nothing public there: how each says it (YouTube 400, GitHub 404)
 TITLE, TEXT = 300, 2_000  # Characters kept of each
-TURNED = re.compile('[\u202a-\u202e\u2066-\u2069]')  # They turn the text after them around
+UNSEEN = re.compile('[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]')  # They have no shape: a new line, or what turns the text after it around
 DRAWN = ((b'\x89PNG\r\n', 'png'), (b'\xff\xd8\xff', 'jpeg'), (b'GIF8', 'gif'))
 
 
@@ -28,9 +28,14 @@ def picture_type(start):
     return next((kind for mark, kind in DRAWN if start.startswith(mark)), '')
 
 
-def said(value, most=TITLE):
-    """A text a site answered, whatever it put there."""
-    return TURNED.sub('', value).strip()[:most] if isinstance(value, str) else ''
+def said(value):
+    """A line of text a site answered, whatever it put there."""
+    return UNSEEN.sub('', ' '.join(value.split())).strip()[:TITLE] if isinstance(value, str) else ''
+
+
+def written(value):
+    """And one that can have more lines."""
+    return '\n'.join(UNSEEN.sub('', line) for line in value.splitlines()).strip()[:TEXT] if isinstance(value, str) else ''
 
 
 class Words(HTMLParser):
@@ -60,14 +65,14 @@ def media(answer):
 
 
 def x(answer):
-    return {'by': said(answer['author_name']), 'under': '@' + said(answer['author_url']).rpartition('/')[2], 'text': said(Words(answer['html']).text, TEXT)}
+    return {'by': said(answer['author_name']), 'under': '@' + said(answer['author_url']).rpartition('/')[2], 'text': written(Words(answer['html']).text)}
 
 
 def bluesky(answer):
     post = answer['thread']['post']
     author = post['author']
     return {'by': said(author.get('displayName')) or said(author['handle']), 'under': '@' + said(author['handle']),
-            'text': said(post['record']['text'], TEXT), 'picture': author.get('avatar')}
+            'text': written(post['record']['text']), 'picture': author.get('avatar')}
 
 
 def reddit(answer):
@@ -75,7 +80,7 @@ def reddit(answer):
 
 
 def repository(answer):
-    return {'by': said(answer['owner']['login']), 'title': said(answer['name']), 'text': said(answer.get('description'), TEXT),
+    return {'by': said(answer['owner']['login']), 'title': said(answer['name']), 'text': written(answer.get('description')),
             'picture': answer['owner'].get('avatar_url')}
 
 
@@ -85,7 +90,9 @@ def issue(answer):  # A pull request is one too
 
 
 def question(answer):
-    (found,) = answer['items']
+    if not answer['items']:  # Deleted, or never there
+        return {}
+    found = answer['items'][0]
     return {'by': said(found['owner'].get('display_name')), 'title': said(plain(found['title']))}
 
 
@@ -103,17 +110,17 @@ class Site(NamedTuple):
 
 
 OWNER, NAME = r'([A-Za-z0-9][A-Za-z0-9-]*)', r'((?!\.+(?:/|$))[\w.-]+)'
-# GitHub's own pages, which look like an owner's
-PAGES = '(?!(?:settings|login|logout|join|signup|sessions|orgs|organizations|enterprises|users|account|marketplace|notifications|sponsors|topics|features|apps|search|explore|collections|codespaces|gist|stars|new|about)/)'
+# A site's own pages, its account's too, which look like an owner's
+PAGES = '(?!(?i:activate|advertise|artists|categories|charts|checkout|connect|contact|dashboard|discover|download|favorites|feed|genres|help|history|invite|jobs|legal|library|live|messages|oauth2?|pages|people|premium|privacy|pro|purchases|register|select|sets|signin|signup|stations|stream|subscriptions|support|tag|tags|terms|tracks|trending|upload|uploads|you|settings|login|logout|join|signup|sessions|orgs|organizations|enterprises|users|account|marketplace|notifications|sponsors|topics|features|apps|search|explore|collections|codespaces|gist|stars|new|about)/)'
 SITES = (
     Site(r'(?:(?:m\.|music\.)?youtube\.com/(?:watch\?v=|shorts/|live/)|youtu\.be/)([\w-]{11})', 'https://www.youtube.com/watch?v={}',
          'https://www.youtube.com/oembed?format=json&url=', media, ('i.ytimg.com',)),
     Site(r'vimeo\.com/(\d+)', 'https://vimeo.com/{}', 'https://vimeo.com/api/oembed.json?width=640&url=', media, ('i.vimeocdn.com',)),
     Site(r'open\.spotify\.com/(?:intl-\w+/)?(track|album|playlist|artist|episode|show)/(\w{22})', 'https://open.spotify.com/{}/{}',
          'https://open.spotify.com/oembed?url=', media, ('.spotifycdn.com', '.scdn.co')),
-    Site(r'(?:m\.)?soundcloud\.com/(?!you/|discover/|search/)([\w-]+/(?!sets$)(?:sets/)?[\w-]+)', 'https://soundcloud.com/{}',
+    Site(rf'(?:m\.)?soundcloud\.com/{PAGES}([\w-]+/(?!sets$)(?:sets/)?[\w-]+)', 'https://soundcloud.com/{}',
          'https://soundcloud.com/oembed?format=json&url=', media, ('.sndcdn.com',)),
-    Site(r'mixcloud\.com/(?!discover/)([\w-]+/[\w-]+)', 'https://www.mixcloud.com/{}/', 'https://app.mixcloud.com/oembed/?format=json&url=', media,
+    Site(rf'mixcloud\.com/{PAGES}([\w-]+/[\w-]+)', 'https://www.mixcloud.com/{}/', 'https://app.mixcloud.com/oembed/?format=json&url=', media,
          ('thumbnailer.mixcloud.com',)),
     Site(r'(?:(?:mobile\.)?twitter|x)\.com/(\w{1,15})/status/(\d+)', 'https://x.com/{}/status/{}', 'https://publish.x.com/oembed?omit_script=1&dnt=true&url=', x),
     Site(r'bsky\.app/profile/([\w.:-]+)/post/(\w+)', 'https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread?depth=0&parentHeight=0&uri=at://{}/app.bsky.feed.post/{}',
@@ -150,12 +157,14 @@ def site_of(link):
 
 
 def parts(link):
-    """What a link says, to read: its site, the steps of its path and its parameters, decoded."""
-    asked = parse_qsl(link.query, keep_blank_values=True)
+    """What a link says, to read: its site, the steps of its path and its parameters, decoded but for what has no shape."""
+    def read(part):
+        return UNSEEN.sub(lambda unseen: quote(unseen[0]), unquote(part))
+    asked = [(read(quote(name)), read(quote(value))) for name, value in parse_qsl(link.query, keep_blank_values=True)]
     user, _, site = link.netloc.rpartition('@')
-    return {'site': ('' if link.scheme == 'https' else f'{link.scheme}://') + site, 'user': unquote(user), 'path': [unquote(step) for step in link.path.split('/') if step],
+    return {'site': ('' if link.scheme == 'https' else f'{link.scheme}://') + site, 'user': read(user), 'path': [read(step) for step in link.path.split('/') if step],
             'parameters': asked[:PARTS], 'more': max(0, len(asked) - PARTS),
-            'section': unquote(link.fragment), 'known': site_of(link) is not None}
+            'section': read(link.fragment), 'known': site_of(link) is not None}
 
 
 def fetch(address, most):
@@ -179,7 +188,7 @@ def drawing(address, hosts):
     """A picture as an address that holds it, so it is in no file; '' if it isn't one of the site's, or can't be had."""
     try:
         link = urlsplit(address if isinstance(address, str) else '')
-        if link.scheme != 'https' or not any(link.netloc == host or host[0] == '.' and link.netloc.endswith(host) for host in hosts):
+        if link.scheme != 'https' or not any(re.fullmatch((r'[\w.-]*\w' if host[0] == '.' else '') + re.escape(host), link.netloc) for host in hosts):
             return ''
         data = fetch(address, PICTURE)
     except (OSError, ValueError):

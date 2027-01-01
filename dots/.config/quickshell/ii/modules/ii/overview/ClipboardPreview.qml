@@ -20,8 +20,8 @@ Rectangle {
     readonly property string key: root.result?.key ?? "" // The same once it is pinned, so it isn't read again
     readonly property string entry: root.result?.rawValue ?? ""
     readonly property var about: Cliphist.about(root.entry) ?? null
-    readonly property string kind: root.about?.kind ?? ""
     readonly property var content: Cliphist.content
+    readonly property string kind: !root.about || root.content?.text === undefined ? root.about?.kind ?? "" : root.content.link ? "link" : "text" // The row goes by a line cut short
     readonly property bool several: (root.content?.count ?? 0) > 1
     onKeyChanged: Qt.callLater(root.read) // Once for the steps the list takes to a new answer
     Component.onDestruction: Cliphist.show("")
@@ -35,7 +35,7 @@ Rectangle {
 
     // A link opens in the browser, and the launcher closes as it does for a copy; false for anything else
     function open() {
-        if (root.kind !== "link" || root.content && !root.content.link)
+        if (root.kind !== "link")
             return false;
         Cliphist.open(root.entry);
         GlobalStates.overviewOpen = false;
@@ -166,6 +166,7 @@ Rectangle {
                 anchors.fill: parent
                 anchors.margins: Tokens.space.inset.medium
                 ways: root.content?.color ?? null
+                text: root.content?.color ? root.content.text.trim() : ""
                 onCopied: text => {
                     GlobalStates.overviewOpen = false;
                     Quickshell.clipboardText = text;

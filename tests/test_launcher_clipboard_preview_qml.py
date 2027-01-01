@@ -91,7 +91,7 @@ LOOKS = HARNESS.replace('implicitWidth: 600', 'implicitWidth: 1300').replace('''
             text: shown?.text ?? null, mono: shown ? shown.font.family === Appearance.font.family.monospace : null, large: shown?.font.pixelSize === Appearance.font.pixelSize.title,
             more: text ? harnessRoot.words(text).map(word => word.text).find(text => /^(Only the first|and \\d)/.test(text)) ?? null : null, past: text?.contentY > 0,
             lines: harnessRoot.named("codeLine").map(line => line.text), link: link ? harnessRoot.words(link).map(word => word.text) : null,
-            shot: harnessRoot.named("previewShot")[0]?.status === Image.Ready, colors: harnessRoot.named("previewColor").map(row => [row.label, row.value]), opens: harnessRoot.named("previewOpen").length === 1,
+            shot: harnessRoot.named("previewShot")[0]?.status === Image.Ready, colors: harnessRoot.named("previewColor").map(row => [row.label, row.value]), copied: harnessRoot.named("previewCopied")[0]?.text ?? null, opens: harnessRoot.named("previewOpen").length === 1,
             file: file ? harnessRoot.words(file).map(word => word.text) : null, thumbnail: harnessRoot.named("previewThumbnail")[0]?.status === Image.Ready,
             picture: harnessRoot.named("previewPicture")[0]?.status === Image.Ready,
             problem: harnessRoot.words(searchWidget).map(word => word.text).find(text => ["Couldn't read it", "This is neither text nor an image"].includes(text)) ?? null,
@@ -456,12 +456,18 @@ printf %s "$number" | {shutil.which('cliphist')} decode
         self.assertEqual(self.fakes.asked(), ['open https://example.com/a?b=c%20d'] * 2)
 
     def test_code_is_numbered_by_its_lines_where_it_shows(self):
-        code = 'import os\n' + 'x = "' + 'word ' * 60 + '"\n' + 'print(x)\n' * 998
+        for end in ('\n', '\r\n'):
+            with self.subTest(end=end):
+                self.numbered('import os\n' + 'x = "' + 'word ' * 60 + '"\n' + 'print("x")\n' * 998, end)
+
+    def numbered(self, text, end):
+        code = text.replace('\n', end)
         self.store(code)
         said = self.looks('[() => harnessRoot.named("codeLine").length > 0, () => { harnessRoot.look("top"); harnessRoot.press(Qt.Key_Down, Qt.ControlModifier); harnessRoot.look("down"); }]',
                           '() => { for (let i = 0; i < 200; i++) harnessRoot.press(Qt.Key_Down, Qt.ControlModifier); harnessRoot.look("end"); }',
-                          '''() => { const page = harnessRoot.named("code")[0]; const line = harnessRoot.named("codeLine").find(line => line.text === "900") ?? harnessRoot.named("codeLine")[0];
-                              console.log("TEST place: " + JSON.stringify([line.y, page.positionToRectangle(page.text.split("\\n").slice(0, Number(line.text) - 1).join("\\n").length + 1).y])); }''')
+                          '''() => { const page = harnessRoot.named("code")[0]; const line = harnessRoot.named("codeLine")[0];
+                              const shown = page.getText(0, page.length).replace(/\\u2029/g, "\\n");
+                              console.log("TEST place: " + JSON.stringify([line.y, page.positionToRectangle(shown.split("\\n").slice(0, Number(line.text) - 1).join("\\n").length + 1).y])); }''')
         self.assertEqual((said['top']['mono'], said['top']['facts']), (True, [['Type', 'Code'], ['Length', f'1000 lines · {len(code)} characters']]))
         self.assertEqual(said['top']['lines'][:4], ['1', '2', '3', '4'])
         self.assertLess(len(said['top']['lines']), 60, 'only those that show')
@@ -474,8 +480,53 @@ printf %s "$number" | {shutil.which('cliphist')} decode
         said = self.looks('''[() => harnessRoot.loaded(), () => { harnessRoot.look("colour"); console.log("TEST swatch: " + JSON.stringify(String(harnessRoot.named("previewSwatch")[0].color)));
             keys.mouseClick(harnessRoot.named("previewColor")[1], 40, 10); harnessRoot.look("copied"); console.log("TEST clipboard: " + JSON.stringify(Quickshell.clipboardText)); }]''')
         self.assertEqual((said['colour']['colors'], said['swatch']), ([['HEX', '#7D9B76'], ['RGB', '125, 155, 118'], ['HSL', '109°, 16 %, 54 %']], '#7d9b76'))
-        self.assertEqual((said['colour']['facts'][0], said['colour']['text']), (['Type', 'Color'], None))
+        self.assertEqual((said['colour']['facts'][0], said['colour']['copied']), (['Type', 'Color'], '#7D9B76'))
         self.assertEqual((said['copied']['open'], said['clipboard']), (False, 'rgb(125, 155, 118)'))
+
+    def test_a_colour_keeps_what_was_copied_and_a_word_after_a_hash_is_a_text(self):
+        colour, word = self.each('hsl(109, 16%, 54%)', '#facade')
+        self.assertEqual((colour['copied'], [way for _, way in colour['colors']][0]), ('hsl(109, 16%, 54%)', '#7E9C77'))
+        self.assertEqual((word['text'], word['copied'], word['colors'], word['facts'][0]), ('#facade', None, [], ['Type', 'Text']))
+
+    def test_what_is_a_link_is_one_to_the_row_and_to_the_preview(self):
+        long = 'https://example.com/' + 'a' * 100
+        loud, whole, more = self.each('HTTPS://Example.com/a', long, long + ' and more')
+        self.assertEqual([row[:2] for row in loud['rows'][:1]], [['Example.com/a', 'link']])
+        self.assertEqual([(look['opens'], look['facts'][0][1], look['link'] is not None) for look in (loud, whole, more)], [(True, 'Link', True), (True, 'Link', True), (False, 'Text', False)])
+        self.assertEqual((more['text'], more['facts'][1]), (long + ' and more', ['Length', '3 words · 129 characters']))
+
+    def test_the_selected_row_is_clear_of_both_fades_going_down_and_up(self):
+        self.store(*(f'text {number}' for number in range(30)))
+        said = self.looks('''[() => harnessRoot.rows(searchWidget, []).length > 20, () => {
+            const places = [];
+            for (const key of [...Array(20).fill(Qt.Key_Down), ...Array(20).fill(Qt.Key_Up)]) {
+                harnessRoot.press(key);
+                keys.wait(20); // A frame, which lays the list out
+                const row = harnessRoot.rows(searchWidget, []).find(row => row.target.current), list = row.ListView.view;
+                const top = row.target.mapToItem(list, 0, 0).y;
+                places.push([row.index, top, list.height - top - row.target.height, list.contentY - list.originY + list.topMargin, list.originY + list.contentHeight + list.bottomMargin - list.contentY - list.height]);
+            }
+            console.log("TEST places: " + JSON.stringify(places));
+        }]''')
+        self.assertTrue(any(before > 0 for *_, before, _ in said['places']), 'it scrolled')
+        for index, above, below, before, after in said['places']:
+            with self.subTest(row=index):
+                self.assertGreaterEqual(above, min(40, before), 'the fade is as long as what is past it')
+                self.assertGreaterEqual(below, min(40, after))
+
+    def test_a_click_moves_no_row_so_a_second_one_pastes_it(self):
+        self.store(*(f'text {number}' for number in range(30)))
+        said = self.looks('''[() => harnessRoot.rows(searchWidget, []).length > 20, () => {
+            keys.wait(50); // The rows are laid out
+            const list = harnessRoot.rows(searchWidget, [])[0].ListView.view, bottom = row => row.mapToItem(list, 0, row.height).y;
+            const low = harnessRoot.rows(searchWidget, []).filter(row => bottom(row) <= list.height).pop();
+            const at = low.target.mapToItem(list, low.target.width / 2, low.target.height - 4);
+            keys.mouseClick(list, at.x, at.y);
+            console.log("TEST first: " + JSON.stringify([low.modelData.name, list.height - bottom(low) < 40, low.target.current, GlobalStates.overviewOpen]));
+            keys.mouseClick(list, at.x, at.y);
+            console.log("TEST second: " + JSON.stringify([low.target.current, GlobalStates.overviewOpen]));
+        }]''', '[() => harnessRoot.asks() >= 1, () => {}]')
+        self.assertEqual((said['first'][1:], said['second']), ([True, True, True], [True, False]), 'the lowest row, in the fade')
 
     def test_a_short_text_is_large_and_a_long_one_is_not(self):
         short, long, tall, code = self.each('Meet at the climbing gym at 18:30', 'word ' * 60, 'a\n' * 90, 'git switch -c feat/garden')

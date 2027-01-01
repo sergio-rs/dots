@@ -154,19 +154,19 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   can't be read, an empty history), tests/test_clipboard.py (what the script says an entry holds); the look by eye*
 - **The clipboard's preview draws each kind of text as what it is. Code (half its lines read as it, or as a command) is a
   `CodeView`: `monospace`, in its language's colours, its lines numbered and a long one going on under itself. A colour
-  (`#rgb`, `#rrggbb`, `rgb()` or `hsl()`, and nothing else in the entry) is a swatch over its HEX, RGB and HSL, rows that
-  copy it as a style sheet takes it and close the launcher. A short text is `pixelSize.title` where it fits. A link is its
+  (`#rgb`, `#rrggbb`, `rgb()` or `hsl()`, and nothing else in the entry) is what was copied over a swatch and its HEX, RGB and HSL, rows that
+  copy it as a style sheet takes it and close the launcher; a # and letters alone is a word (`#add`, `#facade`), but for one letter repeated (`#fff`). A short text is `pixelSize.title` where it fits. A link is its
   site, large, with its favicon, over its path and each parameter, decoded, a line each: all of it, as its row shows it. One
   to a site that says what its links lead to (`scripts/clipboard/links.py`) turns into that, whole and at once: a video
   or a song, its picture over its title and author (a wide picture fills its room, a cover is whole); a post, its author over its
-  text. Until the site answers, or if it doesn't, the link stays as it reads, with no mark of waiting or of failing.**
+  text. The row tells a link by its line, which is cut at 100 characters; once the entry is read, the preview goes by what it is. Until the site answers, or if it doesn't, the link stays as it reads, with no mark of waiting or of failing.**
   Why: an address says little of what it leads to, and a video is known by its picture; the same text at one size for a
   word and for a page made the short ones look lost. Nothing says a site didn't answer, as nothing is missing: the link is
   there to read and to open. *checked: tests/test_launcher_clipboard_preview_qml.py (each kind, a late answer, a site out
   of reach, the numbers beside their lines, a colour's click), tests/test_clipboard_texts.py (code, its language, colours); the look by eye*
 - **The clipboard's keys. Enter pastes the selected entry into the window the launcher was opened over, and the filled
   button says Paste, or Copy when there is no window or a panel of the shell had the keyboard. A click selects an entry,
-  and a click on the selected one pastes it; the field keeps the keys through both, as through any click in the launcher. Shift+Enter only copies, Ctrl+P pins or unpins, and Shift+Delete deletes, and
+  and a click on the selected one pastes it, so a click never moves the list; the keys keep the selected row clear of its fades. The field keeps the keys through both, as through any click in the launcher. Shift+Enter only copies, Ctrl+P pins or unpins, and Shift+Delete deletes, and
   the next entry takes the selection. The chips over the list (All, Text, Links, Images, Files) narrow it together with
   the search: Ctrl+Tab and Ctrl+Shift+Tab, or Ctrl+Page Down and Ctrl+Page Up, go along them as along the settings'
   pages, and each opening starts on All. Ctrl+Down and Ctrl+Up scroll the preview. Ctrl+O opens a link in the browser, as it was copied, and closes the launcher. The field shows its hint, "Search what you

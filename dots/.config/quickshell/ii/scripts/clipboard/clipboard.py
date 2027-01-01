@@ -228,7 +228,7 @@ def show(pins, entry, link):
             return {'binary': len(content)}
         shown = text[:TEXT]
         link, color = links.split(shown), texts.color(shown)
-        return {'text': shown, 'characters': len(text), 'words': len(text.split()), 'lines': len(text.removesuffix('\n').split('\n')),
+        return {'text': shown, 'characters': len(text), 'words': len(text.split()), 'lines': len(re.sub('\r\n?', '\n', text).removesuffix('\n').split('\n')),
                 'cut': TEXT if len(text) > TEXT else 0, 'link': links.parts(link) if link else None, 'color': color,
                 'language': '' if link or color else texts.language(shown)}
     folders = {str(Path(path).parent) for path in paths}

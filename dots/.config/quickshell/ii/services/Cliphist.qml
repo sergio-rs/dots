@@ -63,8 +63,8 @@ Singleton {
             return {"kind": "image", "symbol": "image", "words": line, "label": `${Translation.tr("Image")} · ${size}`,
                 "format": picture[1].toUpperCase(), "size": size, "width": Number(picture[2]), "height": Number(picture[3])};
         }
-        if (/^https?:\/\/\S+$/.test(line))
-            return {"kind": "link", "symbol": "link", "words": line, "label": line.replace(/^https:\/\//, ""), "site": root.publicSite(line)};
+        if (/^https?:\/\/\S+$/i.test(line)) // As links.py tells one, from what the line has of it: the preview, read whole, can say otherwise
+            return {"kind": "link", "symbol": "link", "words": line, "label": line.replace(/^https:\/\//i, ""), "site": root.publicSite(line)};
         return {"kind": "text", "symbol": "notes", "words": line, "label": line};
     }
 

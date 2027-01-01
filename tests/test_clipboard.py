@@ -155,6 +155,10 @@ class ShowTest(ClipboardTest):
         text = 'One\n\n  two <b>ñ</b>\n'
         self.assertEqual(self.shows(text.encode()), {'text': text, 'characters': len(text), 'words': 3, 'lines': 3, 'cut': 0, 'link': None, 'color': None, 'language': ''})
 
+    def test_a_line_ends_as_another_computer_ends_it(self):
+        said = self.shows(b'x = 1\r\ny = 2\r\n')
+        self.assertEqual((said['text'], said['lines'], said['language']), ('x = 1\r\ny = 2\r\n', 2, 'None'))
+
     def test_a_huge_text_is_cut_and_still_counted(self):
         said = self.shows(b'word and word\n' * 100_000)
         self.assertEqual((len(said['text']), said['characters'], said['words'], said['lines'], said['cut']), (20_000, 1_400_000, 300_000, 100_000, 20_000))

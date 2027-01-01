@@ -16,10 +16,11 @@ Item {
 
     implicitHeight: page.contentHeight
 
+    readonly property string shown: root.text.replace(/\r\n?/g, "\n") // Qt makes one of the two that end a line in a Windows text
     // Where each line starts; the end of the last one is no line
     readonly property var starts: {
         const starts = [0];
-        for (let at = root.text.indexOf("\n"); at >= 0 && at < root.text.length - 1; at = root.text.indexOf("\n", at + 1))
+        for (let at = root.shown.indexOf("\n"); at >= 0 && at < root.shown.length - 1; at = root.shown.indexOf("\n", at + 1))
             starts.push(at + 1);
         return starts;
     }
@@ -72,7 +73,7 @@ Item {
         objectName: "code"
         x: widest.width + Appearance.sizes.sectionTitleGap
         width: root.width - x
-        text: root.text
+        text: root.shown
         textFormat: TextEdit.PlainText
         wrapMode: TextEdit.Wrap
         readOnly: true

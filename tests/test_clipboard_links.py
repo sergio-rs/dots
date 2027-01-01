@@ -123,7 +123,8 @@ class LinksTest(unittest.TestCase):
 
     def test_any_other_link_asks_no_one(self):
         for link in ('https://example.com/reset?token=once', 'https://user:hunter2@github.com/user/dots', 'https://user@youtu.be/focaccia-01', 'https://github.com:8443/user/dots', 'http://github.com:80/user/dots',
-                     'https://github.com/settings/tokens', 'https://github.com/login/device', 'https://github.com/orgs/a-club', 'https://github.com/password_reset/secret', 'https://github.com/user', 'https://github.com/user/..',
+                     'https://github.com/settings/tokens', 'https://github.com/Settings/tokens', 'https://soundcloud.com/settings/account', 'https://soundcloud.com/You/library', 'https://soundcloud.com/messages/1',
+                     'https://www.mixcloud.com/settings/profile', 'https://www.mixcloud.com/dashboard/stats', 'https://www.mixcloud.com/upload/new', 'https://github.com/login/device', 'https://github.com/orgs/a-club', 'https://github.com/password_reset/secret', 'https://github.com/user', 'https://github.com/user/..',
                      'https://github.com/user/dots/invitations', 'https://github.com/user/dots/blob/main/a.md', 'https://github.com/user/dots/pull/20/files', 'https://gist.github.com/user/0a1b',
                      'https://youtube.com.example.com/watch?v=focaccia-01', 'https://notyoutube.com/watch?v=focaccia-01', 'https://www.youtube.com/redirect?q=x', 'https://www.youtube.com/watch?v=short', 'https://accounts.youtube.com/watch?v=focaccia-01',
                      'https://vimeo.com/76979871/0a1b2c3d4e', 'https://soundcloud.com/a-band/a-song/s-SECRET', 'https://on.soundcloud.com/abc', 'https://t.co/abc', 'https://x.com/user', 'https://discord.gg/abc',
@@ -146,6 +147,8 @@ class LinksTest(unittest.TestCase):
         for status in (400, 401, 404, 410):
             self.sites.say('https://www.youtube.com/', b'Not found', status)
             self.assertIsNone(links.card('https://youtu.be/focaccia-01'), status)
+        self.sites.say('https://api.stackexchange.com/', {'items': []})
+        self.assertIsNone(links.card('https://stackoverflow.com/questions/1'), 'a question that was deleted')
         for body, status, headers in ((b'{}', 403, {}), (b'{}', 429, {}), (b'{}', 500, {}), (b'<html>', 200, {}), (b'[]', 200, {}), (b'{}', 200, {}), (b'{"title": "x"', 200, {'Content-Length': '99'}), (b'"' + b'x' * 1_000_000 + b'"', 200, {})):
             self.sites.say('https://www.youtube.com/', body, status, **headers)
             with self.subTest(body=body[:20], status=status), self.assertRaises((OSError, ValueError)):
@@ -164,6 +167,13 @@ class LinksTest(unittest.TestCase):
             self.sites.say('https://www.youtube.com/', {**VIDEO, 'thumbnail_url': picture})
             self.assertEqual(links.card('https://youtu.be/focaccia-01')['picture'], '', picture)
             self.assertEqual(len(self.sites.asked), 1, picture)
+        song = 'https://soundcloud.com/a-band/a-song'
+        for picture, drawn in (('https://i1.sndcdn.com/a', DRAWN), ('https://user@i1.sndcdn.com/a', ''), ('https://user:hunter2@i1.sndcdn.com/a', ''), ('https://.sndcdn.com/a', ''), ('https://sndcdn.com/a', ''), ('https://i1.sndcdn.com:443/a', '')):
+            self.sites.answers.clear()
+            self.sites.say('https://soundcloud.com/', {'title': 'A song', 'thumbnail_url': picture})
+            self.sites.say('https://', PICTURE)
+            self.assertEqual(links.card(song)['picture'], drawn, picture)
+        self.sites.answers.clear()
         self.sites.say('https://www.youtube.com/', VIDEO)
         for body in (b'<svg onload="x">', b'', PICTURE + b'x' * links.PICTURE):
             self.sites.say('https://i.ytimg.com/', body)
@@ -174,6 +184,12 @@ class LinksTest(unittest.TestCase):
         card = links.card('https://youtu.be/focaccia-01')
         self.assertTrue(card['title'].startswith('<img src='))
         self.assertEqual((len(card['title']), card['by']), (300, ''))
+        self.sites.say('https://www.youtube.com/', {'title': 'One\r\n line\x07\x1b[1m', 'author_name': 'A\nkitchen\x00'})
+        card = links.card('https://youtu.be/focaccia-01')
+        self.assertEqual((card['title'], card['by']), ('One line[1m', 'A kitchen'))
+        self.sites.say('https://public.api.bsky.app/', {'thread': {'post': {'author': {'handle': 'user\n.example.com'}, 'record': {'text': 'Two\r\nlines\x07\n'}}}})
+        card = links.card('https://bsky.app/profile/user.example.com/post/3l6oveex3ii2l')
+        self.assertEqual((card['under'], card['text']), ('@user .example.com', 'Two\nlines'), 'a post keeps its lines')
 
 
 class PartsTest(unittest.TestCase):
@@ -185,6 +201,7 @@ class PartsTest(unittest.TestCase):
         self.assertEqual(self.parts('https://docs.example.com/garden/mis%20plantas/?lang=es&q=agua+y%20sol&empty=#top'),
                          ['docs.example.com', '', ['garden', 'mis plantas'], [('lang', 'es'), ('q', 'agua y sol'), ('empty', '')], 'top', 0])
         self.assertEqual(self.parts('http://user:hunter2@nas:8080'), ['http://nas:8080', 'user:hunter2', [], [], '', 0], 'all of it, as its row shows it')
+        self.assertEqual(self.parts('https://example.com/a%0Ab%E2%80%AE?q%00=1%0A2#x%07y')[2:5], [['a%0Ab%E2%80%AE'], [('q%00', '1%0A2')], 'x%07y'], 'what has no shape stays as it was written')
         self.assertEqual(self.parts('https://example.com/?' + '&'.join(f'p{number}=1' for number in range(60)))[-1], 10)
 
 

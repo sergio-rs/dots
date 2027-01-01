@@ -60,6 +60,7 @@ Item {
                 id: face
                 anchors.fill: parent
                 source: who.picture
+                sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
                 fillMode: Image.PreserveAspectCrop
                 mipmap: true
                 asynchronous: true
@@ -117,6 +118,7 @@ Item {
                     objectName: "previewShot"
                     anchors.fill: parent
                     source: root.tall ? root.card.picture : ""
+                    sourceSize: Qt.size(root.width * Screen.devicePixelRatio, root.room * Screen.devicePixelRatio) // No larger than it can show: a small file can be a huge picture
                     fillMode: Image.PreserveAspectCrop
                     mipmap: true
                     asynchronous: true
