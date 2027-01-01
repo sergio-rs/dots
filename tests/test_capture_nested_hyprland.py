@@ -3,10 +3,14 @@ shell whole, in bin/dots demo's sandbox (demo/sandbox.sh), out of the session's 
 as it was, without themselves in it, also the first time after the shell starts: Quickshell's first copy of a screen waits
 for a window to draw, which may be theirs (28 Dec 2026). A copy that never comes is waited for only a moment, and they
 work without it. Escape closes them. An area being recorded has an outline, and the selector is gone from every screen; the
-outline goes when the recorder does, whatever ended it, so the next capture opens (30 Dec 2026). Skipped where the demo can't run (CI) or
-there is little memory.
+outline goes when the recorder does, whatever ended it, so the next capture opens (30 Dec 2026).
+
+And what a capture saves (1 Jan 2027): the area dragged to the pixel, from the moment the selector is on the screen, on any
+screen and past its edge, or the window or area clicked on though the hand trembled; never an empty file or a few pixels;
+two in a row both, and a word when one fails. Skipped where the demo can't run (CI) or there is little memory.
 Run with: python3 tests/run.py capture_nested
 """
+import os
 import shutil
 import subprocess
 import sys
@@ -82,6 +86,102 @@ sleep 2
 pgrep -x wf-recorder > /dev/null || layers key
 '''
 
+# What the steps below share. `key NAME`: a capture's shortcut, back once the selector is on the screen. `drag X Y X Y`: an
+# area, begun at once. `got NAME`: what was saved since the last time, by that name, and whether the selector is still open.
+# The stand-ins say what they were given: the clipboard, the notifications
+SAVING = r'''
+set +e
+bin="$XDG_RUNTIME_DIR/bin" saved="$out/saved" temporary=/tmp/quickshell/media/screenshot
+mkdir -p "$saved" "$out/taken" "$out/clipboard"
+stand_in() { printf '#!/bin/bash\n%s\n' "$2" > "$bin/$1"; chmod +x "$bin/$1"; }
+stand_in wl-copy "cat > $out/clipboard/\$(date +%s%N).png"
+stand_in notify-send "echo \"\$*\" >> $out/said"
+showing() { hyprctl layers | grep -q quickshell:regionSelector; }
+key() { hyprctl dispatch "hl.dsp.global('quickshell:$1')" > /dev/null; for _ in {1..400}; do showing && break; sleep 0.005; done; }
+pointer() { echo "$*" > "$pointer_in"; }
+drag() { pointer "move $1 $2 ; down ; wait 20 ; move $((($1 + $3) / 2)) $((($2 + $4) / 2)) ; wait 20 ; move $3 $4 ; wait 20 ; up"; }
+escape() { for _ in {1..20}; do showing || break; pointer "key escape"; sleep 0.2; done; } # The first may come before it has the keys
+got() {
+    local file
+    for _ in {1..15}; do # Nothing saved takes them all
+        sleep 0.1
+        file=$(find "$saved" -type f -size +0 -printf '%f\n' | head -n 1)
+        [ -n "$file" ] && ! showing && break
+    done
+    echo "$1 $([ -n "$file" ] && echo saved || echo nothing) $(showing && echo open || echo closed)" >> "$out/got"
+    [ -n "$file" ] && mv "$saved/$file" "$out/taken/$1.png"
+    escape
+}
+grim "$out/before.png"
+'''
+
+# The copy of the screen never comes in this one (CHANGED), so the selector shows nothing yet all along
+AT_ONCE = SAVING + r'''
+key regionScreenshot; drag 700 400 1000 600; got first
+key regionScreenshot; drag 1500 700 1200 300; got second
+'''
+
+CLICKS = SAVING + r'''
+click() { pointer "move $1 $2 ; wait 30 ; down ; wait 30 ; move $3 $4 ; wait 30 ; up"; }
+key regionScreenshot; sleep 0.5; click 800 400 800 400; got nothing-there
+key regionScreenshot; sleep 0.5; click 800 400 800 400; sleep 0.5; drag 300 200 316 216; got small-after-it
+kitty --title below sleep 1000 &
+sleep 3
+grim "$out/before.png"
+key regionScreenshot; sleep 0.5; click 800 400 800 400; got still
+key regionScreenshot; sleep 0.5; click 800 400 801 402; got tremor
+key regionScreenshot; sleep 0.5; click 800 400 806 410; got large-tremor
+key regionScreenshot; sleep 0.5; pointer "down ; wait 30 ; up"; got pointer-there-before
+key regionScreenshot; sleep 0.5; click 800 400 1100 400; got flat
+key regionScreenshot; sleep 0.5; pointer "move 800 400 ; down ; wait 30 ; move 1000 600 ; wait 30 ; move 803 402 ; wait 30 ; up"; got back-where-it-began
+'''
+
+# Cropping takes longer the larger the area: on a 4K screen, a window's takes two seconds more than a small area's
+IN_A_ROW = SAVING + r'''
+stand_in magick 'for word; do case $word in 400x300*) sleep 1.5 ;; esac; done; exec /usr/bin/magick "$@"'
+key regionScreenshot; drag 700 400 1100 700; sleep 0.3
+key regionScreenshot; drag 300 200 500 350; sleep 4
+i=0; for file in $(ls -tr "$saved"); do mv "$saved/$file" "$out/taken/$((++i)).png"; done
+key regionScreenshot; escape; sleep 1
+ls "$temporary"/image-* > "$out/left" 2> /dev/null
+stand_in magick 'exit 1'
+key regionScreenshot; drag 300 200 500 350; got failed
+'''
+
+# Another screen at the right, at 1.5, put there while the shell runs, and a pointer over both. The recognition answers in
+# the picture's pixels: an area that is 200,300 200x160 on that screen
+SCREENS = SAVING + r'''
+hyprctl output create headless SECOND > /dev/null
+sleep 0.5
+hyprctl eval 'hl.monitor({ output = "SECOND", mode = "1920x1080@60", position = "1920x0", scale = 1.5 })' > /dev/null
+pointer_in="$XDG_RUNTIME_DIR/pointer.both"
+mkfifo "$pointer_in"
+python3 "$XDG_RUNTIME_DIR/pointer.py" "$pointer_in" 3200 1080 > /dev/null &
+sleep 1.5
+grim -o SECOND "$out/second.png"
+key regionScreenshot; sleep 0.5; drag 2020 100 2220 250; got second
+key regionScreenshot; sleep 0.5; drag 1800 300 2000 500; got past-the-edge
+key regionScreenshot; sleep 0.5; pointer "move 2200 350 ; wait 30 ; down ; wait 30 ; up"; got recognised
+stand_in wf-recorder "echo \"\$*\" >> $out/recorded"
+key regionRecord; sleep 1; drag 2020 100 2220 250; sleep 1.5
+'''
+
+# What each of the other uses is given, by its program. Google Lens takes a circle here, ended where it began
+USES = SAVING + r'''
+stand_in tesseract "[ \$1 = --list-langs ] || { cp \$1 $out/taken/text.png; echo words; }"
+stand_in satty "cat > $out/taken/edit.png"
+stand_in xdg-open "cp \$1 $out/lens.html"
+key regionOcr; drag 700 400 1000 600; sleep 1.5
+key regionSearch; pointer "move 700 400 ; down ; wait 20 ; move 1000 400 ; wait 20 ; move 1000 600 ; wait 20 ; move 700 600 ; wait 20 ; move 702 402 ; wait 20 ; up"; sleep 1.5
+key regionScreenshot; pointer "move 700 400 ; down right ; wait 20 ; move 850 500 ; wait 20 ; move 1000 600 ; wait 20 ; up right"; sleep 1.5
+grep -o 'b64 = "[^"]*' "$out/lens.html" | cut -d '"' -f 2 | base64 -d > "$out/taken/lens.png"
+stand_in tesseract '[ $1 = --list-langs ] || exit 1'
+stand_in satty 'exit 1'
+key regionOcr; drag 700 400 1000 600; sleep 1.5
+key regionScreenshot; pointer "move 700 400 ; down right ; wait 20 ; move 1000 600 ; wait 20 ; up right"; sleep 1.5
+ls "$temporary"/image-* > "$out/left" 2> /dev/null
+'''
+
 
 def light(shot):
     """How light the shot is, 0 to 1, over a piece of the wallpaper that nothing is drawn on."""
@@ -89,10 +189,23 @@ def light(shot):
                                 capture_output=True, text=True, check=True).stdout)
 
 
+def size(picture):
+    return subprocess.run(['magick', 'identify', '-format', '%wx%h', f'png:{picture}'], capture_output=True, text=True).stdout
+
+
+def same(picture, screen, area):
+    """Whether PICTURE is this AREA (WxH+X+Y) of the SCREEN's shot, to the pixel."""
+    if size(picture) != area.split('+')[0]:
+        return False
+    return not subprocess.run(['magick', 'compare', '-metric', 'AE', f'png:{picture}', '(', str(screen), '-crop', area, '+repage', ')', 'null:'],
+                              capture_output=True).returncode
+
+
 class Captures(unittest.TestCase):
     """The STEPS in the sandbox, on a shell with CHANGED made to its FrozenScreen.qml."""
     STEPS = ''
     CHANGED = None
+    CONFIG = None
 
     @classmethod
     def setUpClass(cls):
@@ -108,15 +221,25 @@ class Captures(unittest.TestCase):
             source = (shell / FROZEN).read_text()
             assert source.count(cls.CHANGED[0]) == 1, cls.CHANGED
             (shell / FROZEN).write_text(source.replace(*cls.CHANGED))
+            cls.prepare(shell)
             try:
                 lock = demo.ready()
             except Refusal as why:
                 raise unittest.SkipTest(str(why))
             with lock:
-                out, _ = demo.sandbox(1920, 1080, 1, 3, cls.STEPS, None)
-            cls.light = {shot.stem: light(shot) for shot in out.glob('*.png')}
-            cls.left = (out / 'left').read_text().split()
-            cls.calls = (out / 'calls.log').read_text().splitlines() if (out / 'calls.log').is_file() else []
+                out, _ = demo.sandbox(1920, 1080, 1, 3, cls.STEPS, None, config=cls.CONFIG)
+            cls.read(out)
+
+    @classmethod
+    def prepare(cls, shell):
+        """Anything else the SHELL's copy needs."""
+
+    @classmethod
+    def read(cls, out):
+        """What the tests need of what the steps left in OUT."""
+        cls.light = {shot.stem: light(shot) for shot in out.glob('*.png')}
+        cls.left = (out / 'left').read_text().split()
+        cls.calls = (out / 'calls.log').read_text().splitlines() if (out / 'calls.log').is_file() else []
 
     SHELL = demo.SHELL
 
@@ -160,6 +283,118 @@ class RecordingTest(Captures):
     def test_the_outline_is_all_there_is_while_it_records_and_goes_with_it(self):
         self.assertEqual(self.left, ['selecting', '2', 'recording', '1', 'screenshot', '3', 'escaped', '1', 'stopped', '0',
                                      'again', '2', 'recording', '1', 'key', '0'])
+
+
+class SavingTest(Captures):
+    """Over a wallpaper that no two areas have the same of."""
+    CHANGED = SelectorTest.CHANGED
+    CONFIG = {'background': {'wallpaperPath': str(Path.home() / '.config/quickshell/ii/wallpaper.png')},
+              'screenSnip': {'savePath': f'/run/user/{os.getuid()}/out/saved'}}
+    AREAS = {}  # What each picture taken is: an area of the screen whose shot is named, or of `before`
+
+    @classmethod
+    def prepare(cls, shell):
+        subprocess.run(['magick', '-seed', '1', '-size', '1920x1080', 'plasma:fractal', '-depth', '8', str(shell / 'wallpaper.png')], check=True)
+
+    @classmethod
+    def read(cls, out):
+        def lines(name):
+            return (out / name).read_text().splitlines() if (out / name).is_file() else []
+        cls.got = {line.split()[0]: line.split()[1:] for line in lines('got')}
+        cls.said, cls.left, cls.recorded = lines('said'), lines('left'), lines('recorded')
+        cls.sizes = {picture.stem: size(picture) for picture in sorted((out / 'taken').iterdir())}
+        cls.clipboard = [size(picture) for picture in sorted((out / 'clipboard').iterdir())]
+        cls.exact = {name: same(out / f'taken/{name}.png', out / f'{screen}.png', area) for name, (screen, area) in cls.AREAS.items()}
+
+    def check_areas(self):
+        for name, (_, area) in self.AREAS.items():
+            with self.subTest(name):
+                self.assertTrue(self.exact[name], f'{area} dragged, {self.sizes.get(name)} saved')
+
+
+class AtOnceTest(SavingTest):
+    """A drag begun the moment the selector is on the screen, before it has its frozen copy to show."""
+    STEPS = AT_ONCE
+    CHANGED = ('    live: false\n', '    live: false\n    onCaptureSourceChanged: captureSource = null\n')
+    AREAS = {'first': ('before', '300x200+700+400'), 'second': ('before', '300x400+1200+300')}
+
+    @classmethod
+    def prepare(cls, shell):
+        super().prepare(shell)
+        frozen = (shell / FROZEN).read_text()
+        (shell / FROZEN).write_text(frozen.replace(*SelectorTest.CHANGED))
+
+    def test_the_area_is_saved_as_dragged(self):
+        self.check_areas()
+
+
+class ClickTest(SavingTest):
+    STEPS = CLICKS
+
+    def test_a_click_takes_the_window_under_the_pointer_though_the_hand_trembled(self):
+        self.assertRegex(self.sizes.get('still', ''), '^19..x10..$')
+        for name in ('tremor', 'large-tremor', 'pointer-there-before'):
+            self.assertEqual(self.sizes.get(name), self.sizes['still'], name)
+
+    def test_what_has_nothing_to_save_leaves_the_selector_open_for_another_try(self):
+        for name in ('nothing-there', 'flat', 'back-where-it-began'):
+            self.assertEqual(self.got[name], ['nothing', 'open'], name)
+
+    def test_a_small_area_dragged_on_purpose_is_saved(self):
+        self.assertEqual(self.sizes.get('small-after-it'), '16x16')
+
+
+class InARowTest(SavingTest):
+    STEPS = IN_A_ROW
+    AREAS = {'1': ('before', '400x300+700+400'), '2': ('before', '200x150+300+200')}
+
+    def test_both_are_saved_and_the_last_is_what_the_clipboard_has(self):
+        self.check_areas()
+        self.assertEqual(self.clipboard[:2], ['400x300', '200x150'])
+
+    def test_one_that_fails_says_so_and_saves_nothing(self):
+        self.assertEqual(self.got['failed'], ['nothing', 'closed'])
+        self.assertEqual(len(self.said), 1, self.said)
+
+    def test_no_picture_of_the_screen_is_left_behind(self):
+        self.assertEqual(self.left, [])
+
+
+class ScreensTest(SavingTest):
+    STEPS = SCREENS
+    AREAS = {'second': ('second', '300x225+150+150'), 'past-the-edge': ('before', '120x200+1800+300')}
+
+    @classmethod
+    def prepare(cls, shell):
+        super().prepare(shell)
+        (shell / 'scripts/images/find-regions-venv.sh').write_text('#!/bin/sh\necho \'[{"at": [300, 450], "size": [300, 240]}]\'\n')
+
+    def test_the_area_is_saved_as_dragged(self):
+        self.check_areas()
+
+    def test_a_click_takes_the_area_recognised_there(self):
+        self.assertEqual(self.sizes.get('recognised'), '315x255')  # With the 5 points around it a click adds
+
+    def test_the_area_recorded_is_on_the_screen_it_was_dragged_on(self):
+        self.assertEqual(len(self.recorded), 1)
+        self.assertIn('--geometry 2020,100 200x150 ', self.recorded[0])
+
+
+class UsesTest(SavingTest):
+    """Text, Google Lens and the editor, through the same code."""
+    STEPS = USES
+    CONFIG = {**SavingTest.CONFIG, 'search': {'imageSearch': {'useCircleSelection': True}}}
+    AREAS = {'text': ('before', '300x200+700+400'), 'edit': ('before', '300x200+700+400'),
+             'lens': ('before', '326x226+687+387')}  # With the 13 points around it a circle adds
+
+    def test_each_is_given_the_area_dragged(self):
+        self.check_areas()
+
+    def test_one_that_fails_says_so(self):
+        self.assertEqual(len(self.said), 2, self.said)
+
+    def test_no_picture_of_the_screen_is_left_behind(self):
+        self.assertEqual(self.left, [])
 
 
 if __name__ == '__main__':

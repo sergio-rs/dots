@@ -34,9 +34,10 @@ PanelWindow {
     property var selectionMode: RegionSelection.SelectionMode.RectCorners
     signal dismiss()
     signal recordingStarted(rect area)
+    signal shown()
+    property bool waits: false // For another screen's to show first, as drawing one holds up the rest
 
     // Styles
-    property string screenshotDir: Directories.screenshotTemp
     property color overlayColor: Qt.alpha(Tokens.color.scrim, 0.6)
     // The scrim is dark in either scheme, so the marks on it take the scheme's light colours
     property color brightText: Tokens.dark ? Tokens.color.onSurface : Tokens.color.surface
@@ -62,18 +63,17 @@ PanelWindow {
 
     // Screen & interaction vars
     readonly property HyprlandMonitor hyprlandMonitor: Hyprland.monitorFor(screen)
-    readonly property real monitorScale: hyprlandMonitor.scale
-    readonly property real monitorOffsetX: hyprlandMonitor.x
-    readonly property real monitorOffsetY: hyprlandMonitor.y
+    // As the window has them: Hyprland's monitor keeps the ones it came with
+    readonly property real monitorScale: root.devicePixelRatio
+    readonly property real monitorOffsetX: root.screen.x
+    readonly property real monitorOffsetY: root.screen.y
     property int activeWorkspaceId: hyprlandMonitor.activeWorkspace?.id ?? 0
-    property string screenshotPath: `${root.screenshotDir}/image-${screen.name}`
     property real dragStartX: 0
     property real dragStartY: 0
     property real draggingX: 0
     property real draggingY: 0
-    property real dragDiffX: 0
-    property real dragDiffY: 0
-    property bool draggedAway: (dragDiffX !== 0 || dragDiffY !== 0)
+    readonly property real clickReach: Application.styleHints.startDragDistance // A hand that clicks moves this much
+    property bool draggedAway: false
     property bool dragging: false
     property list<point> points: []
     property var mouseButton: null
@@ -126,13 +126,6 @@ PanelWindow {
     function targetedRegionValid() {
         return (root.targetedRegionX >= 0 && root.targetedRegionY >= 0)
     }
-    function setRegionToTargeted() {
-        const padding = Config.options.regionSelector.targetRegions.selectionPadding; // Make borders not cut off n stuff
-        root.regionX = root.targetedRegionX - padding;
-        root.regionY = root.targetedRegionY - padding;
-        root.regionWidth = root.targetedRegionWidth + padding * 2;
-        root.regionHeight = root.targetedRegionHeight + padding * 2;
-    }
 
     function updateTargetedRegion(x, y) {
         // Image regions
@@ -177,22 +170,17 @@ PanelWindow {
         root.targetedRegionHeight = 0;
     }
 
-    property real regionWidth: Math.abs(draggingX - dragStartX)
-    property real regionHeight: Math.abs(draggingY - dragStartY)
-    property real regionX: Math.min(dragStartX, draggingX)
-    property real regionY: Math.min(dragStartY, draggingY)
+    readonly property real regionWidth: Math.abs(draggingX - dragStartX)
+    readonly property real regionHeight: Math.abs(draggingY - dragStartY)
+    readonly property real regionX: Math.min(dragStartX, draggingX)
+    readonly property real regionY: Math.min(dragStartY, draggingY)
 
-    // Screenshot stuff
+    // Before the selector is on the screen, as a menu closes when it takes the keys
     TempScreenshotProcess {
         id: screenshotProc
-        running: true
         screen: root.screen
-        screenshotDir: root.screenshotDir
-        screenshotPath: root.screenshotPath
-        onExited: (exitCode, exitStatus) => {
-            if (root.enableContentRegions) imageDetectionProcess.running = true;
-            root.preparationDone = !checkRecordingProc.running;
-        }
+        format: "ppm"
+        onExited: root.preparationDone = !checkRecordingProc.running
     }
     property bool isRecording: root.action === RegionSelection.SnipAction.Record || root.action === RegionSelection.SnipAction.RecordWithSound
     property bool recordingShouldStop: false
@@ -206,8 +194,9 @@ PanelWindow {
         }
     }
     property bool preparationDone: false
-    onPreparationDoneChanged: {
-        if (!preparationDone) return;
+    readonly property bool canShow: preparationDone && !waits
+    onCanShowChanged: {
+        if (!canShow) return;
         if (root.isRecording && root.recordingShouldStop) {
             Quickshell.execDetached([Directories.recordScriptPath]);
             root.dismiss();
@@ -218,16 +207,19 @@ PanelWindow {
 
     Process {
         id: imageDetectionProcess
+        running: root.enableContentRegions && root.visible && frozen.ready // It takes several cores, so after the selector shows
         command: ["bash", "-c", `${Directories.scriptPath}/images/find-regions-venv.sh ` 
             + `--hyprctl ` 
-            + `--image '${StringUtils.shellSingleQuoteEscape(root.screenshotPath)}' ` 
-            + `--max-width ${Math.round(root.screen.width * root.falsePositivePreventionRatio)} ` 
-            + `--max-height ${Math.round(root.screen.height * root.falsePositivePreventionRatio)} `]
+            + `--image '${StringUtils.shellSingleQuoteEscape(screenshotProc.screenshotPath)}' `
+            + `--max-share ${root.falsePositivePreventionRatio}`]
         stdout: StdioCollector {
             id: imageDimensionCollector
             onStreamFinished: {
                 imageRegions = RegionFunctions.filterImageRegions(
-                    JSON.parse(imageDimensionCollector.text),
+                    JSON.parse(imageDimensionCollector.text).map(region => ({ // In the picture's pixels
+                        at: region.at.map(value => value / root.monitorScale),
+                        size: region.size.map(value => value / root.monitorScale),
+                    })),
                     root.windowRegions
                 );
             }
@@ -255,47 +247,44 @@ PanelWindow {
         }
     }
 
-    // Execution after selection
-    function snip() {
-        // Validity check
-        if (root.regionWidth <= 0 || root.regionHeight <= 0) {
-            console.warn("[Region Selector] Invalid region size, skipping snip.");
-            root.dismiss();
-            return;
-        }
-
-        // Clamp region to screen bounds
-        root.regionX = Math.max(0, Math.min(root.regionX, root.screen.width - root.regionWidth));
-        root.regionY = Math.max(0, Math.min(root.regionY, root.screen.height - root.regionHeight));
-        root.regionWidth = Math.max(0, Math.min(root.regionWidth, root.screen.width - root.regionX));
-        root.regionHeight = Math.max(0, Math.min(root.regionHeight, root.screen.height - root.regionY));
+    // Execution after selection, of an area in the screen's points
+    function snip(x, y, width, height) {
+        // What of it is on the screen
+        const left = Math.max(0, x), right = Math.min(root.screen.width, x + width);
+        const top = Math.max(0, y), bottom = Math.min(root.screen.height, y + height);
+        // To the nearest pixel, or for a recording the nearest point of the layout
+        const pixel = value => Math.round(value * (root.isRecording ? 1 : root.monitorScale));
+        const pixelWidth = pixel(right) - pixel(left);
+        const pixelHeight = pixel(bottom) - pixel(top);
+        if (pixelWidth <= 0 || pixelHeight <= 0) return; // Nothing to take: it stays open for another try
 
         // Adjust action
         if (root.action === RegionSelection.SnipAction.Copy || root.action === RegionSelection.SnipAction.Edit) {
             root.action = root.mouseButton === Qt.RightButton ? RegionSelection.SnipAction.Edit : RegionSelection.SnipAction.Copy;
         }
-        
-        const screenshotDir = Config.options.screenSnip.savePath !== "" ? //
-            Config.options.screenSnip.savePath : "";
-        var screenshotAction = root.getScreenshotAction();
+
         const command = ScreenshotAction.getCommand(
-            root.regionX * root.monitorScale, //
-            root.regionY * root.monitorScale, //
-            root.regionWidth * root.monitorScale,// 
-            root.regionHeight * root.monitorScale, //
-            root.screenshotPath, //
-            screenshotAction, //
-            screenshotDir
+            pixel(left) + (root.isRecording ? root.monitorOffsetX : 0),
+            pixel(top) + (root.isRecording ? root.monitorOffsetY : 0),
+            pixelWidth,
+            pixelHeight,
+            screenshotProc.screenshotPath,
+            root.getScreenshotAction(),
+            Config.options.screenSnip.savePath
         )
         Quickshell.execDetached(command);
         if (root.isRecording)
-            root.recordingStarted(Qt.rect(root.regionX, root.regionY, root.regionWidth, root.regionHeight));
+            root.recordingStarted(Qt.rect(left, top, right - left, bottom - top));
+        else
+            screenshotProc.taken = true;
         root.dismiss();
     }
 
-    // Only clickable once it shows
-    mask: Region {
-        item: mouseArea.visible ? mouseArea : null
+    Connections {
+        target: mouseArea.Window.window
+        function onFrameSwapped() {
+            root.shown();
+        }
     }
 
     FrozenScreen {
@@ -313,7 +302,7 @@ PanelWindow {
 
     MouseArea {
         id: mouseArea
-        visible: frozen.ready
+        opacity: frozen.ready ? 1 : 0 // Not hidden: an area can be dragged from the first moment
         anchors.fill: parent
         cursorShape: Qt.CrossCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -321,43 +310,46 @@ PanelWindow {
 
         // Controls
         onPressed: (mouse) => {
+            root.updateTargetedRegion(mouse.x, mouse.y); // What a click takes, whatever the recognition finds meanwhile
             root.dragStartX = mouse.x;
             root.dragStartY = mouse.y;
             root.draggingX = mouse.x;
             root.draggingY = mouse.y;
+            root.draggedAway = false;
+            root.points = [Qt.point(mouse.x, mouse.y)];
             root.dragging = true;
             root.mouseButton = mouse.button;
         }
-        onReleased: (mouse) => {
-            // Detect if it was a click -> Try to select targeted region
-            if (root.draggingX === root.dragStartX && root.draggingY === root.dragStartY) {
-                if (root.targetedRegionValid()) {
-                    root.setRegionToTargeted();
-                }
-            }
-            // Circle dragging?
-            else if (root.selectionMode === RegionSelection.SelectionMode.Circle) {
+        onReleased: {
+            root.dragging = false;
+            if (!root.draggedAway) { // A click
+                const padding = Config.options.regionSelector.targetRegions.selectionPadding; // Make borders not cut off n stuff
+                if (root.targetedRegionValid())
+                    root.snip(root.targetedRegionX - padding, root.targetedRegionY - padding,
+                        root.targetedRegionWidth + padding * 2, root.targetedRegionHeight + padding * 2);
+            } else if (root.isCircleSelection) {
                 const padding = Config.options.regionSelector.circle.padding + Config.options.regionSelector.circle.strokeWidth / 2;
-                const dragPoints = (root.points.length > 0) ? root.points : [{ x: mouseArea.mouseX, y: mouseArea.mouseY }];
-                const maxX = Math.max(...dragPoints.map(p => p.x));
-                const minX = Math.min(...dragPoints.map(p => p.x));
-                const maxY = Math.max(...dragPoints.map(p => p.y));
-                const minY = Math.min(...dragPoints.map(p => p.y));
-                root.regionX = minX - padding;
-                root.regionY = minY - padding;
-                root.regionWidth = maxX - minX + padding * 2;
-                root.regionHeight = maxY - minY + padding * 2;
+                const xs = root.points.map(p => p.x), ys = root.points.map(p => p.y);
+                const minX = Math.min(...xs), minY = Math.min(...ys);
+                root.snip(minX - padding, minY - padding, Math.max(...xs) - minX + padding * 2, Math.max(...ys) - minY + padding * 2);
+            } else if (Math.max(root.regionWidth, root.regionHeight) > root.clickReach) { // Or back where it began: never mind
+                root.snip(root.regionX, root.regionY, root.regionWidth, root.regionHeight);
             }
-            root.snip();
+            // Still open, with nothing taken
+            root.draggingX = root.dragStartX;
+            root.draggingY = root.dragStartY;
+            root.draggedAway = false;
+            root.points = [];
         }
         onPositionChanged: (mouse) => {
-            root.updateTargetedRegion(mouse.x, mouse.y);
-            if (!root.dragging) return;
+            if (!root.dragging) {
+                root.updateTargetedRegion(mouse.x, mouse.y);
+                return;
+            }
             root.draggingX = mouse.x;
             root.draggingY = mouse.y;
-            root.dragDiffX = mouse.x - root.dragStartX;
-            root.dragDiffY = mouse.y - root.dragStartY;
-            root.points.push({ x: mouse.x, y: mouse.y });
+            if (Math.max(root.regionWidth, root.regionHeight) > root.clickReach) root.draggedAway = true;
+            root.points.push(Qt.point(mouse.x, mouse.y));
         }
         
         Loader {
@@ -487,6 +479,7 @@ PanelWindow {
         // Controls: there at once, as a shortcut opened them
         Row {
             id: regionSelectionControls
+            visible: frozen.ready // What doesn't show yet takes no press
             z: 10
             anchors {
                 horizontalCenter: parent.horizontalCenter

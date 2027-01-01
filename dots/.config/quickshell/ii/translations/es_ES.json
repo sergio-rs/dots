@@ -2405,5 +2405,11 @@
   "%1 was up to date": "%1 ya estaba al día",
   "%1 is in the official repos now.": "%1 está ahora en los repositorios oficiales.",
   "%1 needs the %2 that comes with the other updates.": "%1 necesita el %2 que llega con las demás actualizaciones.",
-  "%1 isn't in the AUR any more.": "%1 ya no está en el AUR."
+  "%1 isn't in the AUR any more.": "%1 ya no está en el AUR.",
+  "Could not copy or save the area": "No se ha podido copiar o guardar la zona",
+  "Could not copy the text of the area": "No se ha podido copiar el texto de la zona",
+  "Could not open the area to edit it": "No se ha podido abrir la zona para editarla",
+  "Could not upload the area": "No se ha podido subir la zona",
+  "Screenshot failed": "No se ha podido hacer la captura",
+  "Text recognition failed": "No se ha podido reconocer el texto"
 }

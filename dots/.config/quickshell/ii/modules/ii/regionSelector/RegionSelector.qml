@@ -16,6 +16,16 @@ Scope {
     property var action: RegionSelection.SnipAction.Copy
     property var selectionMode: RegionSelection.SelectionMode.RectCorners
     
+    // The screen in use has its selector first: a press there may be a moment after the key
+    readonly property var screenInUse: Quickshell.screens.find(screen => screen.name === Hyprland.focusedMonitor?.name)
+    property bool oneShown: false
+    Connections {
+        target: GlobalStates
+        function onRegionSelectorOpenChanged() {
+            root.oneShown = false;
+        }
+    }
+
     Variants {
         model: Quickshell.screens
         delegate: Loader {
@@ -25,6 +35,8 @@ Scope {
 
             sourceComponent: RegionSelection {
                 screen: regionSelectorLoader.modelData
+                waits: !root.oneShown && root.screenInUse !== undefined && root.screenInUse !== regionSelectorLoader.modelData
+                onShown: root.oneShown = true
                 onDismiss: root.dismiss()
                 onRecordingStarted: area => {
                     outline.screen = regionSelectorLoader.modelData;
