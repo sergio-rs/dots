@@ -48,7 +48,7 @@ PICTURES = (b'\x89PNG\r\n', b'\xff\xd8\xff', b'GIF8')
 # A line of code or of a shell: how it starts, what only code has in it, how it ends
 CODE = re.compile(r"""^\s*(?:\$\ |\#!|//|/\*|</?\w|[}\])]|@\w+
     |(?:sudo|git|cd|ssh|curl|docker|npm|pip|pacman|yay|systemctl|chmod|mkdir)\ \S
-    |(?:def|function)\ \w+\(|(?:const|let|var)\ \w+\ ?=|import\ [\w.]+$|from\ \S+\ import\ 
+    |(?:def|function)\ \w+\(|(?:const|let|var)\ \w+\ ?=|import\ [\w.]+$|from\ \S+\ import[ ]
     |"[^"]*":|[\w.-]+\ ?=\ ?\S)
     |=>|[!=]=|&&|\|\||::|\w\(\)|\ --?[a-z][\w-]*(?:[\ =]|$)|\ \|\ \w
     |[{};\\]\s*$""", re.VERBOSE)
