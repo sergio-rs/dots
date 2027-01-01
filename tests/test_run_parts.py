@@ -8,7 +8,7 @@ import run
 class RunPartsTest(unittest.TestCase):
     def test_the_parts_hold_every_test_once(self):
         for count in (1, 2, 7, 1135):
-            for of in (1, 2, 3):
+            for of in (1, 2, 3, 4):
                 tests = [f'test_{n}' for n in range(count)]
                 parts = [run.part(tests, f'{number}/{of}') for number in range(1, of + 1)]
                 self.assertEqual(sorted(sum(parts, [])), sorted(tests))

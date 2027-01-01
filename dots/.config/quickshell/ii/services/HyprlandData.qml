@@ -13,6 +13,7 @@ import Quickshell.Hyprland
 Singleton {
     id: root
     property var windowList: []
+    property bool windowsRead: false
     property var addresses: []
     property var windowByAddress: ({})
     property var monitors: []
@@ -60,6 +61,15 @@ Singleton {
         }
         const address = `0x${toplevel?.HyprlandToplevel?.address}`;
         return root.windowByAddress[address];
+    }
+
+    // Whether this screen shows a full-screen window (a maximised one leaves the bar in sight); undefined until it's known
+    function fullscreenOn(monitorName) {
+        const monitor = root.monitors.find(monitor => monitor.name === monitorName);
+        if (!monitor || !root.windowsRead)
+            return undefined;
+        const shown = [monitor.activeWorkspace.id, monitor.specialWorkspace.id];
+        return root.windowList.some(win => (win.fullscreen & 2) !== 0 && shown.includes(win.workspace.id));
     }
 
     // Internals
@@ -126,6 +136,7 @@ Singleton {
                 }
                 root.windowByAddress = tempWinByAddress;
                 root.addresses = root.windowList.map(win => win.address);
+                root.windowsRead = true;
             }
         }
     }

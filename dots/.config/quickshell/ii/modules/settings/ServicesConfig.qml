@@ -136,6 +136,17 @@ ContentPage {
             }
         }
 
+        ConfigSwitch {
+            text: Translation.tr("Show what a copied link leads to")
+            checked: ForkConfig.options.clipboard.linkPreviews
+            onCheckedChanged: {
+                ForkConfig.options.clipboard.linkPreviews = checked;
+            }
+            StyledToolTip {
+                text: Translation.tr("The clipboard asks the site for its picture, title and author, only for YouTube, Vimeo,\nSpotify, SoundCloud, Mixcloud, X, Bluesky, Reddit, GitHub and Stack Overflow.\nThe site sees that you looked, and no other link is ever asked about")
+            }
+        }
+
         ContentSubsection {
             title: Translation.tr("Prefixes")
             ConfigRow {

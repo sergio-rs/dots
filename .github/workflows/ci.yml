@@ -2,7 +2,7 @@
 # isn't a draft and every push to main (but the one a pull request merged on GitHub makes). A change
 # only to Markdown files gets just the `docs` job (the next run's gitleaks scans the whole history).
 # Most tests start an offscreen Quickshell, so they run in Arch, where Quickshell and the Qt modules
-# the shell imports are packaged, shared by two machines (`suite`), as one took 14 minutes. Nothing
+# the shell imports are packaged, shared by four machines (`suite`), as one took 14 minutes. Nothing
 # here installs or deploys anything.
 #
 # Merging needs the `tests` check, which says what the other jobs came to. A skipped job counts as
@@ -72,9 +72,9 @@ jobs:
     needs: docs
     if: ${{ needs.docs.outputs.only != 'true' }}
     strategy:
-      fail-fast: false   # both parts' failures are seen in one run
+      fail-fast: false   # every part's failures are seen in one run
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3, 4]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     container: archlinux:latest
@@ -106,7 +106,7 @@ jobs:
           git config --system user.name CI
           git config --system user.email ci@example.invalid
           install -d -m 700 -o ci /run/user/1000
-          su ci -c 'XDG_RUNTIME_DIR=/run/user/1000 python3 tests/run.py --part ${{ matrix.part }}/2'
+          su ci -c 'XDG_RUNTIME_DIR=/run/user/1000 python3 tests/run.py --part ${{ matrix.part }}/${{ strategy.job-total }}'
 
   # The one check a merge needs. A skip passes it, so it's skipped only where `docs` was, or found
   # nothing but Markdown. Else it runs whatever the others came to: with always(), as a run cancelled

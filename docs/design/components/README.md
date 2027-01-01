@@ -43,6 +43,7 @@ tests/test_gallery_qml.py reads this table.
 | `EndlessScroll` | Pages a list in as its end comes near |
 | `ErrorShakeAnimation` | An animation |
 | `FadeIn` | An animation |
+| `FullscreenWait` | Keeps a panel back while a window is full screen |
 | `FadeLoader` | A Loader that fades what it loads |
 | `FadeThrough` | An animation |
 | `FallbackIconImage` | An icon that shows its fallback where Quickshell would draw its magenta and black placeholder, and nothing with no fallback (`empty`, for a symbol in its place); it looks like the icon it shows |

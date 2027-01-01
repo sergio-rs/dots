@@ -3,7 +3,8 @@
 
     clipboard.py PINS list                     what there is, as JSON: {entries, pins, held, files}
     clipboard.py PINS show ID LINK             what an entry holds, as JSON, for the launcher's preview
-    clipboard.py PINS pin|unpin|delete|copy ID
+    clipboard.py PINS card ID                  what a link's site says it leads to, as JSON (links.py), null for nothing; exits 1 if it can't be known now
+    clipboard.py PINS pin|unpin|delete|copy|open ID
     clipboard.py PINS wipe                     the history, not the pins
     clipboard.py PINS paste WINDOW TERMINALS ID...
 
@@ -12,10 +13,12 @@ cliphist's number, or a pin's, the SHA-256 of its content. `entries` and `pins` 
 ID, a tab and a preview; `held` says which entries hold what a pin does ({number: SHA-256}), to show each once; `files`
 says which are files copied and what they are called ({ID: {count, names}}), as a preview can be cut short of a name.
 
-`show` answers {text, characters, lines, cut, code}, the text cut to what is shown at first and `cut` how many characters
-that is (0 if it is whole), or {files, count, folder, gone, picture} for files copied, or {binary}, its bytes, for what is no text, or
-{unread} for an entry that can't be read. `picture` is LINK, made to lead to a file that is a picture: Qt says in the log
-the address of a picture it can't draw, and a file's name is part of what was copied. The caller removes it.
+`show` answers {text, characters, words, lines, cut, link, color, language}, the text cut to what is shown at first and
+`cut` how many characters that is (0 if it is whole); `link` is its address in parts (links.py), `color` the ways a colour
+is written and `language` what code is in (texts.py), none for any other text. Or {files, count, folder, gone, picture} for
+files copied, or {binary}, its bytes, for what is no text, or {unread} for an entry that can't be read. `picture` is LINK,
+made to lead to a file that is a picture: Qt says in the log the address of a picture it can't draw, and a file's name is
+part of what was copied. The caller removes it.
 
 PINS is a folder only its user can read: a file per pin, its content under its ID, and `index`, the pins' lines in the
 order they were pinned. What a password manager marks as sensitive never gets to cliphist, so it can't be pinned.
@@ -31,11 +34,15 @@ import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
 from urllib.parse import unquote
+
+import links
+import texts
 
 LAUNCHER = 'quickshell:overview'
 WAIT = 1  # Seconds for the window to have the focus back; it took 0.06 (28 Dec 2026)
@@ -45,14 +52,7 @@ WRAPPERS = {'env', 'sh', 'bash', 'python', 'python3', 'electron', 'flatpak'}  # 
 
 TEXT = 20_000  # Characters of a text shown: some eight screens of the preview, laid out in a frame
 NAMES = 50  # Names of the files copied together
-PICTURES = (b'\x89PNG\r\n', b'\xff\xd8\xff', b'GIF8')
-# A line of code or of a shell: how it starts, what only code has in it, how it ends
-CODE = re.compile(r"""^\s*(?:\$\ |\#!|//|/\*|</?\w|[}\])]|@\w+
-    |(?:sudo|git|cd|ssh|curl|docker|npm|pip|pacman|yay|systemctl|chmod|mkdir)\ \S
-    |(?:def|function)\ \w+\(|(?:const|let|var)\ \w+\ ?=|import\ [\w.]+$|from\ \S+\ import[ ]
-    |"[^"]*":|[\w.-]+\ ?=\ ?\S)
-    |=>|[!=]=|&&|\|\||::|\w\(\)|\ --?[a-z][\w-]*(?:[\ =]|$)|\ \|\ \w
-    |[{};\\]\s*$""", re.VERBOSE)
+CARD = 10  # Seconds a link's site has to answer, its picture too
 
 
 class Failed(Exception):
@@ -208,10 +208,9 @@ def is_picture(path):
     """A picture Qt draws, by how it starts: a name can say anything, and a pipe would never answer."""
     try:
         with open(path, 'rb') as file:
-            start = file.read(12)
+            return links.picture_type(file.read(12)) != ''
     except OSError:
         return False
-    return start.startswith(PICTURES) or (start[:4], start[8:]) == (b'RIFF', b'WEBP')
 
 
 def show(pins, entry, link):
@@ -227,8 +226,11 @@ def show(pins, entry, link):
             text = '\0'
         if '\0' in text:
             return {'binary': len(content)}
-        return {'text': text[:TEXT], 'characters': len(text), 'lines': len(text.removesuffix('\n').split('\n')),
-                'cut': TEXT if len(text) > TEXT else 0, 'code': looks_like_code(text[:TEXT])}
+        shown = text[:TEXT]
+        link, color = links.split(shown), texts.color(shown)
+        return {'text': shown, 'characters': len(text), 'words': len(text.split()), 'lines': len(re.sub('\r\n?', '\n', text).removesuffix('\n').split('\n')),
+                'cut': TEXT if len(text) > TEXT else 0, 'link': links.parts(link) if link else None, 'color': color,
+                'language': '' if link or color else texts.language(shown)}
     folders = {str(Path(path).parent) for path in paths}
     home = str(Path.home())
     where = folders.pop() if len(folders) == 1 else ''
@@ -246,10 +248,20 @@ def show(pins, entry, link):
             'gone': len(paths) == 1 and not os.path.lexists(paths[0]), 'picture': picture}
 
 
-def looks_like_code(text):
-    """Whether half of its lines read as code or a shell's, to draw it in the font those are read in."""
-    lines = [line for line in text.splitlines()[:200] if line.strip()]
-    return 2 * sum(bool(CODE.search(line)) for line in lines) >= max(1, len(lines))
+def card(pins, entry):
+    signal.alarm(CARD)  # The whole of it, however slowly it comes
+    try:
+        print(json.dumps(links.card(content_of(pins, entry).decode(errors='replace'))))
+    except (Failed, OSError, ValueError):  # Not said why, as that can hold the address
+        return 1
+
+
+def open_link(pins, entry):
+    """In the browser, which gets it as an argument: there is no other way to give it one."""
+    text = content_of(pins, entry).decode(errors='replace')
+    if not links.split(text):
+        raise Failed('not a link')
+    subprocess.Popen(['xdg-open', text.strip()], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def desktop():
@@ -320,6 +332,10 @@ def main(folder, action, *rest):
         return copy(pins, *rest)
     if action == 'show':
         return print(json.dumps(show(pins, *rest)))
+    if action == 'card':
+        return card(pins, *rest)
+    if action == 'open':
+        return open_link(pins, *rest)
     with open(pins.folder / '.lock', 'w') as lock:  # One at a time, as each writes the index whole
         fcntl.flock(lock, fcntl.LOCK_EX)
         if action == 'list':

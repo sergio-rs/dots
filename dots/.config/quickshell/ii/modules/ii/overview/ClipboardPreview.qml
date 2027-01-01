@@ -1,3 +1,4 @@
+import qs
 import qs.modules.common
 import qs.modules.common.models
 import qs.modules.common.widgets
@@ -19,20 +20,32 @@ Rectangle {
     readonly property string key: root.result?.key ?? "" // The same once it is pinned, so it isn't read again
     readonly property string entry: root.result?.rawValue ?? ""
     readonly property var about: Cliphist.about(root.entry) ?? null
-    readonly property string kind: root.about?.kind ?? ""
     readonly property var content: Cliphist.content
+    readonly property string kind: !root.about || root.content?.text === undefined ? root.about?.kind ?? "" : root.content.link ? "link" : "text" // The row goes by a line cut short
     readonly property bool several: (root.content?.count ?? 0) > 1
     onKeyChanged: Qt.callLater(root.read) // Once for the steps the list takes to a new answer
     Component.onDestruction: Cliphist.show("")
     function read() {
-        text.contentY = 0;
+        view.contentY = 0;
         Cliphist.show(root.entry);
     }
     function scroll(by) {
-        text.contentY = Math.max(0, Math.min(text.contentHeight - text.height, text.contentY + by * text.height / 2));
+        view.contentY = Math.max(0, Math.min(view.contentHeight - view.height, view.contentY + by * view.height / 2));
     }
 
-    readonly property string words: root.content?.text ?? (root.several ? root.content.files.join("\n") : "")
+    // A link opens in the browser, and the launcher closes as it does for a copy; false for anything else
+    function open() {
+        if (root.kind !== "link")
+            return false;
+        Cliphist.open(root.entry);
+        GlobalStates.overviewOpen = false;
+        return true;
+    }
+
+    readonly property string language: root.content?.language ?? ""
+    readonly property var link: root.content?.link ?? null
+    readonly property var card: root.link?.known ? Cliphist.cardOf(root.key) : null
+    readonly property string words: root.link || root.content?.color || root.language ? "" : root.content?.text ?? (root.several ? root.content.files.join("\n") : "")
     // What there is of it past what shows
     readonly property string more: root.several && root.content.count > root.content.files.length ? Translation.tr("and %1 more").arg(Translation.number(root.content.count - root.content.files.length, 0))
         : root.content?.cut ? Translation.tr("Only the first %1 characters are shown").arg(Translation.number(root.content.cut, 0)) : ""
@@ -41,16 +54,20 @@ Rectangle {
         : root.content?.binary ? Translation.tr("This is neither text nor an image") : ""
     readonly property var facts: {
         const count = (one, many, number) => number === 1 ? one : many.arg(Translation.number(number, 0));
-        const length = root.content?.characters === undefined ? "" : [count(Translation.tr("1 line"), Translation.tr("%1 lines"), root.content.lines),
-            count(Translation.tr("1 character"), Translation.tr("%1 characters"), root.content.characters)].join(" · ");
+        const characters = root.content?.characters === undefined ? "" : count(Translation.tr("1 character"), Translation.tr("%1 characters"), root.content.characters);
         switch (root.kind) {
         case "image": return [[Translation.tr("Type"), `${Translation.tr("Image")} · ${root.about.format}`], [Translation.tr("Size"), root.about.size]];
-        case "link": return [[Translation.tr("Type"), Translation.tr("Link")], [Translation.tr("Length"), length]];
+        case "link": return [[Translation.tr("Type"), Translation.tr("Link")], root.link?.known ? [Translation.tr("Address"), root.about.label.replace(/^www\./, "")] : [Translation.tr("Length"), characters]];
         case "file": return [[Translation.tr("Type"), root.about.symbol === "file_copy" ? root.about.label : Translation.tr("File")],
             [Translation.tr("Folder"), !root.content?.files ? "" : root.content.folder || Translation.tr("Several")]];
-        default: return root.content?.binary ? [[Translation.tr("Type"), Translation.tr("Other data")], [Translation.tr("Size"), Translation.tr("%1 bytes").arg(Translation.number(root.content.binary, 0))]]
-            : [[Translation.tr("Type"), Translation.tr("Text")], [Translation.tr("Length"), length]];
         }
+        if (root.content?.binary)
+            return [[Translation.tr("Type"), Translation.tr("Other data")], [Translation.tr("Size"), Translation.tr("%1 bytes").arg(Translation.number(root.content.binary, 0))]];
+        if (root.content?.text === undefined) // What a text is, its row doesn't know
+            return [[Translation.tr("Type"), ""], [Translation.tr("Length"), ""]];
+        return [[Translation.tr("Type"), root.content.color ? Translation.tr("Color") : root.language ? Translation.tr("Code") : Translation.tr("Text")],
+            [Translation.tr("Length"), root.content.color ? characters : [root.language ? count(Translation.tr("1 line"), Translation.tr("%1 lines"), root.content.lines)
+                : count(Translation.tr("1 word"), Translation.tr("%1 words"), root.content.words), characters].join(" · ")]];
     }
 
     color: Tokens.color.surfaceContainerHigh
@@ -79,9 +96,10 @@ Rectangle {
             }
 
             StyledFlickable {
-                id: text
+                id: view
                 objectName: "previewText"
-                visible: root.words !== ""
+                visible: root.words !== "" || root.language !== "" || !!root.link
+                readonly property real room: height - 2 * Tokens.space.inset.medium
                 anchors.fill: parent
                 smoothScroll: false
                 clip: true
@@ -90,16 +108,47 @@ Rectangle {
                     id: page
                     x: Tokens.space.inset.medium
                     y: Tokens.space.inset.medium
-                    width: text.width - 2 * x
+                    width: view.width - 2 * x
                     spacing: Appearance.sizes.sectionTitleGap
+                    StyledText { // A short one, where it fits, is larger
+                        id: large
+                        visible: false
+                        width: parent.width
+                        text: !root.several && root.words.length <= 200 ? root.words : ""
+                        wrapMode: Text.Wrap
+                        font.pixelSize: Appearance.font.pixelSize.title
+                    }
                     StyledText {
+                        objectName: "previewWords"
+                        visible: root.words !== ""
                         width: parent.width
                         text: root.words
                         wrapMode: Text.Wrap
                         verticalAlignment: Text.AlignTop
-                        font.family: root.content?.code ? Appearance.font.family.monospace : Appearance.font.family.main
-                        font.pixelSize: root.content?.code ? Appearance.font.pixelSize.smallie : Appearance.font.pixelSize.small
+                        font.pixelSize: large.text !== "" && large.implicitHeight <= view.room ? Appearance.font.pixelSize.title : Appearance.font.pixelSize.small
                         color: Tokens.color.onSurface
+                    }
+                    Loader {
+                        active: root.language !== ""
+                        visible: active
+                        width: parent.width
+                        sourceComponent: CodeView {
+                            text: root.content?.text ?? ""
+                            language: root.language
+                            viewTop: view.contentY - page.y
+                            viewHeight: view.height
+                        }
+                    }
+                    Loader {
+                        active: !!root.link
+                        visible: active
+                        width: parent.width
+                        sourceComponent: ClipboardLink {
+                            link: root.link
+                            card: root.card
+                            favicon: root.about?.site ?? ""
+                            room: view.room
+                        }
                     }
                     StyledText {
                         visible: root.more !== ""
@@ -109,6 +158,18 @@ Rectangle {
                         font.pixelSize: Appearance.font.pixelSize.smallie
                         color: Tokens.color.subtext
                     }
+                }
+            }
+
+            ClipboardColor {
+                visible: !!root.content?.color
+                anchors.fill: parent
+                anchors.margins: Tokens.space.inset.medium
+                ways: root.content?.color ?? null
+                text: root.content?.color ? root.content.text.trim() : ""
+                onCopied: text => {
+                    GlobalStates.overviewOpen = false;
+                    Quickshell.clipboardText = text;
                 }
             }
 
@@ -219,6 +280,16 @@ Rectangle {
             }
             Item {
                 Layout.fillWidth: true
+            }
+            PopupButton {
+                objectName: "previewOpen"
+                visible: root.kind === "link"
+                variant: "icon"
+                size: "small"
+                symbol: "open_in_new"
+                tip: Translation.tr("Open (Ctrl+O)")
+                focusPolicy: Qt.NoFocus
+                onClicked: root.open()
             }
             Repeater {
                 model: 3

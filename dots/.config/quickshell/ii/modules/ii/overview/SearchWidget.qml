@@ -62,6 +62,16 @@ Item { // Wrapper
         root.cell = cell;
     }
 
+    // The view follows the selected result to its edge, under the fade there: on, until it is clear of it. Not for a
+    // click, whose second one would land on another row, nor as ListView's own range, which makes 20 more rows on opening
+    function clearOfFades() {
+        appResults.forceLayout();
+        const row = appResults.currentItem, fade = Appearance.sizes.edgeFade;
+        const start = appResults.originY - appResults.topMargin, end = appResults.originY + appResults.contentHeight + appResults.bottomMargin - appResults.height;
+        const at = Math.max(row.y + row.height + fade - appResults.height, Math.min(row.y - fade, appResults.contentY));
+        appResults.contentY = Math.max(start, Math.min(end, at));
+    }
+
     // Tab's order: each app, then each row
     function step(by) {
         const cell = root.cell + by;
@@ -85,7 +95,7 @@ Item { // Wrapper
         root.select(appResults.currentIndex + by, by > 0 ? 0 : next - 1 - (next - 1) % appResults.columns);
     }
     // The clipboard's own keys, which work with no entry to show too: Ctrl+Tab and Ctrl+Page Down go to the next kind
-    // and with Shift, or Page Up, back, as Settings' pages; Ctrl+Down and Up scroll the preview
+    // and with Shift, or Page Up, back, as Settings' pages; Ctrl+Down and Up scroll the preview, and Ctrl+O opens its link
     function clipboardKey(event) {
         if (searchBar.leavesClipboard(event)) {
             LauncherSearch.query = searchBar.searchInput.text;
@@ -100,6 +110,7 @@ Item { // Wrapper
         case Qt.Key_PageUp: LauncherSearch.stepClipboardKind(-1); return true;
         case Qt.Key_Down: preview.item?.scroll(1); return true;
         case Qt.Key_Up: preview.item?.scroll(-1); return true;
+        case Qt.Key_O: return preview.item?.open() ?? false;
         }
         return false;
     }
@@ -175,6 +186,8 @@ Item { // Wrapper
         }
         root.browsing = true;
         event.accepted = true;
+        if (appResults.currentItem)
+            root.clearOfFades();
     }
 
     function openSelected() {
@@ -339,7 +352,7 @@ Item { // Wrapper
                 visible: LauncherSearch.clipboard
                 Layout.leftMargin: appResults.inset + Appearance.sizes.groupRowSidePadding
                 Layout.rightMargin: appResults.inset + Appearance.sizes.groupRowSidePadding
-                Layout.topMargin: appResults.topMargin
+                Layout.topMargin: Appearance.sizes.launcherResultsGap
                 spacing: Appearance.sizes.sectionTitleGap
                 PopupChipRow {
                     id: kindRow
@@ -391,7 +404,8 @@ Item { // Wrapper
                 readonly property real clipboardWidth: Math.min(Appearance.sizes.clipboardWidth, root.Window.width > 0 ? root.Window.width - Appearance.sizes.elevationMargin * 2 : Infinity)
                 implicitWidth: LauncherSearch.layouts ? layoutsWidth : LauncherSearch.clipboard ? Math.round(clipboardWidth * Appearance.sizes.clipboardListShare) : 0
                 Layout.rightMargin: LauncherSearch.clipboard ? clipboardWidth - implicitWidth : 0 // The preview's
-                implicitHeight: LauncherSearch.layouts ? Math.min(layoutsHeight, roomLeft) : LauncherSearch.clipboard ? Math.min(Appearance.sizes.clipboardHeight, roomLeft)
+                Layout.topMargin: LauncherSearch.clipboard ? Appearance.sizes.sectionTitleGap : 0 // Its rows pass under no chip
+                implicitHeight: LauncherSearch.layouts ? Math.min(layoutsHeight, roomLeft) : LauncherSearch.clipboard ? Math.min(Appearance.sizes.clipboardHeight - Layout.topMargin, roomLeft)
                     : Math.min(600, roomLeft, appResults.contentHeight + topMargin + bottomMargin)
                 clip: true
                 layer.enabled: true
@@ -400,7 +414,7 @@ Item { // Wrapper
                 }
                 // The rows' corners concentric with the card's
                 readonly property real inset: Tokens.shape.extraLarge - Tokens.shape.largeIncreased
-                topMargin: Appearance.sizes.launcherResultsGap
+                topMargin: LauncherSearch.clipboard ? 0 : Appearance.sizes.launcherResultsGap
                 bottomMargin: inset
                 spacing: Tokens.space.connectedGap
                 highlightMoveDuration: 0 // The view follows the current row from the keyboard, so it scrolls at once
@@ -521,7 +535,7 @@ Item { // Wrapper
             anchors {
                 fill: columnLayout
                 leftMargin: appResults.width
-                topMargin: appResults.y + Appearance.sizes.sectionTitleGap
+                topMargin: appResults.y
                 rightMargin: appResults.inset
                 bottomMargin: appResults.inset
             }
