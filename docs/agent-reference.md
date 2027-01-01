@@ -44,7 +44,7 @@ after its fade, not on the tick its data comes: on CI's loaded cores either read
   run `python3 tests/run.py` in full yourself as well. Run it locally only when CI can't (it's
   down), or to reproduce a CI failure (about 70s).
 - A red test is a real signal. Read its state dump before blaming the harness.
-- A test that fails is run once more, if no more than 5 failed (2 on each of CI's two machines; more is breakage, and they all
+- A test that fails is run once more, if no more than 5 failed (2 on each of CI's four machines; more is breakage, and they all
   fail as before); one that passes then doesn't fail the run, but the summary lists it as
   **flaky**, with the output of the attempt that failed, and on CI each is a "Flaky test" warning
   annotation on the run and the pull request's checks. So a green run can still hold one: look for
@@ -52,7 +52,7 @@ after its fade, not on the tick its data comes: on CI's loaded cores either read
   than noise.
 - GitHub Actions runs the whole suite and gitleaks over the history on each pull request and each
   push to `main` (`.github/workflows/ci.yml`: Arch, with Quickshell and the Qt modules the shell
-  imports, as a plain user). Two machines share the tests (`suite`, `tests/run.py --part 1/2`), and
+  imports, as a plain user). Four machines share the tests (`suite`, `tests/run.py --part 1/4`), and
   the `tests` job, the one a merge needs, says what they came to. It skips the push a pull request merged
   on GitHub makes (its merge commit, or a squash titled "… (#N)"), whose own run already checked
   it; a draft, until it's marked ready; a pull request that changes only Markdown files, which the
