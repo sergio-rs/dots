@@ -51,7 +51,7 @@ ShellRoot {
     // The picture a row draws: its file, and whether it could be read
     function picture(item) {
         for (const child of item.children ?? []) {
-            if (child.hasOwnProperty("imageDecodePath") && child.entry !== "")
+            if (child.hasOwnProperty("undecoded") && child.entry !== "")
                 return [child.source, child.status === Image.Ready];
             const found = harnessRoot.picture(child);
             if (found)

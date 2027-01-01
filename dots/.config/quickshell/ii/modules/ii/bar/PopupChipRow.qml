@@ -52,6 +52,15 @@ Item {
         }
         root.revealing = false;
     }
+    Connections { // Chosen as it is revealed it widens by its check, and the chip left narrows, with the row as wide as it was
+        target: root.revealed
+        function onXChanged() {
+            root.keepRevealed();
+        }
+        function onWidthChanged() {
+            root.keepRevealed();
+        }
+    }
     Keys.onPressed: event => KeyNav.chipKeys(event, row, root.choosing)
     // Tab from a chip the arrows moved to goes on from the row's stop: Qt's own order loses its place on a
     // control that takes no Tab.  Shortcuts, as a focused control hands Tab to Qt before a Keys handler sees it.

@@ -21,15 +21,22 @@ Item {
     readonly property real imageWidth: root.about?.width ?? 0
     readonly property real imageHeight: root.about?.height ?? 0
     readonly property real scale: Math.min(root.maxWidth / Math.max(1, root.imageWidth), root.maxHeight / Math.max(1, root.imageHeight), 1)
-    readonly property string imageDecodePath: Directories.cliphistDecode
-    readonly property string decoded: `${root.imageDecodePath}/${Cliphist.idOf(root.entry)}`
+    readonly property string key: Cliphist.keyOf(root.entry) // The same once it is pinned, so it isn't drawn again
+    property string shownKey: ""
     property string source
+    property string decoded: "" // A file of its own, which goes as it stops showing
+    property bool undecoded: false
+    readonly property bool failed: root.undecoded || image.status === Image.Error
     readonly property alias status: image.status
 
     implicitWidth: root.crop ? root.maxWidth : root.imageWidth * root.scale
     implicitHeight: root.crop ? root.maxHeight : root.imageHeight * root.scale
 
     function load() {
+        if (root.key === root.shownKey)
+            return;
+        root.forget();
+        root.shownKey = root.key;
         if (root.about?.kind !== "image")
             return;
         if (Fixture.active)
@@ -37,23 +44,33 @@ Item {
         else if (Cliphist.isPinned(root.entry)) // Its content is a file already
             root.source = Cliphist.pinFile(root.entry);
         else {
-            decodeProc.running = false; // Another's, on its way
+            root.decoded = Cliphist.newFile();
             decodeProc.running = true;
         }
     }
+    function forget() {
+        decodeProc.running = false;
+        root.source = "";
+        root.undecoded = false;
+        if (root.decoded !== "")
+            Quickshell.execDetached(["rm", "-f", root.decoded]);
+        root.decoded = "";
+    }
     Component.onCompleted: root.load()
-    onEntryChanged: Qt.callLater(root.load) // Pinned or unpinned while it shows: once its ID follows
-    Component.onDestruction: Quickshell.execDetached(["rm", "-f", root.decoded])
+    onKeyChanged: Qt.callLater(root.load) // As it is pinned or unpinned its entry and the pins change one after the other
+    Component.onDestruction: root.forget()
 
     Process {
         id: decodeProc
         property string file
-        command: ["bash", "-c", 'umask 077; [ -f "$1" ] && exit; trap \'rm -f "$1.$$"\' EXIT; printf %s "$2" | cliphist decode > "$1.$$" && mv "$1.$$" "$1"',
-            "bash", root.decoded, Cliphist.idOf(root.entry)]
+        // One process, so none is left writing the file once it is let go
+        command: ["bash", "-c", 'umask 077; exec cliphist decode < <(printf %s "$1") > "$2"', "bash", Cliphist.idOf(root.entry), root.decoded]
         onStarted: decodeProc.file = root.decoded
         onExited: exitCode => {
-            if (exitCode === 0 && decodeProc.file === root.decoded)
-                root.source = root.decoded;
+            if (decodeProc.file !== root.decoded) // Let go for another
+                return;
+            root.undecoded = exitCode !== 0;
+            root.source = exitCode === 0 ? root.decoded : "";
         }
     }
 
@@ -72,7 +89,6 @@ Item {
         source: root.source ? Qt.resolvedUrl(root.source) : ""
         fillMode: root.crop ? Image.PreserveAspectCrop : Image.PreserveAspectFit
         asynchronous: true
-        retainWhileLoading: true
         cache: false // What is deleted from the history shouldn't stay in memory
         readonly property real ratio: (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1
         sourceSize: Qt.size(root.width * image.ratio, root.height * image.ratio)

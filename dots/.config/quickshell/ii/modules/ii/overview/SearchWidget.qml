@@ -330,7 +330,15 @@ Item { // Wrapper
                 Layout.topMargin: appResults.topMargin
                 spacing: Appearance.sizes.sectionTitleGap
                 PopupChipRow {
+                    id: kindRow
+                    Connections {
+                        target: LauncherSearch
+                        function onClipboardKindChanged() {
+                            kindRow.reveal(kindChips.itemAt(LauncherSearch.clipboardKinds.findIndex(kind => kind.key === LauncherSearch.clipboardKind)));
+                        }
+                    }
                     Repeater {
+                        id: kindChips
                         model: LauncherSearch.clipboardKinds.length
                         PopupChip {
                             required property int index
@@ -495,7 +503,7 @@ Item { // Wrapper
                 bottomMargin: appResults.inset
             }
             sourceComponent: ClipboardPreview {
-                result: resultModel.values[appResults.currentIndex] ?? null
+                result: GlobalStates.overviewOpen ? resultModel.values[appResults.currentIndex] ?? null : null // Closed, it lets go of what it showed
                 onOpened: root.openSelected()
                 onActed: does => root.act(does)
             }

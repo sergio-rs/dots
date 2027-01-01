@@ -142,7 +142,7 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   symbol's circle), what it is in words (a file by its name, several by how many, a link with no https://, an image by
   its size) and, on a pinned one, a quiet `keep`. A row has no buttons. The preview is a `surfaceContainerHigh` panel: a
   `surfaceContainer` well with the image whole, the text as it was copied (`monospace` if half its lines read as code or a
-  command; its first 20,000 characters), the link's whole address, or the file's name with its picture if it is one;
+  command; its first 20,000 characters), the link's whole address, or the file's name with its picture if it is one, or why there is nothing to show;
   then two facts, no more than are known (cliphist keeps no times); then what can be done, once: the `filled` button for
   Enter, and Copy, Pin and Delete as `icon` buttons with their key in the tip. What is known from the row shows at
   once, and the rest comes into room kept for it, so nothing moves. An answer for an entry no longer selected is
@@ -154,7 +154,7 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   can't be read, an empty history), tests/test_clipboard.py (what the script says an entry holds); the look by eye*
 - **The clipboard's keys. Enter pastes the selected entry into the window the launcher was opened over, and the filled
   button says Paste, or Copy when there is no window or a panel of the shell had the keyboard. A click selects an entry,
-  and a click on the selected one pastes it. Shift+Enter only copies, Ctrl+P pins or unpins, and Shift+Delete deletes, and
+  and a click on the selected one pastes it; the field keeps the keys through both, as through any click in the launcher. Shift+Enter only copies, Ctrl+P pins or unpins, and Shift+Delete deletes, and
   the next entry takes the selection. The chips over the list (All, Text, Links, Images, Files) narrow it together with
   the search: Ctrl+Tab and Ctrl+Shift+Tab, or Ctrl+Page Down and Ctrl+Page Up, go along them as along the settings'
   pages, and each opening starts on All. Ctrl+Down and Ctrl+Up scroll the preview. The field shows its hint, "Search what you
@@ -175,11 +175,15 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   (the script), tests/test_clipboard_nested_hyprland.py (a real window, a terminal and a panel of the shell under the
   launcher)*
 - **What was copied can be a secret. It goes in no log, no argument and no request: an entry is named to its scripts by
-  its ID alone, what is decoded to be drawn is in a file only its user can read and goes as it stops showing, and a
-  link's favicon is asked for by the site's name, and not at all where anything but a plain name stands there, as a
-  password can come before it. The preview of a link asks for nothing more.**
-  Why: cliphist leaves out only what a password manager marks. *checked: tests/test_clipboard.py,
-  tests/test_launcher_clipboard_preview_qml.py (the sites asked for, and the log); the decoded files by eye*
+  its ID alone. What is made of it to be drawn (an image decoded, a link to a copied picture's file, as Qt logs the address
+  of a picture it can't draw) is in a folder only its user can enter, each with a name of its own, and goes as
+  it stops showing. The preview forgets its entry as the launcher closes or the clipboard is left. A link's favicon is
+  asked for by the site's name, and only by one that reads as public: no password before it, no address of numbers, no
+  name without a dot and none of a private network (`.local`, `.lan`, `.internal`, `.home.arpa`, `.ts.net` and their like). The
+  preview of a link asks for nothing more.**
+  Why: cliphist leaves out only what a password manager marks, a home server's name is nobody else's business, and the
+  decoded images were once in a folder every user of the computer could read. *checked: tests/test_clipboard.py,
+  tests/test_launcher_clipboard_preview_qml.py (the sites asked for, the log, the folder and what is left in it)*
 - **The settings app (Super+I) and the welcome window are M3 windows on the tokens: the window
   `Tokens.color.background`, its pane `surfaceContainerLow` at `Tokens.shape.large`, every button a `PopupButton`
   (tonal, the close button `icon`), every choice a `ConfigSelectionArray` (Quick's Light and Dark too; the welcome

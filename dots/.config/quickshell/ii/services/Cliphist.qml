@@ -64,9 +64,15 @@ Singleton {
                 "format": picture[1].toUpperCase(), "size": size, "width": Number(picture[2]), "height": Number(picture[3])};
         }
         if (/^https?:\/\/\S+$/.test(line))
-            return {"kind": "link", "symbol": "link", "words": line, "label": line.replace(/^https:\/\//, ""),
-                "site": /^https?:\/\/([\w.-]+)(:\d+)?(\/|$)/.exec(line)?.[1] ?? ""}; // Only a plain name: its icon is asked for by it, and a password can stand before it
+            return {"kind": "link", "symbol": "link", "words": line, "label": line.replace(/^https:\/\//, ""), "site": root.publicSite(line)};
         return {"kind": "text", "symbol": "notes", "words": line, "label": line};
+    }
+
+    // The site whose icon a link's row asks Google for: "" but for a name that reads as a public one, so no password
+    // before it, no address of numbers and no name of a private network goes there
+    function publicSite(address: string): string {
+        const site = /^https?:\/\/((?:[\w-]+\.)+[a-z][\w-]*)(?::\d+)?(?:[\/?#]|$)/i.exec(address)?.[1] ?? "";
+        return /\.(local|localhost|localdomain|internal|intranet|lan|home|corp|home\.arpa|ts\.net)$/i.test(site) ? "" : site;
     }
 
     function about(entry: string): var {
@@ -139,12 +145,23 @@ Singleton {
         readProc.running = true;
     }
 
-    // What the entry the launcher shows whole holds, as the script's `show` answers: null until it has. Only the answer
-    // for the one asked last lands
+    // A name of its own for a file of what was copied, in a folder only its user can enter: whoever asks for it removes it
+    property int files: 0
+    function newFile(): string {
+        root.files += 1;
+        return `${Directories.cliphistDecode}/${Quickshell.processId}-${root.files}`;
+    }
+
+    // What the entry the launcher shows whole holds, as the script's `show` answers: null until it has, and with "",
+    // which forgets the last one. Only the answer for the one asked last lands
     property var content: null
     function show(entry: string) {
         root.content = null;
         showProc.running = false; // A huge one on its way is let go
+        showProc.asked += 1;
+        if (showProc.link !== "")
+            Quickshell.execDetached(["rm", "-f", showProc.link]);
+        showProc.link = root.about(entry)?.kind === "file" ? root.newFile() : "";
         showProc.entry = entry && !root.entryIsImage(entry) ? root.idOf(entry) : ""; // A picture is drawn from its file (CliphistImage)
         if (showProc.entry === "")
             return;
@@ -251,15 +268,17 @@ Singleton {
     Script {
         id: showProc
         property string entry: ""
-        words: ["show", showProc.entry, Directories.cliphistDecode]
+        property string link: "" // Where a copied picture's file is linked, for the preview to draw it
+        property int asked: 0
+        property int answers: 0 // The one it runs for
+        words: ["show", showProc.entry, showProc.link]
         stdout: StdioCollector {
-            onStreamFinished: {
-                if (text === "") // Let go before it answered
-                    return;
-                const answer = JSON.parse(text);
-                if (answer.id === showProc.entry)
-                    root.content = answer;
-            }
+            id: showOut
+        }
+        onStarted: showProc.answers = showProc.asked
+        onExited: exitCode => {
+            if (showProc.answers === showProc.asked) // Else it was let go, its answer cut off anywhere
+                root.content = exitCode === 0 ? JSON.parse(showOut.text) : {"unread": true};
         }
     }
 

@@ -2,7 +2,7 @@
 """The clipboard's history (cliphist's) and the entries pinned in it, for services/Cliphist.qml.
 
     clipboard.py PINS list                     what there is, as JSON: {entries, pins, held, files}
-    clipboard.py PINS show ID FOLDER           what an entry holds, as JSON, for the launcher's preview
+    clipboard.py PINS show ID LINK             what an entry holds, as JSON, for the launcher's preview
     clipboard.py PINS pin|unpin|delete|copy ID
     clipboard.py PINS wipe                     the history, not the pins
     clipboard.py PINS paste WINDOW TERMINALS ID...
@@ -12,9 +12,10 @@ cliphist's number, or a pin's, the SHA-256 of its content. `entries` and `pins` 
 ID, a tab and a preview; `held` says which entries hold what a pin does ({number: SHA-256}), to show each once; `files`
 says which are files copied and what they are called ({ID: {count, names}}), as a preview can be cut short of a name.
 
-`show` answers {id, text, characters, lines, code}, the text cut to what is shown at first, or {id, files, count, folder,
-gone, picture} for files copied, or {id, unread} for an entry that can't be read. `picture` is a link in FOLDER to a file
-that is a picture, named by the ID: Qt says in the log the address of a picture it can't draw.
+`show` answers {text, characters, lines, cut, code}, the text cut to what is shown at first and `cut` how many characters
+that is (0 if it is whole), or {files, count, folder, gone, picture} for files copied, or {binary}, its bytes, for what is no text, or
+{unread} for an entry that can't be read. `picture` is LINK, made to lead to a file that is a picture: Qt says in the log
+the address of a picture it can't draw, and a file's name is part of what was copied. The caller removes it.
 
 PINS is a folder only its user can read: a file per pin, its content under its ID, and `index`, the pins' lines in the
 order they were pinned. What a password manager marks as sensitive never gets to cliphist, so it can't be pinned.
@@ -213,26 +214,33 @@ def is_picture(path):
     return start.startswith(PICTURES) or (start[:4], start[8:]) == (b'RIFF', b'WEBP')
 
 
-def show(pins, entry, folder):
+def show(pins, entry, link):
     try:
         content = content_of(pins, entry)
     except (Failed, OSError):
-        return {'id': entry, 'unread': True}
+        return {'unread': True}
     paths = paths_of(content)
     if not paths:
-        text = content.decode(errors='replace')
-        return {'id': entry, 'text': text[:TEXT], 'characters': len(text), 'lines': len(text.removesuffix('\n').split('\n')),
-                'code': looks_like_code(text[:TEXT])}
+        try:
+            text = content.decode()
+        except UnicodeDecodeError:
+            text = '\0'
+        if '\0' in text:
+            return {'binary': len(content)}
+        return {'text': text[:TEXT], 'characters': len(text), 'lines': len(text.removesuffix('\n').split('\n')),
+                'cut': TEXT if len(text) > TEXT else 0, 'code': looks_like_code(text[:TEXT])}
     folders = {str(Path(path).parent) for path in paths}
     home = str(Path.home())
     where = folders.pop() if len(folders) == 1 else ''
     picture = ''
-    for old in Path(folder).glob('*.link'):  # One at a time: what was copied shouldn't stay there
-        old.unlink(missing_ok=True)
-    if len(paths) == 1 and os.path.isfile(paths[0]) and is_picture(paths[0]):
-        picture = str(Path(folder) / f'{entry}.link')
-        os.symlink(paths[0], picture)
-    return {'id': entry, 'files': [name_of_file(path) for path in paths[:NAMES]], 'count': len(paths),
+    if link and len(paths) == 1 and os.path.isfile(paths[0]) and is_picture(paths[0]):
+        try:
+            Path(link).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            os.symlink(paths[0], link)
+            picture = link
+        except OSError:  # Shown by its name alone
+            pass
+    return {'files': [name_of_file(path) for path in paths[:NAMES]], 'count': len(paths),
             'folder': '~' + where[len(home):] if f'{where}/'.startswith(f'{home}/') else where,
             'gone': len(paths) == 1 and not os.path.lexists(paths[0]), 'picture': picture}
 

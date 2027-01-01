@@ -5,8 +5,11 @@ nothing to, and the field with no prefix in it. In isolated, offscreen Quickshel
 tests (test_launcher_clipboard_qml.py).
 Run with: python3 tests/run.py launcher_clipboard
 """
+import os
 import shutil
+import sys
 import unittest
+from unittest import mock
 
 from test_clipboard import picture
 from test_launcher_clipboard_qml import HARNESS, ClipboardHarness
@@ -46,6 +49,11 @@ LOOKS = HARNESS.replace('implicitWidth: 600', 'implicitWidth: 1300').replace('''
     function chips() {
         return harnessRoot.all(searchWidget, item => item.hasOwnProperty("toggled") && item.hasOwnProperty("instant") && item.hasOwnProperty("label"), []);
     }
+    // What a command says, in the test's own words
+    function tell(name, command) {
+        Quickshell.execDetached(["bash", "-c", `echo "$(${command})" > "$FAKES/told-${name}"`]);
+    }
+    readonly property string kept: Directories.cliphistDecode
     function loaded() {
         return Cliphist.content !== null;
     }
@@ -61,6 +69,7 @@ LOOKS = HARNESS.replace('implicitWidth: 600', 'implicitWidth: 1300').replace('''
             more: text ? harnessRoot.words(text)[1]?.text ?? null : null, past: text?.contentY > 0,
             file: file ? harnessRoot.words(file).map(word => word.text) : null, thumbnail: harnessRoot.named("previewThumbnail")[0]?.status === Image.Ready,
             picture: harnessRoot.named("previewPicture")[0]?.status === Image.Ready,
+            problem: harnessRoot.words(searchWidget).map(word => word.text).find(text => ["Couldn't read it", "This is neither text nor an image"].includes(text)) ?? null,
             says: facts.length ? null : harnessRoot.words(searchWidget).map(word => word.text).filter(word => word.startsWith("No")),
             field: harnessRoot.field().text, hint: harnessRoot.field().placeholderText, query: LauncherSearch.query, open: GlobalStates.overviewOpen}));
     }
@@ -80,6 +89,16 @@ class ClipboardPreviewTest(ClipboardHarness):
     def store(self, *contents):
         for content in contents:
             self.fakes.cliphist('store', given=content if isinstance(content, bytes) else content.encode())
+
+    def told(self, name):
+        return (self.fakes.folder / f'told-{name}').read_text().split()
+
+    def fake(self, name, text):
+        (self.fakes.bin / name).write_text(text)
+        (self.fakes.bin / name).chmod(0o755)
+
+    def number(self, preview):
+        return next(line.split('\t')[0] for line in self.fakes.cliphist('list').decode().splitlines() if preview in line)
 
     def looks(self, *steps):
         return self.steps(f'[{OPEN}, {", ".join(steps)}]')
@@ -127,25 +146,142 @@ class ClipboardPreviewTest(ClipboardHarness):
     def test_a_late_preview_of_an_entry_no_longer_selected_is_dropped(self):
         self.store('the quick one', 'the slow one')
         slow = self.fakes.cliphist('list').decode().partition('\t')[0]
-        cliphist = self.fakes.bin / 'cliphist'
-        cliphist.write_text(f'''#!/bin/bash
+        self.fake('cliphist', f'''#!/bin/bash
 [ "$1" = decode ] || exec {shutil.which('cliphist')} "$@"
 number=$(cat)
 [ "$number" = {slow} ] && {{ touch "$FAKES/slow"; sleep 2; }}
 printf %s "$number" | {shutil.which('cliphist')} decode
 ''')
-        cliphist.chmod(0o755)
         said = self.looks('() => { harnessRoot.look("waiting"); harnessRoot.press(Qt.Key_Down); harnessRoot.look("moved"); }',
                           '[() => harnessRoot.loaded(), () => harnessRoot.look("quick")]', '() => {}', '() => {}', '() => {}', '() => harnessRoot.look("later")')
         self.assertTrue((self.fakes.folder / 'slow').exists())
         self.assertEqual([said[name]['text'] for name in ('waiting', 'moved', 'quick', 'later')], [None, None, 'the quick one', 'the quick one'])
         self.assertEqual((said['waiting']['facts'], said['moved']['current']), ([['Type', 'Text'], ['Length', '']], 'the quick one'), 'the selection never waits')
 
-    def test_one_that_cannot_be_read_says_so(self):
-        self.store('gone by now')
-        said = self.looks('[() => harnessRoot.loaded(), () => { Cliphist.show("999\\tgone by now"); }]',
-                          '[() => harnessRoot.loaded(), () => console.log("TEST said: " + JSON.stringify(harnessRoot.words(searchWidget).map(word => word.text)))]')
-        self.assertIn("Couldn't read it", said['said'])
+    # A script that is stopped halfway through its answer, and one that ends with none
+    def test_a_read_let_go_halfway_is_ignored_and_one_that_fails_says_so(self):
+        self.store('read', (self.home / 'broken').as_uri(), 'cut off')
+        self.fake('python3', f'''#!/bin/bash
+[ "$3" = show ] && [ "$4" = {self.number('broken')} ] && exit 1
+[ "$3" = show ] && [ "$4" = {self.number('cut off')} ] && {{ printf '{{"text": "cut o'; touch "$FAKES/halfway"; exec sleep 5; }}
+exec {sys.executable} "$@"
+''')
+        said = self.looks('() => {}', '() => { harnessRoot.press(Qt.Key_Down); }', '[() => harnessRoot.loaded(), () => { harnessRoot.look("broken"); harnessRoot.press(Qt.Key_Down); }]',
+                          '[() => harnessRoot.loaded(), () => harnessRoot.look("read")]')
+        self.assertTrue((self.fakes.folder / 'halfway').exists())
+        self.assertNotIn('SyntaxError', self.last_output)
+        self.assertEqual((said['broken']['problem'], said['broken']['facts']), ("Couldn't read it", [['Type', 'File'], ['Folder', '']]))
+        self.assertEqual((said['read']['problem'], said['read']['text']), (None, 'read'))
+
+    def test_what_is_neither_text_nor_an_image_says_so(self):
+        (look,) = self.each(b'\x01\xff\xfe data')
+        self.assertEqual((look['problem'], look['text'], look['facts']), ('This is neither text nor an image', None, [['Type', 'Other data'], ['Size', '8 bytes']]))
+
+    def test_a_cut_text_says_so_whatever_its_letters(self):
+        whole, cut = self.each('\U0001f33b' * 20_000, '\U0001f33b' * 20_001)
+        self.assertEqual((whole['more'], cut['more']), (None, 'Only the first 20000 characters are shown'))
+
+    def test_every_key_works_the_same_after_a_click(self):
+        self.store(*(f'line {number}\n' * 100 for number in range(1, 5)))
+        click = lambda number, then: f'''() => harnessRoot.open(";"), [() => harnessRoot.row("line {number} ") !== undefined, () => {{
+            keys.mouseClick(harnessRoot.row("line {number} ").target, 40, 20); {then} }}]'''
+        said = self.looks(
+            click(3, 'harnessRoot.press(Qt.Key_P, Qt.ControlModifier);'), '[() => harnessRoot.pinned(1), () => harnessRoot.look("pinned")]',
+            click(1, ''), '[() => harnessRoot.loaded(), () => { harnessRoot.press(Qt.Key_Down, Qt.ControlModifier); harnessRoot.look("scrolled"); harnessRoot.press(Qt.Key_X); harnessRoot.press(Qt.Key_Y); harnessRoot.press(Qt.Key_Backspace); harnessRoot.look("typed"); }]',
+            click(1, 'harnessRoot.press(Qt.Key_Delete, Qt.ShiftModifier);'), '[() => harnessRoot.rows(searchWidget, []).length === 3, () => harnessRoot.look("deleted")]',
+            click(2, 'harnessRoot.press(Qt.Key_Return, Qt.ShiftModifier); harnessRoot.look("copied");'),
+            '[() => harnessRoot.asks() === 1, () => {}]', click(3, 'harnessRoot.press(Qt.Key_Down); harnessRoot.press(Qt.Key_Return); harnessRoot.look("pasted");'),
+            '[() => harnessRoot.asks() === 3, () => {}]')
+        self.assertEqual([row[2] for row in said['pinned']['rows']], ['keep', '', '', ''])
+        self.assertTrue(said['scrolled']['past'])
+        self.assertEqual(said['typed']['field'], 'x')
+        self.assertEqual(len(said['deleted']['rows']), 3)
+        self.assertEqual((said['copied']['open'], said['pasted']['open']), (False, False))
+        asked = self.fakes.asked()
+        self.assertEqual([line.split()[0] for line in asked], ['copy', 'copy', 'key'])
+        self.assertIn('line 2', asked[0])
+        self.assertIn('line 4', asked[1], 'the one after the pinned one clicked')
+
+    def test_a_click_on_what_leaves_the_launcher_open_leaves_the_keys_in_the_field(self):
+        said = self.steps('''[() => harnessRoot.open(""), () => {
+            const music = harnessRoot.all(searchWidget, item => item.hasOwnProperty("symbol") && item.symbol === "music_cast", [])[0];
+            keys.mouseClick(music, 10, 10);
+            console.log("TEST focused: " + JSON.stringify([harnessRoot.field().activeFocus, GlobalStates.overviewOpen]));
+        }]''')
+        self.assertEqual(said['focused'], [True, True])
+
+    def test_an_image_never_shows_for_the_next_one_and_its_files_go(self):
+        self.store('a text', picture(1), picture(2))
+        slow = self.number('20x10')  # The latest, and the one before can't be decoded
+        broken = str(int(slow) - 1)
+        self.fake('cliphist', f'''#!/bin/bash
+[ "$1" = decode ] || exec {shutil.which('cliphist')} "$@"
+number=$(cat)
+[ "$number" = {broken} ] && exit 1
+printf %s "$number" | {shutil.which('cliphist')} decode
+''')
+        said = self.looks('[() => harnessRoot.named("previewPicture")[0]?.status === Image.Ready, () => { harnessRoot.look("first"); harnessRoot.press(Qt.Key_Down); }]',
+                          '() => {}', '() => { harnessRoot.look("broken"); harnessRoot.press(Qt.Key_Up); harnessRoot.press(Qt.Key_P, Qt.ControlModifier); }',
+                          '[() => harnessRoot.pinned(1), () => { harnessRoot.look("pinned"); harnessRoot.tell("mode", `stat -c %a ${harnessRoot.kept}`); LauncherSearch.clipboardKind = "text"; }]',
+                          '() => {}', '() => harnessRoot.tell("left", `ls -A ${harnessRoot.kept}`)', '() => {}')
+        self.assertEqual((said['first']['picture'], said['first']['problem']), (True, None))
+        self.assertEqual((said['broken']['picture'], said['broken']['problem']), (False, "Couldn't read it"))
+        self.assertTrue(said['pinned']['picture'])
+        self.assertEqual((self.told('mode'), self.told('left')), (['700'], []))
+
+    def test_an_image_still_on_its_way_is_let_go_with_its_entry(self):
+        self.store('a text', picture(1))
+        self.fake('cliphist', f'''#!/bin/bash
+[ "$1" = decode ] || exec {shutil.which('cliphist')} "$@"
+number=$(cat)
+[ "$number" = {self.number('20x10')} ] && {{ echo >> "$FAKES/began"; sleep 2; echo >> "$FAKES/ended"; }}
+printf %s "$number" | {shutil.which('cliphist')} decode
+''')
+        self.looks('() => harnessRoot.press(Qt.Key_Down)', *['() => {}'] * 5)
+        lines = lambda name: len((self.fakes.folder / name).read_text().splitlines())
+        self.assertEqual((lines('began'), lines('ended')), (2, 1), "the preview's stops and the row's goes on")
+
+    def test_what_was_shown_is_forgotten_as_it_closes_or_the_clipboard_is_left(self):
+        photo = self.home / 'a photo.png'
+        photo.write_bytes(picture(3))
+        self.store('a text', photo.as_uri())
+        links = lambda name: f'harnessRoot.tell("{name}", `find ${{harnessRoot.kept}} -type l`)'
+        content = lambda name: f'console.log("TEST {name}: " + JSON.stringify(Cliphist.content))'
+        said = self.looks(f'[() => harnessRoot.loaded(), () => {{ harnessRoot.look("photo"); {links("shown")}; }}]', '() => harnessRoot.press(Qt.Key_Down)',
+                          f'[() => harnessRoot.loaded(), () => {{ {links("moved")}; harnessRoot.press(Qt.Key_Up); }}]', '[() => harnessRoot.loaded(), () => { GlobalStates.overviewOpen = false; }]',
+                          f'() => {{ {content("closed")}; {links("closed")}; harnessRoot.open(";"); }}',
+                          '[() => harnessRoot.loaded(), () => searchWidget.setSearchingText("")]', f'() => {{ {content("left")}; {links("left")}; }}', '() => {}')
+        self.assertTrue(said['photo']['thumbnail'])
+        self.assertEqual([len(self.told(name)) for name in ('shown', 'moved', 'closed', 'left')], [1, 0, 0, 0])
+        self.assertEqual((said['closed'], said['left']), (None, None))
+
+    def test_a_favicon_is_asked_for_only_by_a_public_name(self):
+        public = ['example.com', 'www.example.co.uk']
+        private = ['192.168.1.10', '[fe80::1]', 'localhost', 'nas', 'nas.local', 'nas.internal', 'nas.lan', 'nas.LAN', 'nas.home.arpa', 'nas.example.ts.net', 'nas.lan.', '0x7f.1', 'user@example.org']
+        self.store(*(f'http://{name}:8080/page' for name in public + private))
+        self.looks('() => {}', '() => {}')
+        asked = {line.partition('A favicon for ')[2].strip() for line in self.last_output.splitlines() if 'A favicon for ' in line}
+        self.assertEqual(asked, set(public))
+
+    def test_a_pictures_thumbnail_is_as_sharp_as_the_screen_and_no_larger_than_it_is(self):
+        photo = self.home / 'small.png'
+        photo.write_bytes(picture(3))
+        self.store(photo.as_uri())
+        with mock.patch.dict(os.environ, {'QT_SCALE_FACTOR': '2'}):
+            said = self.looks('''[() => harnessRoot.named("previewThumbnail")[0]?.status === Image.Ready, () => {
+                const image = harnessRoot.named("previewThumbnail")[0];
+                console.log("TEST image: " + JSON.stringify([image.paintedWidth, image.sourceSize.width / image.parent.width]));
+            }]''')['image']
+        self.assertEqual((said[0], round(said[1], 1)), (20, 2))
+
+    def test_the_filter_a_key_picks_is_brought_into_view(self):
+        self.harness = LOOKS.replace('implicitWidth: 1300', 'implicitWidth: 360')
+        self.store('a text')
+        shown = '''(() => { const row = harnessRoot.all(searchWidget, item => item.hasOwnProperty("revealed"), [])[0];
+            const chip = harnessRoot.chips().find(chip => chip.toggled); const x = chip.mapToItem(row, 0, 0).x; return [chip.label, x >= 0 && x + chip.width <= row.width + 1]; })()'''
+        tell = lambda name, then: f'() => {{ console.log("TEST {name}: " + JSON.stringify({shown})); {then} }}'
+        said = self.looks('() => harnessRoot.press(Qt.Key_PageUp, Qt.ControlModifier)', tell('last', 'harnessRoot.press(Qt.Key_PageDown, Qt.ControlModifier);'), tell('first', ''))
+        self.assertEqual((said['last'], said['first']), (['Files', True], ['All', True]))
 
     def test_the_filters_by_key_and_by_click_with_the_search_and_back_to_all_on_opening(self):
         self.store('https://example.com/garden', picture(1), 'a garden plan', 'a shopping list', (self.home / 'garden.txt').as_uri())

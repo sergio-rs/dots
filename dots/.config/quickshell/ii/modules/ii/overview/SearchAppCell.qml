@@ -12,6 +12,7 @@ import Quickshell.Widgets
 // same are told apart.
 RippleButton {
     id: root
+    focusPolicy: Qt.NoFocus // The search field keeps the keys
     required property LauncherSearchResult entry
     property bool current: false
     Accessible.name: root.entry.name

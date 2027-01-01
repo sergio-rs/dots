@@ -119,6 +119,7 @@ RowLayout {
             Quickshell.execDetached(["qs", "-p", Quickshell.shellPath(""), "ipc", "call", "region", "search"]);
         }
         symbol: "image_search"
+        focusPolicy: Qt.TabFocus // A click leaves the keys in the field
         tip: Translation.tr("Google Lens")
     }
 
@@ -129,6 +130,7 @@ RowLayout {
         toggled: SongRec.running
         onClicked: SongRec.toggleRunning()
         symbol: "music_cast"
+        focusPolicy: Qt.TabFocus
         tip: Translation.tr("Recognize music")
     }
 }

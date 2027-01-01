@@ -5,6 +5,7 @@ import qs.modules.ii.bar
 import qs.services
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 
 // The clipboard's selected entry whole, beside its list: what it holds, the few facts there are, and what can be done to
 // it. What it says at once is from its row; its content comes a moment later (Cliphist.show) into room kept for it, so
@@ -22,6 +23,7 @@ Rectangle {
     readonly property var content: Cliphist.content
     readonly property bool several: (root.content?.count ?? 0) > 1
     onKeyChanged: Qt.callLater(root.read) // Once for the steps the list takes to a new answer
+    Component.onDestruction: Cliphist.show("")
     function read() {
         text.contentY = 0;
         Cliphist.show(root.entry);
@@ -33,7 +35,10 @@ Rectangle {
     readonly property string words: root.content?.text ?? (root.several ? root.content.files.join("\n") : "")
     // What there is of it past what shows
     readonly property string more: root.several && root.content.count > root.content.files.length ? Translation.tr("and %1 more").arg(Translation.number(root.content.count - root.content.files.length, 0))
-        : root.content?.characters > root.words.length ? Translation.tr("Only the first %1 characters are shown").arg(Translation.number(root.words.length, 0)) : ""
+        : root.content?.cut ? Translation.tr("Only the first %1 characters are shown").arg(Translation.number(root.content.cut, 0)) : ""
+    // Why there is nothing of it to show
+    readonly property string problem: root.content?.unread || picture.failed ? Translation.tr("Couldn't read it")
+        : root.content?.binary ? Translation.tr("This is neither text nor an image") : ""
     readonly property var facts: {
         const count = (one, many, number) => number === 1 ? one : many.arg(Translation.number(number, 0));
         const length = root.content?.characters === undefined ? "" : [count(Translation.tr("1 line"), Translation.tr("%1 lines"), root.content.lines),
@@ -42,8 +47,9 @@ Rectangle {
         case "image": return [[Translation.tr("Type"), `${Translation.tr("Image")} · ${root.about.format}`], [Translation.tr("Size"), root.about.size]];
         case "link": return [[Translation.tr("Type"), Translation.tr("Link")], [Translation.tr("Length"), length]];
         case "file": return [[Translation.tr("Type"), root.about.symbol === "file_copy" ? root.about.label : Translation.tr("File")],
-            [Translation.tr("Folder"), !root.content ? "" : root.content.folder || Translation.tr("Several")]];
-        default: return [[Translation.tr("Type"), Translation.tr("Text")], [Translation.tr("Length"), length]];
+            [Translation.tr("Folder"), !root.content?.files ? "" : root.content.folder || Translation.tr("Several")]];
+        default: return root.content?.binary ? [[Translation.tr("Type"), Translation.tr("Other data")], [Translation.tr("Size"), Translation.tr("%1 bytes").arg(Translation.number(root.content.binary, 0))]]
+            : [[Translation.tr("Type"), Translation.tr("Text")], [Translation.tr("Length"), length]];
         }
     }
 
@@ -63,6 +69,7 @@ Rectangle {
             radius: Tokens.nested(root.radius, Tokens.space.inset.medium)
 
             CliphistImage {
+                id: picture
                 objectName: "previewPicture"
                 visible: root.kind === "image"
                 anchors.centerIn: parent
@@ -118,13 +125,17 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: file.pictured
                     implicitHeight: placeholder.implicitHeight
-                    Image {
+                    Image { // Whole, and never larger than it is
                         id: thumbnail
                         objectName: "previewThumbnail"
-                        anchors.fill: parent
+                        readonly property real ratio: (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1
+                        readonly property real fit: Math.min(1, parent.width / Math.max(1, implicitWidth), parent.height / Math.max(1, implicitHeight))
+                        anchors.centerIn: parent
+                        width: implicitWidth * fit
+                        height: implicitHeight * fit
                         source: file.pictured ? `file://${root.content.picture}` : ""
-                        sourceSize: Qt.size(Math.round(width), Math.round(height))
-                        fillMode: implicitWidth > width || implicitHeight > height ? Image.PreserveAspectFit : Image.Pad
+                        sourceSize: Qt.size(Math.round(parent.width * ratio), Math.round(parent.height * ratio))
+                        autoTransform: true // A phone's photo lies on its side, and says so
                         asynchronous: true
                         cache: false
                     }
@@ -158,10 +169,10 @@ Rectangle {
             }
 
             PopupCallout {
-                visible: root.content?.unread ?? false
+                visible: root.problem !== ""
                 anchors.centerIn: parent
                 width: Math.min(implicitWidth, well.width - 2 * Tokens.space.inset.medium)
-                text: Translation.tr("Couldn't read it")
+                text: root.problem
             }
         }
 

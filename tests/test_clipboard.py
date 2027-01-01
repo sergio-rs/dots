@@ -142,24 +142,25 @@ class ShowTest(ClipboardTest):
     """What `show` answers of an entry, and what `list` says of the files copied."""
     def setUp(self):
         super().setUp()
-        self.folder = self.home / 'links'
-        self.folder.mkdir()
+        self.link = self.home / 'decoded' / 'link'
 
     def shows(self, content, number=None):
         if content is not None:
             self.store(content)
         number = number or json.loads(self.done('list'))['entries'][0].split('\t')[0]
-        said = json.loads(self.done('show', number, str(self.folder)))
-        self.assertEqual(said.pop('id'), number, 'it says which entry it is, so a late one can be told')
-        return said
+        return json.loads(self.done('show', number, str(self.link)))
 
     def test_a_text_is_whole_as_it_was_copied(self):
         text = 'One\n\n  two <b>ñ</b>\n'
-        self.assertEqual(self.shows(text.encode()), {'text': text, 'characters': len(text), 'lines': 3, 'code': False})
+        self.assertEqual(self.shows(text.encode()), {'text': text, 'characters': len(text), 'lines': 3, 'cut': 0, 'code': False})
 
     def test_a_huge_text_is_cut_and_still_counted(self):
         said = self.shows(b'word and word\n' * 100_000)
-        self.assertEqual((len(said['text']), said['characters'], said['lines']), (20_000, 1_400_000, 100_000))
+        self.assertEqual((len(said['text']), said['characters'], said['lines'], said['cut']), (20_000, 1_400_000, 100_000, 20_000))
+
+    def test_what_is_neither_text_nor_an_image_is_said_to_be_that(self):
+        for content in (b'\x7fELF\x02\x01\xff\xfe data', b'a\0b'):
+            self.assertEqual(self.shows(content), {'binary': len(content)})
 
     def test_code_and_commands_are_told_from_prose(self):
         for text in ('git switch -c feat/garden', 'ls -la | grep x', 'def water(plant):\n    return plant.water()', '{"a": 1,\n "b": 2}',
@@ -177,16 +178,16 @@ class ShowTest(ClipboardTest):
         plan.write_text('a plan')
         self.assertFalse(self.shows(None)['gone'])
 
-    def test_a_picture_among_files_is_linked_one_at_a_time_whatever_its_name(self):
-        for name in ('one.png', 'two'):
-            (self.home / name).write_bytes(picture(1))
-            said = self.shows((self.home / name).as_uri().encode())
-            self.assertEqual(Path(said['picture']).read_bytes(), picture(1))
-            self.assertNotIn(name, said['picture'], 'Qt logs the address of one it cannot draw')
-            self.assertEqual(len(list(self.folder.iterdir())), 1)
-        (self.home / 'notes.png').write_text('not a picture')
-        self.assertEqual(self.shows((self.home / 'notes.png').as_uri().encode())['picture'], '')
-        self.assertEqual(list(self.folder.iterdir()), [])
+    def test_a_picture_among_files_is_linked_where_only_its_user_gets_whatever_its_name(self):
+        photo, notes = self.home / 'a photo', self.home / 'notes.png'
+        photo.write_bytes(picture(1))
+        notes.write_text('not a picture')
+        self.assertEqual(self.shows(notes.as_uri().encode())['picture'], '')
+        self.assertFalse(self.link.is_symlink())
+        self.assertEqual(self.shows(photo.as_uri().encode())['picture'], str(self.link), 'not its own address, which Qt logs if it cannot draw it')
+        self.assertEqual(self.link.read_bytes(), picture(1))
+        self.assertEqual(stat.S_IMODE(self.link.parent.stat().st_mode), 0o700, 'made, as it was not there')
+        self.assertEqual(self.shows(None)['files'], ['a photo'], 'still named with the link taken')
 
     def test_several_files_are_named_and_counted_past_what_the_preview_holds(self):
         paths = [f'/srv/shared folder/photo number {number}.jpg' for number in range(60)]

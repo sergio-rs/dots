@@ -13,6 +13,7 @@ import Quickshell.Hyprland
 
 RippleButton {
     id: root
+    focusPolicy: Qt.NoFocus // The search field keeps the keys
     property LauncherSearchResult entry
     property string query
     property bool entryShown: entry?.shown ?? true
