@@ -425,6 +425,17 @@ Singleton {
             "held": {},
             "files": {"7": {"count": 1, "names": ["Garden plan 2026.pdf"]}, "4": {"count": 3, "names": ["shelf.jpg", "window.jpg", "desk.jpg"]}}
         };
+        // Super+O's layouts of windows, as hyprlayout.py says them: [kind, role, name, icon, what it would do, its part of the screen]
+        const layout = (id, name, others, slots) => ({"id": id, "name": name, "can_open": true, "others": {"windows": others, "to": 4}, "slots": slots.map(([kind, role, app, icon, does, box], at) => ({
+            "slot": at + 1, "kind": kind, "role": role, "name": app, "icon": icon, "title": "", "files": 0, "does": does, "why": "", "from": does === "moves" ? 1 : null, "box": box, "place": box}))});
+        const open = empty ? [] : [["Files", "system-file-manager", "Garden", [0, 0, 0.5, 1]], ["Calculator", "accessories-calculator", "Calculator", [0.5, 0, 0.5, 1]], ["Text Editor", "accessories-text-editor", "notes.md", null]];
+        WindowLayouts.answer = {"workspace": 2, "screen": [1920, 1080], "tiled": empty ? 0 : 2, "empty_slots": 0, "layouts": [
+            layout("ready:work", "Work", empty ? 0 : 2, [["app", "editor", "Text Editor", "accessories-text-editor", empty ? "starts" : "moves", [0, 0, 0.6, 1]], ["app", "browser", "Web", "web-browser", "starts", [0.6, 0, 0.4, 0.5]], ["app", "terminal", "Terminal", "utilities-terminal", "starts", [0.6, 0.5, 0.4, 0.5]]]),
+            layout("ready:film", "Film", empty ? 0 : 2, [["film", "", "", "", "asks", [0, 0, 0.75, 1]], ["app", "browser", "Web", "web-browser", "starts", [0.75, 0, 0.25, 1]]]),
+            Object.assign(layout("ready:halves", "Halves", 0, [["recent", "", "Files", "system-file-manager", "stays", [0, 0, 0.5, 1]], ["recent", "", "Calculator", "accessories-calculator", "stays", [0.5, 0, 0.5, 1]]].map(slot => empty ? ["recent", "", "", "", "missing", slot[5]] : slot)), {"can_open": !empty}),
+            layout("ready:monitor", "Monitor", empty ? 0 : 2, [["monitor", "pc", "btop", "utilities-system-monitor", "starts", [0, 0, 0.5, 0.6]], ["monitor", "server", "", "", "starts", [0.5, 0, 0.5, 0.6]], ["monitor", "sound", "cava", "", "starts", [0, 0.6, 1, 0.4]]]),
+            ...(empty ? [] : [layout("saved:garden", worst ? "Everything for the garden sensors and their charts" : "garden", 2, [["saved", "", "Web", "web-browser", "starts", [0, 0, 0.5, 1]], ["saved", "", "Terminal", "utilities-terminal", "starts", [0.5, 0, 0.5, 1]]])])],
+            "windows": open.map(([name, icon, title, box], at) => ({"window": `0x${at + 1}`, "app": null, "name": name, "icon": icon, "title": title, "workspace": box ? 2 : 1, "here": box !== null, "box": box}))};
         // The playlists followed and the better copies looked for
         MusicRequests.presses = {};
         MusicRequests.returned = {};

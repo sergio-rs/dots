@@ -90,7 +90,7 @@ under what it's mainly for: `homeserver/library.py` also serves Films, Photos an
 | Passwords and keys | `Bitwarden` `KeyringStorage` `GoogleCloud` `PolkitService` | `vault/bw.sh` `keyring/try_lookup.sh` `keyring/is_unlocked.sh` `keyring/unlock.sh` | `polkit` |
 | Coding and updates | `Github` `GithubPull` `Agents` `SystemUpdates` | `agents/pc-agents.py` `updates/apply.sh` `updates/system-signs.sh` | |
 | Bar and sidebars | `LeftSidebar` `TrayService` `Weather` | | `bar` `sidebarLeft` `sidebarRight` |
-| Launcher and windows | `LauncherSearch` `AppSearch` `TaskbarApps` `ShellPicker` `Emojis` `Cliphist` `HyprlandData` | `clipboard/clipboard.py` `clipboard/links.py` `clipboard/texts.py` | `overview` `dock` `filePicker` |
+| Launcher and windows | `LauncherSearch` `AppSearch` `TaskbarApps` `ShellPicker` `Emojis` `Cliphist` `WindowLayouts` `HyprlandData` | `clipboard/clipboard.py` `clipboard/links.py` `clipboard/texts.py` | `overview` `dock` `filePicker` |
 | Sound, screen, network | `Audio` `EasyEffects` `Brightness` `DisplaySize` `Hyprsunset` `HyprlandAntiFlashbangShader` `Network` `BluetoothStatus` | | `onScreenDisplay` |
 | Power and session | `Battery` `Idle` `IdleInhibit` `SessionWarnings` | | `lock` `sessionScreen` |
 | Resources and widgets over the windows | `ResourceUsage` `ResourceApps` | `resources/apps.py` | `overlay` |

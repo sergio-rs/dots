@@ -13,6 +13,26 @@ hl.unbind("SUPER + Space")
 hl.bind("SUPER + Space", hl.dsp.window.center(), { description = "Windows: Centre a floating one" })
 ```
 
+## Layouts of windows, on Super+O
+
+<kbd>Super</kbd>+<kbd>O</kbd> shows the layouts, each drawn as it goes on your screen: four ready to use and the ones you saved. A line says what
+opening the selected one will do. Windows that are open move to their place, only what is missing starts, and the other
+windows of the workspace go to the next free one. No window is closed.
+
+| Keys | What they do |
+|---|---|
+| Arrows, or type a name | Choose one |
+| <kbd>Enter</kbd> | Open it |
+| <kbd>Ctrl</kbd>+<kbd>E</kbd> | Change what goes in each place first: another app, an open window, a film or nothing |
+| <kbd>Ctrl</kbd>+<kbd>S</kbd> | There, save it as one of yours |
+| <kbd>Shift</kbd>+<kbd>Enter</kbd> | One of yours: open it with other files, or empty |
+| <kbd>F2</kbd>, <kbd>Shift</kbd>+<kbd>Delete</kbd> | One of yours: rename it, delete it |
+| <kbd>Esc</kbd> | Back a page, then close |
+
+"Save these windows" keeps the workspace as it is now. The editor, browser and terminal are your default apps, and Monitor shows
+`btop` and `cava` if you have them. Its server's place runs a command of yours, in Settings, Services, Window layouts.
+Only videos and empty places need `mpv`. With an empty place in front, the same shortcut chooses what goes in it.
+
 ## Things that have no shortcut
 
 Nothing else opens these. Copy the lines you want.

@@ -21,9 +21,13 @@ Item { // Wrapper
     readonly property int typingResultLimit: 15 // Should be enough to cover the whole view
 
     property string searchingText: LauncherSearch.query
-    property bool showResults: searchingText != "" || (ShellPicker.inSearch && ShellPicker.mode === "list")
+    property bool showResults: LauncherSearch.layouts ? WindowLayouts.page === "pick" : searchingText != "" || (ShellPicker.inSearch && ShellPicker.mode === "list")
     implicitWidth: searchWidgetContent.implicitWidth + Appearance.sizes.elevationMargin * 2
     implicitHeight: searchWidgetContent.implicitHeight + searchBar.verticalPadding * 2 + Appearance.sizes.elevationMargin * 2
+
+    function roomUnder(item) { // From where it starts to the screen's foot
+        return root.Window.height > 0 ? root.Window.height - Appearance.sizes.elevationMargin * 2 - item.y : Infinity;
+    }
 
     // Results come in the Pixel's sections: a group of rows per kind, its heading over it (a result's `section`), and
     // the apps a group of their own
@@ -63,9 +67,22 @@ Item { // Wrapper
     function clearOfFades() {
         appResults.forceLayout();
         const row = appResults.currentItem, fade = Appearance.sizes.edgeFade;
+        if (!row)
+            return;
         const start = appResults.originY - appResults.topMargin, end = appResults.originY + appResults.contentHeight + appResults.bottomMargin - appResults.height;
         const at = Math.max(row.y + row.height + fade - appResults.height, Math.min(row.y - fade, appResults.contentY));
         appResults.contentY = Math.max(start, Math.min(end, at));
+        root.followed = row;
+    }
+    // Among rows of other heights (the headings') the list measures those it has just made a frame later, which moves
+    // this one: the view goes with it, until it is chosen or scrolled by the pointer
+    property Item followed: null
+    Connections {
+        target: root.followed
+        function onYChanged() {
+            if (root.followed === appResults.currentItem)
+                Qt.callLater(root.clearOfFades);
+        }
     }
 
     // Tab's order: each app, then each row
@@ -119,6 +136,10 @@ Item { // Wrapper
     }
 
     function navigate(event) {
+        if (chooser.item?.take(event, searchBar.searchInput)) {
+            event.accepted = true;
+            return;
+        }
         if (LauncherSearch.clipboard && root.clipboardKey(event)) {
             event.accepted = true;
             return;
@@ -178,11 +199,12 @@ Item { // Wrapper
         }
         root.browsing = true;
         event.accepted = true;
-        if (appResults.currentItem)
-            root.clearOfFades();
+        root.clearOfFades();
     }
 
     function openSelected() {
+        if (LauncherSearch.layouts && !root.showResults)
+            return chooser.item.accept();
         const target = appResults.currentItem?.target;
         if (resultModel.values[appResults.currentIndex]?.apps)
             target.open(root.cell);
@@ -238,8 +260,10 @@ Item { // Wrapper
 
     Keys.onPressed: event => {
         // Prevent Esc and Backspace from registering
-        if (event.key === Qt.Key_Escape)
+        if (event.key === Qt.Key_Escape) {
+            event.accepted = LauncherSearch.layouts && WindowLayouts.back(); // From the first page it closes the launcher (Overview)
             return;
+        }
 
         // Handle Backspace: focus and delete character if not focused
         if (event.key === Qt.Key_Backspace) {
@@ -371,18 +395,29 @@ Item { // Wrapper
                 }
             }
 
+            Loader { // The layouts of windows, but for the list of what goes in a slot, in the same card
+                id: chooser
+                active: LauncherSearch.layouts
+                visible: active && !root.showResults
+                Layout.preferredWidth: appResults.layoutsWidth
+                Layout.preferredHeight: Math.min(appResults.layoutsHeight, root.roomUnder(chooser))
+                sourceComponent: LayoutChooser {}
+            }
+
             ListView { // App results
                 id: appResults
                 visible: root.showResults
                 Layout.fillWidth: true
                 // Never past the screen under the bar: it scrolls. The clipboard's card has one size, whatever it holds,
                 // so nothing moves as a search, a filter or the selection changes what it shows
-                readonly property real roomLeft: root.Window.height > 0 ? root.Window.height - Appearance.sizes.elevationMargin * 2 - y : Infinity
+                readonly property real roomLeft: root.roomUnder(appResults)
+                readonly property real layoutsWidth: Math.min(Appearance.sizes.layoutsWidth, root.Window.width > 0 ? root.Window.width - Appearance.sizes.elevationMargin * 2 : Infinity)
+                readonly property real layoutsHeight: LauncherSearch.layouts && WindowLayouts.tall ? Appearance.sizes.layoutsTallHeight : Appearance.sizes.layoutsHeight
                 readonly property real clipboardWidth: Math.min(Appearance.sizes.clipboardWidth, root.Window.width > 0 ? root.Window.width - Appearance.sizes.elevationMargin * 2 : Infinity)
-                implicitWidth: LauncherSearch.clipboard ? Math.round(clipboardWidth * Appearance.sizes.clipboardListShare) : 0
+                implicitWidth: LauncherSearch.layouts ? layoutsWidth : LauncherSearch.clipboard ? Math.round(clipboardWidth * Appearance.sizes.clipboardListShare) : 0
                 Layout.rightMargin: LauncherSearch.clipboard ? clipboardWidth - implicitWidth : 0 // The preview's
                 Layout.topMargin: LauncherSearch.clipboard ? Appearance.sizes.sectionTitleGap : 0 // Its rows pass under no chip
-                implicitHeight: LauncherSearch.clipboard ? Math.min(Appearance.sizes.clipboardHeight - Layout.topMargin, roomLeft)
+                implicitHeight: LauncherSearch.layouts ? Math.min(layoutsHeight, roomLeft) : LauncherSearch.clipboard ? Math.min(Appearance.sizes.clipboardHeight - Layout.topMargin, roomLeft)
                     : Math.min(600, roomLeft, appResults.contentHeight + topMargin + bottomMargin)
                 clip: true
                 layer.enabled: true
@@ -394,6 +429,7 @@ Item { // Wrapper
                 topMargin: LauncherSearch.clipboard ? 0 : Appearance.sizes.launcherResultsGap
                 bottomMargin: inset
                 spacing: Tokens.space.connectedGap
+                onMovementStarted: root.followed = null
                 highlightMoveDuration: 0 // The view follows the current row from the keyboard, so it scrolls at once
                 readonly property real cellWidth: Appearance.sizes.launcherAppGridIconSize + 2 * Tokens.space.inset.medium
                 readonly property int columns: Math.max(1, Math.floor((width - inset * 2) / cellWidth))
@@ -496,7 +532,10 @@ Item { // Wrapper
                                 current: resultDelegate.ListView.isCurrentItem
                                 first: resultDelegate.startsGroup
                                 last: root.groupOf(resultModel.values[resultDelegate.index + 1]) !== resultDelegate.group
-                                onChosen: root.select(resultDelegate.index, 0)
+                                onChosen: {
+                                    root.followed = null;
+                                    root.select(resultDelegate.index, 0);
+                                }
                                 query: StringUtils.cleanOnePrefix(root.searchingText, [Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.emojis, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch])
                             }
                         }
@@ -523,13 +562,13 @@ Item { // Wrapper
             }
         }
         Item { // No entry to show
-            visible: LauncherSearch.clipboard && appResults.count === 0
+            visible: (LauncherSearch.clipboard || LauncherSearch.layouts && root.showResults) && appResults.count === 0
             anchors.fill: columnLayout
             anchors.topMargin: appResults.y
             PagePlaceholder {
                 instant: true
                 readonly property var kind: LauncherSearch.clipboardKinds.find(kind => kind.key === LauncherSearch.clipboardKind)
-                readonly property bool searched: LauncherSearch.query.slice(LauncherSearch.clipboardPrefix.length).trim() !== ""
+                readonly property bool searched: LauncherSearch.layouts || LauncherSearch.query.slice(LauncherSearch.clipboardPrefix.length).trim() !== ""
                 icon: searched ? "search_off" : kind.symbol
                 title: searched ? Translation.tr("Nothing matches") : kind.none
                 description: ""

@@ -169,8 +169,8 @@ class BindsTest(unittest.TestCase):
 
 
 class LaunchTest(unittest.TestCase):
-    def launch(self, installed, *commands):
-        """What ran, each app a stand-in that writes down its name and arguments."""
+    def launch(self, installed, *commands, say=False):
+        """What ran, each app a stand-in that writes down its name and arguments; with SAY, what the script says would."""
         with tempfile.TemporaryDirectory(prefix='launch-') as folder:
             bin_dir, log = Path(folder) / 'bin', Path(folder) / 'log'
             bin_dir.mkdir()
@@ -179,9 +179,10 @@ class LaunchTest(unittest.TestCase):
                 (bin_dir / name).chmod(0o755)
             bash = shutil.which('bash')
             # The app runs in the background, so its pipe closing says it has ended
-            subprocess.run([bash, str(LAUNCH), *commands], env={'PATH': str(bin_dir)}, stdout=subprocess.PIPE, timeout=10,
-                           check=True)
-            return log.read_text().strip()
+            log.touch()
+            run = subprocess.run([bash, str(LAUNCH), *commands], env={'PATH': str(bin_dir), **({'LAUNCH_SAY': '1'} if say else {})},
+                                 stdout=subprocess.PIPE, timeout=10, check=not say, text=True)
+            return (run.stdout, log.read_text()) if say else log.read_text().strip()
 
     def test_the_first_app_installed_opens(self):
         self.assertEqual(self.launch(['second', 'third'], 'first', 'second --new', 'third'), 'second --new')
@@ -198,10 +199,15 @@ class LaunchTest(unittest.TestCase):
         said = self.launch(['btop'], 'first', 'command -v btop && kitty -1 btop')
         self.assertIn('first, kitty.', said)
 
+    def test_asked_what_it_would_open_it_says_so_and_opens_nothing(self):
+        entries = ('first', 'command -v nvim && kitty -1 nvim')
+        self.assertEqual(self.launch(['kitty', 'nvim'], *entries, say=True), (entries[1] + '\n', ''))
+        self.assertEqual(self.launch(['kitty'], *entries, say=True), ('', ''))
+
 
 class DefaultAppTest(unittest.TestCase):
     """What Super+E opens with Dolphin-like `files` and an editor installed, and DEFAULT the system's app for a folder."""
-    def opens(self, default, has_gio=True):
+    def opens(self, default, has_gio=True, say=False):
         with tempfile.TemporaryDirectory(prefix='default-') as folder:
             bin_dir, log, apps = Path(folder) / 'bin', Path(folder) / 'log', Path(folder) / 'share/applications'
             bin_dir.mkdir()
@@ -215,10 +221,11 @@ class DefaultAppTest(unittest.TestCase):
                 (bin_dir / name).chmod(0o755)
             for name in ('grep', 'dirname', 'bash'):
                 (bin_dir / name).symlink_to(shutil.which(name))
-            subprocess.run([shutil.which('bash'), str(LAUNCH.with_name('launch_default.sh')), 'inode/directory', 'FileManager', 'first'],
-                           env={'PATH': str(bin_dir), 'HOME': folder, 'XDG_DATA_DIRS': f'{folder}/none:{folder}/share'},
-                           stdout=subprocess.PIPE, timeout=10, check=True)
-            return log.read_text().strip()
+            log.touch()
+            run = subprocess.run([shutil.which('bash'), str(LAUNCH.with_name('launch_default.sh')), 'inode/directory', 'FileManager', 'first'],
+                                 env={'PATH': str(bin_dir), 'HOME': folder, 'XDG_DATA_DIRS': f'{folder}/none:{folder}/share',
+                                      **({'LAUNCH_SAY': '1'} if say else {})}, stdout=subprocess.PIPE, timeout=10, check=True, text=True)
+            return (run.stdout.strip().removeprefix(folder), log.read_text()) if say else log.read_text().strip()
 
     def test_the_systems_default_opens(self):
         self.assertEqual(self.opens('files.desktop'), 'launch files.desktop')
@@ -228,6 +235,10 @@ class DefaultAppTest(unittest.TestCase):
             with self.subTest(default=default):
                 self.assertEqual(self.opens(default), 'first')
         self.assertEqual(self.opens('files.desktop', has_gio=False), 'first')
+
+    def test_asked_what_it_would_open_it_says_so_and_opens_nothing(self):
+        self.assertEqual(self.opens('files.desktop', say=True), ('/share/applications/files.desktop', ''))
+        self.assertEqual(self.opens('editor.desktop', say=True), ('first', ''))
 
 
 if __name__ == '__main__':

@@ -36,6 +36,8 @@ ALLOWED = {
     'modules/ii/overview/SearchAppCell.qml': "the Pixel's app drawer cell, its icon over its name, on StateSurface",
     'modules/ii/overview/SearchItem.qml': "the launcher's result row, on StateSurface: a list row whose group corners follow "
         'the keys and the pointer, its actions PopupButtons',
+    'modules/ii/overview/LayoutTile.qml': 'a card holding a layout drawn to scale and its name, on StateSurface',
+    'modules/ii/overview/LayoutSlot.qml': "a layout's slot, drawn to scale with its app and what would happen in it, on StateSurface",
     'modules/ii/onScreenKeyboard/OskKey.qml': "Gboard's key, no M3 button: it types on press and release, a modifier "
         'held across keys, its colours from ButtonVariants',
     'modules/ii/bar/MenuEntry.qml': "M3's menu entry, ItemMenu's and the tray menu's, on StateSurface",

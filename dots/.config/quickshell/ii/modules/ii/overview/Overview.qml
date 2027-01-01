@@ -70,6 +70,7 @@ Scope {
         implicitHeight: columnLayout.implicitHeight
 
         function setSearchingText(text) {
+            LauncherSearch.layouts = false;
             searchWidget.setSearchingText(text);
             searchWidget.focusFirstItem();
         }
@@ -110,7 +111,7 @@ Scope {
                 id: overviewLoader
                 anchors.horizontalCenter: parent.horizontalCenter
                 active: GlobalStates.overviewOpen && (Config?.options.overview.enable ?? true)
-                visible: (panelWindow.searchingText == "") && !ShellPicker.inSearch
+                visible: (panelWindow.searchingText == "") && !ShellPicker.inSearch && !LauncherSearch.layouts
                 sourceComponent: OverviewWidget {
                     screen: panelWindow.screen
                 }
@@ -152,6 +153,27 @@ Scope {
         panelWindow.setSearchingText(Config.options.search.prefix.clipboard);
     }
 
+    // Super+O: the layouts, or with one's tile in front, what goes in it
+    function toggleLayouts() {
+        if (GlobalStates.overviewOpen && LauncherSearch.layouts) {
+            GlobalStates.overviewOpen = false;
+            return;
+        }
+        if (!GlobalStates.overviewOpen && ToplevelManager.activeToplevel?.appId === "hyprlayout-slot")
+            return WindowLayouts.fillFocused();
+        ShellPicker.dismiss();
+        overviewScope.dontAutoCancelSearch = true;
+        GlobalStates.overviewOpen = true;
+        LauncherSearch.layouts = true;
+        searchWidget.focusSearchInput();
+    }
+    // Their first answer, before they are asked for
+    Timer {
+        interval: 5000
+        running: true
+        onTriggered: WindowLayouts.ask()
+    }
+
     function toggleEmojis() {
         if (GlobalStates.overviewOpen && overviewScope.dontAutoCancelSearch) {
             GlobalStates.overviewOpen = false;
@@ -182,6 +204,9 @@ Scope {
         }
         function clipboardToggle() {
             overviewScope.toggleClipboard();
+        }
+        function layoutsToggle() {
+            overviewScope.toggleLayouts();
         }
         function emojiToggle() {
             overviewScope.toggleEmojis();
@@ -242,6 +267,15 @@ Scope {
 
         onPressed: {
             overviewScope.toggleClipboard();
+        }
+    }
+
+    GlobalShortcut {
+        name: "overviewLayoutsToggle"
+        description: "Toggle the layouts of windows on overview widget"
+
+        onPressed: {
+            overviewScope.toggleLayouts();
         }
     }
 

@@ -569,6 +569,16 @@ Singleton {
         property real clipboardWidth: 960
         property real clipboardHeight: 536
         property real clipboardListShare: 0.42
+        // The layouts of windows (LayoutChooser.qml): the card, four tiles across, and its height under the field with two
+        // rows of them or with three, or what the screen leaves; a tile's drawing, as wide a screen as most; the foot,
+        // three lines of the summary size and as much room round them as a row's; and the width a slot has words from
+        property real layoutsWidth: 840
+        property real layoutsHeight: 536
+        property real layoutsTallHeight: 712
+        property real layoutTileMinWidth: 160
+        property real layoutTileRatio: 16 / 9
+        property real layoutFootHeight: 76
+        property real layoutSlotWordsWidth: 96
         // The OSD, the Pixel's volume panel lying under the bar (OsdValueIndicator.qml): a 60 tall pill round M3
         // Expressive's medium slider, its track 250 long and 40 tall, its handle 4 by 52, 6 from the track
         property real osdWidth: 270
