@@ -9,7 +9,7 @@ import Quickshell.Io
 import Quickshell.Hyprland
 
 // The left sidebar's tabs (HomeSidebarContent): Read, Watch, Music, Photos, Documents, Home and GitHub, and which one shows. A bar pill,
-// Super+M (Music), Super+H (Home) and `qs ipc call sidebarTab open <tab>` open the sidebar on a tab;
+// Super+Y (Read), Super+M (Music), Super+H (Home) and `qs ipc call sidebarTab open <tab>` open the sidebar on a tab;
 // asked for the tab it already shows, open, toggle closes it instead. A tab shows while its module (bin/dots) is on,
 // Watch while the bar's Watching pill does (Jellyfin, or the downloads), Photos while it has Immich's address too;
 // asked for one that's off, they open the first that shows, and with none on, the sidebar stays shut.
@@ -84,6 +84,12 @@ Singleton {
         function toggle(tab: string): void {
             root.toggle(tab);
         }
+    }
+
+    GlobalShortcut {
+        name: "sidebarReadToggle"
+        description: "Opens the left sidebar on Read, or closes it"
+        onPressed: root.toggle("read")
     }
 
     GlobalShortcut {
