@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import unittest.mock
@@ -1028,6 +1029,21 @@ class WhatOpeningDoes(unittest.TestCase):
             with unittest.mock.patch.object(hyprlayout, 'DISK_TIMEOUT', 0.2):
                 self.assertFalse(stuck())
             self.assertLess(time.monotonic() - began, 2)
+
+    def test_a_video_is_found_while_the_disks_dont_answer(self):
+        self.files('Videos/one.mkv')
+        (self.home / 'bin/lsblk').write_text(f'#!{sys.executable}\nimport time\ntime.sleep(20)\n')
+        (self.home / 'bin/lsblk').chmod(0o755)
+        search = subprocess.Popen([sys.executable, SCRIPT, 'videos'], env={**os.environ, 'HOME': str(self.home)}, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        late = threading.Timer(4, search.kill)
+        late.start()
+        search.stdin.write('one\n')
+        search.stdin.flush()
+        found = any('Videos/one.mkv' in line for line in search.stdout)
+        late.cancel()
+        search.kill()
+        search.communicate()
+        self.assertTrue(found)
 
     def test_a_video_is_found_by_the_words_in_its_name(self):
         self.files(*(f'a/Night {n}.mkv' for n in range(1, 13)), 'a/A Long Night.mkv', 'a/Señal.Lenta_(1977).mkv', 'a/Ferry.mkv')
