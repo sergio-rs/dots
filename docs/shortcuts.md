@@ -25,9 +25,6 @@ hl.bind("SUPER + SHIFT + Z", hl.dsp.window.move({ workspace = "special:special",
 -- Widgets over your windows: notes, a crosshair, the recorder, what the PC is using and the volume of each app
 hl.bind("SUPER + SHIFT + W", hl.dsp.global("quickshell:overlayToggle"), { description = "Shell: Widgets over your windows" })
 
--- Save this workspace's windows as a layout, or load one (it needs mpv)
-hl.bind("SUPER + CTRL + L", hl.dsp.exec_cmd("~/.config/hypr/hyprland/scripts/hyprlayout.py"), { description = "Windows: Save or load a layout" })
-
 -- Keep a floating window on every workspace
 hl.bind("SUPER + CTRL + P", hl.dsp.window.pin(), { description = "Windows: Keep a floating one everywhere" })
 
