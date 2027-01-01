@@ -27,7 +27,11 @@ FILES = {
     '.config/hyprlayout/old.json': json.dumps(OLD),
     **{f'bin/{name}': STAND_IN.format(name, title) for name, title in APPS.items()},
     **{f'.local/share/applications/{name}.desktop': ENTRY.format(name, title) for name, title in APPS.items()},
+    'bin/demo-slow': '#!/bin/sh\nsleep 2\nexec kitty --class demo-slow sleep 1000\n',
+    'bin/demo-wrapper': '#!/bin/sh\nsleep 0.6\nkitty -1 --class real-pen sleep 1000\n',
     'bin/btop': '#!/bin/sh\nexec sleep 1000\n', 'bin/cava': '#!/bin/sh\nexec sleep 1000\n',
+    'bin/qs': '#!/bin/sh\nexit 1\n',  # No shell to ask, so it asks fuzzel, which answers with the next line of ~/answers
+    'bin/fuzzel': '#!/bin/sh\ngrep -F "$(head -1 "$HOME/answers")"\nsed -i 1d "$HOME/answers"\n',
     'bin/notify-send': '#!/bin/sh\necho "$*" >> "$HOME/said"\n',
 }
 SCREENS = {'FHD': (1920, 1080), 'QHD': (2560, 1440)}
@@ -52,9 +56,9 @@ def layout(*words):
     return json.loads(run.stdout) if words[0] == "layouts" else [run.returncode, run.stderr]
 def screen():
     return next(m for m in h.ask("monitors") if m["focused"])
-def seen():
+def seen(by="class"):
     m = screen()
-    return {c["class"]: {"address": c["address"], "title": c["title"], "box": [(c["at"][0] - m["x"]) / m["width"], (c["at"][1] - m["y"]) / m["height"],
+    return {c[by]: {"address": c["address"], "title": c["title"], "box": [(c["at"][0] - m["x"]) / m["width"], (c["at"][1] - m["y"]) / m["height"],
                          c["size"][0] / m["width"], c["size"][1] / m["height"]]}
             for c in h.ask("clients") if c["workspace"].get("id") == m["activeWorkspace"]["id"] and not c["floating"]}
 def away():
@@ -70,6 +74,8 @@ def close(*classes):
             os.kill(c["pid"], signal.SIGTERM)
     h.until(lambda: not [c for c in h.ask("clients") if not classes or c["class"] in classes])
     h.settle()
+def later(seconds, *command):
+    subprocess.Popen(["sh", "-c", 'sleep $0; exec "$@"', str(seconds), *command])
 def go(n):
     """To this screen's workspace n."""
     first = {"FHD": 11, "QHD": 21}[NAME]
@@ -278,6 +284,82 @@ class OddWindowsTest(Nested):
         self.assertEqual(seen['away'], ['chat', 'float'])
 
 
+class ArrivalsTest(Nested):
+    """What opens while a layout waits for its app, and apps whose window isn't of the process started."""
+    STEPS = '''
+    at = {"ran": []}
+    def editor(command):
+        h.ctl("eval", "codeEditor = '%s'" % command)
+    editor("demo-slow")
+    later(1, "kitty", "--class", "chat", "sleep", "1000")
+    at["ran"].append(layout("open", "ready:work"))
+    at["slow"] = seen()
+    close()
+    go(2)
+    subprocess.Popen(["kitty", "-1", "--class", "first", "sleep", "1000"])
+    h.until(lambda: any(c["class"] == "first" for c in h.ask("clients")))
+    go(3)
+    editor("demo-wrapper")  # No .desktop file, and it hands over to the kitty above
+    later(0.3, "kitty", "--class", "chat", "sleep", "1000")
+    at["ran"].append(layout("open", "ready:work"))
+    at["handed over"] = seen()
+    close()
+    editor("not-here || demo-editor")
+    return at
+'''
+
+    @each_screen
+    def test_a_window_opened_while_an_app_starts_isnt_taken_for_it(self, seen):
+        self.assertEqual(seen['ran'], [[0, '']] * 2)
+        self.assertEqual(sorted(seen['slow']), ['chat', 'demo-browser', 'demo-slow', 'kitty'])
+        self.assertInOrder(seen['slow'], 'demo-slow')
+
+    @each_screen
+    def test_a_wrapper_that_hands_over_to_a_running_app_fills_its_slot(self, seen):
+        self.assertEqual(sorted(seen['handed over']), ['chat', 'demo-browser', 'kitty', 'real-pen'])
+        self.assertInOrder(seen['handed over'], 'real-pen')
+
+    def assertInOrder(self, windows, editor):
+        """Work's shape, in what room the other window leaves it."""
+        x, y, w, h = windows[editor]['box']
+        bx, by, bw, bh = windows['demo-browser']['box']
+        tx, ty, tw, th = windows['kitty']['box']
+        self.assertLess(x + w, bx + .01)
+        self.assertAlmostEqual(bx, tx, delta=.016)
+        self.assertLess(by + bh, ty + .01)
+        self.assertAlmostEqual(w / (w + bw), .6, delta=.03)
+        self.assertAlmostEqual(h, bh + th, delta=.03)
+
+
+class CommandsTest(Nested):
+    """Saved windows of one app that run different commands."""
+    STEPS = '''
+    at = {}
+    def terminal(n, title, *runs):
+        return {"slot": n, "class": "kitty", "title": title, "cmd": ["kitty", "--title", title, *runs], "cwd": "/"}
+    (Path.home() / ".config/hyprlayout/two.json").write_text(json.dumps({"name": "two", "saved": "x", "slots": 2, "tree": {
+        "split": "v", "ratio": 1.0, "a": terminal(1, "Logs", "btop"), "b": terminal(2, "Shell")}}))
+    subprocess.Popen(["kitty", "--title", "Shell"])
+    h.until(lambda: "Shell" in h.windows())
+    shell = next(c["address"] for c in h.ask("clients"))
+    go(2)
+    at["ran"] = [layout("load", "two", "--saved")]
+    at["first"] = seen("title")
+    at["shell stayed"] = at["first"].get("Shell", {}).get("address") == shell
+    at["ran"].append(layout("load", "two", "--saved"))
+    at["again"] = seen("title")
+    at["count"] = len(h.ask("clients"))
+    return at
+'''
+
+    @each_screen
+    def test_each_slot_has_its_own_command(self, seen):
+        self.assertPlaces(seen['first'], {'Logs': (0, 0, .5, 1), 'Shell': (.5, 0, .5, 1)})
+        self.assertTrue(seen['shell stayed'])
+        self.assertEqual(kept(seen['again']), kept(seen['first']))
+        self.assertEqual(seen['count'], 2)
+
+
 class SavedTest(Nested):
     STEPS = '''
     at = {"ran": [layout("load", "old", "--saved")], "old": seen()}
@@ -287,16 +369,26 @@ class SavedTest(Nested):
     at["there"] = [c["title"] for c in h.ask("clients") if c["workspace"].get("id") == screen()["activeWorkspace"]["id"]]
     close()
     go(1)
-    at["ran"] += [layout("keep", "ready:work", "mine", "--fill", '{"3": {"kind": "app", "app": "demo-editor"}, "1": {"kind": "recent"}}')]
+    at["ran"] += [layout("keep", "ready:work", "mine", "--fill", '{"3": {"kind": "app", "app": "demo-editor"}, "1": {"kind": "recent"}}', "--replace")]
     window("notes")
     at["ran"] += [layout("open", "saved:mine")]
     at["mine"] = seen()
+    close()
+    # Its menu, slot by slot: the editor is open elsewhere, the rest starts
+    layout("keep", "ready:work", "whole", "--replace")
+    go(4)
+    subprocess.Popen(["demo-editor"])
+    h.until(lambda: "Editor" in h.windows())
+    go(5)
+    (Path.home() / "answers").write_text("Ask slot by slot\\nSaved: Editor\\nFill the rest with saved\\n")
+    at["ran"] += [layout("load", "whole")]
+    at["slot by slot"] = seen()
     return at
 '''
 
     @each_screen
     def test_a_layout_saved_in_the_old_format_opens_as_it_was(self, seen):
-        self.assertEqual([code for code, _ in seen['ran']], [0] * 4)
+        self.assertEqual([code for code, _ in seen['ran']], [0] * 5)
         slots = {w['title']: w for w in seen['old'].values() if w['title'].startswith('Slot')}
         self.assertEqual(list(slots), ['Slot 3/3 · old'])
         self.assertPlaces({'demo-editor': seen['old']['demo-editor']}, {'demo-editor': (.7, 0, .3, .4)})
@@ -304,6 +396,10 @@ class SavedTest(Nested):
     @each_screen
     def test_empty_slots_open_where_there_was_a_window(self, seen):
         self.assertEqual(sorted(seen['there']), ['Slot 1/3 · old', 'Slot 2/3 · old', 'Slot 3/3 · old'])
+
+    @each_screen
+    def test_a_kept_layout_can_be_filled_slot_by_slot(self, seen):
+        self.assertPlaces(seen['slot by slot'], WORK)
 
     @each_screen
     def test_a_layout_kept_with_other_contents_opens_with_them(self, seen):

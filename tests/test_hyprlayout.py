@@ -450,7 +450,7 @@ class LoadWithoutHyprland(unittest.TestCase):
             'LAYOUT_DIR': d, 'LOCK_FILE': d / '.lock', 'STATE_FILE': d / '.state.json', 'SOCK_DIR': d,
             'hypr_json': lambda *a: {'float': 1.0} if a[0] == 'getoption' else {'id': 1},
             'all_clients': lambda: list(self.windows), 'clients_on': lambda ws: list(self.windows), 'lua': lambda code: None,
-            'wait_new_window': lambda ws, known, timeout=0, pid=None, stop=None, tiled=False: next(
+            'wait_new_window': lambda ws, known, timeout=0, pid=None, stop=None, fits=None: next(
                 (c for c in self.windows if c['address'] not in known and (pid is None or c['pid'] == pid)), None),
             'focus_window': lambda addr: None, 'layoutmsg': lambda msg: None,
             'spawn': lambda cmd, cwd=None, env=None: Proc(cmd, env),
@@ -527,6 +527,7 @@ class WhatOpeningDoes(unittest.TestCase):
         self.home = Path(self.tmp.name)
         (self.home / 'bin').mkdir()
         (self.home / 'share/applications').mkdir(parents=True)
+        self.commands = {}  # pid -> what it runs
         self.windows, self.variables = [], {'codeEditor': 'pen', 'browser': 'web --new', 'terminal': 'kitty -1'}
         for program, entry in {'pen': 'Name=Pen\nStartupWMClass=org.pen.Pen\nIcon=pen-icon', 'web': 'Name=Web\nIcon=web-icon',
                                'kitty': 'Name=kitty\nIcon=kitty', 'mpv': 'Name=mpv\nCategories=AudioVideo;Video;Player;',
@@ -537,7 +538,7 @@ class WhatOpeningDoes(unittest.TestCase):
         for patch in (
                 unittest.mock.patch.dict(os.environ, PATH=str(self.home / 'bin'), XDG_DATA_HOME=str(self.home / 'share'),
                                          XDG_DATA_DIRS=str(self.home / 'none'), XDG_CONFIG_HOME=str(self.home), XDG_RUNTIME_DIR=str(self.home)),
-                unittest.mock.patch.multiple(hyprlayout, hypr_json=self.hyprland, lua=self.lua, SOCK_DIR=self.home / 'run',
+                unittest.mock.patch.multiple(hyprlayout, proc_info=lambda pid: (self.commands.get(pid), '/'), hypr_json=self.hyprland, lua=self.lua, SOCK_DIR=self.home / 'run',
                                              LAYOUT_DIR=self.home / 'layouts', STATE_FILE=self.home / 'layouts/.state.json')):
             patch.start()
             self.addCleanup(patch.stop)
@@ -656,7 +657,9 @@ class WhatOpeningDoes(unittest.TestCase):
     def test_film_is_the_one_open_then_the_last_then_asked_for(self):
         self.assertEqual(self.does('ready:film'), ['asks', 'starts'])
         (self.home / 'layouts').mkdir()
-        (self.home / 'layouts/.state.json').write_text(json.dumps({'last_film': ['/films/A film.mkv']}))
+        (self.home / 'layouts/.state.json').write_text(json.dumps({'last_film': [str(self.home / 'A film.mkv')]}))
+        self.assertEqual(self.does('ready:film'), ['asks', 'starts'])  # It isn't there
+        (self.home / 'A film.mkv').touch()
         film = self.told('ready:film')['slots'][0]
         self.assertEqual((film['does'], film['title']), ('starts', 'A film'))
         self.window('mpv', workspace=1)
@@ -681,13 +684,136 @@ class WhatOpeningDoes(unittest.TestCase):
 
     def test_a_layout_saved_before_kinds(self):
         (self.home / 'layouts').mkdir()
-        tree = split('v', 1.0, {'slot': 1, 'class': 'mpv', 'cmd': ['mpv', '--', '/v/a.mp4', '/v/b.mp4'], 'cwd': None},
+        for name in 'ab':
+            (self.home / f'{name}.mp4').touch()
+        tree = split('v', 1.0, {'slot': 1, 'class': 'mpv', 'cmd': ['mpv', '--', 'a.mp4', 'b.mp4'], 'cwd': str(self.home)},
                      split('h', 1.0, {'slot': 2, 'class': 'web', 'title': 'second', 'cmd': ['web'], 'cwd': '/'}, leaf(3)))
         (self.home / 'layouts/wall.json').write_text(json.dumps({'name': 'wall', 'saved': 'x', 'slots': 3, 'tree': tree}))
         self.window('web', title='second')
         self.window('web', title='first')
         self.assertEqual([(s['kind'], s['does'], s['title'], s['files']) for s in self.told('saved:wall')['slots']],
                          [('files', 'starts', 'a', 2), ('saved', 'stays', 'second', 0), ('empty', 'starts', '', 0)])
+
+    def saved(self, name, *slots):
+        """A layout of the user's own with these slots, one beside another."""
+        (self.home / 'layouts').mkdir(exist_ok=True)
+        tree = {'slot': len(slots), **slots[-1]}
+        for n in range(len(slots) - 1, 0, -1):
+            tree = split('v', 1.0, {'slot': n, **slots[n - 1]}, tree)
+        (self.home / f'layouts/{name}.json').write_text(json.dumps({'name': name, 'saved': 'x', 'slots': len(slots), 'tree': tree}))
+
+    def test_a_saved_command_isnt_given_up_for_another_window_of_its_app(self):
+        self.saved('two', {'class': 'kitty', 'title': 'Logs', 'cmd': ['kitty', 'btop']}, {'class': 'kitty', 'title': 'Shell', 'cmd': ['kitty']})
+        self.window('kitty', title='Shell', workspace=1)
+        self.assertEqual(self.does('saved:two'), ['starts', 'moves'])
+        self.window('kitty', title='~/work', pid=7)  # no longer titled as it was saved
+        self.commands[7] = ['kitty', 'btop']
+        self.assertEqual([s['title'] for s in self.told('saved:two')['slots']], ['~/work', 'Shell'])
+
+    def test_a_single_instance_terminals_command_says_nothing_of_a_window(self):
+        runs = ['kitty', '-1', 'btop']
+        self.saved('logs', {'class': 'kitty', 'title': 'Logs', 'cmd': runs})
+        self.window('kitty', title='Shell', pid=7)  # in the process whose first window was Logs
+        self.commands[7] = runs
+        self.assertEqual(self.does('saved:logs'), ['starts'])
+
+    def test_a_window_titled_as_another_slots_is_left_for_it(self):
+        self.saved('two', *({'class': 'kitty', 'title': title, 'cmd': ['kitty']} for title in ('One', 'Two')))
+        self.window('kitty', title='Two', pid=7)
+        self.commands[7] = ['kitty']
+        self.assertEqual(self.does('saved:two'), ['starts', 'stays'])
+
+    def test_an_editor_run_by_a_terminal_isnt_any_of_its_windows(self):
+        self.install('nvim')
+        self.variables['codeEditor'] = 'kitty nvim'
+        self.window('kitty')
+        self.assertEqual(self.does('ready:work'), ['starts', 'starts', 'stays'])
+
+    def test_a_wall_without_its_videos_cannot_open_as_when_it_is_opened(self):
+        here = self.home / 'a.mp4'
+        here.touch()
+        videos = [{'class': 'mpv', 'cmd': ['mpv', '--', str(path)]} for path in (here, self.home / 'gone.mp4')]
+        self.saved('wall', *videos)
+        with unittest.mock.patch.object(hyprlayout, 'drives', dict), unittest.mock.patch.object(hyprlayout, 'notify') as notify:
+            self.assertEqual([(s['does'], s['why'], s['files']) for s in self.told('saved:wall')['slots']],
+                             [('starts', '', 1), ('starts', 'not_found', 0)])
+            self.assertTrue(self.told('saved:wall')['can_open'])
+            self.saved('wall', videos[1], {})
+            wall = self.told('saved:wall')
+            self.assertFalse(wall['can_open'])
+            self.assertEqual([(s['does'], s['why']) for s in wall['slots']], [('missing', 'not_found')] * 2)
+            notify.assert_not_called()
+            self.assertEqual(hyprlayout.cmd_load('wall', None, 'saved'), 0)
+            notify.assert_called_once()
+
+    def test_a_drive_that_isnt_connected_isnt_waited_for(self):
+        video = self.home / 'drive/a.mp4'
+        video.parent.mkdir()
+        video.touch()  # as if looking there worked: it must not be tried
+        self.saved('wall', {'class': 'mpv', 'cmd': ['mpv', '--', str(video)]})
+        for source, can_open in (('UUID=no-such-drive', False), ('server:/films', True)):
+            hyprlayout.unplugged.cache_clear()
+            self.addCleanup(hyprlayout.unplugged.cache_clear)
+            with unittest.mock.patch.object(hyprlayout, 'drives', dict), unittest.mock.patch.object(
+                    hyprlayout, 'fstab', lambda: [{'source': source, 'target': str(video.parent)}]):
+                self.assertEqual(self.told('saved:wall')['can_open'], can_open)
+
+    def keep(self, *args, **more):
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            code = hyprlayout.cmd_keep(*args, **more)
+        return code, json.loads(said.getvalue())
+
+    def test_keep_refuses_a_name_that_is_taken_until_told_to_replace(self):
+        self.assertEqual(self.keep('ready:work', 'Work/2027', {}), (0, {'kept': True, 'id': 'saved:Work-2027', 'name': 'Work-2027'}))
+        before = (self.home / 'layouts/Work-2027.json').read_text()
+        self.assertEqual(self.keep('ready:film', 'Work-2027', {}), (1, {'kept': False, 'why': 'exists', 'name': 'Work-2027'}))
+        self.assertEqual((self.home / 'layouts/Work-2027.json').read_text(), before)
+        self.assertEqual(self.keep('ready:film', 'Work-2027', {}, replace=True)[0], 0)
+        self.assertEqual(len(self.told('saved:Work-2027')['slots']), 2)
+        self.assertEqual(list((self.home / 'layouts').glob('.*')), [])
+
+    def test_keep_says_what_else_is_wrong(self):
+        self.assertEqual(self.keep('ready:work', ' .. ', {})[1]['why'], 'no_name')
+        self.assertEqual(self.keep('ready:work', 'x', {'1': {'kind': 'window', 'window': '0x9'}})[1]['why'], 'window_closed')
+        self.assertFalse((self.home / 'layouts/x.json').exists())
+
+    def test_a_terminal_chosen_for_a_slot_is_kept_with_what_it_runs(self):
+        self.window('kitty', title='Logs', pid=7)
+        self.window('web', pid=8)
+        self.commands.update({7: ['kitty', 'btop'], 8: ['web']})
+        self.keep('ready:halves', 'mine', {'1': {'kind': 'window', 'window': '0x1'}, '2': {'kind': 'window', 'window': '0x2'}})
+        logs, web = hyprlayout.leaves(hyprlayout.load_layout('mine')['tree'])
+        self.assertEqual((logs['cmd'], web['kind'], web['app']), (['kitty', 'btop'], 'app', 'web'))
+
+    def test_a_slot_is_closed_once_its_window_is_gone(self):
+        # The next window can be given its address, and would pass for one that was there already
+        open_still = [[{'address': '0x1'}]] * 3 + [[]]
+        with unittest.mock.patch('os.kill'), unittest.mock.patch.object(hyprlayout, 'all_clients', side_effect=open_still) as asked:
+            hyprlayout.close_slot({'pid': 7, 'addr': '0x1'})
+        self.assertEqual(asked.call_count, 4)
+
+    def test_two_saves_at_once_each_write_their_own(self):
+        real, others = os.replace, []
+
+        def replace(part, target):
+            if not others:  # another run saves the same name just before this one's is moved in
+                others.append(part)
+                hyprlayout.write_layout('same', 1, screen, {'slot': 1, 'by': 'other'})
+            real(part, target)
+        screen = {'name': 'A', 'width': 1920, 'height': 1080}
+        with unittest.mock.patch('os.replace', replace):
+            hyprlayout.write_layout('same', 1, screen, {'slot': 1, 'by': 'this'})
+        self.assertEqual(hyprlayout.load_layout('same')['tree']['by'], 'this')
+
+    def test_a_kept_layout_is_offered_as_it_was_saved(self):
+        self.keep('ready:work', 'mine', {})
+        for name in ('ready:film', 'ready:halves', 'ready:monitor'):
+            self.keep(name, name[6:], {})
+        for name, first in {'mine': 'Pen', 'film': 'Film', 'halves': 'Last window', 'monitor': 'btop'}.items():
+            with self.subTest(name=name), unittest.mock.patch.object(hyprlayout, 'choose', return_value=None) as choose:
+                hyprlayout.cmd_load(name, None, 'ask')
+                self.assertEqual(choose.call_args.args[0][0], hyprlayout.LOAD_SAVED)
+                self.assertEqual(hyprlayout.describe(hyprlayout.leaves(hyprlayout.load_layout(name)['tree'])[0]), first)
 
     def test_every_layout_is_listed(self):
         (self.home / 'layouts').mkdir()

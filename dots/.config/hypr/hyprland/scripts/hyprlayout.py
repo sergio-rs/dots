@@ -17,7 +17,8 @@ those need mpv.
   hyprlayout.py layouts [ID]        every layout (or one) as JSON: its slots, where each goes and
                                     what opening it would do (see told()). Changes nothing
   hyprlayout.py open ID [-w WS]     open ready:NAME or saved:NAME, without questions
-  hyprlayout.py keep ID NAME        save it as the user's own NAME
+  hyprlayout.py keep ID NAME        save it as the user's own NAME, and say so as JSON (see cmd_keep())
+        --replace                   in place of the one of that name, which it otherwise leaves and refuses
         --fill JSON                 of these three: other contents for some slots, by number,
                                     {"2": {"kind": "app", "app": "org.kde.kate"}} (see KINDS)
   hyprlayout.py save NAME [-w WS]   save the tiled windows of WS (default: active workspace)
@@ -45,7 +46,9 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -118,13 +121,13 @@ def units(clients):
     return out
 
 
-def wait_new_window(ws_id, known, timeout=WINDOW_TIMEOUT, pid=None, stop=None, tiled=False):
+def wait_new_window(ws_id, known, timeout=WINDOW_TIMEOUT, pid=None, stop=None, fits=lambda c: True):
     """The new window on ws_id, or None after timeout, or as soon as stop() (if given) is true.
-    With tiled, one that floats (a splash, a question) isn't it."""
+    One that doesn't fit isn't it."""
     end = time.time() + timeout
     while time.time() < end:
         for c in clients_on(ws_id):
-            if c["address"] not in known and (pid is None or c["pid"] == pid) and not (tiled and c["floating"]):
+            if c["address"] not in known and (pid is None or c["pid"] == pid) and fits(c):
                 time.sleep(0.05)  # let the layout settle
                 return c
         if stop and stop():
@@ -213,6 +216,22 @@ def leaves(node):
     return [node]
 
 
+def as_saved(c):
+    """What a layout's file keeps of a window, to have it again."""
+    cls, (cmd, cwd) = c["class"], proc_info(c["pid"])
+    if cls == SLOT_CLASS:
+        # an empty slot saves as empty, a tile as the files it plays
+        files = None if parse_slot_title(c["title"]) else tile_files(c["pid"])
+        cls, cmd, cwd = ("mpv", mpv_cmd(files), None) if files else (cls, None, cwd)
+    leaf = {"class": cls, "title": c["title"], "cmd": cmd, "cwd": cwd}
+    monitor = next((m for m, (name, _) in MONITORS.items() if name == cls), None)
+    if monitor:  # its terminal may share a process with others, so cmd isn't its own
+        leaf.update(kind="monitor", monitor=monitor)
+    # the drive each file is on, so loading finds it if the drive mounts elsewhere
+    drives_used = {d[1]: d[0] for d in map(drive_of, leaf_files(leaf)) if d}
+    return {**leaf, "drives": drives_used} if drives_used else leaf
+
+
 def cmd_save(name, ws):
     ws_id = ws if ws is not None else hypr_json("activeworkspace")["id"]
     wins = [c for c in clients_on(ws_id) if not c["floating"] and not c["fullscreen"]]
@@ -220,24 +239,8 @@ def cmd_save(name, ws):
         notify(f"No tiled windows on workspace {number(ws_id)}", urgent=True)
         return 1
     mon = next(m for m in hypr_json("monitors") if m["id"] == wins[0]["monitor"])
-    rects = []
-    for c in wins:
-        cls, (cmd, cwd) = c["class"], proc_info(c["pid"])
-        if cls == SLOT_CLASS:
-            # an empty slot saves as empty, a tile as the files it plays
-            files = None if parse_slot_title(c["title"]) else tile_files(c["pid"])
-            cls, cmd, cwd = ("mpv", mpv_cmd(files), None) if files else (cls, None, cwd)
-        rect = {"x": c["at"][0] - mon["x"], "y": c["at"][1] - mon["y"],
-                "w": c["size"][0], "h": c["size"][1],
-                "class": cls, "title": c["title"], "cmd": cmd, "cwd": cwd}
-        monitor = next((m for m, (name, _) in MONITORS.items() if name == cls), None)
-        if monitor:  # its terminal may share a process with others, so cmd isn't its own
-            rect.update(kind="monitor", monitor=monitor)
-        # the drive each file is on, so loading finds it if the drive mounts elsewhere
-        drives_used = {d[1]: d[0] for d in map(drive_of, leaf_files(rect)) if d}
-        if drives_used:
-            rect["drives"] = drives_used
-        rects.append(rect)
+    rects = [{"x": c["at"][0] - mon["x"], "y": c["at"][1] - mon["y"], "w": c["size"][0], "h": c["size"][1], **as_saved(c)}
+             for c in wins]
     tree = build_tree(rects)
     for i, leaf in enumerate(leaves(tree), 1):
         leaf["slot"] = i
@@ -246,14 +249,22 @@ def cmd_save(name, ws):
     return 0
 
 
-def write_layout(name, ws_id, mon, tree):
+def write_layout(name, ws_id, mon, tree, replace=True):
+    """False, and nothing written, if there is one of that name and it isn't to be replaced."""
     LAYOUT_DIR.mkdir(parents=True, exist_ok=True)
     data = {"name": name, "saved": time.strftime("%Y-%m-%d %H:%M"), "workspace": ws_id,
             "monitor": {"name": mon["name"], "width": mon["width"], "height": mon["height"]},
             "slots": len(leaves(tree)), "tree": tree}
-    part = LAYOUT_DIR / f".{name}.part"
-    part.write_text(json.dumps(data, indent=1))
-    part.replace(LAYOUT_DIR / f"{name}.json")
+    handle, part = tempfile.mkstemp(".part", ".", LAYOUT_DIR)
+    with open(handle, "w") as f:
+        f.write(json.dumps(data, indent=1))
+    try:
+        (os.replace if replace else os.link)(part, LAYOUT_DIR / f"{name}.json")  # a link never replaces
+        return True
+    except FileExistsError:
+        return False
+    finally:
+        Path(part).unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------- load
@@ -290,10 +301,14 @@ def slots_on(ws_id):
 
 
 def close_slot(s):
+    """Close a slot's window and wait until it's gone: the next window to open can be given its address."""
     try:
         os.kill(s["pid"], signal.SIGTERM)
     except ProcessLookupError:
         pass
+    end = time.time() + 2
+    while time.time() < end and any(c["address"] == s["addr"] for c in all_clients()):
+        time.sleep(0.02)
 
 
 def placeholder_src(n):
@@ -464,7 +479,7 @@ def busy_message():
 # ---------------------------------------------------------------- apps
 
 ROLES = {"editor": "codeEditor", "browser": "browser", "terminal": "terminal"}  # each one's variable in hypr/hyprland/variables.lua
-SHARED = {"", "env", "sh", "bash", "flatpak", "python", "python3", "java"}  # programs that don't tell an app from another
+SHARED = {"", "env", "sh", "bash", "flatpak", "python", "java", "electron", "gio"}  # programs that don't tell an app from another
 # How each terminal is told its window's class, and what comes before the command it runs
 TERMINALS = {"kitty": (["--class", "{}"], []), "foot": (["--app-id", "{}"], []), "alacritty": (["--class", "{}"], ["-e"]),
              "wezterm": (["start", "--class", "{}"], ["--"]), "xterm": (["-class", "{}"], ["-e"]),
@@ -476,12 +491,17 @@ STAY_OPEN = 'eval "$1"; printf "\\n"; exec "${SHELL:-sh}"'
 
 @dataclass(frozen=True)
 class App:
-    """An app a slot can hold: its name and icon, the classes its windows can have (lower case) and how it starts."""
+    """An app a slot can hold: its name and icon, the classes its windows can have (lower case) and how it starts.
+    `proof` is how a window that opens is known to be the one started (see Start.is_it):
+      class    it has a class that only it has
+      either   it is of the app, or of what was started
+      process  the app has other windows that aren't what was asked for, so only what was started counts"""
     name: str
     icon: str
     classes: frozenset
     start: list
     argv: list = field(default_factory=list)  # the program itself, where `start` goes through a shell
+    proof: str = "either"
 
 
 @functools.lru_cache(maxsize=None)
@@ -515,13 +535,18 @@ def program(argv):
     return next((os.path.basename(w) for w in argv if "=" not in w and os.path.basename(w) != "env"), "")
 
 
+def tells(name):
+    """Whether a program's name says which app it is (python3 doesn't)."""
+    return name.rstrip("0123456789.") not in SHARED
+
+
 def entry_argv(entry):
     return [w for w in words(entry.get("Exec", "")) if not re.fullmatch(r"%[a-zA-Z]", w)]
 
 
 def entry_classes(name, entry):
     """What the app's windows can have as class, the surest first."""
-    return [c.lower() for c in (entry.get("StartupWMClass", ""), name, program(entry_argv(entry))) if c not in SHARED]
+    return [c.lower() for c in (entry.get("StartupWMClass", ""), name, program(entry_argv(entry))) if tells(c)]
 
 
 @functools.lru_cache(maxsize=None)
@@ -536,7 +561,7 @@ def entry_of_command(argv):
     """The id of the app a command starts, or None."""
     runs = program(argv)
     fits = [(name != runs, len(name), name) for name, entry in desktop_entries().items() if entry.get("NoDisplay") != "true"
-            and (name in argv or runs not in SHARED and program(entry_argv(entry)) == runs)]
+            and (name in argv or tells(runs) and program(entry_argv(entry)) == runs)]
     return min(fits)[2] if fits else None
 
 
@@ -559,8 +584,8 @@ def in_terminal(name, argv, cls, icon=""):
     if not terminal:
         return None
     named, runs = TERMINALS.get(program(terminal.argv), ([], ["-e"]))
-    return App(name, icon, frozenset([cls.lower()] if named else []),
-               [*terminal.argv, *(w.format(cls) for w in named), *runs, *argv])
+    return App(name, icon, frozenset([cls.lower()]) if named else terminal.classes,
+               [*terminal.argv, *(w.format(cls) for w in named), *runs, *argv], proof="class" if named else "process")
 
 
 @functools.lru_cache(maxsize=None)
@@ -599,6 +624,9 @@ def default_app(role):
     if inside:  # an editor that runs in a terminal
         return in_terminal(inside[1], [inside[1]], inside[1])
     argv = [os.path.expanduser(w) for w in words(said)]
+    if role != "terminal" and program(argv) in TERMINALS:  # `kitty nvim`, which isn't any kitty window
+        runs = next((i for i, w in enumerate(argv) if i and not w.startswith("-") and shutil.which(w)), None)
+        return in_terminal(program(argv[runs:]), argv[runs:], program(argv[runs:])) if runs else None
     name = (next((n for n, e in desktop_entries().items() if e["file"] == said), None) if said.endswith(".desktop")
             else entry_of_command(argv))
     entry = desktop_entries().get(name, {})
@@ -613,6 +641,15 @@ def window_app(c):
     return name, entry.get("Name") or c["class"], entry.get("Icon") or c["class"]
 
 
+def classes_of(c):
+    return {c["class"].lower(), c.get("initialClass", "").lower()} - {""}
+
+
+def is_terminal(c):
+    kinds = desktop_entries().get(window_app(c)[0], {}).get("Categories", "").split(";")
+    return "TerminalEmulator" in kinds or c["class"].lower() in TERMINALS
+
+
 def plays_films(c):
     kinds = desktop_entries().get(window_app(c)[0], {}).get("Categories", "").split(";")
     return c["class"] == "mpv" or "Video" in kinds and "Player" in kinds
@@ -625,6 +662,73 @@ def server_command():
         return str(json.loads(path.read_text())["layouts"]["serverCommand"]).strip()
     except (OSError, ValueError, KeyError, TypeError):
         return ""
+
+
+def process(pid):
+    """(its parent, its session, when it started) of a running process, or None."""
+    try:
+        said = Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()
+    except OSError:
+        return None
+    return None if said[0] == "Z" else (int(said[1]), int(said[3]), int(said[19]))
+
+
+def programs(pid):
+    """What a process is called, by its command and by its file, if that tells an app."""
+    try:
+        runs = os.path.basename(os.readlink(f"/proc/{pid}/exe"))
+    except OSError:
+        runs = ""
+    return {name.lower() for name in (program(proc_info(pid)[0] or []), runs) if tells(name)}
+
+
+class Start:
+    """An app being started, until its window opens."""
+
+    def __init__(self, app, cwd=None):
+        self.app, self.ran = app, set()  # ran: the programs seen in it, for a wrapper that hands over to one
+        mark = uuid.uuid4().hex
+        self.mark = f"HYPRLAYOUT_STARTED={mark}".encode()  # what it starts inherits it, also out of its session
+        self.p = spawn(app.start, cwd, {**os.environ, "HYPRLAYOUT_STARTED": mark})
+        self.since = (process(self.p.pid) or (0, 0, 0))[2]
+
+    def running(self):
+        """The processes that came of it and still run, and their parents: a terminal that runs already is the parent of
+        the command handed to it."""
+        self.p.poll()
+        found = set()
+        for pid in filter(str.isdigit, os.listdir("/proc")):
+            parent, session, began = process(pid) or (0, None, -1)
+            if began < self.since:
+                continue
+            try:
+                ours = session == self.p.pid or self.mark in Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+            except OSError:  # another user's, or it ended
+                continue
+            if ours:
+                found |= {int(pid), parent}
+                self.ran |= programs(pid)
+        return found
+
+    def is_it(self, c):
+        """Whether a new window is the one started. An app that runs already may open it instead of the process started,
+        which then ends."""
+        if c["floating"]:  # a splash, a question
+            return False
+        of_app = bool(self.app.classes & classes_of(c))
+        if self.app.proof == "class":
+            return of_app
+        running = self.running()
+        if c["pid"] in running or of_app and self.app.proof == "either":
+            return True
+        return not running and (of_app or self.app.proof == "either" and bool(self.ran & (programs(c["pid"]) | classes_of(c))))
+
+    def failed(self):
+        return not self.running() and self.p.returncode != 0
+
+    def window(self, ws_id, known):
+        """Its window on ws_id, or None: it failed, it took too long or the user left. Any other that opens is left alone."""
+        return wait_new_window(ws_id, known, fits=self.is_it, stop=lambda: self.failed() or left(ws_id))
 
 
 # ---------------------------------------------------------------- what goes in each slot
@@ -645,6 +749,9 @@ READY = {
 }
 
 
+READY_NAMES = {"film": "Film", "recent": "Last window"}
+
+
 @dataclass
 class Slot:
     """What a slot gets. `does` is one of
@@ -652,13 +759,14 @@ class Slot:
       moves    its window is on another one
       starts   nothing open fits, so it starts
       asks     a film has to be chosen first
-      missing  nothing to put there: the slot is left out. `why`: not_installed, no_command, no_window"""
+      missing  nothing to put there: the slot is left out. `why`: not_installed, no_command, no_window, not_found
+               (its videos, which can also be the `why` of a tile that starts empty)"""
     does: str
     why: str = ""
     name: str = ""
     icon: str = ""
     window: dict = None
-    start: list = None
+    app: App = None
     cwd: str = None
     files: list = None
     tile: bool = False  # starts as a tile, with its files or empty
@@ -669,6 +777,7 @@ class Desk:
 
     def __init__(self, ws_id, clients, name, total):
         self.ws_id, self.name, self.total, self.taken = ws_id, name, total, set()
+        self.titles = set()  # (class, title) of the layout's saved windows, each for its own slot
         # Not one in a scratchpad or pinned over every workspace: it was put there to be out of the tiling
         self.windows = sorted((c for c in clients if not c.get("pinned")
                                and not str(c["workspace"].get("name", "")).startswith("special:")),
@@ -690,11 +799,13 @@ class Desk:
         self.taken.update(c.get("grouped") or [], [c["address"]])  # a group moves whole
         return Slot("stays" if self.here(c) else "moves", window=c)
 
-    def app(self, app, rank=None):
+    def app(self, app, fits=None, rank=None):
+        """The app's window, if one fits (any of its own, unless it has others that aren't what was asked for), or its start."""
         if not app:
             return Slot("missing", "not_installed")
-        slot = self.take(lambda c: app.classes & {c["class"].lower(), c.get("initialClass", "").lower()}, rank) or Slot("starts")
-        slot.name, slot.icon, slot.start = app.name, app.icon, app.start
+        fits = fits or (lambda c: app.proof != "process" and app.classes & classes_of(c))
+        slot = self.take(fits, rank) or Slot("starts")
+        slot.name, slot.icon, slot.app = app.name, app.icon, app
         return slot
 
     def others(self):
@@ -717,14 +828,29 @@ def a_tile(desk, spec):
     if not slot and not shutil.which("mpv"):
         return Slot("missing", "not_installed", name="mpv")
     slot = slot or Slot("starts", tile=True)
-    slot.files = files
+    slot.files, slot.why = files, "not_found" if spec.get("lost") else ""
     return slot
 
 
+def a_lost_video(desk, spec):
+    return Slot("missing", "not_found")
+
+
 def a_saved_window(desk, spec):
-    """A window as it was saved: one of the same class, its title too if there is one, or its command again."""
+    """A window as it was saved, or its command again. An open one is it by its title or its command: another of the same
+    app would leave that command out."""
     name, title, icon = window_app(spec)
-    slot = desk.app(App(title, icon, frozenset([spec["class"].lower()]), spec["cmd"]), lambda c: c["title"] != spec.get("title"))
+    cls = spec["class"].lower()
+    # a single-instance terminal's command is that of its first window
+    own = not {"-1", "--single-instance"} & set(spec["cmd"])
+
+    def titled(c):
+        return c["title"] == spec.get("title")
+
+    def fits(c):
+        return cls in classes_of(c) and (titled(c) or own and (c["class"], c["title"]) not in desk.titles
+                                         and proc_info(c["pid"])[0] == spec["cmd"])
+    slot = desk.app(App(title, icon, frozenset([cls]), spec["cmd"], proof="process"), fits, lambda c: not titled(c))
     slot.cwd = spec.get("cwd")
     if slot.does == "starts" and not shutil.which(spec["cmd"][0]):
         return Slot("missing", "not_installed", name=title, icon=icon)
@@ -751,12 +877,25 @@ def a_film(desk, spec):
         return slot
     if not shutil.which("mpv"):
         return Slot("missing", "not_installed", name="mpv")
-    files = chosen or load_state().get("last_film")
-    return Slot("starts", files=files, start=film_cmd(files)) if files else Slot("asks")
+    files = [f for f in chosen or load_state().get("last_film") or [] if there(f)]
+    return film_slot(files) if files else Slot("asks")
 
 
-def film_cmd(files):
-    return ["mpv", "--player-operation-mode=pseudo-gui", "--save-position-on-quit", "--", *files]
+def film_slot(files):
+    return Slot("starts", files=files, app=App("mpv", "mpv", frozenset(["mpv"]), [
+        "mpv", "--player-operation-mode=pseudo-gui", "--save-position-on-quit", "--", *files], proof="process"))
+
+
+def choose_film(slot):
+    """The slot with the film the user picks, if it asks for one; None if they don't."""
+    if slot.does == "asks":
+        files = pick(False, None, load_state())
+        if not files:
+            return None
+        slot = film_slot(files)
+    if slot.files:
+        save_state({**load_state(), "last_film": slot.files})
+    return slot
 
 
 def an_app(desk, spec):
@@ -766,7 +905,7 @@ def an_app(desk, spec):
 def a_recent_window(desk, spec):
     """The window used last, of those no other slot has."""
     order = {c["address"]: n for n, c in enumerate(desk.windows)}
-    return desk.take(lambda c: True, lambda c: order[c["address"]]) or Slot("missing", "no_window")
+    return desk.take(lambda c: not parse_slot_title(c["title"]), lambda c: order[c["address"]]) or Slot("missing", "no_window")
 
 
 # What can go in a slot, by its spec's "kind", and what each needs besides. They take their windows in this order, the
@@ -775,6 +914,7 @@ KINDS = {
     "window": a_window,         # window: its address
     "files": a_tile,            # files: the videos of a wall's tile
     "empty": a_tile,
+    "lost": a_lost_video,       # videos that can't be found, where that leaves the whole layout with nothing
     "saved": a_saved_window,    # class, title, cmd, cwd
     "monitor": a_monitor,       # monitor: one of MONITORS
     "film": a_film,             # files: the film's, or none for the last one
@@ -807,6 +947,7 @@ def fill_specs(tree, fill):
 def resolve(desk, specs):
     """slot number -> its Slot."""
     kinds = list(KINDS)
+    desk.titles = {(spec["class"], spec.get("title")) for spec in specs.values() if spec["kind"] == "saved"}
     return {n: KINDS[spec["kind"]](desk, spec) for n, spec in sorted(specs.items(), key=lambda s: (kinds.index(s[1]["kind"]), s[0]))}
 
 
@@ -915,19 +1056,23 @@ class Builder:
         return f'hl.dsp.layout("{said}")'
 
     def open(self, n):
-        """Start a slot's app and give its window, or None if none came."""
+        """Start what goes in a slot and give its window, or None if none came."""
         slot = self.slots[n]
         known = {c["address"] for c in clients_on(self.ws_id)}
-        argv, env = tile_cmd(n, self.total, self.name, slot.files) if slot.tile else (slot.start, None)
-        p = spawn(argv, slot.cwd, env)
-        c = wait_new_window(self.ws_id, known, pid=p.pid if slot.tile else None, tiled=True,
-                            stop=lambda: p.poll() is not None and (slot.tile or p.poll() != 0) or left(self.ws_id))
-        if not c and slot.tile:
-            p.kill()
+        if slot.tile:
+            argv, env = tile_cmd(n, self.total, self.name, slot.files)
+            p = spawn(argv, env=env)
+            c = wait_new_window(self.ws_id, known, pid=p.pid, stop=lambda: p.poll() is not None or left(self.ws_id))
+            if not c:
+                p.kill()
+        else:
+            c = Start(slot.app, slot.cwd).window(self.ws_id, known)
         if not c and left(self.ws_id):
             raise RuntimeError(f"Left workspace {number(self.ws_id)} while layout '{self.name}' was "
                                f"building: stopped at slot {n} of {self.total}")
-        return c
+        # another window that opened meanwhile has taken the place this one was to open in
+        return c, any(o["address"] not in known and not o["floating"] and o["address"] != (c or {}).get("address")
+                      for o in clients_on(self.ws_id))
 
     def build(self, leaving=None):
         """Arrange what is open, then start the rest one by one, each straight in its place."""
@@ -945,7 +1090,7 @@ class Builder:
                 focus_window(self.at[one])
                 layoutmsg(f"preselect {way}")
                 preselected = True
-            c = self.open(n)
+            c, pushed = self.open(n)
             if not c:
                 notify(f"{self.slots[n].name or f'Slot {n}'} opened no window, so its place is left out")
                 continue
@@ -953,7 +1098,7 @@ class Builder:
             if c.get("grouped"):  # beside a group of tabs, Hyprland opens it as one more
                 dispatch(f'hl.dsp.window.move({{ window = "address:{c["address"]}", out_of_group = true }})')
                 exact = False
-            if place and exact:
+            if place and exact and not pushed:
                 focus_window(self.at[one])
                 for said in self.ratio(node):
                     layoutmsg(said)
@@ -1180,6 +1325,34 @@ def leaf_files(leaf):
 
 
 @functools.lru_cache(maxsize=None)
+def fstab():
+    try:
+        said = subprocess.run(["findmnt", "--fstab", "-J", "-o", "TARGET,SOURCE"], capture_output=True, text=True, check=True)
+        return json.loads(said.stdout)["filesystems"]
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError):
+        return []
+
+
+@functools.lru_cache(maxsize=None)
+def unplugged():
+    """Where fstab mounts the drives that aren't connected. A look inside one that mounts itself waits for its drive,
+    a minute and a half by default."""
+    out = []
+    for f in fstab():
+        kind, _, name = (f.get("source") or "").partition("=")
+        node = (Path("/dev/disk", f"by-{kind.lower()}", name) if kind in ("UUID", "LABEL", "PARTUUID", "PARTLABEL") and re.fullmatch(r"[\w.-]+", name)
+                else Path(kind) if kind.startswith("/dev/") and not name else None)
+        if node and not node.exists():
+            out.append(f["target"].rstrip("/") + "/")
+    return out
+
+
+def there(path):
+    """Whether a file can be opened now."""
+    return "://" in path or not path.startswith(tuple(unplugged())) and os.path.exists(path)
+
+
+@functools.lru_cache(maxsize=None)
 def drives():
     """Drive name -> its mount points: where it is mounted now, and where fstab
     mounts it (an automount that nothing has opened yet only shows there)."""
@@ -1194,10 +1367,6 @@ def drives():
         devs = run_json("lsblk", "-J", "-o", "LABEL,UUID,MOUNTPOINTS")["blockdevices"]
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError):
         return {}
-    try:
-        fstab = run_json("findmnt", "--fstab", "-J", "-o", "TARGET,SOURCE")["filesystems"]
-    except (OSError, subprocess.CalledProcessError, ValueError, KeyError):
-        fstab = []
     out = {}
     for d in walk(devs):
         if not d.get("label"):
@@ -1205,7 +1374,7 @@ def drives():
         sources = (f"UUID={d.get('uuid')}", f"LABEL={d['label']}")
         points = out.setdefault(d["label"], [])
         for m in [m for m in d.get("mountpoints") or [] if m] + [
-                f["target"] for f in fstab if f.get("source") in sources]:
+                f["target"] for f in fstab() if f.get("source") in sources]:
             if m not in points:
                 points.append(m)
     return out
@@ -1234,7 +1403,7 @@ def find_moved(path, saved_drives):
             continue
         for new in drives().get(label, []):
             moved = os.path.join(new, path[len(old):])
-            if moved != path and os.path.exists(moved):
+            if moved != path and there(moved):
                 return moved
     return None
 
@@ -1243,8 +1412,8 @@ def resolve_files(leaf):
     """A saved leaf's files that can be found now, and how many can't."""
     found, missing = [], 0
     for f in leaf_files(leaf):
-        moved = None if "://" in f or os.path.exists(f) else find_moved(f, leaf.get("drives") or {})
-        if moved or "://" in f or os.path.exists(f):
+        moved = None if there(f) else find_moved(f, leaf.get("drives") or {})
+        if moved or there(f):
             found.append(moved or f)
         else:
             missing += 1
@@ -1252,10 +1421,15 @@ def resolve_files(leaf):
 
 
 def describe(leaf):
-    cmd = leaf.get("cmd")
-    if not cmd:
+    """What was saved in a slot, in words, or None for an empty one."""
+    cmd, kind, files = leaf.get("cmd"), leaf.get("kind"), leaf_files(leaf)
+    if not files and kind == "app":
+        app = default_app(leaf["app"]) if leaf["app"] in ROLES else installed_app(leaf["app"])
+        return app.name if app else leaf["app"]
+    if not files and kind in ("monitor", "film", "recent"):
+        return MONITORS[leaf["monitor"]][1] or server_command() or None if kind == "monitor" else READY_NAMES[kind]
+    if not cmd and not files:
         return None
-    files = leaf_files(leaf)
     if files:
         first = os.path.basename(files[0].rstrip("/")) or files[0]
         return first + (f"  (+{len(files) - 1})" if len(files) > 1 else "")
@@ -1272,16 +1446,19 @@ def saved_dir(leaf):
 
 def fill_slot(ws_id, slot, s, run, cwd=None, launcher=False):
     """Put a new window where the placeholder is: it splits the placeholder,
-    then the placeholder closes and its half goes back to the new window."""
+    then the placeholder closes and its half goes back to the new window. `run`: a command, or an App."""
     focus_window(s["addr"])
     known = {c["address"] for c in clients_on(ws_id)}
-    proc = None
+    proc = start = None
     if launcher:
         if not launch_app(f"Slot {slot}/{s['total']} app › "):
             return False
+    elif isinstance(run, App):
+        start = Start(run, cwd)
+        proc = start.p
     else:
         proc = spawn(run, cwd)
-    c = wait_new_window(ws_id, known, stop=lambda: left(ws_id))
+    c = start.window(ws_id, known) if start else wait_new_window(ws_id, known, stop=lambda: left(ws_id))
     if not c:
         if proc:
             # a window that shows up later would split the slot instead of taking it
@@ -1313,13 +1490,28 @@ SAVED, FILES, FOLDER, APP, COMMAND, EMPTY, REMOVE, REST, STOP, RESUME, CLEAR = (
 
 
 def put_saved(ws_id, slot, s, leaf):
-    if not leaf_files(leaf):
-        return fill_slot(ws_id, slot, s, leaf["cmd"], leaf.get("cwd"))
-    files, _ = resolve_files(leaf)
-    if not files:
-        notify(f"Slot {slot}: the saved video isn't there. Is its drive connected?", urgent=True)
+    spec = spec_of(leaf)
+    if spec["kind"] == "files":
+        files, _ = resolve_files(leaf)
+        if not files:
+            notify(f"Slot {slot}: the saved video isn't there. Is its drive connected?", urgent=True)
+            return False
+        return play_in(ws_id, slot, s, files)
+    desk = Desk(ws_id, all_clients(), s["name"], s["total"])
+    desk.taken = {c["address"] for c in desk.windows if desk.here(c) and not c["floating"]}  # in place already
+    got = choose_film(resolve(desk, {slot: spec})[slot])
+    if not got:
         return False
-    return play_in(ws_id, slot, s, files)
+    if got.does == "missing":
+        notify(f"Slot {slot}: its app isn't installed or its window isn't open", urgent=True)
+        return False
+    if not got.window:
+        return fill_slot(ws_id, slot, s, got.app, got.cwd)
+    lua(" ".join(f"hl.dispatch({step})" for step in (
+        *Builder.lift(got.window), f'hl.dsp.focus({{ window = "address:{s["addr"]}" }})',
+        f'hl.dsp.window.move({{ window = "address:{got.window["address"]}", workspace = "{ws_id}", follow = false }})')))
+    close_slot(s)
+    return True
 
 
 def pick(folder, start, state):
@@ -1427,7 +1619,7 @@ def cmd_load(name, ws, mode, fill=None):
         mode = {LOAD_SAVED: "saved", FILES: "files", FOLDER: "folder", LOAD_EACH: "each",
                 LOAD_EMPTY: "empty"}[choice]
     if mode == "saved":
-        specs = saved_specs(tree, fill or {})
+        specs = specs_to_open(tree, fill or {})
     elif mode in ("files", "folder"):
         paths = pick(mode == "folder", None, load_state())
         if mode == "folder" and paths:
@@ -1457,17 +1649,25 @@ def go_to(ws):
     return hypr_json("activeworkspace")["id"]
 
 
-def saved_specs(tree, fill):
-    """What was saved, with the videos that can be found now; None if that leaves nothing to open."""
+def found_specs(tree, fill):
+    """Each slot's spec with the videos that can be found now, and how many can't. Where that leaves nothing but empty
+    slots they are all `lost`: there is nothing to open. The chooser is told by the same rule."""
     specs, missing = fill_specs(tree, fill), 0
     for leaf in leaves(tree):
         n = leaf["slot"]
-        if specs[n]["kind"] != "files":
-            continue
-        files, miss = resolve_files(leaf) if str(n) not in fill else (specs[n]["files"], 0)
-        missing += miss
-        specs[n] = {"slot": n, "kind": "files", "files": files} if files else {"slot": n, "kind": "empty"}
+        if specs[n]["kind"] == "files":
+            files, miss = resolve_files({"files": specs[n]["files"], "drives": leaf.get("drives")})
+            missing += miss
+            specs[n] = {"slot": n, "kind": "files", "files": files} if files else {"slot": n, "kind": "empty", "lost": True}
     if missing and all(spec["kind"] == "empty" for spec in specs.values()):
+        specs = {n: {"slot": n, "kind": "lost"} for n in specs}
+    return specs, missing
+
+
+def specs_to_open(tree, fill):
+    """found_specs(), the user told what is missing; None if that leaves nothing to open."""
+    specs, missing = found_specs(tree, fill)
+    if any(spec["kind"] == "lost" for spec in specs.values()):
         notify("None of the saved videos were found. Is their drive connected?", urgent=True)
         return None
     if missing:
@@ -1483,13 +1683,10 @@ def open_layout(ws_id, name, tree, specs, lock):
     desk = Desk(ws_id, all_clients(), name, len(leaves(tree)))
     slots = resolve(desk, specs)
     for n, slot in slots.items():
-        if specs[n]["kind"] == "film" and slot.does in ("starts", "asks"):
-            there = slot.files and all("://" in f or os.path.exists(f) for f in slot.files)
-            files = slot.files if there else pick(False, None, load_state())
-            if not files:
+        if specs[n]["kind"] == "film" and not slot.window and slot.does != "missing":
+            slots[n] = choose_film(slot)
+            if not slots[n]:
                 return False
-            slots[n] = Slot("starts", files=files, start=film_cmd(files))
-            save_state({**load_state(), "last_film": files})
     if all(slot.does == "missing" for slot in slots.values()):
         if all(slot.name == "mpv" for slot in slots.values()):
             notify("hyprlayout needs mpv for its empty slots: install mpv", urgent=True)
@@ -1520,7 +1717,7 @@ def told(ref, ws_id, clients, to, fill):
     screen) and the one it gets with the slots left out gone (`place`), and what opening it does there (see Slot).
     `others`: the windows that leave, and the number of the workspace they go to."""
     name, tree = find_layout(ref)
-    specs = fill_specs(tree, fill)
+    specs, _ = found_specs(tree, fill)
     desk = Desk(ws_id, clients, name, len(specs))
     slots = resolve(desk, specs)
     opens = prune(tree, [n for n, slot in slots.items() if slot.does != "missing"])
@@ -1568,41 +1765,45 @@ def cmd_open(ref, fill, ws):
     if not lock:
         notify(busy_message(), urgent=True)
         return 1
-    open_layout(ws_id, name, tree, fill_specs(tree, fill), lock)
+    specs = specs_to_open(tree, fill)
+    if specs:
+        open_layout(ws_id, name, tree, specs, lock)
     lock.close()
     return 0
 
 
-def cmd_keep(ref, name, fill):
-    """Save a layout, with what was chosen for its slots, as one of the user's own."""
+def cmd_keep(ref, name, fill, replace=False):
+    """Save a layout, with what was chosen for its slots, as one of the user's own. Says {"kept": true, "id", "name"}, the
+    name as its file has it, or {"kept": false, "why", "name"}: `exists` (replace says to have it anyway), `no_name` or
+    `window_closed` (one chosen for a slot)."""
+    def say(why=None):
+        print(json.dumps({"kept": False, "why": why, "name": name} if why else {"kept": True, "id": f"saved:{name}", "name": name},
+                         ensure_ascii=False))
+        return 1 if why else 0
     name = file_name(name)
     if not name:
-        raise RuntimeError("A layout needs a name")
+        return say("no_name")
     _, tree = find_layout(ref)
-    specs = fill_specs(tree, fill)
+    specs, place = fill_specs(tree, fill), boxes(tree)
     ws_id = hypr_json("activeworkspace")["id"]
     mon = next(m for m in hypr_json("monitors") if m["activeWorkspace"]["id"] == ws_id)
     open_now = {c["address"]: c for c in all_clients()}
+    if any(spec["kind"] == "window" and spec["window"] not in open_now for spec in specs.values()):
+        return say("window_closed")
 
     def kept(node):
         if "split" in node:
             return {**node, "a": kept(node["a"]), "b": kept(node["b"])}
         n = node["slot"]
         spec = specs[n] if str(n) in fill else node
-        if spec.get("kind") == "window":
-            c = open_now.get(spec["window"])
-            if not c:
-                raise RuntimeError("That window has closed")
-            app = window_app(c)[0]  # the app again, as the window won't be there
-            cmd, cwd = proc_info(c["pid"])
-            spec = {"kind": "app", "app": app} if app else {"class": c["class"], "title": c["title"], "cmd": cmd, "cwd": cwd}
+        if spec.get("kind") == "window":  # it won't be there: the app again, or what the terminal runs
+            c = open_now[spec["window"]]
+            app = None if is_terminal(c) else window_app(c)[0]
+            spec = {"kind": "app", "app": app} if app else as_saved(c)
         x, y, w, h = place[n]
         return {**spec, "slot": n, "x": round(x * mon["width"]), "y": round(y * mon["height"]),
                 "w": round(w * mon["width"]), "h": round(h * mon["height"])}
-    place = boxes(tree)
-    write_layout(name, ws_id, mon, kept(tree))
-    notify(f"Saved '{name}'")
-    return 0
+    return say(None if write_layout(name, ws_id, mon, kept(tree), replace) else "exists")
 
 
 def cmd_fill(pid=None):
@@ -1711,6 +1912,7 @@ def main():
     p.add_argument("--fill", type=json.loads, default={})
     p = sub.add_parser("keep"); p.add_argument("id"); p.add_argument("name")
     p.add_argument("--fill", type=json.loads, default={})
+    p.add_argument("--replace", action="store_true")
     p = sub.add_parser("fill"); p.add_argument("--pid", type=int)
     sub.add_parser("resume")
     sub.add_parser("list")
@@ -1729,7 +1931,7 @@ def main():
         if a.cmd == "open":
             return cmd_open(a.id, a.fill, a.workspace)
         if a.cmd == "keep":
-            return cmd_keep(a.id, a.name, a.fill)
+            return cmd_keep(a.id, a.name, a.fill, a.replace)
         if a.cmd == "fill":
             return cmd_fill(a.pid)
         if a.cmd == "resume":
