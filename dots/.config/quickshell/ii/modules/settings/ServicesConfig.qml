@@ -9,6 +9,7 @@ ContentPage {
 
     ContentSection {
         title: Translation.tr("Music Recognition")
+        keywords: Translation.tr("Shazam, identify a song")
 
         ConfigSpinBox {
             icon: "timer_off"
@@ -50,6 +51,7 @@ ContentPage {
 
     ContentSection {
         title: Translation.tr("Resources")
+        keywords: Translation.tr("processor, CPU, memory")
 
         ConfigSpinBox {
             icon: "av_timer"
@@ -67,6 +69,7 @@ ContentPage {
 
     ContentSection {
         title: Translation.tr("Save paths")
+        keywords: Translation.tr("folder, where files go")
 
         MaterialTextArea {
             Layout.fillWidth: true
@@ -91,6 +94,7 @@ ContentPage {
 
     ContentSection {
         title: Translation.tr("Screen recording")
+        keywords: Translation.tr("video, capture")
 
         ContentSubsection {
             title: Translation.tr("Quality")
@@ -124,6 +128,7 @@ ContentPage {
 
     ContentSection {
         title: Translation.tr("Search")
+        keywords: Translation.tr("launcher")
 
         ConfigSwitch {
             text: Translation.tr("Forgive typos in the launcher")
@@ -138,6 +143,7 @@ ContentPage {
 
         ConfigSwitch {
             text: Translation.tr("Show what a copied link leads to")
+            keywords: Translation.tr("preview, privacy")
             checked: ForkConfig.options.clipboard.linkPreviews
             onCheckedChanged: {
                 ForkConfig.options.clipboard.linkPreviews = checked;
@@ -227,6 +233,7 @@ ContentPage {
 
     ContentSection {
         title: Translation.tr("Window layouts")
+        keywords: Translation.tr("Super+O, tiles, split, home server")
 
         MaterialTextArea { // hyprlayout.py runs it in a terminal; empty, Monitor has no server's slot
             Layout.fillWidth: true

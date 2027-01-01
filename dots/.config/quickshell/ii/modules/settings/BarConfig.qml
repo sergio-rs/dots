@@ -23,6 +23,7 @@ ContentPage {
 
         ContentSubpage {
             title: Translation.tr("Positioning")
+            keywords: Translation.tr("top, bottom, hide")
             summary: Translation.tr("Top or bottom, its style, and hiding it by itself")
 
             ConfigRow {
@@ -133,6 +134,7 @@ ContentPage {
 
         ContentSubpage {
             title: Translation.tr("Tray")
+            keywords: Translation.tr("system tray, background apps")
             summary: Translation.tr("The icons of apps in the background")
 
             ConfigSwitch {
@@ -222,6 +224,7 @@ ContentPage {
 
         ContentSubpage {
             title: Translation.tr("Workspaces")
+            keywords: Translation.tr("virtual desktops")
             summary: Translation.tr("How many show, their numbers and app icons")
 
             ConfigSwitch {
@@ -294,6 +297,7 @@ ContentPage {
 
         ContentSubpage {
             title: Translation.tr("Cards")
+            keywords: Translation.tr("popups, hover")
             summary: Translation.tr("Whether they open as you point at the bar or on a click")
             ConfigSwitch {
                 buttonIcon: "ads_click"

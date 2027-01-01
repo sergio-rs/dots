@@ -14,6 +14,7 @@ ContentSection {
 
     ContentSubpage {
         title: Translation.tr("Island")
+        keywords: Translation.tr("music, now playing")
         summary: Translation.tr("What the middle of the bar shows")
         ConfigSwitch {
             objectName: "islandResources"
@@ -28,6 +29,7 @@ ContentSection {
 
     ContentSubpage {
         title: Translation.tr("Calendar")
+        keywords: Translation.tr("agenda, appointments, Radicale, Nextcloud")
         summary: Translation.tr("Your events, from Google or a CalDAV server")
         ConfigSwitch {
             buttonIcon: "check"
@@ -65,6 +67,7 @@ ContentSection {
             MaterialTextArea {
                 objectName: "caldavUrl"
                 Layout.fillWidth: true
+                Accessible.name: Translation.tr("Calendar server (CalDAV)")
                 placeholderText: Translation.tr("https://calendar.example.com/you/")
                 text: ForkConfig.options.bar.googleCalendar.caldavUrl
                 wrapMode: TextEdit.Wrap
@@ -87,7 +90,6 @@ ContentSection {
             visible: !GoogleCalendar.caldav
             title: Translation.tr("Connect your Google Calendar")
 
-            readonly property bool connected: GoogleCloud.keyReady && !GoogleCloud.keyError
             readonly property string helperEmail: GoogleCloud.keyContent?.client_email ?? ""
             property bool showSteps: false
 
@@ -117,7 +119,7 @@ ContentSection {
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.topMargin: Appearance.sizes.subsectionSpacing
-                visible: !googleCalendarSetup.connected || googleCalendarSetup.showSteps
+                visible: !GoogleCloud.connected || googleCalendarSetup.showSteps
                 spacing: Appearance.sizes.subsectionSpacing
 
                 component StepText: StyledText {
@@ -160,7 +162,7 @@ ContentSection {
                 PopupButton {
                     id: browseKeyButton
                     symbol: "key"
-                    label: googleCalendarSetup.connected ? Translation.tr("Change key file...") : Translation.tr("Select key file...")
+                    label: GoogleCloud.connected ? Translation.tr("Change key file...") : Translation.tr("Select key file...")
                     onClicked: keyFilePicker.pick()
 
                     ErrorShakeAnimation {
@@ -169,7 +171,7 @@ ContentSection {
                     }
                 }
                 PopupButton {
-                    visible: googleCalendarSetup.connected
+                    visible: GoogleCloud.connected
                     symbol: "refresh"
                     label: Translation.tr("Refresh now")
                     onClicked: {
@@ -179,7 +181,7 @@ ContentSection {
                     }
                 }
                 PopupButton {
-                    visible: googleCalendarSetup.connected
+                    visible: GoogleCloud.connected
                     symbol: googleCalendarSetup.showSteps ? "expand_less" : "help"
                     label: googleCalendarSetup.showSteps ? Translation.tr("Hide setup steps") : Translation.tr("Setup steps")
                     onClicked: googleCalendarSetup.showSteps = !googleCalendarSetup.showSteps
@@ -226,7 +228,7 @@ ContentSection {
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.topMargin: Appearance.sizes.sectionSpacing
-                visible: googleCalendarSetup.connected && googleCalendarSetup.helperEmail.length > 0
+                visible: GoogleCloud.connected && !!GoogleCloud.keyContent?.client_email
                 spacing: Appearance.sizes.subsectionSpacing
 
                 StyledText {
@@ -271,6 +273,7 @@ ContentSection {
             }
             MaterialTextArea {
                 Layout.fillWidth: true
+                Accessible.name: Translation.tr("Calendars to show")
                 placeholderText: Translation.tr("you@gmail.com")
                 text: ForkConfig.options.bar.googleCalendar.calendarId
                 wrapMode: TextEdit.Wrap
@@ -290,6 +293,7 @@ ContentSection {
 
     ContentSubpage {
         title: Translation.tr("GitHub")
+        keywords: Translation.tr("code review")
         summary: Translation.tr("Your pull requests, and those waiting on your review")
         ConfigSwitch {
             buttonIcon: "check"
@@ -333,6 +337,7 @@ ContentSection {
 
     ContentSubpage {
         title: Translation.tr("Bitwarden")
+        keywords: Translation.tr("password manager, vault, logins")
         summary: Translation.tr("Your passwords from the bar, and when the vault locks")
         ConfigSwitch {
             buttonIcon: "check"
@@ -368,6 +373,7 @@ ContentSection {
 
     ContentSubpage {
         title: Translation.tr("System updates")
+        keywords: Translation.tr("upgrade, packages, pacman, AUR")
         summary: Translation.tr("How many are waiting, and how often it checks")
         ConfigSwitch {
             buttonIcon: "check"

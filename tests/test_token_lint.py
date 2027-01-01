@@ -35,6 +35,7 @@ EXEMPT = {
 # holds. (path, property) -> what waits
 WAITS = {
     ('ReloadPopup.qml', 'shownFor'): 'how long the reload popup stays up, which its countdown bar runs down',
+    ('modules/common/widgets/SettingsGroup.qml', 'pointedFor'): 'how long the option a search led to stays marked',
 }
 
 NUMBER = r'(?<![\w.])\d+(?:\.\d*)?(?![\w.])'

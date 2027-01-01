@@ -12,6 +12,7 @@ RippleButton {
     id: root
     property string title
     property string summary
+    property string keywords // Other words the search finds it by (modules/settings/options.js)
     Accessible.name: StringUtils.spoken([root.title, root.summary])
     default property alias contentData: rowsGroup.rows
     readonly property alias body: rowsGroup

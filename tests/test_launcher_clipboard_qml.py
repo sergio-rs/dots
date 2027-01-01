@@ -298,7 +298,7 @@ class LauncherClipboardTest(ClipboardHarness):
 
     # Each row takes some 25 ms to make, so one for each pin above the latest copy would hold the launcher for seconds
     def test_opening_makes_only_the_rows_near_the_latest_copy(self):
-        row = self.config / 'modules/ii/overview/SearchItem.qml'
+        row = self.config / 'modules/common/widgets/SearchItem.qml'
         row.write_text(row.read_text().rstrip().removesuffix('}') + '    property var made: QtObject { Component.onCompleted: console.log("A row made") }\n}\n')
         store = self.home / 'state/quickshell/user/clipboard'
         store.mkdir(parents=True)

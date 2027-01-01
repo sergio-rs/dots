@@ -161,6 +161,16 @@ Singleton {
     }
 
     /**
+     * Text to compare without minding case or accents. Each letter stays in its place, so a match found in it is where
+     * it is in the text
+     * @param { string } str
+     * @returns { string }
+     */
+    function fold(str) {
+        return str.toLowerCase().replace(/[^\x00-\x7f]/g, letter => letter.normalize("NFD")[0]);
+    }
+
+    /**
      * A link for StyledText (Text.StyledText), the one format whose links follow linkColor: Qt paints Markdown's its own
      * blue. It opens an address as written, entities and all, so what would end the tag is percent-encoded there, not
      * made an entity.

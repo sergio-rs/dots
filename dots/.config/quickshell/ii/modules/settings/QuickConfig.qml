@@ -14,6 +14,7 @@ ContentPage {
     // Wallpaper selection
     ContentSection {
         title: Translation.tr("Wallpaper & Colors")
+        keywords: Translation.tr("background, picture, theme")
         Layout.fillWidth: true
 
         RowLayout {
@@ -55,6 +56,7 @@ ContentPage {
                 }
                 ConfigSelectionArray {
                     currentValue: Tokens.dark
+                    keywords: Translation.tr("dark mode, night, appearance")
                     onSelected: newValue => {
                         Quickshell.execDetached(["bash", "-c", `${Directories.wallpaperSwitchScriptPath} --mode ${newValue ? "dark" : "light"} --noswitch`]);
                     }
@@ -79,6 +81,7 @@ ContentPage {
         ConfigSwitch {
             buttonIcon: "ev_shadow"
             text: Translation.tr("Transparency")
+            keywords: Translation.tr("opacity, see-through")
             checked: Config.options.appearance.transparency.enable
             onCheckedChanged: {
                 Config.options.appearance.transparency.enable = checked;
@@ -106,6 +109,7 @@ ContentPage {
         ConfigRow {
             ContentSubsection {
                 title: Translation.tr("Screen round corner")
+                keywords: Translation.tr("rounded corners")
 
                 ConfigSelectionArray {
                     currentValue: Config.options.appearance.fakeScreenRounding

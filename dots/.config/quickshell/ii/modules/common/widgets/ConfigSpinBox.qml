@@ -6,6 +6,7 @@ import QtQuick.Layouts
 RowLayout {
     id: root
     property string text: ""
+    property string said: root.text // Its name by itself, where its text only goes on from what is beside it
     property string icon
     property alias value: spinBoxWidget.value
     property alias stepSize: spinBoxWidget.stepSize
@@ -30,7 +31,7 @@ RowLayout {
 
     StyledSpinBox {
         id: spinBoxWidget
-        Accessible.name: root.text
+        Accessible.name: root.said
         Layout.fillWidth: false
         value: root.value
     }

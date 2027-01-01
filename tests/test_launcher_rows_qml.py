@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The launcher's result rows (modules/ii/overview/SearchItem.qml), the Pixel's search at the desktop's compact
+"""The launcher's result rows (modules/common/widgets/SearchItem.qml), the Pixel's search at the desktop's compact
 density (DESIGN.md, "Visual language"): 48 tall for one line and 64 for two, a result's kind under its name unless
 its section's heading says it or it is an app, and a group's corners (round at its ends, small between its rows,
 the one Enter opens keeping them, in the selected fill), and the list's sections: a heading over a group that has one, a gap
@@ -17,7 +17,7 @@ HARNESS = '''//@ pragma UseQApplication
 //@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
 
 import qs.modules.common.models
-import qs.modules.ii.overview
+import qs.modules.common.widgets
 import QtQuick
 import Quickshell
 

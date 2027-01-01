@@ -64,7 +64,7 @@ RippleButton {
     function highlightContent(content, query) {
         if (!query || content == query || fontType === "monospace")
             return StringUtils.escapeHtml(content);
-        const name = content.toLowerCase(), typed = query.toLowerCase(), words = typed.split(/\s+/).filter(word => word);
+        const name = StringUtils.fold(content), typed = StringUtils.fold(query), words = typed.split(/\s+/).filter(word => word);
         const marked = Array(content.length).fill(false);
         if (words.every(word => name.includes(word))) {
             words.forEach(word => marked.fill(true, name.indexOf(word), name.indexOf(word) + word.length));

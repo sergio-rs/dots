@@ -62,6 +62,7 @@ tests/test_gallery_qml.py reads this table.
 | `PointingHandLinkHover` | A MouseArea that sets the hand cursor over a link |
 | `PressShrink` | RippleButton's shrink on press, shown with every button |
 | `Revealer` | Clips what it holds as it opens |
+| `SearchItem` | A result of the launcher and of the settings search: it draws a `LauncherSearchResult`, which the search makes, with the match underlined |
 | `SharedAxisPages` | Pages that slide on Material's shared axis X; its pages are the caller's, the hidden ones laid out at a new width after the one shown |
 | `SpokenState` | Says to a screen reader whether the button it is in is on, where that isn't Qt's own `checked` |
 | `StyledSwipeView` | A SwipeView whose page slides on `Tokens.motion.move`; its pages are the caller's |

@@ -26,6 +26,7 @@ VARIABLES = {
     ('services/LauncherSearch.qml', 'action.name'): ('../../hypr/hyprland/scripts/hyprlayout.py', r'\{"name": "([A-Z]\w+)"'),
     ('modules/ii/cheatsheet/CheatsheetKeybindsCategory.qml', 'root.group.name'): ('services/HyprlandKeybinds.qml', r'"(Other)"'),
     ('modules/ii/cheatsheet/CheatsheetKeybindsCategory.qml', 'bindLine.modelData.text'): None,  # keybinds() below
+    ('modules/settings/SettingsSearch.qml', 'text.text'): None,  # the settings pages' own, which are in their tr()
     ('services/Translation.qml', 'message'): None,  # what scripts say, below
     ('services/Translation.qml', 'found.text'): None,
     ('services/Translation.qml', 'format'): None,  # Translation.date's, below

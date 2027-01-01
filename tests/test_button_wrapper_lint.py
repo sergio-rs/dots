@@ -34,7 +34,7 @@ ALLOWED = {
     'modules/common/widgets/LightDarkPreferenceButton.qml': 'a card holding a sketch of a window in each scheme',
     'modules/common/widgets/WallpaperCard.qml': 'a card holding a picture and its name',
     'modules/ii/overview/SearchAppCell.qml': "the Pixel's app drawer cell, its icon over its name, on StateSurface",
-    'modules/ii/overview/SearchItem.qml': "the launcher's result row, on StateSurface: a list row whose group corners follow "
+    'modules/common/widgets/SearchItem.qml': "the launcher's result row, on StateSurface: a list row whose group corners follow "
         'the keys and the pointer, its actions PopupButtons',
     'modules/ii/overview/LayoutTile.qml': 'a card holding a layout drawn to scale and its name, on StateSurface',
     'modules/ii/overview/LayoutSlot.qml': "a layout's slot, drawn to scale with its app and what would happen in it, on StateSurface",

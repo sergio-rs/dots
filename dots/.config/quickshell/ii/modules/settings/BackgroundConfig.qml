@@ -9,6 +9,7 @@ ContentPage {
 
     ContentSection {
         title: Translation.tr("Parallax")
+        keywords: Translation.tr("depth, wallpaper moves")
 
         ConfigSwitch {
             buttonIcon: "unfold_more_double"
@@ -55,6 +56,7 @@ ContentPage {
     ContentSection {
         id: settingsClock
         title: Translation.tr("Widget: Clock")
+        keywords: Translation.tr("desktop, hour")
 
         ConfigRow {
             Layout.fillWidth: true
@@ -233,6 +235,7 @@ ContentPage {
 
     ContentSection {
         title: Translation.tr("Widget: Weather")
+        keywords: Translation.tr("desktop, forecast")
 
         ConfigRow {
             Layout.fillWidth: true

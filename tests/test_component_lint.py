@@ -41,7 +41,7 @@ ALLOWED = {
     ('modules/ii/sidebarRight/quickToggles/androidStyle/AndroidQuickToggleButton.qml', 'hand-made state layer'): 'the tile itself, a RippleButton; the button set (PR 4) takes it (its icon target is a StateSurface)',
     ('modules/ii/gallery/GalleryButtons.qml', 'hand-made state layer'): 'the design gallery, which shows the state-layer colours themselves',
     ('modules/common/widgets/NotificationItem.qml', 'text drawn as markup'): "a notification's body, markup by the notification spec (bold, links, line breaks and pictures), its links opened; its summary is plain",
-    ('modules/ii/overview/SearchItem.qml', 'text drawn as markup'): "the launcher's match underlined in a result's name, the name itself escaped (StringUtils.escapeHtml)",
+    ('modules/common/widgets/SearchItem.qml', 'text drawn as markup'): "the launcher's match underlined in a result's name, the name itself escaped (StringUtils.escapeHtml)",
     ('modules/ii/screenTranslator/ScreenTextOverlay.qml', 'text drawn as markup'): "the translator's error: a bold title and the wiki's link around the service's message, which is escaped (StringUtils.escapeHtml)",
     ('modules/common/widgets/MarkdownView.qml', 'text drawn as markup'): "Markdown someone else wrote, drawn from the shell's own markup: Markdown.html makes every tag in it and escapes the text",
     **{(f'services/{name}.qml', 'list copied whole as it is read'): why for name, why in (

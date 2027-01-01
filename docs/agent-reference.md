@@ -215,6 +215,12 @@ Where the fork's code still sits apart from his:
   `modules/common/widgets`: the settings app runs as its own Quickshell, which only knows the
   types of folders its files import, so a component beside a page in `modules/settings` isn't
   found (`tests/test_settings_pages_qml.py` loads every page).
+- Settings' search reads the options from the pages' files (`modules/settings/options.js`), so a new row is found with
+  nothing else to write, in the shapes it reads: a row of its `controls` (`ConfigSwitch`, `ConfigSpinBox`,
+  `MaterialTextArea`...) with its name in a `Translation.tr()`, in a page or in a file called `Fork…`, `…Settings` or
+  `…Choice`. `visible` and `enabled` are asked with no page open, so write them on a service or the settings, never on an
+  id. Give a row `keywords` if people call it something else, and an `Accessible.name` if its text says too little alone.
+  `python3 tests/run.py settings_search` opens every page and names the controls that no option leads to.
 - Bar popups: `PopupFrame` (end-4's `StyledPopup` is gone). The to-do: `Vikunja` and
   `VikunjaBoard` (end-4's `Todo` and `TodoWidget` are gone).
 - Hyprland: `hypr/custom/*.lua`, never `hypr/hyprland/*.lua`, except the shortcuts. Those are one list,

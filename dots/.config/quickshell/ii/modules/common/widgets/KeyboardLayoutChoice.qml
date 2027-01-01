@@ -30,6 +30,7 @@ ColumnLayout {
     StyledComboBox {
         objectName: "layouts"
         label: Translation.tr("Keyboard layout")
+        keywords: Translation.tr("typing, accents, qwerty")
         buttonIcon: "keyboard"
         textRole: "name"
         model: root.layouts
