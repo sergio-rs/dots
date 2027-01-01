@@ -563,6 +563,11 @@ Singleton {
         // the dark tile's 20 corner is concentric with an app icon's own (about 8, measured)
         property real launcherAppGridIconSize: 52
         property real launcherAppNameInset: 4 // A name longer than the icon, from the cell's sides
+        // The clipboard (SearchWidget.qml): its card, as far as the screen lets it, and its list's share of the width, so
+        // some thirty letters of a row show beside a preview of some sixty a line
+        property real clipboardWidth: 960
+        property real clipboardHeight: 536
+        property real clipboardListShare: 0.42
         // The OSD, the Pixel's volume panel lying under the bar (OsdValueIndicator.qml): a 60 tall pill round M3
         // Expressive's medium slider, its track 250 long and 40 tall, its handle 4 by 52, 6 from the track
         property real osdWidth: 270

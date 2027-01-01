@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
 """The clipboard's history (cliphist's) and the entries pinned in it, for services/Cliphist.qml.
 
-    clipboard.py PINS list                     what there is, as JSON: {entries, pins, held}
+    clipboard.py PINS list                     what there is, as JSON: {entries, pins, held, files}
+    clipboard.py PINS show ID FOLDER           what an entry holds, as JSON, for the launcher's preview
     clipboard.py PINS pin|unpin|delete|copy ID
     clipboard.py PINS wipe                     the history, not the pins
     clipboard.py PINS paste WINDOW TERMINALS ID...
 
 An entry is named by its ID alone, so what was copied is never an argument, which any user of the computer can read:
 cliphist's number, or a pin's, the SHA-256 of its content. `entries` and `pins` are lines as cliphist lists them, the
-ID, a tab and a preview; `held` says which entries hold what a pin does ({number: SHA-256}), to show each once.
+ID, a tab and a preview; `held` says which entries hold what a pin does ({number: SHA-256}), to show each once; `files`
+says which are files copied and what they are called ({ID: {count, names}}), as a preview can be cut short of a name.
+
+`show` answers {id, text, characters, lines, code}, the text cut to what is shown at first, or {id, files, count, folder,
+gone, picture} for files copied, or {id, unread} for an entry that can't be read. `picture` is a link in FOLDER to a file
+that is a picture, named by the ID: Qt says in the log the address of a picture it can't draw.
 
 PINS is a folder only its user can read: a file per pin, its content under its ID, and `index`, the pins' lines in the
 order they were pinned. What a password manager marks as sensitive never gets to cliphist, so it can't be pinned.
@@ -23,16 +29,29 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import unquote
 
 LAUNCHER = 'quickshell:overview'
 WAIT = 1  # Seconds for the window to have the focus back; it took 0.06 (28 Dec 2026)
 READ = 0.1  # Seconds for a window to read an entry before the next one is copied
 NOT_PASTED = 3
 WRAPPERS = {'env', 'sh', 'bash', 'python', 'python3', 'electron', 'flatpak'}  # What a terminal can be started with, as any app can
+
+TEXT = 20_000  # Characters of a text shown: some eight screens of the preview, laid out in a frame
+NAMES = 50  # Names of the files copied together
+PICTURES = (b'\x89PNG\r\n', b'\xff\xd8\xff', b'GIF8')
+# A line of code or of a shell: how it starts, what only code has in it, how it ends
+CODE = re.compile(r"""^\s*(?:\$\ |\#!|//|/\*|</?\w|[}\])]|@\w+
+    |(?:sudo|git|cd|ssh|curl|docker|npm|pip|pacman|yay|systemctl|chmod|mkdir)\ \S
+    |(?:def|function)\ \w+\(|(?:const|let|var)\ \w+\ ?=|import\ [\w.]+$|from\ \S+\ import\ 
+    |"[^"]*":|[\w.-]+\ ?=\ ?\S)
+    |=>|[!=]=|&&|\|\||::|\w\(\)|\ --?[a-z][\w-]*(?:[\ =]|$)|\ \|\ \w
+    |[{};\\]\s*$""", re.VERBOSE)
 
 
 class Failed(Exception):
@@ -113,6 +132,33 @@ def held(entries, previews):
     return found
 
 
+def paths_of(content):
+    """The files a list of them names, as a file manager copies one: an address a line. None at all if it is anything else."""
+    lines = [line for line in content.decode(errors='replace').splitlines() if line]
+    if not all(re.fullmatch(r'file://\S+', line) for line in lines):
+        return []
+    return ['/' + unquote(line.removeprefix('file://').partition('/')[2]) for line in lines]
+
+
+def name_of_file(path):
+    return ' '.join((Path(path).name or path).split())  # On one line, as its row is
+
+
+def files(pins, entries, previews):
+    """What each entry that is files copied calls them. Only one whose preview was cut short is read."""
+    def named(entry, preview):
+        try:
+            content = (pins.content if entry in previews else decode)(entry) if preview.endswith('…') else preview.replace(' ', '\n').encode()
+        except Failed:  # cliphist dropped it since
+            return entry, []
+        return entry, paths_of(content)
+    lines = [*previews.items(), *(entry.split('\t', 1) for entry in entries)]
+    from concurrent.futures import ThreadPoolExecutor  # Slow to load, and `show` runs each time the selection moves
+    with ThreadPoolExecutor() as pool:
+        found = pool.map(lambda line: named(*line), [line for line in lines if line[1].startswith('file://')])
+        return {entry: {'count': len(paths), 'names': [name_of_file(path) for path in paths[:NAMES]]} for entry, paths in found if paths}
+
+
 def content_of(pins, entry):
     return pins.content(entry) if entry in pins.previews() else decode(entry)
 
@@ -155,6 +201,46 @@ def copy(pins, entry):
     said = subprocess.run(['wl-copy', *kind], input=content, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if said.returncode:
         raise Failed('wl-copy failed')
+
+
+def is_picture(path):
+    """A picture Qt draws, by how it starts: a name can say anything, and a pipe would never answer."""
+    try:
+        with open(path, 'rb') as file:
+            start = file.read(12)
+    except OSError:
+        return False
+    return start.startswith(PICTURES) or (start[:4], start[8:]) == (b'RIFF', b'WEBP')
+
+
+def show(pins, entry, folder):
+    try:
+        content = content_of(pins, entry)
+    except (Failed, OSError):
+        return {'id': entry, 'unread': True}
+    paths = paths_of(content)
+    if not paths:
+        text = content.decode(errors='replace')
+        return {'id': entry, 'text': text[:TEXT], 'characters': len(text), 'lines': len(text.removesuffix('\n').split('\n')),
+                'code': looks_like_code(text[:TEXT])}
+    folders = {str(Path(path).parent) for path in paths}
+    home = str(Path.home())
+    where = folders.pop() if len(folders) == 1 else ''
+    picture = ''
+    for old in Path(folder).glob('*.link'):  # One at a time: what was copied shouldn't stay there
+        old.unlink(missing_ok=True)
+    if len(paths) == 1 and os.path.isfile(paths[0]) and is_picture(paths[0]):
+        picture = str(Path(folder) / f'{entry}.link')
+        os.symlink(paths[0], picture)
+    return {'id': entry, 'files': [name_of_file(path) for path in paths[:NAMES]], 'count': len(paths),
+            'folder': '~' + where[len(home):] if f'{where}/'.startswith(f'{home}/') else where,
+            'gone': len(paths) == 1 and not os.path.lexists(paths[0]), 'picture': picture}
+
+
+def looks_like_code(text):
+    """Whether half of its lines read as code or a shell's, to draw it in the font those are read in."""
+    lines = [line for line in text.splitlines()[:200] if line.strip()]
+    return 2 * sum(bool(CODE.search(line)) for line in lines) >= max(1, len(lines))
 
 
 def desktop():
@@ -223,12 +309,14 @@ def main(folder, action, *rest):
         return paste(pins, *rest)
     if action == 'copy':
         return copy(pins, *rest)
+    if action == 'show':
+        return print(json.dumps(show(pins, *rest)))
     with open(pins.folder / '.lock', 'w') as lock:  # One at a time, as each writes the index whole
         fcntl.flock(lock, fcntl.LOCK_EX)
         if action == 'list':
             entries, previews = history(), pins.previews()
             print(json.dumps({'entries': entries, 'pins': [f'{pin}\t{preview}' for pin, preview in previews.items()],
-                              'held': held(entries, previews)}))
+                              'held': held(entries, previews), 'files': files(pins, entries, previews)}))
         elif action == 'wipe':
             run('cliphist', 'wipe')
         else:

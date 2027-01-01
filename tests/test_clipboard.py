@@ -138,6 +138,79 @@ class PinTest(ClipboardTest):
         self.assertEqual(self.shown(), ([], ['one']))
 
 
+class ShowTest(ClipboardTest):
+    """What `show` answers of an entry, and what `list` says of the files copied."""
+    def setUp(self):
+        super().setUp()
+        self.folder = self.home / 'links'
+        self.folder.mkdir()
+
+    def shows(self, content, number=None):
+        if content is not None:
+            self.store(content)
+        number = number or json.loads(self.done('list'))['entries'][0].split('\t')[0]
+        said = json.loads(self.done('show', number, str(self.folder)))
+        self.assertEqual(said.pop('id'), number, 'it says which entry it is, so a late one can be told')
+        return said
+
+    def test_a_text_is_whole_as_it_was_copied(self):
+        text = 'One\n\n  two <b>ñ</b>\n'
+        self.assertEqual(self.shows(text.encode()), {'text': text, 'characters': len(text), 'lines': 3, 'code': False})
+
+    def test_a_huge_text_is_cut_and_still_counted(self):
+        said = self.shows(b'word and word\n' * 100_000)
+        self.assertEqual((len(said['text']), said['characters'], said['lines']), (20_000, 1_400_000, 100_000))
+
+    def test_code_and_commands_are_told_from_prose(self):
+        for text in ('git switch -c feat/garden', 'ls -la | grep x', 'def water(plant):\n    return plant.water()', '{"a": 1,\n "b": 2}',
+                     'for (const x of y) {\n  go(x);\n}', '<div>\n  <p>Hi</p>\n</div>', 'sudo pacman -Syu'):
+            self.assertTrue(self.shows(text.encode())['code'], text)
+        for text in ('Meet at the climbing gym at 18:30', 'cat food, and milk', 'import duties went up again', 'Hello,\nsee you on Friday.\nUser', '#7D9B76',
+                     'https://example.com/recipes/focaccia'):
+            self.assertFalse(self.shows(text.encode())['code'], text)
+
+    def test_a_file_is_its_name_and_its_folder(self):
+        plan = self.home / 'My plans' / 'Año 1.pdf'
+        said = self.shows(plan.as_uri().encode())
+        self.assertEqual(said, {'files': ['Año 1.pdf'], 'count': 1, 'folder': '~/My plans', 'gone': True, 'picture': ''})
+        plan.parent.mkdir()
+        plan.write_text('a plan')
+        self.assertFalse(self.shows(None)['gone'])
+
+    def test_a_picture_among_files_is_linked_one_at_a_time_whatever_its_name(self):
+        for name in ('one.png', 'two'):
+            (self.home / name).write_bytes(picture(1))
+            said = self.shows((self.home / name).as_uri().encode())
+            self.assertEqual(Path(said['picture']).read_bytes(), picture(1))
+            self.assertNotIn(name, said['picture'], 'Qt logs the address of one it cannot draw')
+            self.assertEqual(len(list(self.folder.iterdir())), 1)
+        (self.home / 'notes.png').write_text('not a picture')
+        self.assertEqual(self.shows((self.home / 'notes.png').as_uri().encode())['picture'], '')
+        self.assertEqual(list(self.folder.iterdir()), [])
+
+    def test_several_files_are_named_and_counted_past_what_the_preview_holds(self):
+        paths = [f'/srv/shared folder/photo number {number}.jpg' for number in range(60)]
+        self.store('\n'.join(Path(path).as_uri() for path in paths).encode())
+        (said,) = json.loads(self.done('list'))['files'].values()
+        self.assertEqual((said['count'], said['names'][:2], len(said['names'])), (60, ['photo number 0.jpg', 'photo number 1.jpg'], 50))
+        shown = self.shows(None)
+        self.assertEqual((shown['count'], len(shown['files']), shown['folder'], shown['gone']), (60, 50, '/srv/shared folder', False))
+
+    def test_the_list_names_files_pinned_or_not_and_nothing_else(self):
+        self.store(b'file:///srv/a%20b.txt', b'file:///srv/c.txt', b'see file:///srv/d.txt', b'text')
+        pin = self.pin('c.txt')
+        found = json.loads(self.done('list'))['files']
+        self.assertEqual({entry: said['names'] for entry, said in found.items() if len(entry) == 64}, {pin: ['c.txt']})
+        self.assertEqual(sorted({said['names'][0] for said in found.values()}), ['a b.txt', 'c.txt'])
+
+    def test_a_pin_is_read_from_its_own_file_and_one_that_is_gone_says_so(self):
+        self.store(b'kept')
+        pin = self.pin('kept')
+        self.done('wipe')
+        self.assertEqual(self.shows(None, pin)['text'], 'kept')
+        self.assertEqual(self.shows(None, '999'), {'unread': True})
+
+
 class PasteTest(ClipboardTest):
     def setUp(self):
         super().setUp()

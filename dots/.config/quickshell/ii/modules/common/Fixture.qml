@@ -336,6 +336,16 @@ Singleton {
         return album && Music.isAlbum({name: album[0]}) ? root.cover(album[0]) : "";
     }
 
+    // What the clipboard's entries hold, as clipboard.py's `show` answers, by their ID; any other holds what its row says
+    readonly property var copied: ({
+        "4": {"files": ["shelf.jpg", "window.jpg", "desk.jpg"], "count": 3, "folder": "~/Pictures", "gone": false, "picture": ""},
+        "6": {"text": "The garden sensor, from the start\n\nThe probe goes ten centimetres deep, halfway between the tomatoes and the wall. It wakes once an hour, sends one reading and sleeps again, so two AA batteries last a year.\n\nWhat it says:\n- under 30%, water tonight\n- from 30 to 60%, leave it\n- over 60% for two days, look at the drain\n\nIf it goes quiet, change the batteries first. Then look at the aerial: the last time, a snail had moved in. The box opens with the small screwdriver in the kitchen drawer, and the lid only goes back one way, with the arrow up.\n\nThe readings stay on the computer at home. Nothing leaves the house, and the graph goes back to the day it was planted.\n\nIn winter, take it in. The probe doesn't mind the frost, but the batteries do.",
+            "characters": 752, "lines": 16, "code": false},
+        "7": {"files": ["Garden plan 2026.pdf"], "count": 1, "folder": "~/Documents", "gone": false, "picture": ""},
+        "8": {"text": "git switch -c feat/garden-sensor", "characters": 32, "lines": 1, "code": true}
+    })
+    readonly property string copiedPicture: root.cover("Low Tide Signals")
+
     function start() {
         if (!root.active || root.started)
             return;
@@ -393,10 +403,14 @@ Singleton {
 
         SystemInfo.username = "user"; // No invented name for the desktop's owner
         DateTime.uptime = worst ? "412d, 23h, 59m" : "2h, 14m";
-        Cliphist.found = empty ? {"entries": [], "pins": [], "held": {}} : {
-            "entries": ["3\tgit switch -c feat/garden-sensor", "2\thttps://example.com/recipes/focaccia", "1\tMeet at the climbing gym at 18:30"],
+        Cliphist.found = empty ? {"entries": [], "pins": [], "held": {}, "files": {}} : {
+            "entries": ["10\t[[ binary data 212 KiB jpeg 800x800 ]]", "9\thttps://example.com/recipes/focaccia", "8\tgit switch -c feat/garden-sensor",
+                "7\tfile:///home/user/Documents/Garden%20plan%202026.pdf", `6\t${root.copied["6"].text.replace(/\n+/g, " ").slice(0, 100)}…`,
+                "5\thttps://github.com/user/dots/pull/20", "4\tfile:///home/user/Pictures/shelf.jpg file:///home/user/Pictures/window.jpg file:///home/user/Pictures/desk.jpg",
+                "3\thttps://docs.example.com/garden/sensors?page=2", "2\tMeet at the climbing gym at 18:30", "1\t#7D9B76"],
             "pins": ["p1\tThe spare key is with the neighbour in 3B"],
-            "held": {}
+            "held": {},
+            "files": {"7": {"count": 1, "names": ["Garden plan 2026.pdf"]}, "4": {"count": 3, "names": ["shelf.jpg", "window.jpg", "desk.jpg"]}}
         };
         // The playlists followed and the better copies looked for
         MusicRequests.presses = {};

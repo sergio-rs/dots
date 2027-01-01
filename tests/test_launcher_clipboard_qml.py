@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The clipboard in the launcher (services/Cliphist.qml, services/LauncherSearch.qml, modules/ii/overview): Enter and a
-click paste, Shift+Enter only copies, Ctrl+P pins and unpins, Shift+Delete forgets; the pins are on top under their
+second click paste, Shift+Enter only copies, Ctrl+P pins and unpins, Shift+Delete forgets; the pins are on top under their
 heading, the search finds them, and a wipe and a restart leave them. In isolated, offscreen Quickshell, with the real
 script and cliphist on a history of the test's own, and a fake wl-copy, Hyprland and notify-send (clipboard_fakes.py).
 Run with: python3 tests/run.py launcher_clipboard
@@ -51,16 +51,13 @@ ShellRoot {
     // The picture a row draws: its file, and whether it could be read
     function picture(item) {
         for (const child of item.children ?? []) {
-            if (child.hasOwnProperty("imageDecodePath"))
-                return [child.source, harnessRoot.drawn(child)];
+            if (child.hasOwnProperty("imageDecodePath") && child.entry !== "")
+                return [child.source, child.status === Image.Ready];
             const found = harnessRoot.picture(child);
             if (found)
                 return found;
         }
         return null;
-    }
-    function drawn(item) {
-        return [...item.children].some(child => child.status === Image.Ready && child.sourceSize.width > 0);
     }
     function log(name) {
         const rows = harnessRoot.rows(searchWidget, []);
@@ -147,7 +144,7 @@ PASTE = '''[
     () => { Cliphist.refresh(); harnessRoot.open(";"); },
     [() => harnessRoot.row("two") !== undefined, () => { harnessRoot.press(Qt.Key_Down); harnessRoot.press(Qt.Key_Return); harnessRoot.log("entered"); }],
     [() => harnessRoot.asks() === 2, () => harnessRoot.open(";")],
-    () => { const row = harnessRoot.row("two"); keys.mouseClick(row.target, 40, 20); harnessRoot.log("clicked"); },
+    () => { const row = harnessRoot.row("two"); keys.mouseClick(row.target, 40, 20); harnessRoot.log("chosen"); keys.mouseClick(row.target, 40, 20); harnessRoot.log("clicked"); },
     [() => harnessRoot.asks() === 4, () => harnessRoot.open(";")],
     () => { harnessRoot.press(Qt.Key_Return, Qt.ShiftModifier); harnessRoot.log("copied"); },
     [() => harnessRoot.asks() === 5, () => { harnessRoot.open(";"); harnessRoot.log("over a window"); Cliphist.target = ""; }],
@@ -197,7 +194,9 @@ ShellRoot {
 
 
 @unittest.skipUnless(shutil.which('cliphist'), 'cliphist is required')
-class LauncherClipboardTest(LauncherHarness):
+class ClipboardHarness(LauncherHarness):
+    harness = HARNESS
+
     def setUp(self):
         super().setUp()
         for name in ('Cliphist.qml', 'GlobalFocusGrab.qml'):
@@ -208,19 +207,21 @@ class LauncherClipboardTest(LauncherHarness):
         self.addCleanup(patcher.stop)
 
     def steps(self, script):
-        (self.config / 'shell.qml').write_text(HARNESS.replace('SCRIPT', script))
+        (self.config / 'shell.qml').write_text(self.harness.replace('SCRIPT', script))
         return {name: json.loads(value) for name, value in self.run_harness().items() if name != 'load ok'}
 
+
+class LauncherClipboardTest(ClipboardHarness):
     def test_pins(self):
         picture_line = 'Image · 20 × 10'
         for content in (b'Climbing at 18:30', picture(1), b'two', b'three'):
             self.fakes.cliphist('store', given=content)
         said = self.steps(PIN)
         self.assertEqual(said['opened']['rows'], ['[Clipboard] three', 'two', picture_line, 'Climbing at 18:30'])
-        self.assertEqual(said['opened']['buttons'], ['Copy (Shift+Enter)', 'Pin (Ctrl+P)', 'Delete'])
+        self.assertEqual(said['opened']['buttons'], ['Copy (Shift+Enter)', 'Pin (Ctrl+P)', 'Delete (Shift+Delete)'])
         self.assertEqual(said['third pinned']['rows'], ['[Pinned] ' + picture_line, '[Clipboard] three', 'two', 'Climbing at 18:30'])
         self.assertEqual(said['third pinned']['current'], picture_line, 'the one pinned stays selected, where it went')
-        self.assertEqual(said['third pinned']['buttons'], ['Copy (Shift+Enter)', 'Unpin (Ctrl+P)', 'Delete'])
+        self.assertEqual(said['third pinned']['buttons'], ['Copy (Shift+Enter)', 'Unpin (Ctrl+P)', 'Delete (Shift+Delete)'])
         self.assertEqual(said['last pinned']['rows'], ['[Pinned] ' + picture_line, 'Climbing at 18:30', '[Clipboard] three', 'two'])
         self.assertEqual(said['searched']['rows'], ['[Pinned] Climbing at 18:30'])
         self.assertIn("[Actions] /wipeclipboard (What's pinned stays)", said['wipe offered']['rows'])
@@ -235,11 +236,12 @@ class LauncherClipboardTest(LauncherHarness):
         self.assertEqual(said['first unpinned']['rows'], ['[Pinned] Climbing at 18:30', '[Clipboard] ' + picture_line])
         self.assertEqual(said['pin deleted']['rows'], ['[Clipboard] ' + picture_line])
 
-    def test_enter_and_a_click_paste_and_shift_enter_only_copies(self):
+    def test_enter_and_a_second_click_paste_and_shift_enter_only_copies(self):
         for content in (b'one', b'two', b'three'):
             self.fakes.cliphist('store', given=content)
         said = self.steps(PASTE)
         self.assertEqual([said[name]['open'] for name in ('entered', 'clicked', 'copied')], [False] * 3, 'each closes it')
+        self.assertEqual((said['chosen']['current'], said['chosen']['open']), ('two', True), 'the first click shows it')
         self.assertEqual([said[name]['verb'] for name in ('over a window', 'over none')], ['Paste', 'Copy'], 'the row says which')
         self.assertEqual(self.fakes.asked(), ["copy --type text/plain b'two'", key('CTRL')] * 2 + ["copy --type text/plain b'three'"])
 

@@ -1,94 +1,80 @@
 import qs.modules.common
-import qs.modules.common.widgets
+import qs.modules.common.functions
 import qs.services
 import Qt5Compat.GraphicalEffects
 import QtQuick
 import Quickshell
 import Quickshell.Io
 
-Rectangle {
+// A picture in the clipboard's history, decoded into a file of its user's alone while it shows, or a pinned one's file.
+// Whole within maxWidth by maxHeight, never larger than it is, or filling them (`crop`). Its size is known from the
+// entry, so nothing moves as it loads; it is read and scaled down off the UI's thread, and is there at once, with no fade.
+Item {
     id: root
     property string entry
     property real maxWidth
     property real maxHeight
+    property bool crop: false
+    property real radius: Tokens.shape.small
 
-    property string imageDecodePath: Directories.cliphistDecode
-    property string imageDecodeFileName: `${entryNumber}`
-    property string imageDecodeFilePath: `${imageDecodePath}/${imageDecodeFileName}`
+    readonly property var about: root.entry ? Cliphist.describe(root.entry) : null
+    readonly property real imageWidth: root.about?.width ?? 0
+    readonly property real imageHeight: root.about?.height ?? 0
+    readonly property real scale: Math.min(root.maxWidth / Math.max(1, root.imageWidth), root.maxHeight / Math.max(1, root.imageHeight), 1)
+    readonly property string imageDecodePath: Directories.cliphistDecode
+    readonly property string decoded: `${root.imageDecodePath}/${Cliphist.idOf(root.entry)}`
     property string source
+    readonly property alias status: image.status
 
-    property int entryNumber: {
-        if (!root.entry)
-            return 0;
-        const match = root.entry.match(/^(\d+)\t/);
-        return match ? parseInt(match[1]) : 0;
-    }
-    property int imageWidth: {
-        if (!root.entry)
-            return 0;
-        const match = root.entry.match(/(\d+)x(\d+)/);
-        return match ? parseInt(match[1]) : 0;
-    }
-    property int imageHeight: {
-        if (!root.entry)
-            return 0;
-        const match = root.entry.match(/(\d+)x(\d+)/);
-        return match ? parseInt(match[2]) : 0;
-    }
-    property real scale: {
-        return Math.min(root.maxWidth / imageWidth, root.maxHeight / imageHeight, 1);
-    }
-
-    color: Tokens.seeThrough.surfaceContainerLow
-    radius: Tokens.shape.medium
-    implicitHeight: imageHeight * scale
-    implicitWidth: imageWidth * scale
+    implicitWidth: root.crop ? root.maxWidth : root.imageWidth * root.scale
+    implicitHeight: root.crop ? root.maxHeight : root.imageHeight * root.scale
 
     function load() {
-        if (Cliphist.isPinned(root.entry)) // Its content is a file already
+        if (root.about?.kind !== "image")
+            return;
+        if (Fixture.active)
+            root.source = FileUtils.trimFileProtocol(Fixture.copiedPicture);
+        else if (Cliphist.isPinned(root.entry)) // Its content is a file already
             root.source = Cliphist.pinFile(root.entry);
-        else
-            decodeImageProcess.running = true;
+        else {
+            decodeProc.running = false; // Another's, on its way
+            decodeProc.running = true;
+        }
     }
     Component.onCompleted: root.load()
     onEntryChanged: Qt.callLater(root.load) // Pinned or unpinned while it shows: once its ID follows
+    Component.onDestruction: Quickshell.execDetached(["rm", "-f", root.decoded])
 
     Process {
-        id: decodeImageProcess
-        command: ["bash", "-c", '[ -f "$1" ] || printf %s "$2" | cliphist decode > "$1"', "bash", root.imageDecodeFilePath, `${root.entryNumber}`]
-        onExited: (exitCode, exitStatus) => {
-            if (exitCode === 0) {
-                root.source = imageDecodeFilePath;
-            } else {
-                console.error("[CliphistImage] Failed to decode image for entry:", root.entry);
-                root.source = "";
-            }
+        id: decodeProc
+        property string file
+        command: ["bash", "-c", 'umask 077; [ -f "$1" ] && exit; trap \'rm -f "$1.$$"\' EXIT; printf %s "$2" | cliphist decode > "$1.$$" && mv "$1.$$" "$1"',
+            "bash", root.decoded, Cliphist.idOf(root.entry)]
+        onStarted: decodeProc.file = root.decoded
+        onExited: exitCode => {
+            if (exitCode === 0 && decodeProc.file === root.decoded)
+                root.source = root.decoded;
         }
     }
 
-    Component.onDestruction: {
-        Quickshell.execDetached(["rm", "-f", root.imageDecodeFilePath]);
-    }
-
-    layer.enabled: true
+    layer.enabled: root.source !== ""
     layer.effect: OpacityMask {
         maskSource: Rectangle {
-            width: image.width
-            height: image.height
+            width: root.width
+            height: root.height
             radius: root.radius
         }
     }
 
-    StyledImage {
+    Image {
         id: image
         anchors.fill: parent
-
-        source: Qt.resolvedUrl(root.source)
-        fillMode: Image.PreserveAspectFit
-        antialiasing: true
+        source: root.source ? Qt.resolvedUrl(root.source) : ""
+        fillMode: root.crop ? Image.PreserveAspectCrop : Image.PreserveAspectFit
         asynchronous: true
-
-        width: root.imageWidth * root.scale
-        height: root.imageHeight * root.scale
+        retainWhileLoading: true
+        cache: false // What is deleted from the history shouldn't stay in memory
+        readonly property real ratio: (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1
+        sourceSize: Qt.size(root.width * image.ratio, root.height * image.ratio)
     }
 }

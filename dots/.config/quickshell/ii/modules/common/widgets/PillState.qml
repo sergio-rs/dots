@@ -45,6 +45,7 @@ Item {
     property color to: root.target
     property real progress: 1
     property bool ready: false
+    property bool instant: false // A change the keys made: its colour at once (DESIGN.md, "Motion")
     Component.onCompleted: root.ready = true // Before this, the fill has no colour of its own yet (white) to ease from
     function isPress(colour) {
         return Qt.colorEqual(colour, root.colPressed) || Qt.colorEqual(colour, root.colOpenPressed);
@@ -57,7 +58,7 @@ Item {
         const entering = root.isPress(root.target) && !root.isPress(root.to);
         root.from = fill.color;
         root.to = root.target;
-        fade.duration = entering ? Tokens.motion.press.settle : Tokens.motion.exit.duration;
+        fade.duration = root.instant ? 0 : entering ? Tokens.motion.press.settle : Tokens.motion.exit.duration;
         fade.restart();
     }
     NumberAnimation {
