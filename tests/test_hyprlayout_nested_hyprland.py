@@ -206,6 +206,17 @@ class OthersTest(Nested):
     at["film"] = seen()
     at["ran"].append(layout("open", "ready:film"))
     at["film again"] = seen()
+    close("mpv")
+    other = str(Path.home() / "other.mp4")
+    Path(other).write_bytes(Path(CLIP).read_bytes())
+    subprocess.Popen(["mpv", "--really-quiet", "--loop-file=inf", "--", other, CLIP])
+    h.until(lambda: "other.mp4 - mpv" in [c["title"] for c in h.ask("clients")])
+    h.settle()
+    at["ran"].append(layout("open", "ready:film", "--fill", films))
+    at["playlist"] = [sorted(c["title"] for c in h.ask("clients") if c["class"] == "mpv"), seen()["mpv"]["title"]]
+    at["ran"].append(layout("open", "ready:film", "--fill", json.dumps({"1": {"kind": "film", "files": [other]}})))
+    at["playing"] = seen("title")
+    close("mpv")
     go(2)
     window("chat")
     h.do('hl.dsp.window.float({ action = "enable" })')
@@ -231,10 +242,15 @@ class OthersTest(Nested):
 
     @each_screen
     def test_film(self, seen):
-        self.assertEqual(seen['ran'], [[0, '']] * 6)
+        self.assertEqual(seen['ran'], [[0, '']] * 8)
         self.assertPlaces(seen['film'], {'mpv': (0, 0, .75, 1), 'demo-browser': (.75, 0, .25, 1)})
         self.assertEqual(seen['film']['mpv']['title'], 'clip.mp4 - mpv')
         self.assertEqual(kept(seen['film again']), kept(seen['film']))
+
+    @each_screen
+    def test_a_film_later_in_an_open_playlist_opens_and_the_one_it_plays_moves(self, seen):
+        self.assertEqual(seen['playlist'], [['clip.mp4 - mpv', 'other.mp4 - mpv'], 'clip.mp4 - mpv'])
+        self.assertPlaces(seen['playing'], {'other.mp4 - mpv': (0, 0, .75, 1), 'Browser': (.75, 0, .25, 1)})
 
     @each_screen
     def test_halves_has_the_last_two_windows_floating_or_full_screen(self, seen):

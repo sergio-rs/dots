@@ -58,17 +58,23 @@ class JellyfinPlayerTest(unittest.TestCase):
         self.fake.session = None
 
     def play(self, item, url=None, wait=None, more=()):
+        return self.answer(self.ask(item, url, wait, more), wait)
+
+    def ask(self, item, url=None, wait=None, more=()):
         env = {**os.environ, 'HOME': str(self.home), 'PATH': self.path, 'XDG_RUNTIME_DIR': str(self.runtime),
                'XDG_STATE_HOME': str(self.home / 'state'), 'XDG_CACHE_HOME': str(self.home / 'cache'), 'NO_PROXY': '*'}
         command = [sys.executable, str(SCRIPT), url or self.url, item, *more]
         if wait is not None:  # The same, giving up sooner
             command[1:2] = ['-c', f'import runpy, sys; sys.argv = sys.argv[1:]; sys.path.insert(0, {str(SCRIPT.parent)!r}); import jellyfin_player as p\n'
-                            f'p.WAIT = {wait}\ntry:\n    p.play(*sys.argv[1:])\nexcept p.Failure as f:\n    print(p.json.dumps(dict(state=f.state, error=f.error)))', 'x']
-        run = subprocess.run(command, env=env, capture_output=True, text=True, timeout=30)
-        self.assertEqual(run.stderr, '')
+                            f'p.WAIT = {wait}\ntry:\n    p.play(*sys.argv[1:])\n    print(p.json.dumps(dict(state="ok", error="")))\nexcept p.Failure as f:\n    print(p.json.dumps(dict(state=f.state, error=f.error)))', 'x']
+        return subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def answer(self, run, wait=None):
+        said, wrong = run.communicate(timeout=30)
+        self.assertEqual(wrong, '')
         for secret in (KEY, TOKEN):
-            self.assertNotIn(secret, run.stdout)
-        answer = json.loads(run.stdout)
+            self.assertNotIn(secret, said)
+        answer = json.loads(said)
         if wait is None:
             self.assertEqual(run.returncode, 0 if answer['state'] == 'ok' else 1)
         return answer['state'], answer['error']
@@ -96,9 +102,9 @@ class JellyfinPlayerTest(unittest.TestCase):
     def test_what_it_plays_is_noted_for_a_layout_to_keep(self):
         noted = self.runtime / 'jellyfin-mpv-shim/playing'
         self.play(FILM)
-        self.assertEqual(json.loads(noted.read_text()), {'item': FILM, 'title': 'Night Train', 'series': False})
+        self.assertEqual(json.loads(noted.read_text()), {'item': FILM, 'title': 'Night Train', 'series': False, 'year': 1977, 'plays': True})
         self.play(EPISODE)  # The series, so another day it goes on with the next
-        self.assertEqual(json.loads(noted.read_text()), {'item': SHOW, 'title': 'Nightly Show', 'series': True})
+        self.assertEqual(json.loads(noted.read_text()), {'item': SHOW, 'title': 'Nightly Show', 'series': True, 'year': None, 'plays': True})
         self.play('removed')
         self.assertEqual(json.loads(noted.read_text())['item'], SHOW)
 
@@ -166,6 +172,74 @@ class JellyfinPlayerTest(unittest.TestCase):
         self.fake.plays = True
         self.assertEqual(self.play(FILM), ('ok', ''), 'each was stopped, so the next Play starts another')
         self.assertEqual(len(self.started()), 4)
+
+    def wait_for(self, what):
+        until = time.monotonic() + 10
+        while not what():
+            self.assertLess(time.monotonic(), until, 'waited in vain')
+            time.sleep(0.02)
+
+    def runs(self):
+        return [pid for pid in self.started() if Path(f'/proc/{pid}/stat').exists() and ') Z ' not in Path(f'/proc/{pid}/stat').read_text()]
+
+    def test_a_request_overtaken_by_another_leaves_the_player_alone(self):
+        self.fake.plays = False
+        first = self.ask(FILM, wait=2)
+        self.wait_for(lambda: self.fake.commands)  # Told, and its window can be there, but it doesn't play yet
+        self.fake.plays = True
+        self.assertEqual(self.play(EPISODE), ('ok', ''))
+        self.assertEqual(self.answer(first, 2)[0], 'overtaken')
+        time.sleep(2.2)  # Past the time the first had
+        self.assertEqual((len(self.runs()), self.fake.session['NowPlayingItem']['Id']), (1, EPISODE))
+        self.assertEqual([item for _, item, _ in self.fake.commands], [FILM, EPISODE])
+
+    def test_one_overtaken_as_the_player_starts_tells_it_nothing(self):
+        self.install_player(breaks='late')
+        first = self.ask(FILM)
+        self.wait_for(self.started)
+        self.assertEqual(self.play(EPISODE), ('ok', ''))
+        self.assertEqual(self.answer(first)[0], 'overtaken')
+        self.assertEqual(([item for _, item, _ in self.fake.commands], len(self.started())), ([EPISODE], 1))
+
+    def test_the_last_asked_for_counts_though_the_one_before_is_found_later(self):
+        found, self.fake.items = self.fake.items, {**self.fake.items}
+
+        class Slow(dict):
+            def __getitem__(items, key):
+                if key == FILM and not self.fake.commands:
+                    time.sleep(1)
+                return found[key]
+        self.fake.items = Slow(found)
+        first = self.ask(FILM)
+        time.sleep(0.5)
+        self.assertEqual(self.play(EPISODE), ('ok', ''))
+        self.assertEqual(self.answer(first)[0], 'overtaken')
+        self.assertEqual([item for _, item, _ in self.fake.commands], [EPISODE])
+
+    def test_what_has_nothing_to_play_overtakes_nothing(self):
+        self.fake.plays = False
+        first = self.ask(FILM)
+        self.wait_for(lambda: self.fake.commands)
+        self.assertEqual([self.play(item)[0] for item in ('removed', EMPTY)], ['gone', 'failed'])
+        self.fake.session = {**self.fake.session, 'NowPlayingItem': self.fake.items[FILM]}
+        self.assertEqual(self.answer(first), ('ok', ''))
+
+    def test_the_film_it_has_is_asked_for_again_while_another_is_on_its_way(self):
+        self.play(FILM)
+        self.fake.plays = False
+        other = self.ask(EPISODE)
+        self.wait_for(lambda: len(self.fake.commands) == 2)
+        self.assertEqual(self.play(FILM, more=['--unless-playing']), ('ok', ''))
+        self.assertEqual(self.answer(other)[0], 'overtaken')
+        self.assertEqual([item for _, item, _ in self.fake.commands], [FILM, EPISODE, FILM], 'or the other would play')
+
+    def test_a_player_told_by_jellyfins_own_page_isnt_stopped(self):
+        self.fake.plays = False
+        first = self.ask(FILM, wait=1)
+        self.wait_for(lambda: self.fake.commands)
+        self.fake.session = {**self.fake.session, 'NowPlayingItem': self.fake.items['film2']}
+        self.assertEqual(self.answer(first, 1), ('failed', "the player didn't play it"))
+        self.assertEqual(len(self.runs()), 1)
 
     def test_a_player_that_was_leaving_is_followed_by_another(self):
         self.play(FILM)

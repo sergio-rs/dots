@@ -557,7 +557,7 @@ Singleton {
                 } else if (["not_installed", "no_login", "not_configured"].includes(answer.state)) {
                     root.playing();
                     root.openUrl(player.item.url);
-                } else {
+                } else if (answer.state !== "overtaken") { // By a layout of windows, which shares the player
                     console.warn(`Library: play failed (${answer.state}): ${answer.error}`);
                     Quickshell.execDetached(["notify-send", "-a", "Shell", Translation.tr("Couldn't play %1").arg(player.item.title ?? player.item.name),
                         Translation.said(answer.error)]);

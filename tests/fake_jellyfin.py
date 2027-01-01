@@ -21,6 +21,8 @@ if '{breaks}' == 'stops':
     sys.exit(1)
 if '{breaks}' == 'hangs':
     time.sleep(60)
+if '{breaks}' == 'late':
+    time.sleep(1.5)
 login, settings = json.load(open(folder + '/cred.json'))[0], json.load(open(folder + '/conf.json'))
 urllib.request.urlopen(urllib.request.Request(login['address'] + '/hello?token=' + login['AccessToken'] + '&device=' + settings['client_uuid'], method='POST'))
 time.sleep(60)

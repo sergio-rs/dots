@@ -22,8 +22,8 @@ those need mpv.
         --replace                   in place of the one of that name, which it otherwise leaves and refuses
         --fill JSON                 of these three: other contents for some slots, by number,
                                     {"2": {"kind": "app", "app": "org.kde.kate"}} (see KINDS)
-  hyprlayout.py videos              the videos on this PC to choose a film from, as a line of JSON for each folder
-                                    looked in, as each is done (see video_folders())
+  hyprlayout.py videos              look for the videos on this PC and answer each line of words with those called so, as
+                                    JSON, and again as each folder is done (see cmd_videos())
   hyprlayout.py save NAME [-w WS]   save the tiled windows of WS (default: active workspace), and say so as JSON
         --replace                   in place of the one of that name, which it otherwise leaves and refuses
   hyprlayout.py rename NAME NEW     give it another name, and say so as JSON
@@ -56,6 +56,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -79,6 +80,8 @@ QS = ["qs", "-c", os.environ.get("qsConfig", "ii")]
 JELLYFIN = "jellyfin-mpv-shim"  # its player: the program, and the end of its window's class
 FILM_TIMEOUT = 60.0  # longer than jellyfin_player.py tries for, so it has said why by then
 LOOK_LEVELS, LOOK_ENTRIES, LOOK_SECONDS = 6, 50_000, 10.0  # how far a search for videos goes in each folder
+LOOK_SHOWN = 8  # the videos of a folder a search gives: as many as Jellyfin's gives
+DISK_TIMEOUT = 5.0  # for a program that asks the disks, which can wait for a broken one for good
 
 
 # ---------------------------------------------------------------- hyprland
@@ -732,9 +735,12 @@ def play_command(film, *more):
     return [sys.executable, str(script), shell_setting("bar", "jellyfin", "url"), film["item"], *more]
 
 
-def shows(c, film):
-    """Whether Jellyfin's window has this film or series, by its title: "Name (1977) - ..." or "Name - s1e02 - ..."."""
-    return c["title"].startswith((f"{film['title']} (", f"{film['title']} - "))
+def titled(c, film):
+    """Whether Jellyfin's window says it has this film or series: "Name (1977) - ..." or "Name - s1e02 - ..."."""
+    episode = re.match(rf"{re.escape(film['title'])} - s\d+e\d+ - ", c["title"])
+    if film.get("series") or episode:
+        return bool(film.get("series") and episode)
+    return c["title"].startswith((f"{film['title']} ({film['year']})",) if film.get("year") else (f"{film['title']} (", f"{film['title']} - "))
 
 
 def jellyfin_plays(c):
@@ -743,12 +749,19 @@ def jellyfin_plays(c):
         film = json.loads(Path(os.environ["XDG_RUNTIME_DIR"], JELLYFIN, "playing").read_text())
     except (KeyError, OSError, ValueError):
         return {}
-    return film if shows(c, film) else {}
+    return {key: film[key] for key in ("item", "title", "series")} if titled(c, film) else {}
+
+
+def shows(c, film):
+    """Whether Jellyfin's window has this film or series. Two can have one title, so that tells only if nobody knows which
+    it was told to play."""
+    known = jellyfin_plays(c)
+    return known["item"] == film["item"] if known else titled(c, film)
 
 
 def unplayed(film, said):
-    """Tell the user why jellyfin_player.py didn't play a film, by its answer. False if it did. One that is no longer there
-    isn't the last film either, or that would fail each time."""
+    """Tell the user why jellyfin_player.py didn't play a film, by its answer. False if it did. If they asked for something
+    else since, there is nothing to tell. One that is no longer there isn't the last film either, or that would fail each time."""
     try:
         answer = json.loads(said)
     except ValueError:
@@ -758,13 +771,18 @@ def unplayed(film, said):
     state = load_state()
     if answer["state"] == "gone" and state.get("last_film") == film:
         save_state({**state, "last_film": []})
-    notify(answer["error"], urgent=True, title=f"Couldn't play {film['title']}")
+    if answer["state"] != "overtaken":
+        notify(answer["error"], urgent=True, title=f"Couldn't play {film['title']}")
     return True
 
 
 def play_there(film):
     """Jellyfin's window, which is open, plays this film unless it does already."""
-    unplayed(film, subprocess.run(play_command(film, "--unless-playing"), capture_output=True, text=True).stdout)
+    try:
+        said = subprocess.run(play_command(film, "--unless-playing"), capture_output=True, text=True, timeout=FILM_TIMEOUT).stdout
+    except subprocess.TimeoutExpired:
+        said = ""
+    unplayed(film, said)
 
 
 def process(pid):
@@ -987,12 +1005,26 @@ def a_monitor(desk, spec):
                                 desktop_entries().get(runs, {}).get("Icon", "")))
 
 
+def videos_open(pid):
+    """The videos a player has open now, whatever it was started with: of a playlist, the one in turn."""
+    def leads(fd):
+        try:
+            return os.readlink(f"/proc/{pid}/fd/{fd}")
+        except OSError:  # closed meanwhile
+            return ""
+    try:
+        paths = {leads(fd) for fd in os.listdir(f"/proc/{pid}/fd")}
+    except OSError:
+        return set()
+    return {path for path in paths if os.path.splitext(path)[1].lower() in VIDEO_EXT}
+
+
 def a_film(desk, spec):
     """The film chosen, a file's or Jellyfin's; without one, a film that is open, or the last one this opened, where it was left."""
     if spec.get("item"):
         return in_jellyfin(desk, spec)
     chosen = spec.get("files")
-    slot = None if spec.get("choose") else desk.take(lambda c: plays_films(c) and (not chosen or chosen[0] in (proc_info(c["pid"])[0] or [])))
+    slot = None if spec.get("choose") else desk.take(lambda c: plays_films(c) and (not chosen or videos_open(c["pid"]) == {os.path.realpath(chosen[0])}))
     if slot:
         slot.name, slot.icon = window_app(slot.window)[1:]
         return slot
@@ -1423,12 +1455,7 @@ def media_places():
         for m in points:
             if m.startswith(("/srv", "/mnt", "/media", "/run/media")) and os.path.isdir(m):
                 places.append({"name": label, "path": m, "icon": "hard_drive"})
-    try:
-        mounts = json.loads(subprocess.run(["findmnt", "-J", "-l", "-o", "TARGET,SOURCE,FSTYPE"],
-                                           capture_output=True, text=True, check=True).stdout)
-    except (OSError, subprocess.CalledProcessError, ValueError):
-        mounts = {}
-    for f in mounts.get("filesystems", []):
+    for f in ask_disks("findmnt", "-J", "-l", "-o", "TARGET,SOURCE,FSTYPE").get("filesystems", []):
         target, source = f.get("target") or "", f.get("source") or ""
         if (not (f.get("fstype") or "").startswith("fuse.") or source.endswith(".AppImage")
                 or target.startswith(("/tmp", "/run/user", "/proc"))
@@ -1479,13 +1506,24 @@ def leaf_files(leaf):
             for a in leaf["cmd"][1:] if not a.startswith("-")]
 
 
+def ask_disks(*args):
+    """What a program says of the disks, in JSON, or {}. One that is stuck on a disk can't always be ended, so it isn't waited for."""
+    try:
+        p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    except OSError:
+        return {}
+    try:
+        return json.loads(p.communicate(timeout=DISK_TIMEOUT)[0])
+    except subprocess.TimeoutExpired:
+        p.kill()
+    except ValueError:
+        pass
+    return {}
+
+
 @functools.lru_cache(maxsize=None)
 def fstab():
-    try:
-        said = subprocess.run(["findmnt", "--fstab", "-J", "-o", "TARGET,SOURCE"], capture_output=True, text=True, check=True)
-        return json.loads(said.stdout)["filesystems"]
-    except (OSError, subprocess.CalledProcessError, ValueError, KeyError):
-        return []
+    return ask_disks("findmnt", "--fstab", "-J", "-o", "TARGET,SOURCE").get("filesystems", [])
 
 
 @functools.lru_cache(maxsize=None)
@@ -1511,19 +1549,12 @@ def there(path):
 def drives():
     """Drive name -> its mount points: where it is mounted now, and where fstab
     mounts it (an automount that nothing has opened yet only shows there)."""
-    def run_json(*args):
-        return json.loads(subprocess.run(args, capture_output=True, text=True, check=True).stdout)
-
     def walk(devs):
         for d in devs:
             yield d
             yield from walk(d.get("children") or [])
-    try:
-        devs = run_json("lsblk", "-J", "-o", "LABEL,UUID,MOUNTPOINTS")["blockdevices"]
-    except (OSError, subprocess.CalledProcessError, ValueError, KeyError):
-        return {}
     out = {}
-    for d in walk(devs):
+    for d in walk(ask_disks("lsblk", "-J", "-o", "LABEL,UUID,MOUNTPOINTS").get("blockdevices", [])):
         if not d.get("label"):
             continue
         sources = (f"UUID={d.get('uuid')}", f"LABEL={d['label']}")
@@ -1582,23 +1613,24 @@ def slow_or_private(folder):
     return at != mount(Path.home()) and kind.startswith(("fuse.", "nfs", "cifs", "smb", "9p", "ceph"))
 
 
-def video_folders():
-    """Where a film is looked for, with nothing to set up: the user's Videos, the folder one was last picked in, and the
-    drives the file picker has on its side, if they are connected."""
+def known_folders():
+    """Where a film is looked for at once, with nothing to set up: the user's Videos, and the folder one was last picked in."""
     config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     dirs = config / "user-dirs.dirs"
     videos = re.search(r'^XDG_VIDEOS_DIR="(.+)"', dirs.read_text() if dirs.is_file() else "", re.M)
-    return list(dict.fromkeys(folder.rstrip("/") or "/" for folder in (
-        videos[1].replace("$HOME", str(Path.home())) if videos else str(Path.home() / "Videos"), load_state().get("last_dir"),
-        *(m for points in drives().values() for m in points if m.startswith(("/srv", "/mnt", "/media", "/run/media"))))
-        if folder and not f"{folder}/".startswith(tuple(unplugged()))))
+    return [folder for folder in (videos[1].replace("$HOME", str(Path.home())) if videos else str(Path.home() / "Videos"), load_state().get("last_dir")) if folder]
+
+
+def drive_folders():
+    """And where as the disks say: the drives the file picker has on its side."""
+    return [m for points in drives().values() for m in points if m.startswith(("/srv", "/mnt", "/media", "/run/media"))]
 
 
 def look_for_videos(folder, found, until):
     """Add to `found` the videos in a folder, the nearest to it first, as far as LOOK_* let it go. Only names are read, and
     another drive inside it is that drive's own. The home folder, or one with it inside, is looked at no further in. What is
-    slow or private is left to the file picker, even if a film was picked there."""
-    if slow_or_private(os.path.realpath(folder)):
+    slow or private is left to the file picker, even if a film was picked there, and so is a drive that isn't connected."""
+    if f"{folder}/".startswith(tuple(unplugged())) or slow_or_private(os.path.realpath(folder)):
         return
     levels = 0 if f"{Path.home()}/".startswith(folder.rstrip("/") + "/") else LOOK_LEVELS
     todo, seen = collections.deque([(folder, 0)]), 0
@@ -1621,26 +1653,74 @@ def look_for_videos(folder, found, until):
             continue
 
 
-def cmd_videos():
-    """Each folder on a thread of its own, so one on a disk that has to wake holds no other; what a disk that took too long
-    had given by then counts too."""
-    until, done, told = time.monotonic() + LOOK_SECONDS, queue.Queue(), set()
-    left_to_say = {folder: [] for folder in video_folders()}
+def plain(text):
+    """A name as it is typed: "Señal.Lenta_(1977)" is "senal lenta 1977". As the chooser's own (WindowLayouts.plain)."""
+    bare = re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFD", text)).lower()
+    return re.sub(r"""[\s.,_()\[\]{}'’"!?¿¡:;&+-]+""", " ", bare).strip()
 
-    def look(folder, found):
-        look_for_videos(folder, found, until)
-        done.put(folder)
-    for folder, found in left_to_say.items():
-        threading.Thread(target=look, args=(folder, found), daemon=True).start()
-    while left_to_say:
+
+def called(words, videos):
+    """The videos with all the words in their name, those that start so first."""
+    wanted = plain(words)
+    named = [video for video in videos if all(part in video["plain"] for part in wanted.split())]
+    return sorted(named, key=lambda video: not video["plain"].startswith(wanted))[:LOOK_SHOWN]
+
+
+def cmd_videos():
+    """Answer each line of words with {words, folders: [{folder, videos: [{path, name, folder}]}]}, of the folders looked in by
+    then, and the last words again as each other is done. Each has a thread of its own, so one on a disk that has to wake, or
+    the disks being asked what there is, holds no other. What a disk that took too long had given by then counts too. It
+    ends with its input, once all is looked in."""
+    until, events, found, done = time.monotonic() + LOOK_SECONDS, queue.Queue(), {}, {}
+    words, asking, listening, told = "", True, True, set()
+
+    def look(folder):
+        look_for_videos(folder, found[folder], until)
+        events.put(("looked", folder))
+
+    def listen():
+        for line in sys.stdin:
+            events.put(("words", line.strip()))
+        events.put(("closed", None))
+
+    def begin(folders):
+        for folder in dict.fromkeys(folder.rstrip("/") or "/" for folder in folders):
+            if folder not in found:
+                found[folder] = []
+                threading.Thread(target=look, args=(folder,), daemon=True).start()
+
+    def finish(folder):
+        paths = sorted({*found[folder]} - told, key=lambda path: natural_key(os.path.basename(path)))
+        told.update(paths)
+        names = [os.path.splitext(os.path.basename(path))[0] for path in paths]
+        done[folder] = [{"path": path, "name": name, "folder": os.path.basename(os.path.dirname(path)), "plain": plain(name)} for path, name in zip(paths, names)]
+
+    begin(known_folders())
+    for target in (listen, lambda: events.put(("drives", drive_folders()))):
+        threading.Thread(target=target, daemon=True).start()
+    while listening or asking or len(done) < len(found):
         try:
-            folder = done.get(timeout=max(0, until + 0.5 - time.monotonic()))
+            event, what = events.get(timeout=max(0, until + 0.5 - time.monotonic()) if asking or len(done) < len(found) else None)
         except queue.Empty:
-            folder = next(iter(left_to_say))
-        if folder in left_to_say:
-            videos = sorted({*left_to_say.pop(folder)} - told, key=lambda path: natural_key(os.path.basename(path)))
-            told.update(videos)
-            print(json.dumps({"folder": folder, "videos": videos}), flush=True)  # escaped, as a name can be no text at all
+            event, what = "late", None
+        if event == "words":
+            words = what
+        elif event == "closed":
+            listening = False
+            continue
+        elif event == "drives":
+            if asking:
+                begin(what)
+            asking = False
+            continue
+        else:
+            asking = asking and event != "late"
+            for folder in [what] if event == "looked" else list(found):
+                if folder not in done:
+                    finish(folder)
+        print(json.dumps({"words": words, "folders": [  # escaped, as a name can be no text at all
+            {"folder": folder, "videos": [{key: video[key] for key in ("path", "name", "folder")} for video in called(words, videos)]}
+            for folder, videos in done.items()]}), flush=True)
     return 0
 
 

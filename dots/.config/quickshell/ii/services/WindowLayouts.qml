@@ -245,6 +245,8 @@ Singleton {
                 root.note = "";
                 root.taken = "";
             }
+            if (root.page === "pick")
+                finder.ask();
         }
     }
     function forget() { // What was changed in a layout's slots, which is of that one alone; an answer about it is then for none
@@ -506,9 +508,10 @@ Singleton {
 
     // ------------------------------------------------------------ the films there are
 
-    // What has been found while choosing for a slot: {folder, videos} for each folder of this PC, and Jellyfin's {words, items,
-    // failed}, in the order they came, so what comes late goes under what is there. Typing puts Jellyfin's last, where its
-    // next answer goes too. The videos are looked for once in each opening, whatever is typed, and let go as it closes
+    // What has been found while choosing for a slot, each for its words: {folder, words, videos} for each folder of this PC,
+    // and Jellyfin's {words, items, failed}, in the order they came, so what comes late goes under what is there. Typing puts
+    // Jellyfin's last, where its next answer goes too. The script looks for the videos once in each opening and then searches
+    // them, as they can be thousands; it leaves as the chooser closes
     property var found: []
     property bool looked: false
     function findVideos() {
@@ -522,12 +525,18 @@ Singleton {
         root.looked = false;
         root.found = [];
     }
-    function plain(text) { // A name as it is typed: "Señal.Lenta_(1977)" is "senal lenta 1977"
+    function plain(text) { // A name as it is typed: "Señal.Lenta_(1977)" is "senal lenta 1977". As the script's own
         return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[\s.,_()\[\]{}'’"!?¿¡:;&+-]+/g, " ").trim();
     }
     Process {
         id: finder
         command: [...root.script, "videos"]
+        stdinEnabled: true
+        function ask() {
+            if (finder.running)
+                finder.write(LauncherSearch.query.trim() + "\n");
+        }
+        onStarted: finder.ask()
         stdout: SplitParser {
             onRead: line => {
                 let answer;
@@ -536,14 +545,11 @@ Singleton {
                 } catch (e) {
                     return;
                 }
-                if (!root.looked)
-                    return; // Closed since
-                answer.videos = answer.videos.map(path => {
-                    const [folder, file] = path.split("/").slice(-2);
-                    const name = file.replace(/\.[^.]+$/, "");
-                    return {"path": path, "folder": folder, "name": name, "plain": root.plain(name)};
-                });
-                root.found = [...root.found, answer];
+                if (!root.looked || answer.words !== LauncherSearch.query.trim())
+                    return; // Closed since, or other words typed
+                const folders = answer.folders.map(folder => ({"words": answer.words, "folder": folder.folder, "videos": folder.videos}));
+                root.found = [...root.found.map(had => folders.find(folder => folder.folder === had.folder) ?? had),
+                    ...folders.filter(folder => !root.found.some(had => had.folder === folder.folder))];
             }
         }
     }
@@ -554,16 +560,14 @@ Singleton {
                 root.found = [...root.found.filter(answer => answer.videos), LauncherSearch.libraryAnswer];
         }
     }
-    function videosCalled(words, videos) { // Those with all the words, the ones that start so first
-        const wanted = root.plain(words), parts = wanted.split(" ");
-        const named = wanted === "" ? [] : videos.filter(video => parts.every(part => video.plain.includes(part)));
-        return [...named.filter(video => video.plain.startsWith(wanted)), ...named.filter(video => !video.plain.startsWith(wanted))].slice(0, 8); // As many as Jellyfin gives
-    }
     function filmsFor(words) {
-        const rows = answer => answer.videos ? root.videosCalled(words, answer.videos).map(video => ({
+        const typed = root.plain(words).split(" ");
+        // Of what was found for other words, until the answer for these, only what they name
+        const called = (answer, films) => answer.words === words.trim() ? films : films.filter(film => typed.every(word => root.plain(film.name ?? film.title).includes(word)));
+        const rows = answer => answer.videos ? called(answer, answer.videos).map(video => ({
                 "key": `video:${video.path}`, "name": video.name, "type": video.folder, "section": Translation.tr("Videos on this PC"), "symbol": "movie", "spec": {"kind": "film", "files": [video.path]}}))
             : answer.failed ? [{"key": "jellyfin", "name": Translation.tr("Jellyfin couldn't be searched"), "type": "", "section": "Jellyfin", "symbol": "cloud_off", "act": () => LauncherSearch.searchLibrary()}]
-            : answer.items.map(item => ({
+            : called(answer, answer.items).map(item => ({
                 "key": `jellyfin:${item.itemId}`, "name": item.title, "type": [LauncherSearch.libraryKinds[item.kind], item.subtitle].filter(part => part).join(" · "), "section": "Jellyfin",
                 "symbol": LauncherSearch.libraryIcons[item.kind], "spec": {"kind": "film", "item": item.itemId, "title": item.title, "series": item.kind === "series"}}));
         return [].concat(...root.found.map(rows));

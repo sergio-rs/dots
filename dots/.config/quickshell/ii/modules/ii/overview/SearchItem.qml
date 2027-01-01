@@ -59,34 +59,26 @@ RippleButton {
 
     readonly property string highlightPrefix: `<u><font color="${Tokens.color.primary}">`
     readonly property string highlightSuffix: `</font></u>`
-    // Note that this highlighting is independent from the search
-    // It's close, but does not accurately represent how the fuzzy algorithm works
+    // The words typed, where they are in the name whole; else its letters in their order, which is close to how the
+    // fuzzy search matches but not the same
     function highlightContent(content, query) {
-        if (!query || query.length === 0 || content == query || fontType === "monospace")
+        if (!query || content == query || fontType === "monospace")
             return StringUtils.escapeHtml(content);
-
-        let contentLower = content.toLowerCase();
-        let queryLower = query.toLowerCase();
-
-        let result = "";
-        let lastIndex = 0;
-        let qIndex = 0;
-
-        for (let i = 0; i < content.length && qIndex < query.length; i++) {
-            if (contentLower[i] === queryLower[qIndex]) {
-                // Add non-highlighted part (escaped)
-                if (i > lastIndex)
-                    result += StringUtils.escapeHtml(content.slice(lastIndex, i));
-                // Add highlighted character (escaped)
-                result += root.highlightPrefix + StringUtils.escapeHtml(content[i]) + root.highlightSuffix;
-                lastIndex = i + 1;
-                qIndex++;
-            }
+        const name = content.toLowerCase(), typed = query.toLowerCase(), words = typed.split(/\s+/).filter(word => word);
+        const marked = Array(content.length).fill(false);
+        if (words.every(word => name.includes(word))) {
+            words.forEach(word => marked.fill(true, name.indexOf(word), name.indexOf(word) + word.length));
+        } else {
+            let at = 0;
+            for (let i = 0; i < content.length && at < typed.length; i++)
+                marked[i] = name[i] === typed[at] && ++at > 0;
         }
-        // Add the rest of the string (escaped)
-        if (lastIndex < content.length)
-            result += StringUtils.escapeHtml(content.slice(lastIndex));
-
+        let result = "";
+        for (let i = 0, end; i < content.length; i = end) { // A run of letters at a time
+            for (end = i + 1; end < content.length && marked[end] === marked[i]; end++) {}
+            const run = StringUtils.escapeHtml(content.slice(i, end));
+            result += marked[i] ? root.highlightPrefix + run + root.highlightSuffix : run;
+        }
         return result;
     }
     property string displayContent: highlightContent(root.itemName, root.query)

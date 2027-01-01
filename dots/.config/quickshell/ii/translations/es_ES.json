@@ -1002,6 +1002,7 @@
   "“%1” is left out: Jellyfin's player shows one thing at a time.": "«%1» se queda fuera: el reproductor de Jellyfin muestra una sola cosa a la vez.",
   "“%1” is left out: Jellyfin's window is pinned or in the scratchpad.": "«%1» se queda fuera: la ventana de Jellyfin está fijada o en el espacio oculto.",
   "it isn't in Jellyfin any more": "ya no está en Jellyfin",
+  "something else was asked for since": "se ha pedido otra cosa después",
   "its time zone isn't one this computer knows: %1": "este ordenador no conoce su zona horaria: %1",
   "jellyfin_player.py gave no answer": "jellyfin_player.py no ha respondido",
   "Join": "Unirse",
