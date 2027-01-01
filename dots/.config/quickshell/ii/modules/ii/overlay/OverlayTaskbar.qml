@@ -7,7 +7,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 
-// Material 3 Expressive's floating toolbar: the widgets' toggles, the time and the battery. Super+G opens the
+// Material 3 Expressive's floating toolbar: the widgets' toggles, the time and the battery. A shortcut (docs/shortcuts.md) opens the
 // overlay, so it is there at once.
 Toolbar {
     id: root

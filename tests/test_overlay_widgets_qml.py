@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The overlay (Super+G) and its widgets, in isolated, offscreen Quickshell (tests/shell_harness.py). What a shortcut
+"""The overlay (widgets over your windows) and its widgets, in isolated, offscreen Quickshell (tests/shell_harness.py). What a shortcut
 opens is there at once: the scrim and the taskbar show the moment the overlay opens and go the moment it closes. The recorder,
 resources and notes widgets load in their frames, whose pin is a shared icon button that pins the widget, and a saved
 widget that is gone is passed over. How they look is by eye.

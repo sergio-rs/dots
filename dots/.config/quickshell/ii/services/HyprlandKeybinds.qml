@@ -18,7 +18,7 @@ Singleton {
     property var binds: []
     property var keyNames: ({}) // By keycode, for the keys bound by their place
     // Groups in the order a newcomer needs them; one named nowhere here goes last
-    readonly property var order: ["Start here", "Shell", "Session", "Windows", "Workspaces", "Capture", "Media", "Look"]
+    readonly property var order: ["Start here", "Shell", "Session", "Windows", "Workspaces", "Capture", "Look"]
 
     function isNumber(bind) {
         return bind.keycode >= 10 && bind.keycode <= 19;

@@ -8,7 +8,7 @@ import Quickshell
 import Quickshell.Io
 
 // Which shortcuts have something to open: a module's only while it's on, the left sidebar's while it has a tab, and
-// screen translation's while the keyring has its Google key. Hyprland binds the ones in this file (hypr/custom/keybinds.lua),
+// screen translation's while the keyring has its Google key. Hyprland binds the ones in this file (hypr/hyprland/keybinds.lua),
 // so it reloads when they change, and the cheatsheet, which lists what Hyprland binds, follows.
 Singleton {
     id: root

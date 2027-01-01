@@ -1988,7 +1988,7 @@ class BitwardenFooterTest(BitwardenHarnessTest):
     def test_a_click_on_a_footer_button_does_its_job_and_the_popup_stays(self):
         values = {key: json.loads(value) for key, value in self.run_harness().items() if key != 'load ok'}
         self.assertNotIn('stuck', ' '.join(values), values)
-        for way in ('hover', 'pinned'):  # Opened by the pointer resting on its widget, and by a click on it (or Super+Ctrl+P)
+        for way in ('hover', 'pinned'):  # Opened by the pointer resting on its widget, and by a click on it (or Super+P)
             for button, job in (('syncButton', 'synced'), ('newLoginButton', 'the form is open'), ('lockButton', 'locked, on the locked page')):
                 with self.subTest(way=way, button=button):
                     self.assertEqual(values[f'{way} {button}'], [True, True], f'{job}, in a popup that is still up')

@@ -194,7 +194,7 @@ def main():
 
 # linux/input-event-codes.h
 BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112, "back": 0x113}
-KEYS = {"escape": 1, "backspace": 14, "tab": 15, "return": 28, "space": 57, "home": 102, "up": 103, "left": 105,
+KEYS = {"escape": 1, "f1": 59, "backspace": 14, "tab": 15, "return": 28, "space": 57, "home": 102, "up": 103, "left": 105,
         "right": 106, "end": 107, "pageup": 104, "pagedown": 109, "down": 108, "delete": 111, "slash": 53, "super": 125, "shift": 42, "alt": 56, "ctrl": 29,
         **{letter: code for row, first in (("1234567890", 2), ("qwertyuiop", 16), ("asdfghjkl", 30), ("zxcvbnm", 44))
            for code, letter in enumerate(row, first)}}

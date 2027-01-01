@@ -102,16 +102,27 @@ Keep the folder you cloned: `dots` runs from it. To have an AI agent install it 
 
 ## Shortcuts
 
+<kbd>Super</kbd> and one key do what you use every day, and <kbd>Shift</kbd> does the same to a window, or a variant of it.
 <kbd>Super</kbd>+<kbd>F1</kbd> shows them all. To start with:
 
 | Keys | |
 | --- | --- |
 | <kbd>Super</kbd> | The launcher: your windows, apps, sums, web search, the clipboard |
-| <kbd>Super</kbd>+<kbd>Return</kbd>, <kbd>E</kbd>, <kbd>W</kbd> | Terminal, files, browser (the first one it finds: install one, such as `firefox`) |
+| <kbd>Super</kbd>+<kbd>Return</kbd>, <kbd>E</kbd>, <kbd>W</kbd>, <kbd>C</kbd> | Terminal, files, browser, code editor: your default files and browser, or the first one it finds (install one, such as `firefox`) |
 | <kbd>Super</kbd>+<kbd>B</kbd>, <kbd>N</kbd> | The left sidebar (once you have a module with a tab in it, such as Read or Home) and the right one |
 | <kbd>Super</kbd>+<kbd>Y</kbd>, <kbd>M</kbd>, <kbd>H</kbd> | The left sidebar on Read, Music and Home, each while its module is on |
-| <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Capture part of the screen |
-| <kbd>Super</kbd>+<kbd>Q</kbd>, <kbd>L</kbd>, <kbd>I</kbd> | Close the window, lock, settings |
+| <kbd>Super</kbd>+<kbd>S</kbd>, <kbd>T</kbd>, <kbd>R</kbd> | Capture part of the screen: a picture, the text in it, or a video with sound (again to stop). <kbd>Shift</kbd> with S or R takes the whole screen |
+| <kbd>Super</kbd>+<kbd>V</kbd>, <kbd>.</kbd> | What you copied before, and emoji |
+| <kbd>Super</kbd>+<kbd>P</kbd> | Your passwords, while their module is on; with <kbd>Shift</kbd>, type a user name and password |
+| <kbd>Super</kbd>+<kbd>Q</kbd>, <kbd>Space</kbd> | Close the window, float it |
+| <kbd>Super</kbd>+<kbd>F</kbd> | Full screen; with <kbd>Shift</kbd>, maximise |
+| <kbd>Super</kbd>+<kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> <kbd>↓</kbd> | Go to the window on that side; with <kbd>Shift</kbd>, move this one there; with <kbd>Alt</kbd>, change its size |
+| <kbd>Super</kbd>+<kbd>1</kbd> to <kbd>0</kbd> | Go to a workspace; with <kbd>Shift</kbd>, send the window there. The wheel goes to the one beside, and <kbd>Tab</kbd> back to the last one |
+| <kbd>Super</kbd>+<kbd>L</kbd>, <kbd>I</kbd> | Lock, settings |
+
+[docs/shortcuts.md](docs/shortcuts.md) says how to add your own, and has the lines for what has no shortcut until you give it one, such as
+the scratchpad. If you update and already have your own on Super+S, T, R, G, P, Tab or Space, or on Super+Shift+S, R, P, Q, F or B,
+both now run: put an `hl.unbind` before yours, as in `hl.unbind("SUPER + S")`.
 
 ## Modules
 

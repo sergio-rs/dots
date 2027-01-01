@@ -1221,7 +1221,7 @@ Singleton {
         }
     }
 
-    // The popup asked for from a key (Super+Ctrl+P): the pill on the focused screen opens it, its field ready.
+    // The popup asked for from a key (Super+P): the pill on the focused screen opens it, its field ready.
     signal toggleRequested()
 
     IpcHandler {

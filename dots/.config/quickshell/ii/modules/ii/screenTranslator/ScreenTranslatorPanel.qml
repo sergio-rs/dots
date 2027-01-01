@@ -18,7 +18,7 @@ PanelWindow {
 
     // Window props
     visible: false
-    color: Tokens.color.scrim
+    color: screencopy.copied ? Tokens.color.scrim : "transparent"
     WlrLayershell.namespace: "quickshell:regionSelector"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
@@ -29,10 +29,6 @@ PanelWindow {
         top: true
         bottom: true
     }
-
-    // Config
-    readonly property string screenshotDir: Directories.screenshotTemp
-    readonly property string screenshotPath: `${root.screenshotDir}/image-${screen.name}`
 
     // Preparation
     property bool screenshotReady: false
@@ -45,8 +41,6 @@ PanelWindow {
         id: screenshotProc
         running: true
         screen: root.screen
-        screenshotDir: root.screenshotDir
-        screenshotPath: root.screenshotPath
         onExited: (_, __) => {
             root.visible = true;
             root.performTranslation();
@@ -100,7 +94,7 @@ PanelWindow {
             }
         }
 
-        ScreencopyView { // Freeze screen
+        FrozenScreen {
             id: screencopy
             width: parent.width
             height: parent.height
@@ -110,7 +104,6 @@ PanelWindow {
             scale: root.scale
             transformOrigin: Item.TopLeft
 
-            live: false
             captureSource: root.screen
         }
 
@@ -121,15 +114,16 @@ PanelWindow {
             x: root.contentX
             y: root.contentY
 
-            active: root.screenshotReady
+            active: root.screenshotReady && screencopy.ready
             sourceComponent: ScreenTextOverlay {
-                screenshotPath: root.screenshotPath
+                screenshotPath: screenshotProc.screenshotPath
                 scaleFactor: root.scale
             }
         }
     }
 
     Row { // There at once, as a shortcut opened it
+        opacity: screencopy.ready ? 1 : 0 // Not hidden: its toolbar has the keys
         anchors {
             horizontalCenter: parent.horizontalCenter
             bottom: parent.bottom

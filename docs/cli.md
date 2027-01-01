@@ -464,7 +464,7 @@ The desktop demo a website plays: a folder of stills, clips and the manifest tha
   sidebars, the cards and the session screen add their windows to it), and `hyprctl layers` in the
   sandbox where each window is. `demo click TYPE[:TEXT]` clicks one, as a visitor would, and `demo closeAll` closes
   every card and panel. They become the manifest's hits, in the layout's points (the manifest's `size`): the bar's
-  pills with their keys (Super+Y, M, H; the status icons for the right sidebar, Super+N), Super+B and Super+., the
+  pills with their keys (Super+M, H; the status icons for the right sidebar, Super+N), Super+B and Super+., the
   sidebar's tabs, the power button, and a quiet click beside a panel or card that closes it.
 - A clip of a move (the desktop to Music), recorded with `wf-recorder` at 60 frames a second and cut to the motion.
 

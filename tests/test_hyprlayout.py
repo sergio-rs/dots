@@ -469,7 +469,7 @@ class LoadWithoutHyprland(unittest.TestCase):
 
         def spawn_and_try_again(cmd, cwd=None, env=None):
             if env and env.get('HYPRLAYOUT_SLOT_TITLE', '').startswith('Slot 2/'):
-                # another Super+Ctrl+L while slot 2 is coming up
+                # another press of its shortcut while slot 2 is coming up
                 told.append((hyprlayout.take_lock(0), hyprlayout.busy_message()))
             return spawn(cmd, cwd, env)
         hyprlayout.spawn = spawn_and_try_again

@@ -12,7 +12,7 @@ import QtQuick.Layouts
 // The vault: a closed lock, an open one with a green dot while it is unlocked, an exclamation mark with a red dot on a
 // problem, or a spinner alone while it works, and its popup: unlock, search, copy and save a login. Hovering opens it,
 // as the other bar popups open; a click pins it open with its search field ready to type in, until a click elsewhere,
-// Escape or another click here. A right click syncs the vault. Super+Ctrl+P opens and closes it as a click does.
+// Escape or another click here. A right click syncs the vault. Super+P opens and closes it as a click does.
 BarPill {
     id: root
     what: Translation.tr("Vault")

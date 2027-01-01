@@ -20,7 +20,7 @@ ContentSection {
         },
         {
             text: Translation.tr("Open the right panel: notifications, calendar, quick settings"),
-            bind: "Right sidebar: notifications, calendar",
+            bind: "Notifications and calendar: the right sidebar",
             keyless: Translation.tr("Click the right end of the bar")
         },
         {

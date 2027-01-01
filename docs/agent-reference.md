@@ -129,8 +129,8 @@ The left sidebar (`modules/ii/sidebarLeft/`, Super+B) is end-4's window with the
 Read, Watch, Music, Photos, Documents, Home and GitHub (`HomeSidebarContent.qml`, in place of end-4's Intelligence, Translator and
 Anime, which are gone). Each tab's page is its folder's entry file
 (`read/ReadTab.qml`, `watch/WatchTab.qml`, `music/MusicTab.qml`, `photos/PhotosTab.qml`, `documents/DocumentsTab.qml`, `home/HomeTab.qml`, `github/GithubTab.qml`);
-`services/LeftSidebar.qml` says which one shows, and opens the sidebar on a tab for the bar's pills, Super+Y (Read),
-Super+M (Music), Super+H (Home) and `qs ipc call sidebarTab open <read|watch|music|photos|documents|home|github>`. Photos is Immich's
+`services/LeftSidebar.qml` says which one shows, and opens the sidebar on a tab for the bar's pills,
+Super+Y (Read), Super+M (Music), Super+H (Home) and `qs ipc call sidebarTab open <read|watch|music|photos|documents|home|github>`. Photos is Immich's
 On this day, latest photos and albums (`services/Immich.qml`, through `library.py photos`): a photo or a memory opens
 full screen (`photoFullscreen/`), an album as a page of the tab whose photos come a page at a time (`library.py album`), and a video plays in
 mpv (`library.py photo-play`, which hands mpv the key through a pipe, as its arguments are anyone's to read); the Photos card opens a photo in a viewer of its own first (`PhotoViewer.qml`). Both copy it, save its original into
@@ -217,9 +217,11 @@ Where the fork's code still sits apart from his:
   found (`tests/test_settings_pages_qml.py` loads every page).
 - Bar popups: `PopupFrame` (end-4's `StyledPopup` is gone). The to-do: `Vikunja` and
   `VikunjaBoard` (end-4's `Todo` and `TodoWidget` are gone).
-- Hyprland: `hypr/custom/*.lua`, never `hypr/hyprland/*.lua`. `hl.bind` adds a bind next to any
-  on the same chord, and both fire, so to take over one of end-4's chords, `hl.unbind` it first. A module's key is
-  bound only while `services/ShellKeys.qml` says the module is on.
+- Hyprland: `hypr/custom/*.lua`, never `hypr/hyprland/*.lua`, except the shortcuts. Those are one list,
+  `hypr/hyprland/keybinds.lua`: end-4's file, edited in place, so that a cherry-pick of his lands on the shortcut it fixes. Most
+  conflict, as nearly every line says something else here: port the fix, and keep removed what we removed. `hl.bind` adds a bind next to any on the
+  same keys, and both fire (`tests/test_shortcuts.py` fails on two). A module's key is bound only while
+  `services/ShellKeys.qml` says the module is on.
 - Bug fixes to end-4's code stay here: with his fixes cherry-picked rather than merged, there's no
   merge conflict to save, so no patches go to him. Config.qml carries two such fixes (`blockWrites`
   and `notifications.forceMonitor`); a cherry-pick of his that touches them keeps ours.
