@@ -5,6 +5,7 @@ nothing to, and the field with no prefix in it. In isolated, offscreen Quickshel
 tests (test_launcher_clipboard_qml.py).
 Run with: python3 tests/run.py launcher_clipboard
 """
+import json
 import os
 import shutil
 import sys
@@ -57,16 +58,40 @@ LOOKS = HARNESS.replace('implicitWidth: 600', 'implicitWidth: 1300').replace('''
     function loaded() {
         return Cliphist.content !== null;
     }
+    // Whether the preview is all there, its picture too
+    function shown() {
+        const picture = harnessRoot.named("previewPicture")[0];
+        return picture ? picture.status === Image.Ready : harnessRoot.loaded() && (!Cliphist.content.picture || harnessRoot.named("previewThumbnail")[0]?.status === Image.Ready);
+    }
+    // Whether a fake has got as far as leaving this file, with so many lines: a busy computer starts one late
+    FileView {
+        id: mark
+        printErrors: false
+    }
+    function began(name, lines = 0) {
+        mark.path = `${Quickshell.env("FAKES")}/${name}`;
+        mark.reload();
+        mark.waitForJob();
+        return mark.loaded && mark.text().split("\\n").length > lines;
+    }
+    // Until the selected entry is read, and no longer: a link is asked about once it has rested
+    function settle() {
+        keys.wait(1);
+        for (let i = 0; i < 500 && !harnessRoot.loaded(); i++)
+            keys.wait(10);
+    }
     function look(name) {
         const rows = harnessRoot.rows(searchWidget, []);
-        const text = harnessRoot.named("previewText")[0], file = harnessRoot.named("previewFile")[0], facts = harnessRoot.named("previewFact");
+        const text = harnessRoot.named("previewText")[0], shown = harnessRoot.named("previewWords")[0] ?? harnessRoot.named("code")[0], link = harnessRoot.named("previewLink")[0], file = harnessRoot.named("previewFile")[0], facts = harnessRoot.named("previewFact");
         console.log("TEST " + name + ": " + JSON.stringify({
             rows: rows.map(row => [row.modelData.name, harnessRoot.picture(row) ? "picture" : harnessRoot.symbols(row)[0], harnessRoot.symbols(row).slice(harnessRoot.picture(row) ? 0 : 1).join()]),
             current: rows.find(row => row.target.current)?.modelData.name ?? null,
             filter: harnessRoot.chips().filter(chip => chip.toggled).map(chip => chip.label).join(),
             facts: facts.map(fact => [fact.label, fact.value]),
-            text: text ? harnessRoot.words(text)[0].text : null, mono: text ? harnessRoot.words(text)[0].font.family === Appearance.font.family.monospace : null,
-            more: text ? harnessRoot.words(text)[1]?.text ?? null : null, past: text?.contentY > 0,
+            text: shown?.text ?? null, mono: shown ? shown.font.family === Appearance.font.family.monospace : null, large: shown?.font.pixelSize === Appearance.font.pixelSize.title,
+            more: text ? harnessRoot.words(text).map(word => word.text).find(text => /^(Only the first|and \\d)/.test(text)) ?? null : null, past: text?.contentY > 0,
+            lines: harnessRoot.named("codeLine").map(line => line.text), link: link ? harnessRoot.words(link).map(word => word.text) : null,
+            shot: harnessRoot.named("previewShot")[0]?.status === Image.Ready, colors: harnessRoot.named("previewColor").map(row => [row.label, row.value]), copied: harnessRoot.named("previewCopied")[0]?.text ?? null, opens: harnessRoot.named("previewOpen").length === 1,
             file: file ? harnessRoot.words(file).map(word => word.text) : null, thumbnail: harnessRoot.named("previewThumbnail")[0]?.status === Image.Ready,
             picture: harnessRoot.named("previewPicture")[0]?.status === Image.Ready,
             problem: harnessRoot.words(searchWidget).map(word => word.text).find(text => ["Couldn't read it", "This is neither text nor an image"].includes(text)) ?? null,
@@ -74,6 +99,32 @@ LOOKS = HARNESS.replace('implicitWidth: 600', 'implicitWidth: 1300').replace('''
             field: harnessRoot.field().text, hint: harnessRoot.field().placeholderText, query: LauncherSearch.query, open: GlobalStates.overviewOpen}));
     }
     function log(name) {''').replace('import qs.services\n', 'import qs.modules.common\nimport qs.services\n', 1)
+
+# The script's only way to a site, in place of the real one: it notes what it is asked and answers what the test says
+# (`sites.json`: an answer by the start of its address, `wait` seconds late if it says so), or as a computer offline does
+FETCH = '''
+def fetch(address, most):
+    import os, time
+    with open(os.environ['FAKES'] + '/fetched', 'a') as fetched:
+        print(address, file=fetched)
+    try:
+        sites = json.load(open(os.environ['FAKES'] + '/sites.json'))
+    except OSError:
+        sites = {}
+    answer = next((answer for start, answer in sites.items() if address.startswith(start)), None)
+    if answer is None:
+        raise OSError('offline')
+    if isinstance(answer, str):
+        return bytes.fromhex(answer)
+    time.sleep(answer.get('wait', 0))
+    return json.dumps(answer).encode()
+'''
+VIDEO = 'https://www.youtube.com/watch?v=focaccia-01&t=42'
+POST = 'https://x.com/user/status/20'
+ASKED = {'video': 'https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dfocaccia-01', 'picture': 'https://i.ytimg.com/a.jpg',
+         'post': 'https://publish.x.com/oembed?omit_script=1&dnt=true&url=https%3A%2F%2Fx.com%2Fuser%2Fstatus%2F20'}
+SITES = {'https://www.youtube.com/': {'title': 'How to bake <b>focaccia</b>', 'author_name': 'A kitchen', 'thumbnail_url': ASKED['picture']}, 'https://i.ytimg.com/': picture(5).hex(),
+         'https://publish.x.com/': {'author_name': 'User', 'author_url': 'https://x.com/user', 'html': '<p>A year of readings</p>'}}
 
 OPEN = '() => { Cliphist.refresh(); harnessRoot.open(";"); }'
 
@@ -85,6 +136,15 @@ class ClipboardPreviewTest(ClipboardHarness):
     def setUp(self):
         super().setUp()
         (self.config / 'modules/common/widgets/Favicon.qml').write_text(FAVICON)
+        with (self.config / 'scripts/clipboard/links.py').open('a') as script:
+            script.write(FETCH)
+
+    def sites(self, **changes):
+        self.fakes.set('sites.json', json.dumps({start: {**answer, **changes} if isinstance(answer, dict) else answer for start, answer in SITES.items()}))
+
+    def fetched(self):
+        path = self.fakes.folder / 'fetched'
+        return path.read_text().splitlines() if path.exists() else []
 
     def store(self, *contents):
         for content in contents:
@@ -108,7 +168,7 @@ class ClipboardPreviewTest(ClipboardHarness):
         self.store(*reversed(contents))
         steps = [f'[() => harnessRoot.rows(searchWidget, []).length === {len(contents)}, () => {{}}]']
         for number in range(len(contents)):
-            steps.append(f'() => {{ harnessRoot.look("{number}"); harnessRoot.press(Qt.Key_Down); }}')
+            steps.append(f'[() => harnessRoot.shown(), () => {{ harnessRoot.look("{number}"); harnessRoot.press(Qt.Key_Down); }}]')
         said = self.looks(*steps)
         return [said[str(number)] for number in range(len(contents))]
 
@@ -123,10 +183,12 @@ class ClipboardPreviewTest(ClipboardHarness):
         self.assertEqual([row[:2] for row in text['rows']], [
             ['Two lines of <b>as they are</b>', 'notes'], ['git switch -c feat/garden', 'notes'], ['example.com/recipes?for=two', 'link'], ['user:hunter2@example.org/', 'link'],
             ['Image · 20 × 10', 'picture'], ['A day out.png', 'draft'], ['plan 0.pdf', 'draft'], ['3 files', 'file_copy']])
-        self.assertEqual((text['text'], text['mono'], text['facts']), (contents[0], False, [['Type', 'Text'], ['Length', '3 lines · 33 characters']]))
+        self.assertEqual((text['text'], text['mono'], text['facts']), (contents[0], False, [['Type', 'Text'], ['Length', '6 words · 33 characters']]))
         self.assertEqual((code['text'], code['mono'], code['facts'][1]), (contents[1], True, ['Length', '1 line · 25 characters']))
-        self.assertEqual((link['text'], link['mono'], link['facts'][0]), (contents[2], False, ['Type', 'Link']))
-        self.assertEqual(private['text'], contents[3])
+        self.assertEqual([look['facts'][0][1] for look in (text, code, link)], ['Text', 'Code', 'Link'])
+        self.assertEqual((link['link'], link['facts'][1]), (['example.com', 'Opens in your browser', 'Path', 'recipes', 'for', 'two'], ['Length', '35 characters']))
+        self.assertEqual(private['link'], ['example.org', 'Opens in your browser', 'User', 'user:hunter2'])
+        self.assertEqual([look['opens'] for look in (text, code, link, private, image, file)], [False, False, True, True, False, False])
         self.assertEqual((image['picture'], image['text'], image['facts']), (True, None, [['Type', 'Image · PNG'], ['Size', '20 × 10']]))
         self.assertEqual((drawn['file'], drawn['thumbnail'], drawn['facts']), (['A day out.png'], True, [['Type', 'File'], ['Folder', '~/Photos']]))
         self.assertEqual((file['file'], file['thumbnail'], file['facts'][1]), (['plan 0.pdf', 'It is no longer there'], False, ['Folder', '~/Plans']))
@@ -140,7 +202,7 @@ class ClipboardPreviewTest(ClipboardHarness):
         said = self.looks('[() => harnessRoot.loaded(), () => { harnessRoot.look("top"); harnessRoot.press(Qt.Key_Down, Qt.ControlModifier); }]',
                           '() => { harnessRoot.look("down"); harnessRoot.press(Qt.Key_Up, Qt.ControlModifier); harnessRoot.look("up"); }')
         self.assertEqual((len(said['top']['text']), said['top']['more']), (20_000, 'Only the first 20000 characters are shown'))
-        self.assertEqual(said['top']['facts'][1], ['Length', '100000 lines · 1400000 characters'])
+        self.assertEqual(said['top']['facts'][1], ['Length', '300000 words · 1400000 characters'])
         self.assertEqual([said[name]['past'] for name in ('top', 'down', 'up')], [False, True, False])
 
     def test_a_late_preview_of_an_entry_no_longer_selected_is_dropped(self):
@@ -152,11 +214,11 @@ number=$(cat)
 [ "$number" = {slow} ] && {{ touch "$FAKES/slow"; sleep 2; }}
 printf %s "$number" | {shutil.which('cliphist')} decode
 ''')
-        said = self.looks('() => { harnessRoot.look("waiting"); harnessRoot.press(Qt.Key_Down); harnessRoot.look("moved"); }',
+        said = self.looks('[() => harnessRoot.began("slow"), () => { harnessRoot.look("waiting"); harnessRoot.press(Qt.Key_Down); harnessRoot.look("moved"); }]',
                           '[() => harnessRoot.loaded(), () => harnessRoot.look("quick")]', '() => {}', '() => {}', '() => {}', '() => harnessRoot.look("later")')
         self.assertTrue((self.fakes.folder / 'slow').exists())
         self.assertEqual([said[name]['text'] for name in ('waiting', 'moved', 'quick', 'later')], [None, None, 'the quick one', 'the quick one'])
-        self.assertEqual((said['waiting']['facts'], said['moved']['current']), ([['Type', 'Text'], ['Length', '']], 'the quick one'), 'the selection never waits')
+        self.assertEqual((said['waiting']['facts'], said['moved']['current']), ([['Type', ''], ['Length', '']], 'the quick one'), 'the selection never waits')
 
     # A script that is stopped halfway through its answer, and one that ends with none
     def test_a_read_let_go_halfway_is_ignored_and_one_that_fails_says_so(self):
@@ -166,7 +228,7 @@ printf %s "$number" | {shutil.which('cliphist')} decode
 [ "$3" = show ] && [ "$4" = {self.number('cut off')} ] && {{ printf '{{"text": "cut o'; touch "$FAKES/halfway"; exec sleep 5; }}
 exec {sys.executable} "$@"
 ''')
-        said = self.looks('() => {}', '() => { harnessRoot.press(Qt.Key_Down); }', '[() => harnessRoot.loaded(), () => { harnessRoot.look("broken"); harnessRoot.press(Qt.Key_Down); }]',
+        said = self.looks('[() => harnessRoot.began("halfway"), () => { harnessRoot.press(Qt.Key_Down); }]', '[() => harnessRoot.loaded(), () => { harnessRoot.look("broken"); harnessRoot.press(Qt.Key_Down); }]',
                           '[() => harnessRoot.loaded(), () => harnessRoot.look("read")]')
         self.assertTrue((self.fakes.folder / 'halfway').exists())
         self.assertNotIn('SyntaxError', self.last_output)
@@ -324,6 +386,151 @@ printf %s "$number" | {shutil.which('cliphist')} decode
         self.assertEqual([row[0] for row in said['texts']['rows']], ['a text'])
         self.assertTrue(said['no links']['open'], 'Enter with nothing to paste leaves it there')
         self.assertEqual(self.fakes.asked(), [])
+
+    def test_a_link_to_a_known_site_says_what_it_leads_to(self):
+        self.sites()
+        self.store(POST, VIDEO)
+        rested = '() => Cliphist.cardOf(Cliphist.keyOf(Cliphist.found.entries[{}])) !== null'
+        said = self.looks(f'[{rested.format(0)}, () => {{}}]', '[() => harnessRoot.named("previewShot")[0]?.status === Image.Ready, () => { harnessRoot.look("video"); harnessRoot.press(Qt.Key_Down); harnessRoot.settle(); harnessRoot.look("read"); }]',
+                          f'[{rested.format(1)}, () => {{ harnessRoot.look("post"); harnessRoot.press(Qt.Key_Up); harnessRoot.settle(); harnessRoot.look("again"); }}]', '() => {}')
+        address = ['Address', 'youtube.com/watch?v=focaccia-01&t=42']
+        self.assertEqual((said['read']['link'], said['read']['facts']), (['x.com', 'Opens in your browser', 'Path', 'user › status › 20'], [['Type', 'Link'], ['Address', 'x.com/user/status/20']]), 'until then it is read')
+        self.assertEqual((said['video']['link'], said['video']['shot'], said['video']['facts'][1]), (['How to bake <b>focaccia</b>', 'youtube.com', 'A kitchen'], True, address))
+        self.assertEqual((said['post']['link'], said['post']['shot']), (['User', '@user', 'A year of readings'], False))
+        self.assertEqual(said['again']['link'], said['video']['link'])
+        self.assertEqual(self.fetched(), [ASKED['video'], ASKED['picture'], ASKED['post']], 'each once, and nothing of it but its ids')
+
+    def test_a_link_passed_by_is_not_asked_about(self):
+        self.sites()
+        self.store('a text', POST, VIDEO, 'the first')
+        said = self.looks('''() => { for (const name of ["video", "post", "text"]) { harnessRoot.press(Qt.Key_Down); harnessRoot.settle(); harnessRoot.look(name); } }''', '() => {}', '() => {}')
+        self.assertEqual((said['video']['link'][0], said['post']['link'][0], said['text']['text']), ('youtube.com', 'x.com', 'a text'))
+        self.assertEqual(self.fetched(), [])
+
+    def test_a_late_answer_shows_only_on_its_own_link(self):
+        self.sites(wait=3)
+        self.store('a text', POST, VIDEO)
+        said = self.looks('[() => harnessRoot.began("fetched"), () => { harnessRoot.look("waiting"); harnessRoot.press(Qt.Key_Down); }]', '() => harnessRoot.press(Qt.Key_Down)', *['() => {}'] * 4, '[() => harnessRoot.loaded(), () => { harnessRoot.look("later"); harnessRoot.press(Qt.Key_Up); harnessRoot.press(Qt.Key_Up); }]',
+                          '[() => harnessRoot.loaded(), () => harnessRoot.look("back")]', '() => {}')
+        self.assertEqual(self.fetched()[0], ASKED['video'])
+        self.assertEqual(said['later']['text'], 'a text')
+        for name in ('waiting', 'back'):
+            self.assertEqual(said[name]['link'][1], 'Opens in your browser', name)
+            self.assertEqual(said[name]['problem'], None)
+
+    def test_a_site_that_cannot_be_reached_leaves_the_link_as_it_reads_and_is_asked_again(self):
+        self.store('a text', VIDEO)
+        said = self.looks('[() => harnessRoot.began("fetched"), () => {}]', '() => { harnessRoot.look("offline"); harnessRoot.press(Qt.Key_Down); }', '() => harnessRoot.press(Qt.Key_Up)',
+                          '[() => harnessRoot.began("fetched", 2), () => {}]', '() => harnessRoot.look("still")')
+        self.assertEqual(said['offline']['link'][:2], ['youtube.com', 'Opens in your browser'])
+        self.assertEqual({key: value for key, value in said['still'].items() if key != 'rows'}, {key: value for key, value in said['offline'].items() if key != 'rows'})
+        self.assertEqual(self.fetched(), [ASKED['video']] * 2)
+        self.assertNotIn('focaccia', '\n'.join(line for line in self.last_output.splitlines() if 'TEST' not in line), 'in no log')
+
+    def test_turned_off_no_site_is_asked_and_what_one_said_no_longer_shows(self):
+        self.sites()
+        self.store(VIDEO)
+        said = self.looks('[() => harnessRoot.named("previewShot")[0]?.status === Image.Ready, () => { harnessRoot.look("on"); ForkConfig.options.clipboard.linkPreviews = false; }]', '() => { harnessRoot.look("off"); harnessRoot.open(";"); }', '() => {}')
+        self.assertEqual((said['on']['link'][0], said['off']['link'][0]), ('How to bake <b>focaccia</b>', 'youtube.com'))
+        self.assertEqual(len(self.fetched()), 2)
+        (self.fakes.folder / 'fetched').unlink()
+        config = self.home / 'config/illogical-impulse/fork.json'
+        self.assertIs(json.loads(config.read_text())['clipboard']['linkPreviews'], False)
+        self.looks('() => {}', '() => {}')
+        self.assertEqual(self.fetched(), [], 'nor after a restart')
+
+    def test_what_a_site_said_goes_with_its_entry(self):
+        self.sites()
+        self.store('a text', VIDEO)
+        said = self.looks('[() => Cliphist.cards.length > 0, () => { console.log("TEST held: " + Cliphist.cards.length); harnessRoot.press(Qt.Key_Delete, Qt.ShiftModifier); }]',
+                          '[() => harnessRoot.rows(searchWidget, []).length === 1, () => console.log("TEST left: " + Cliphist.cards.length)]')
+        self.assertEqual((said['held'], said['left']), (1, 0))
+
+    def test_a_link_opens_by_its_key_and_its_button_and_the_launcher_closes(self):
+        self.store('a text', 'https://example.com/a?b=c%20d')
+        said = self.looks('[() => harnessRoot.loaded(), () => { harnessRoot.press(Qt.Key_O, Qt.ControlModifier); harnessRoot.look("key"); }]', '() => harnessRoot.open(";")',
+                   '[() => harnessRoot.loaded(), () => { const button = harnessRoot.named("previewOpen")[0]; keys.mouseClick(button, 10, 10); harnessRoot.look("button"); }]', '() => harnessRoot.open(";")',
+                   '() => { harnessRoot.press(Qt.Key_Down); harnessRoot.press(Qt.Key_O, Qt.ControlModifier); harnessRoot.look("text"); }', '[() => harnessRoot.asks() >= 2, () => {}]')
+        self.assertEqual([said[name]['open'] for name in ('key', 'button', 'text')], [False, False, True])
+        self.assertEqual(said['text']['field'], '', 'the key types nothing')
+        self.assertEqual(self.fakes.asked(), ['open https://example.com/a?b=c%20d'] * 2)
+
+    def test_code_is_numbered_by_its_lines_where_it_shows(self):
+        for end in ('\n', '\r\n'):
+            with self.subTest(end=end):
+                self.numbered('import os\n' + 'x = "' + 'word ' * 60 + '"\n' + 'print("x")\n' * 998, end)
+
+    def numbered(self, text, end):
+        code = text.replace('\n', end)
+        self.store(code)
+        said = self.looks('[() => harnessRoot.named("codeLine").length > 0, () => { harnessRoot.look("top"); harnessRoot.press(Qt.Key_Down, Qt.ControlModifier); harnessRoot.look("down"); }]',
+                          '() => { for (let i = 0; i < 200; i++) harnessRoot.press(Qt.Key_Down, Qt.ControlModifier); harnessRoot.look("end"); }',
+                          '''() => { const page = harnessRoot.named("code")[0]; const line = harnessRoot.named("codeLine")[0];
+                              const shown = page.getText(0, page.length).replace(/\\u2029/g, "\\n");
+                              console.log("TEST place: " + JSON.stringify([line.y, page.positionToRectangle(shown.split("\\n").slice(0, Number(line.text) - 1).join("\\n").length + 1).y])); }''')
+        self.assertEqual((said['top']['mono'], said['top']['facts']), (True, [['Type', 'Code'], ['Length', f'1000 lines · {len(code)} characters']]))
+        self.assertEqual(said['top']['lines'][:4], ['1', '2', '3', '4'])
+        self.assertLess(len(said['top']['lines']), 60, 'only those that show')
+        self.assertGreater(int(said['down']['lines'][0]), 1)
+        self.assertEqual(said['end']['lines'][-1], '1000')
+        self.assertEqual(said['place'][0], said['place'][1])
+
+    def test_a_colour_is_itself_and_each_way_it_is_written_copied_by_a_click(self):
+        self.store('#7D9B76')
+        said = self.looks('''[() => harnessRoot.loaded(), () => { harnessRoot.look("colour"); console.log("TEST swatch: " + JSON.stringify(String(harnessRoot.named("previewSwatch")[0].color)));
+            keys.mouseClick(harnessRoot.named("previewColor")[1], 40, 10); harnessRoot.look("copied"); console.log("TEST clipboard: " + JSON.stringify(Quickshell.clipboardText)); }]''')
+        self.assertEqual((said['colour']['colors'], said['swatch']), ([['HEX', '#7D9B76'], ['RGB', '125, 155, 118'], ['HSL', '109°, 16 %, 54 %']], '#7d9b76'))
+        self.assertEqual((said['colour']['facts'][0], said['colour']['copied']), (['Type', 'Color'], '#7D9B76'))
+        self.assertEqual((said['copied']['open'], said['clipboard']), (False, 'rgb(125, 155, 118)'))
+
+    def test_a_colour_keeps_what_was_copied_and_a_word_after_a_hash_is_a_text(self):
+        colour, word = self.each('hsl(109, 16%, 54%)', '#facade')
+        self.assertEqual((colour['copied'], [way for _, way in colour['colors']][0]), ('hsl(109, 16%, 54%)', '#7E9C77'))
+        self.assertEqual((word['text'], word['copied'], word['colors'], word['facts'][0]), ('#facade', None, [], ['Type', 'Text']))
+
+    def test_what_is_a_link_is_one_to_the_row_and_to_the_preview(self):
+        long = 'https://example.com/' + 'a' * 100
+        loud, whole, more = self.each('HTTPS://Example.com/a', long, long + ' and more')
+        self.assertEqual([row[:2] for row in loud['rows'][:1]], [['Example.com/a', 'link']])
+        self.assertEqual([(look['opens'], look['facts'][0][1], look['link'] is not None) for look in (loud, whole, more)], [(True, 'Link', True), (True, 'Link', True), (False, 'Text', False)])
+        self.assertEqual((more['text'], more['facts'][1]), (long + ' and more', ['Length', '3 words · 129 characters']))
+
+    def test_the_selected_row_is_clear_of_both_fades_going_down_and_up(self):
+        self.store(*(f'text {number}' for number in range(30)))
+        said = self.looks('''[() => harnessRoot.rows(searchWidget, []).length > 20, () => {
+            const places = [];
+            for (const key of [...Array(20).fill(Qt.Key_Down), ...Array(20).fill(Qt.Key_Up)]) {
+                harnessRoot.press(key);
+                keys.wait(20); // A frame, which lays the list out
+                const row = harnessRoot.rows(searchWidget, []).find(row => row.target.current), list = row.ListView.view;
+                const top = row.target.mapToItem(list, 0, 0).y;
+                places.push([row.index, top, list.height - top - row.target.height, list.contentY - list.originY + list.topMargin, list.originY + list.contentHeight + list.bottomMargin - list.contentY - list.height]);
+            }
+            console.log("TEST places: " + JSON.stringify(places));
+        }]''')
+        self.assertTrue(any(before > 0 for *_, before, _ in said['places']), 'it scrolled')
+        for index, above, below, before, after in said['places']:
+            with self.subTest(row=index):
+                self.assertGreaterEqual(above, min(40, before), 'the fade is as long as what is past it')
+                self.assertGreaterEqual(below, min(40, after))
+
+    def test_a_click_moves_no_row_so_a_second_one_pastes_it(self):
+        self.store(*(f'text {number}' for number in range(30)))
+        said = self.looks('''[() => harnessRoot.rows(searchWidget, []).length > 20, () => {
+            keys.wait(50); // The rows are laid out
+            const list = harnessRoot.rows(searchWidget, [])[0].ListView.view, bottom = row => row.mapToItem(list, 0, row.height).y;
+            const low = harnessRoot.rows(searchWidget, []).filter(row => bottom(row) <= list.height).pop();
+            const at = low.target.mapToItem(list, low.target.width / 2, low.target.height - 4);
+            keys.mouseClick(list, at.x, at.y);
+            console.log("TEST first: " + JSON.stringify([low.modelData.name, list.height - bottom(low) < 40, low.target.current, GlobalStates.overviewOpen]));
+            keys.mouseClick(list, at.x, at.y);
+            console.log("TEST second: " + JSON.stringify([low.target.current, GlobalStates.overviewOpen]));
+        }]''', '[() => harnessRoot.asks() >= 1, () => {}]')
+        self.assertEqual((said['first'][1:], said['second']), ([True, True, True], [True, False]), 'the lowest row, in the fade')
+
+    def test_a_short_text_is_large_and_a_long_one_is_not(self):
+        short, long, tall, code = self.each('Meet at the climbing gym at 18:30', 'word ' * 60, 'a\n' * 90, 'git switch -c feat/garden')
+        self.assertEqual([look['large'] for look in (short, long, tall, code)], [True, False, False, False])
 
     def test_an_empty_history(self):
         said = self.looks('() => harnessRoot.look("empty")')['empty']

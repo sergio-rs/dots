@@ -12,7 +12,7 @@ import QtQuick
 OpacityMask {
     id: root
     required property Flickable target
-    property real size: 40 // end-4's old fade's, in dark mode
+    property real size: Appearance.sizes.edgeFade
     property bool vertical: true
 
     // The leading fade, the solid middle and the trailing fade, end to end along the way the list scrolls

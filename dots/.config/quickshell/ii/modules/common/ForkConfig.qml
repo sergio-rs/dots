@@ -124,6 +124,12 @@ Singleton {
                 property string motionScheme: "expressive"
             }
 
+            property JsonObject clipboard: JsonObject {
+                // A copied link's picture, title and author beside it, asked of its site if it is one of those
+                // scripts/clipboard/links.py knows; any other link is never asked about
+                property bool linkPreviews: true
+            }
+
             property JsonObject bar: JsonObject {
                 property string dateFormat: "ddd d MMM" // The date beside the bar's time (Qt's format; its names are in the language shown)
                 // A bar popup's look, overriding the one its widget picks: "card" (sections in

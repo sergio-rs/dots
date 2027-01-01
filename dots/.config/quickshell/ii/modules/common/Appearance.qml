@@ -554,6 +554,7 @@ Singleton {
         property real launcherFieldHeight: 48
         property real launcherBarPadding: 2
         property real launcherBarSideInset: 4
+        property real edgeFade: 40 // How much of a list fades out at an edge with more past it (EdgeFade); end-4's old fade's, in dark mode
         property real launcherResultsGap: 4 // The results under the bar's own 2: the Pixel's 6 under its field
         // A result row's leading slot: the Pixel's 40 circle round a symbol, or an app's 32 icon (Settings' apps list)
         property real launcherLeadingSize: 40
@@ -673,5 +674,6 @@ Singleton {
         property real aboutLogoMargin: 10 // Above and below the About page's logo rows (modules/settings/About.qml)
     }
 
-    syntaxHighlightingTheme: root.m3colors.darkmode ? "Monokai" : "ayu Light"
+    // Of those KSyntaxHighlighting has, the two that read best on a surfaceContainer: about 4:1 or more, but for a few marks at 3:1
+    syntaxHighlightingTheme: root.m3colors.darkmode ? "VSCodium Dark" : "GitHub Light"
 }

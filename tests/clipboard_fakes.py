@@ -41,6 +41,10 @@ window = {'address': now['window'], 'class': now.get('class', 'editor'), 'pid': 
 print(json.dumps(window), json.dumps({'HDMI-A-1': {'levels': {'2': layers}}}), json.dumps({'locked': now.get('locked', False)}), sep='\\n\\n\\n')
 '''
 
+XDG_OPEN = '''#!/bin/sh
+printf 'open %s\\n' "$*" >> "$FAKES/asked"
+'''
+
 NOTIFY = '''#!/bin/sh
 printf 'notice %s\\n' "$3" >> "$FAKES/asked"
 '''
@@ -51,7 +55,7 @@ class Fakes:
         self.folder = Path(home) / 'fakes'
         self.bin = self.folder / 'bin'
         self.bin.mkdir(parents=True)
-        for name, text in (('wl-copy', WL_COPY), ('hyprctl', HYPRCTL), ('notify-send', NOTIFY)):
+        for name, text in (('wl-copy', WL_COPY), ('hyprctl', HYPRCTL), ('notify-send', NOTIFY), ('xdg-open', XDG_OPEN)):
             (self.bin / name).write_text(text)
             (self.bin / name).chmod(0o755)
         self.desktop({'window': WINDOW})

@@ -27,6 +27,7 @@ EXEMPT = {
     ('modules/common/functions/ColorUtils.qml', 'Qt.rgba colour'): 'the colour maths every token is built with',
     ('services/MaterialThemeLoader.qml', 'end-4 scheme colour'): 'it writes the wallpaper\'s scheme into Appearance.m3colors',
     ('modules/ii/overlay/crosshair/CrosshairContent.qml', 'hex colour'): 'the palette of Valorant\'s crosshair codes, the game\'s colours',
+    ('modules/common/Fixture.qml', 'hex colour'): 'a colour the user copied, which the clipboard shows',
     ('modules/common/Config.qml', 'numeric radius'): 'the user settings\' defaults, keys of fork.json and config.json',
     ('modules/common/Config.qml', 'numeric margin'): 'the user settings\' defaults, keys of fork.json and config.json',
 }

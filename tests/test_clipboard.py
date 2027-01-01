@@ -9,6 +9,7 @@ import stat
 import struct
 import subprocess
 import tempfile
+import time
 import unittest
 import zlib
 from pathlib import Path
@@ -152,23 +153,47 @@ class ShowTest(ClipboardTest):
 
     def test_a_text_is_whole_as_it_was_copied(self):
         text = 'One\n\n  two <b>ñ</b>\n'
-        self.assertEqual(self.shows(text.encode()), {'text': text, 'characters': len(text), 'lines': 3, 'cut': 0, 'code': False})
+        self.assertEqual(self.shows(text.encode()), {'text': text, 'characters': len(text), 'words': 3, 'lines': 3, 'cut': 0, 'link': None, 'color': None, 'language': ''})
+
+    def test_a_line_ends_as_another_computer_ends_it(self):
+        said = self.shows(b'x = 1\r\ny = 2\r\n')
+        self.assertEqual((said['text'], said['lines'], said['language']), ('x = 1\r\ny = 2\r\n', 2, 'None'))
 
     def test_a_huge_text_is_cut_and_still_counted(self):
         said = self.shows(b'word and word\n' * 100_000)
-        self.assertEqual((len(said['text']), said['characters'], said['lines'], said['cut']), (20_000, 1_400_000, 100_000, 20_000))
+        self.assertEqual((len(said['text']), said['characters'], said['words'], said['lines'], said['cut']), (20_000, 1_400_000, 300_000, 100_000, 20_000))
 
     def test_what_is_neither_text_nor_an_image_is_said_to_be_that(self):
         for content in (b'\x7fELF\x02\x01\xff\xfe data', b'a\0b'):
             self.assertEqual(self.shows(content), {'binary': len(content)})
 
-    def test_code_and_commands_are_told_from_prose(self):
-        for text in ('git switch -c feat/garden', 'ls -la | grep x', 'def water(plant):\n    return plant.water()', '{"a": 1,\n "b": 2}',
-                     'for (const x of y) {\n  go(x);\n}', '<div>\n  <p>Hi</p>\n</div>', 'sudo pacman -Syu'):
-            self.assertTrue(self.shows(text.encode())['code'], text)
-        for text in ('Meet at the climbing gym at 18:30', 'cat food, and milk', 'import duties went up again', 'Hello,\nsee you on Friday.\nUser', '#7D9B76',
-                     'https://example.com/recipes/focaccia'):
-            self.assertFalse(self.shows(text.encode())['code'], text)
+    def test_each_kind_of_text_is_told_from_the_others(self):
+        for text, kind in (('git switch -c feat/garden', 'language'), ('https://example.com/recipes?for=two', 'link'), ('#7D9B76', 'color'), ('Meet at the climbing gym at 18:30', None),
+                           ('https://example.com/a and https://example.com/b', None), ('see #7D9B76', None), ('https://example.com/a\n', 'link'), (' rgb(1, 2, 3)\n', 'color')):
+            said = self.shows(text.encode())
+            self.assertEqual([name for name in ('link', 'color', 'language') if said[name]], [kind] if kind else [], text)
+        self.assertEqual(self.shows(b'https://docs.example.com/garden?lang=en')['link'],
+                         {'site': 'docs.example.com', 'user': '', 'path': ['garden'], 'parameters': [['lang', 'en']], 'more': 0, 'section': '', 'known': False})
+        self.assertTrue(self.shows(b'https://youtu.be/focaccia-01')['link']['known'])
+
+    def test_a_link_opens_as_it_was_copied_and_nothing_else_does(self):
+        self.store(b'https://user:hunter2@example.com/a?b=c%20d&e=$(id)#f', b'a text', b'file:///etc/passwd')
+        self.done('open', self.number('hunter2'))
+        for _ in range(100):  # It is started, not waited for
+            if (self.fakes.folder / 'asked').exists():
+                break
+            time.sleep(0.05)
+        self.assertEqual(self.fakes.asked(), ['open https://user:hunter2@example.com/a?b=c%20d&e=$(id)#f'])
+        for text in ('a text', 'file:///etc'):
+            self.assertEqual(self.script('open', self.number(text)).returncode, 1)
+        self.assertEqual(self.fakes.asked(), [])
+
+    def test_a_link_no_site_is_asked_about_is_nothing_and_one_it_cannot_reach_is_an_error_that_says_no_more(self):
+        self.store(b'https://example.com/reset?token=once', b'https://youtu.be/focaccia-01')
+        self.fakes.env.update(https_proxy='http://127.0.0.1:1', no_proxy='')  # No one is there
+        self.assertEqual(self.done('card', self.number('example.com')), 'null\n')
+        said = self.script('card', self.number('youtu.be'))
+        self.assertEqual((said.returncode, said.stdout, said.stderr), (1, '', ''))
 
     def test_a_file_is_its_name_and_its_folder(self):
         plan = self.home / 'My plans' / 'Año 1.pdf'

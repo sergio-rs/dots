@@ -340,9 +340,21 @@ Singleton {
     readonly property var copied: ({
         "4": {"files": ["shelf.jpg", "window.jpg", "desk.jpg"], "count": 3, "folder": "~/Pictures", "gone": false, "picture": ""},
         "6": {"text": "The garden sensor, from the start\n\nThe probe goes ten centimetres deep, halfway between the tomatoes and the wall. It wakes once an hour, sends one reading and sleeps again, so two AA batteries last a year.\n\nWhat it says:\n- under 30%, water tonight\n- from 30 to 60%, leave it\n- over 60% for two days, look at the drain\n\nIf it goes quiet, change the batteries first. Then look at the aerial: the last time, a snail had moved in. The box opens with the small screwdriver in the kitchen drawer, and the lid only goes back one way, with the arrow up.\n\nThe readings stay on the computer at home. Nothing leaves the house, and the graph goes back to the day it was planted.\n\nIn winter, take it in. The probe doesn't mind the frost, but the batteries do.",
-            "characters": 752, "lines": 16, "code": false},
+            "characters": 747, "words": 144, "lines": 16},
         "7": {"files": ["Garden plan 2026.pdf"], "count": 1, "folder": "~/Documents", "gone": false, "picture": ""},
-        "8": {"text": "git switch -c feat/garden-sensor", "characters": 32, "lines": 1, "code": true}
+        "13": {"text": "for f in *.jpg; do\n  magick \"$f\" -resize 50% \\\n    \"small/$f\"\ndone", "characters": 66, "words": 12, "lines": 4, "language": "Bash"},
+        "12": {"text": "https://x.com/user/status/1234567890123456789", "characters": 45, "words": 1, "lines": 1, "link": {"site": "x.com", "user": "", "path": ["user", "status", "1234567890123456789"], "parameters": [], "more": 0, "section": "", "known": true}},
+        "9": {"text": "https://www.youtube.com/watch?v=focaccia-01", "characters": 43, "words": 1, "lines": 1, "link": {"site": "www.youtube.com", "user": "", "path": ["watch"], "parameters": [["v", "focaccia-01"]], "more": 0, "section": "", "known": true}},
+        "8": {"text": "git switch -c feat/garden-sensor", "characters": 32, "words": 4, "lines": 1, "language": "Bash"},
+        "5": {"text": "https://github.com/user/dots/pull/20", "characters": 36, "words": 1, "lines": 1, "link": {"site": "github.com", "user": "", "path": ["user", "dots", "pull", "20"], "parameters": [], "more": 0, "section": "", "known": true}},
+        "3": {"text": "https://docs.example.com/garden/sensors/setup?lang=en&page=2", "characters": 60, "words": 1, "lines": 1, "link": {"site": "docs.example.com", "user": "", "path": ["garden", "sensors", "setup"], "parameters": [["lang", "en"], ["page", "2"]], "more": 0, "section": "", "known": false}},
+        "1": {"text": "#7D9B76", "characters": 7, "words": 1, "lines": 1, "color": {"hex": "#7D9B76", "rgb": [125, 155, 118], "hsl": [109, 16, 54]}}
+    })
+    // And what the sites of its links say of them (Cliphist.cardOf)
+    readonly property var linkCards: ({
+        "12": {"tall": false, "title": "", "by": "User", "under": "@user", "text": "A small garden sensor, two AA batteries and a year of readings. Here is what I learned.", "picture": ""},
+        "9": {"tall": true, "title": "How to bake focaccia at home", "by": "A kitchen channel", "under": "", "text": "", "picture": `file://${Directories.assetsPath}/images/default_wallpaper.png`},
+        "5": {"tall": false, "title": "The garden sensor says when to water", "by": "user", "under": "user/dots #20", "text": "", "picture": ""}
     })
     readonly property string copiedPicture: root.cover("Low Tide Signals")
 
@@ -404,10 +416,11 @@ Singleton {
         SystemInfo.username = "user"; // No invented name for the desktop's owner
         DateTime.uptime = worst ? "412d, 23h, 59m" : "2h, 14m";
         Cliphist.found = empty ? {"entries": [], "pins": [], "held": {}, "files": {}} : {
-            "entries": ["10\t[[ binary data 212 KiB jpeg 800x800 ]]", "9\thttps://example.com/recipes/focaccia", "8\tgit switch -c feat/garden-sensor",
+            "entries": ["10\t[[ binary data 212 KiB jpeg 800x800 ]]", "9\thttps://www.youtube.com/watch?v=focaccia-01", "13\tfor f in *.jpg; do magick \"$f\" -resize 50% \\ \"small/$f\" done", "12\thttps://x.com/user/status/1234567890123456789",
+                "8\tgit switch -c feat/garden-sensor",
                 "7\tfile:///home/user/Documents/Garden%20plan%202026.pdf", `6\t${root.copied["6"].text.replace(/\n+/g, " ").slice(0, 100)}…`,
                 "5\thttps://github.com/user/dots/pull/20", "4\tfile:///home/user/Pictures/shelf.jpg file:///home/user/Pictures/window.jpg file:///home/user/Pictures/desk.jpg",
-                "3\thttps://docs.example.com/garden/sensors?page=2", "2\tMeet at the climbing gym at 18:30", "1\t#7D9B76"],
+                "3\thttps://docs.example.com/garden/sensors/setup?lang=en&page=2", "2\tMeet at the climbing gym at 18:30", "1\t#7D9B76"],
             "pins": ["p1\tThe spare key is with the neighbour in 3B"],
             "held": {},
             "files": {"7": {"count": 1, "names": ["Garden plan 2026.pdf"]}, "4": {"count": 3, "names": ["shelf.jpg", "window.jpg", "desk.jpg"]}}

@@ -11,7 +11,7 @@ import Quickshell.Wayland
 
 // The clipboard's history (cliphist's) and what is pinned in it, read and changed by scripts/clipboard/clipboard.py. An
 // entry is a line, its ID, a tab and a preview; a pin's ID is its content's SHA-256. What one holds can be a secret: it
-// goes in no log, argument or request.
+// goes in no log, argument or request, but for what links.py says of a link and the browser it is opened in.
 Singleton {
     id: root
     property bool sloppySearch: Config.options?.search.sloppy ?? false
@@ -63,8 +63,8 @@ Singleton {
             return {"kind": "image", "symbol": "image", "words": line, "label": `${Translation.tr("Image")} · ${size}`,
                 "format": picture[1].toUpperCase(), "size": size, "width": Number(picture[2]), "height": Number(picture[3])};
         }
-        if (/^https?:\/\/\S+$/.test(line))
-            return {"kind": "link", "symbol": "link", "words": line, "label": line.replace(/^https:\/\//, ""), "site": root.publicSite(line)};
+        if (/^https?:\/\/\S+$/i.test(line)) // As links.py tells one, from what the line has of it: the preview, read whole, can say otherwise
+            return {"kind": "link", "symbol": "link", "words": line, "label": line.replace(/^https:\/\//i, ""), "site": root.publicSite(line)};
         return {"kind": "text", "symbol": "notes", "words": line, "label": line};
     }
 
@@ -157,18 +157,43 @@ Singleton {
     property var content: null
     function show(entry: string) {
         root.content = null;
-        showProc.running = false; // A huge one on its way is let go
-        showProc.asked += 1;
+        showProc.drop(); // A huge one on its way is let go
+        cardWait.stop();
+        cardProc.drop();
         if (showProc.link !== "")
             Quickshell.execDetached(["rm", "-f", showProc.link]);
         showProc.link = root.about(entry)?.kind === "file" ? root.newFile() : "";
-        showProc.entry = entry && !root.entryIsImage(entry) ? root.idOf(entry) : ""; // A picture is drawn from its file (CliphistImage)
-        if (showProc.entry === "")
+        if (!entry || root.entryIsImage(entry)) // A picture is drawn from its file (CliphistImage)
             return;
+        showProc.entry = entry;
         if (Fixture.active)
-            root.content = Fixture.copied[showProc.entry] ?? {"text": root.about(entry).words, "characters": root.about(entry).words.length, "lines": 1};
+            root.content = Object.assign({"text": root.about(entry).words, "characters": root.about(entry).words.length, "words": root.about(entry).words.split(" ").length,
+                "lines": 1, "language": ""}, Fixture.copied[root.idOf(entry)]);
         else
-            showProc.running = true;
+            showProc.ask("show", root.idOf(entry), showProc.link);
+    }
+
+    // What links' sites say they lead to, as the script's `card` answers (null for nothing), each by its entry's key and the
+    // latest last. In memory alone, for as long as the entry is there, so a link is asked about once
+    property var cards: []
+    onViewChanged: {
+        const keys = new Set(root.view.shown.map(root.keyOf));
+        if (root.cards.some(card => !keys.has(card.key)))
+            root.cards = root.cards.filter(card => keys.has(card.key));
+    }
+    readonly property bool asksSites: ForkConfig.options.clipboard.linkPreviews
+    function cardOf(key: string): var {
+        return !root.asksSites ? null : Fixture.active ? Fixture.linkCards[key] ?? null : root.cards.find(card => card.key === key)?.says ?? null;
+    }
+
+    Timer {
+        id: cardWait // The selection rests on it, rather than passing by
+        interval: 400
+        onTriggered: {
+            cardProc.key = root.keyOf(showProc.entry);
+            if (root.asksSites && !Fixture.active && !root.cards.some(card => card.key === cardProc.key))
+                cardProc.ask("card", root.idOf(showProc.entry));
+        }
     }
 
     function call(...words) {
@@ -188,6 +213,11 @@ Singleton {
     // Copies them and pastes them, in that order, into the window the launcher was opened over. The launcher has to close
     function paste(entries) {
         root.call("paste", root.target, root.terminals, ...entries.map(root.idOf));
+    }
+
+    // In the browser. The launcher closes
+    function open(entry) {
+        root.call("open", root.idOf(entry));
     }
 
     function superpaste(count, isImage = false) {
@@ -225,6 +255,8 @@ Singleton {
                     tell(Translation.tr("Copied, but not pasted"), Translation.tr("You can paste it yourself."));
                 else if (copies && exitCode !== 0)
                     tell(Translation.tr("Couldn't copy it"));
+                else if (callProc.words[0] === "open" && exitCode !== 0)
+                    tell(Translation.tr("Couldn't open it"));
                 root.refresh();
                 callProc.destroy();
             }
@@ -265,20 +297,48 @@ Singleton {
         }
     }
 
-    Script {
+    // Asked again, or dropped, it stops, and what it had said by then, cut off anywhere, is ignored
+    component Latest: Script {
+        id: latest
+        property int asked: 0
+        property int answers: 0 // The one it runs for
+        signal answered(said: var) // undefined if it failed
+        function drop() {
+            latest.running = false;
+            latest.asked += 1;
+        }
+        function ask(...words) {
+            latest.drop();
+            latest.words = words;
+            latest.running = true;
+        }
+        stdout: StdioCollector {
+            id: latestOut
+        }
+        onStarted: latest.answers = latest.asked
+        onExited: exitCode => {
+            if (latest.answers === latest.asked)
+                latest.answered(exitCode === 0 ? JSON.parse(latestOut.text) : undefined);
+        }
+    }
+
+    Latest {
         id: showProc
         property string entry: ""
         property string link: "" // Where a copied picture's file is linked, for the preview to draw it
-        property int asked: 0
-        property int answers: 0 // The one it runs for
-        words: ["show", showProc.entry, showProc.link]
-        stdout: StdioCollector {
-            id: showOut
+        onAnswered: said => {
+            root.content = said ?? {"unread": true};
+            if (root.content.link?.known)
+                cardWait.restart();
         }
-        onStarted: showProc.answers = showProc.asked
-        onExited: exitCode => {
-            if (showProc.answers === showProc.asked) // Else it was let go, its answer cut off anywhere
-                root.content = exitCode === 0 ? JSON.parse(showOut.text) : {"unread": true};
+    }
+
+    Latest {
+        id: cardProc
+        property string key: ""
+        onAnswered: said => {
+            if (said !== undefined) // Else the site can't be reached now: the next time it is selected, it is asked again
+                root.cards = [...root.cards, {"key": cardProc.key, "says": said}].slice(-20); // Each can hold a picture
         }
     }
 
