@@ -8,8 +8,6 @@ import qs.modules.ii.bar.homeserver
 import qs.modules.ii.bar.library
 import qs.modules.ii.bar.music
 import qs.modules.ii.bar.tasks
-import qs.modules.ii.bar.today
-import qs.modules.ii.bar.weather
 import qs.services
 import Qt5Compat.GraphicalEffects
 import QtQuick
@@ -17,9 +15,9 @@ import QtQuick.Layouts
 
 // The bar's island, on its middle: one live thing at a time, as a page. The song playing (its title, artist and a
 // thin progress line), each of Home Assistant's attention items ("Office CO₂ high", its reading, in amber), the
-// day's next item from Today, and last, always unless turned off, the memory and CPU in use (in amber past their
+// day's next item, and last, always unless turned off, the memory and CPU in use (in amber past their
 // warnings or the swap's), with a dot per page while there is more than one, amber for one that warns. A click steps to
-// the next page; hovering opens that page's own card (the music's, Home's, Today's, CPU and memory's), a right click
+// the next page; hovering opens that page's own card (the music's, Home's, the day's, CPU and memory's), a right click
 // pins it.
 BarPill {
     id: root
@@ -55,19 +53,14 @@ BarPill {
         if (Agenda.next)
             found.push({ key: "today", kind: "today", icon: Agenda.next.icon, title: Agenda.next.title, detail: Agenda.next.label ?? "",
                 tone: "neutral" });
-        const limits = Config.options.bar.resources;
-        // Past a warning on the reading itself, not on the rounded figure
-        const memoryHot = ResourceUsage.memoryUsedPercentage * 100 >= limits.memoryWarningThreshold;
-        const cpuHot = ResourceUsage.cpuUsage * 100 >= limits.cpuWarningThreshold;
-        const swapHot = ResourceUsage.swapUsedPercentage * 100 >= limits.swapWarningThreshold;
-        const hot = memoryHot || cpuHot || swapHot;
+        const hot = ResourceUsage.memoryHigh || ResourceUsage.cpuHigh || ResourceUsage.swapHigh;
         // Turned off (Settings → Bar → Island), only past a warning: nothing else on the bar tells it
         if ((ForkConfig.options.bar.island.resources || hot) && ResourceUsage.memoryTotal > 1) {
             const memory = Translation.tr("Memory %1%").arg(Math.round(ResourceUsage.memoryUsedPercentage * 100));
             const cpu = Translation.tr("CPU %1%").arg(Math.round(ResourceUsage.cpuUsage * 100));
             const swap = Translation.tr("Swap %1%").arg(Math.round(ResourceUsage.swapUsedPercentage * 100));
             // The one past its warning is the detail, the text a page's amber is on (CPU's first, the swap's last)
-            const detail = cpuHot || !hot ? cpu : memoryHot ? memory : swap;
+            const detail = ResourceUsage.cpuHigh || !hot ? cpu : ResourceUsage.memoryHigh ? memory : swap;
             found.push({ key: "resources", kind: "resources", icon: "memory", title: detail === memory ? cpu : memory, detail: detail,
                 steady: true, tone: hot ? "warn" : "neutral" });
         }
@@ -123,10 +116,9 @@ BarPill {
     }
 
     readonly property var popups: ({ music: musicPopup, home: homePopup, today: todayPopup, resources: resourcesPopup })
-    // Today's card opens its weather and tasks in its place, as the Today pill's does
-    readonly property var details: ({ weather: weatherDetail, tasks: tasksDetail })
+    // The day's card opens the task board in its place, as the clock's does
     function openDetail(name, from) {
-        root.details[name].made().openFrom(from); // Headed with the way back to it
+        tasksDetail.made().openFrom(from); // Headed with the way back to it
     }
 
     hoverEnabled: !Config.options.bar.tooltips.clickToShow
@@ -312,7 +304,7 @@ BarPill {
     BarCard {
         id: todayPopup
         hoverOpens: root.kind === "today"
-        TodayPopup {
+        ClockWidgetPopup {
             hoverTarget: root
             hoverOpens: root.kind === "today"
         }
@@ -323,14 +315,6 @@ BarPill {
         ResourcesPopup {
             hoverTarget: root
             hoverOpens: root.kind === "resources"
-        }
-    }
-    BarCard {
-        id: weatherDetail
-        hoverOpens: false
-        WeatherPopup {
-            hoverTarget: root
-            hoverOpens: false
         }
     }
     BarCard {

@@ -140,7 +140,8 @@ isn't in the shared pieces yet.
 - **A row that flips a switch is one control, the row: it is the switch to a reader and Tab's one stop, and the
   `StyledSwitch` it draws is given the row (`row`). What is on or off without Qt's own `checked` says so with a
   `SpokenState`; a pick among a few (a segment, a filter chip, a day, a picker's row with `picks`) is `Accessible.selected`. The one in
-  use is read out too, where a tap on it does nothing (`keyStop`: the audio output in use).**
+  use is read out too, where a tap on it does nothing (`keyStop`: the audio output in use). A row that unfolds in place
+  (an event, the overdue tasks) says that it does and whether it is open (`PopupRow`'s `expandable` and `expanded`).**
   Why: each switch took Tab twice and read as two controls. *checked: the same test; Qt writes a button's own state over
   ours as a reader starts, which `SpokenState` undoes*
 - **Two controls of one surface have two names, unless they do the same thing. A button in a row or under a heading says

@@ -12,6 +12,48 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   item or a search result said nothing about itself. *checked: tests/test_watching_item_qml.py (a cover opens its page, Mark as watched sends the
   menu's write and the page reads again, another season, the requests' page), tests/test_library_fetcher.py (the
   page's read of a film, an episode and a series)*
+- **The films and series asked for are a page of the Watch tab, behind one row that says how many are on the way, not here
+  yet and waiting for a yes; the waiting ones keep Approve and Decline on the tab itself. The page has a field to ask for
+  another (Seerr's search, asked on Enter), then Waiting for you, On the way (approved, downloading, or a series that comes
+  in as it airs), Not here yet (what failed first, and what Sonarr and Radarr miss that nobody asked for), Arrived and
+  Declined, each with its count, in one list that builds only the rows in view (`GroupedList`). A tap on one opens its page
+  (`WatchingRequestPage`, the Watching card's too): how much of it is in, Play once something can be, what happened to it
+  step by step with its times (`StepList`), and the episodes of the seasons asked for. The card stays a glance: its waiting
+  rows open that page in it, and one row says what is on the way or missing and opens the tab's.**
+  Why: Seerr says a series is partly in for seasons nobody asked for, and nothing said what was missing or since when it
+  hadn't been looked for. *checked: tests/test_watch_requests_qml.py (each state's words and place, the steps, the ways in,
+  back and by keyboard, the card), tests/test_media_requests.py (each state from what the servers record); the look by eye*
+- **What a request says is only what Seerr, Sonarr, Radarr and Jellyfin record, judged by the seasons it asked for: a season
+  Sonarr doesn't watch for isn't missing, and none of them says why nobody has a copy, so neither does the shell. One for a
+  4K copy is told as Seerr tells it, with no search, as the Sonarr and Radarr set up here are the plain copies'. Seerr alone
+  says what has a yes: while it can't, its last word stays and nothing is answered or looked for. A server that failed any
+  part of a read changes nothing it said before, and only a list begun since says a request is gone. Search now
+  asks for all that is missing of it, or one episode's Search for that one: it says Asking until the server took it, then
+  Looking until it has looked, says when it found no copy, can't be sent twice meanwhile, and says why when it is refused. A server that is down or not
+  set up empties only its own part, with its name and the reason in a row over the list.**
+  Why: a search shown as sent that never was leaves someone waiting for nothing. *checked: tests/test_watch_requests_qml.py
+  (Search now sent once and refused, each server down, a late answer that lands on no other page),
+  tests/test_media_requests.py (what is asked of each server)*
+- **The books and manga asked for are a page of the Read tab, as Watch's films and series (`RequestsFrame`, the two
+  pages' shared parts), behind one row that says how many need the user, are on the way or weren't found. The page has a
+  field to ask, then Needs you (what somebody asked for, with Approve and Decline, and copies held for a yes, with Drop
+  and Take it), On the way, Not found, By themselves (the series followed and the monthly lists, each unfolding in place)
+  and Arrived. The first three show six at first and the rest unfold, so what is under them stays near. A copy among several has
+  no yes on its row, as nobody has picked it: its page has them as chips, with why it was held, its facts, its pictures
+  and its first words. The Reading card stays a glance: up to three that need the user, two that arrived in the last
+  week, what is half read, and one row on what needs nobody.**
+  Why: a held copy waited in a page of its own nobody opened, and nothing said what was still being looked for.
+  *checked: tests/test_read_requests_qml.py (each state's and code's words, the order, the ways in, back and by keyboard,
+  the copies, the card); the look by eye*
+- **An answer the library's requests service took is said as pressed, "You said yes · the library hasn't read it yet",
+  and its row stays where it was until the service says otherwise, also after the shell starts again. One it took and
+  didn't carry out comes back and says so, and each refusal has words of its own. A no can't be taken back there, so it
+  waits five seconds with Undo first: they go on with the sidebar closed, and a shell that stops in them sends nothing.
+  While the service can't be reached, its last word stays and nothing is answered. It says nothing of how long
+  something takes or why nobody has it beyond its own codes, and neither does the shell.**
+  Why: a yes shown as done that never was leaves someone waiting for nothing. *checked: tests/test_read_requests_qml.py
+  (each act's body, once; the five seconds, undone, closed and stopped in; pressed, carried out and not; 400, 403, 409,
+  503 and down), tests/test_book_requests.py (the script against a stand-in)*
 - **Play, wherever it is (a film's or series' page, one of its episodes, the item's menu, the launcher's row), starts
   the film or episode where it was left, in a window of its own: a Jellyfin player on mpv (jellyfin-mpv-shim), which
   keeps the progress in Jellyfin itself. The two or three seconds that takes show where it was asked, the loading

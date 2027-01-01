@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cli import demo
 from cli.dev import Refusal
 
-CARDS = ('today', 'weather', 'github')  # As every card's window is the same PopupFrame, three say it for all
+CARDS = ('clock', 'weather', 'github')  # As every card's window is the same PopupFrame, three say it for all
 # Where the middle of the card, or of the first of a type in it, is: from the shell's own list of what it shows and
 # Hyprland's of its layers
 MIDDLE = '''

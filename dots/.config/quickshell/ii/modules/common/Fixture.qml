@@ -122,13 +122,15 @@ Singleton {
     }
     // The demo's playlists and favourites, as song ids; a write changes them for the session, as Navidrome would. Each
     // changed `ago` days before the demo's clock (apply), and they last saw it (seePlaylists) as it is, never (`news`
-    // "new"), or before its last change with `news` songs fewer (Changed with 0). Set 143's five drafts fold into one row.
+    // "new"), or before its last change with `news` songs fewer (Changed with 0). Set 143's five drafts fold into one row. One with a
+    // `comment` fills itself.
     property var playlists: [{id: "focus", name: "Morning focus", songs: [0, 4, 13, 21, 5], ago: 9},
         {id: "late", name: "Late night techno", songs: [8, 9, 10, 11, 1, 3, 6, 7], ago: 0, news: 3},
         {id: "warmup", name: "Warm-up", songs: [2, 0, 15, 18], ago: 3}, {id: "peak", name: "Peak time", songs: [16, 17, 19, 22, 12, 14], ago: 0, news: "new"},
         {id: "set-143-a", name: "Set 143 A", songs: [2, 6, 10], ago: 6}, {id: "set-143-b", name: "Set 143 B", songs: [3, 7, 11, 15], ago: 5},
         {id: "set-143-c", name: "Set 143 C", songs: [5, 9, 13], ago: 1, news: 0}, {id: "set-143-d", name: "Set 143 D", songs: [1, 20, 23], ago: 4},
-        {id: "set-143-e", name: "Set 143 E", songs: [4, 8, 12, 16], ago: 2}]
+        {id: "set-143-e", name: "Set 143 E", songs: [4, 8, 12, 16], ago: 2},
+        {id: "new", name: "New here", songs: [23, 22, 21, 20], ago: 20, comment: "Added in the last 30 days"}, {id: "apart", name: "In no playlist", songs: [12, 14], ago: 20, comment: "Songs no playlist has"}]
         .map(p => Object.assign({}, p, {songs: p.songs.map(i => `song-${Math.floor(i / 4)}-${i % 4}`)}))
     property var favourites: ["song-0-3", "song-2-1", "song-4-0"]
     property var likedAlbums: ["album-0", "album-3", "album-4"] // Some liked, not all, so Albums' Liked and All differ
@@ -146,7 +148,7 @@ Singleton {
         return found ? {
             id: found.id,
             name: found.name,
-            readonly: false,
+            readonly: found.comment !== undefined,
             cover: root.song(found.songs[0])?.cover ?? "",
             songs: found.songs.map(root.song)
         } : null;
@@ -178,7 +180,7 @@ Singleton {
                 songCount: p.songs.length,
                 cover: root.song(p.songs[0])?.cover ?? "",
                 changed: p.changed ?? "",
-                duration: p.songs.reduce((sum, id) => sum + root.song(id).duration, 0), readonly: false}))});
+                duration: p.songs.reduce((sum, id) => sum + root.song(id).duration, 0), readonly: p.comment !== undefined, smart: p.comment !== undefined, comment: p.comment ?? ""}))});
         case "playlist":
             return root.playlist(args.playlistId) ? ok({playlist: root.playlist(args.playlistId)}) : {state: "rejected", error: "No such playlist"};
         case "search": {
@@ -396,6 +398,11 @@ Singleton {
             "pins": ["p1\tThe spare key is with the neighbour in 3B"],
             "held": {}
         };
+        // The playlists followed and the better copies looked for
+        MusicRequests.presses = {};
+        MusicRequests.returned = {};
+        MusicRequests.answers = FixtureMusicRequests.answer(mode, measuredAt);
+        MusicRequests.load.succeed(true, measuredAt);
         Music.state = empty ? "unreachable" : "ok";
         Music.error = "";
         root.playlists = root.playlists.map(p => p.ago === undefined ? p
@@ -433,14 +440,14 @@ Singleton {
         Github.review.succeed(empty || one ? [] : [ownPr(104,
             worst ? "Déployer le service de sauvegarde chiffrée sur les points de présence européens" : "Document the restore plan",
             false)]);
-        if (root.library?.pulls) { // { own, review }: each { number, title, repo, author, checks, hours (since its last change) }
+        if (root.library?.pulls) { // { own, review }: each { number, title, repo, author, checks, running (as Github.readRunning gives it), hours (since its last change) }
             const pull = pr => ({
                 number: pr.number,
                 title: pr.title,
                 repo: pr.repo,
                 author: pr.author ?? Github.login,
                 url: `https://example.com/${pr.repo}/pull/${pr.number}`,
-                updatedAt: new Date(measuredAt - (pr.hours ?? 1) * 3600000).toISOString(), checkStatus: pr.checks ?? "SUCCESS", isDraft: false});
+                updatedAt: new Date(measuredAt - (pr.hours ?? 1) * 3600000).toISOString(), checkStatus: pr.checks ?? "SUCCESS", running: pr.running ?? null, isDraft: false});
             Github.own.succeed((root.library.pulls.own ?? []).map(pull));
             Github.review.succeed((root.library.pulls.review ?? []).map(pull));
         }
@@ -537,7 +544,7 @@ Singleton {
         }
         // ---- The feeder's meals (Today), when bar.homeAssistant.nextMeal names its sensor ----
         // Demo: one given, the next to give, one later. Worst: every status and grams past the hundreds,
-        // more meals than Today's rows. One: a single meal to give. Empty: none, as Home Assistant is unreachable.
+        // more meals than the day's rows. One: a single meal to give. Empty: none, as Home Assistant is unreachable.
         if (home.nextMeal.length > 0 && !empty) {
             const meal = (minutes, grams, status) => ({
                 time: new Date(Math.min(end - 60000, Math.max(end - 86400000, measuredAt + minutes * 60000))).toISOString(),
@@ -587,9 +594,9 @@ Singleton {
             oldVer: "6.11.8-1", newVer: worst ? "1:20261129.225959+snapshot.r202-g3a51e62-1" : "6.12.1-1"
         })));
         SystemUpdates.aur.succeed([]);
-        Weather.data = {city: worst ? "Villa de Santa María de los Ángeles y San Miguel de la Sierra" : "Copenhagen", wCode: 2,
-            degrees: empty ? 0 : worst ? -19.5 : 4, temp: empty ? "0" : worst ? "−19.5°C" : "4°C", tempFeelsLike: empty ? "0" : worst ? "−33.7°C" : "1°C",
-            lastRefresh: empty ? 0 : "23:59 • Wednesday, 30 September 2026", uv: 0, wind: worst ? "128.4 km/h" : "12 km/h",
+        const weather = {city: worst ? "Villa de Santa María de los Ángeles y San Miguel de la Sierra" : "Copenhagen", wCode: 2,
+            degrees: worst ? -19.5 : 4, temp: worst ? "−19.5°C" : "4°C", tempFeelsLike: worst ? "−33.7°C" : "1°C",
+            uv: 0, wind: worst ? "128.4 km/h" : "12 km/h",
             windDir: "WNW", precip: worst ? "125.6 mm" : "0 mm", humidity: "100%",
             visib: worst ? "0 km" : "10 km", press: worst ? "1045.75 hPa" : "1016 hPa", sunrise: "08:35", sunset: "15:40",
             condition: worst ? Translation.tr("Thunderstorm with hail") : Translation.tr("Partly cloudy"),
@@ -598,14 +605,14 @@ Singleton {
         // The forecast from this hour, as the service makes it: a day's hours on the hour, its low and high
         const hour = new Date(measuredAt);
         hour.setMinutes(0, 0, 0);
-        const hours = empty ? [] : Array.from({length: 7 * 24}, (_, i) => ({
+        const hours = Array.from({length: 7 * 24}, (_, i) => ({
             iso: String(i),
             at: hour.getTime() + i * 3600000,
             code: [2, 3, 61, 0][Math.floor(i / 5) % 4],
             temp: (worst ? -20 - i % 9 : 1 + i % 6) + "°", rain: [0, 0, 40, 0][Math.floor(i / 5) % 4] + (worst ? 60 : 0)}));
         const midnight = new Date(hour);
         midnight.setHours(0);
-        const days = empty ? [] : Array.from({length: 7}, (_, d) => {
+        const days = Array.from({length: 7}, (_, d) => {
             const at = midnight.getTime() + d * 86400000;
             return {
                 date: String(d),
@@ -615,7 +622,11 @@ Singleton {
                 low: (worst ? -24 : 1 + d % 3) + "°",
                 high: (worst ? -12 : 6 + d % 4) + "°", hours: hours.filter(h => h.at >= at && h.at < at + 86400000)};
         });
-        Weather.data = Object.assign({}, Weather.data, {hours: hours.slice(0, 24), days});
+        Weather.load.clear();
+        if (empty)
+            Weather.load.fail("unreachable", Translation.tr("Can't reach %1").arg("Open-Meteo"));
+        else
+            Weather.load.succeed(Object.assign(weather, {hours: hours.slice(0, 24), days}));
 
         DjMusic.playing = worst ? "Warehouse Closing Set — live from the northern freight terminal 🎛️" : "";
         DjMusic.shuffled = worst;
@@ -671,8 +682,8 @@ Singleton {
         ResourceUsage.swapFree = ResourceUsage.swapTotal * (worst ? 0.02 : 0.9);
         ResourceUsage.cpuUsage = worst ? 1 : 0.12;
 
-        // ---- Clock and Today (calm bar's middle): today's events, for the clock's day list and Today's timeline. ----
-        // Demo: an all-day event and three timed ones. Worst: the longest titles, and more events than Today's card
+        // ---- The day: today's events, for the clock card's list. ----
+        // Demo: an all-day event and three timed ones. Worst: the longest titles, and more events than the card
         // shows. Empty: none. One: a single event. The due tasks and the feeder's meals are the shared to-do and Home Assistant
         // data above (worst's food reads "unknown", so its row is left out).
         {
@@ -726,6 +737,12 @@ Singleton {
             error: worst ? "Fatal: unable to open the repository at the off-site storage: the lock is held by another host" : ""};
 
         // ---- Read and Watch (the Reading and Watching cards, the left sidebar's tabs) ----
+        // The books and manga asked for
+        ReadRequests.presses = {};
+        ReadRequests.returned = {};
+        ReadRequests.picks = {};
+        ReadRequests.answers = FixtureReadRequests.answer(mode, measuredAt);
+        ReadRequests.load.succeed(true, measuredAt);
         // Worst: 500 series in one library, a dozen half-read in "Continue reading", every title too
         // long for its cover; no covers, so each draws its placeholder. Empty: Kavita answered, with nothing.
         Library.read.succeed(true, measuredAt);
@@ -738,7 +755,7 @@ Singleton {
             ["Pride and Prejudice", "Jane Austen"], ["Dracula", "Bram Stoker"], ["The War of the Worlds", "H. G. Wells"],
             ["Alice's Adventures in Wonderland", "Lewis Carroll"], ["Treasure Island", "Robert Louis Stevenson"], ["Little Women", "Louisa May Alcott"],
             ["The Call of the Wild", "Jack London"], ["Twenty Thousand Leagues Under the Seas", "Jules Verne"], ["The Odyssey", "Homer"]];
-        const book = (i, title, author, libraryId = 1) => ({seriesId: i, libraryId, title, subtitle: worst ? "Vol. 1023 — " + series : author,
+        const book = (i, title, author, libraryId = 1) => ({seriesId: i, libraryId, kind: worst || one ? "manga" : "book", title, subtitle: worst ? "Vol. 1023 — " + series : author,
             cover: worst || one ? "" : root.cover(title),
             progress: worst ? (i % 10) / 9 : [0.42, 0.75, 0.1][i] ?? 0,
             url: "https://kavita.example/library/1/series/" + i});
@@ -800,6 +817,13 @@ Singleton {
                 kind: "movie"
             }]
                 .concat(one ? [] : [{id: 2, title: "Severance", subtitle: "Pending", status: "pending", year: "2022", kind: "tv"}])};
+        WatchRequests.answers = {};
+        WatchRequests.looks = {};
+        WatchRequests.apply(FixtureRequests.answer(mode, measuredAt));
+        WatchRequests.load.succeed(true, measuredAt);
+        if (mode === "demo" && Library.requests.items.length === 0)
+            Library.requests = {state: "ok", error: "", items: WatchRequests.groups.waiting.map(item => ({
+                id: item.request, title: item.title, subtitle: "Pending", status: "pending", year: item.year, kind: item.kind}))};
 
         // ---- Photos (the left sidebar's Photos tab): Immich's On this day, its latest photos and its albums ----
         // The pictures are invented landscapes (scripts/demo/covers.py), or the library's own photos; their dates, counts

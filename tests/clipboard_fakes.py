@@ -77,8 +77,10 @@ class Fakes:
     def cliphist(self, *words, given=None, **env):
         return subprocess.run(['cliphist', *words], input=given, capture_output=True, env={**os.environ, **self.env, **env}).stdout
 
-    def script(self, script, *words):
-        return subprocess.run([sys.executable, str(script), *words], capture_output=True, text=True, env={**os.environ, **self.env}, timeout=20)
+    def script(self, script, *words, wait=None):
+        """The script as the shell runs it, or with `wait` seconds for the focus to return: each fake answer takes a Python's start."""
+        start = [str(script)] if wait is None else ['-c', f'import clipboard, sys; clipboard.WAIT = {wait}; sys.exit(clipboard.main(*sys.argv[1:]))']
+        return subprocess.run([sys.executable, *start, *words], capture_output=True, text=True, env={**os.environ, **self.env, 'PYTHONPATH': str(Path(script).parent), 'PYTHONDONTWRITEBYTECODE': '1'}, timeout=20)
 
 
 def key(modifiers, name='V', window=WINDOW):

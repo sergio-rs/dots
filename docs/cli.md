@@ -116,7 +116,7 @@ question marked optional is asked once, when its module comes on, and is listed 
 
 | Flag | Effect |
 |---|---|
-| `--preset NAME` | Start from a preset: `desktop` (the recommended one), `media`, `homeserver` or `everything`. `custom` ticks nothing: it's the prompt's way to the checklist, so with the flag only the always-on modules stay. |
+| `--preset NAME` | Start from a preset: `desktop` (the recommended one), `media`, `homeserver` or `everything` (every module but the `opt_in` ones). `custom` ticks nothing: it's the prompt's way to the checklist, so with the flag only the always-on modules stay. |
 | `--modules a,b` | Exactly these modules (and those they require); every other goes off. |
 
 Without a terminal, or with `-y` or `--json`, a first run takes the recommended preset and asks nothing. `-y` never
@@ -137,14 +137,16 @@ $ dots disable music
 ```
 
 `enable` turns modules on with the modules they require, and `disable` turns them off with the modules that require
-them. An always-on module can't be turned off (exit 2). Neither installs anything: `dots install` does.
+them. An always-on module can't be turned off (exit 2). Neither installs or removes anything: `dots install` does.
 
 ```json
 {"ok": true, "dry_run": false, "enabled": ["watch"], "changes": ["fork:bar.jellyfin.enable"],
   "unanswered": [{"key": "watch.url", "...": "..."}], "next": ["bin/dots init asks what's still open"]}
 ```
 
-`disable` gives `disabled` in place of `enabled`, and its `unanswered` and `next` are always empty.
+`disable` gives `disabled` in place of `enabled`, and its `unanswered` is always empty. While the package of an `opt_in`
+module it turned off is still installed, it says so and `next` is `dots install --packages-only`, which removes it.
+Otherwise `next` is empty.
 
 ### config get, config set
 
@@ -188,7 +190,8 @@ desktop's own services on the session bus, that each question is answered, that 
 once you've given it, and that Uptime Kuma has the status page you named. The checks run at once and take at most
 about 10 seconds. It exits 1 when any problem is an `error`. Every problem has a `fix`, a check that crashed or ran
 out of time included. An open question is "<label>: not set yet", with `"ask": true`, the command that answers it as
-`fix` and where to find the answer as `help`; an optional one is `info`.
+`fix` and where to find the answer as `help`; an optional one is `info`. A package that an `opt_in` module left behind
+when it went off is a `warn`, with `dots install --packages-only` as its fix.
 
 | Flag | Effect |
 |---|---|
@@ -222,7 +225,8 @@ is read from). So a new machine installs once its questions are answered, and it
 
 Then, in order:
 
-1. On Arch: the modules' packages from Arch's repos (`pacman`), `yay` if it's missing, and end-4's meta packages,
+1. On Arch: first it removes the packages of each `opt_in` module that is off. The packages of any other module stay when
+   it goes off. Then the modules' packages from Arch's repos (`pacman`), `yay` if it's missing, and end-4's meta packages,
    built from `packages/arch` with `makepkg` in `cache/pkgbuild`. `sudo`'s password is asked once, before the
    first step that needs it. A build compiles as many files at once as there are cores, and no more than one per GB
    of free memory (`CMAKE_BUILD_PARALLEL_LEVEL` sets another number).
@@ -283,8 +287,9 @@ with commits the branch doesn't have. Then, in order:
 
 1. `git fetch`, and the new commits, if there are any.
 2. The new commit read from git into a temporary copy, submodules included: the checkout doesn't move yet.
-3. That copy's own `install --packages-only`: the packages the new version adds. It only adds, never removes, so it
-   can't break the running desktop, and a version whose shell imports a QML module from a new package can load.
+3. That copy's own `install --packages-only`: the packages the new version adds. It removes only those of an `opt_in`
+   module that is off, which the shell never loads, so it can't break the running desktop, and a version whose shell
+   imports a QML module from a new package can load.
 4. The copy's shell loaded offscreen, as `doctor --shell` does. If it fails, the update is refused (exit 1): the
    checkout, your files and the running shell stay as they were, and the packages from step 3 stay installed.
 5. The checkout fast-forwarded to the new commit, and its submodules updated (put back where it was if they fail).
@@ -328,7 +333,8 @@ Takes away what `install` put in your home, and puts back the files of yours it 
   isn't install's.
 
 Then the first backup of each of your own files goes back in its place; one where something else now stands is
-left in the backups. Empty folders it leaves are removed.
+left in the backups. Empty folders it leaves are removed. The packages of an `opt_in` module go too, with or without
+`--packages`.
 
 | Flag | Effect |
 |---|---|
@@ -451,14 +457,14 @@ The README's tour is recorded in this sandbox too: `python3 demo/tour/record.py 
 The desktop demo a website plays: a folder of stills, clips and the manifest that ties them. In the same sandbox, it takes:
 
 - A still of each state: the desktop; the left sidebar's Read, Watch, Music (and its liked albums and DJ sets), Photos, Docs, Home and GitHub; the right sidebar (its calendar, tasks and notifications); the cards
-  a click on the Homeserver, Today and Updates pills pins; the emoji picker (Super+.); and the session screen (the
+  a click on the homeserver, the date, the weather and the updates pins; the emoji picker (Super+.); and the session screen (the
   right sidebar's power button).
 - Where each state's controls are, asked of the shell: under the fixture, `qs ipc call demo hits TYPES` answers
   where each shown item of those QML types (or objectNames) is (`modules/common/DemoProbe.qml`; the bar, the
   sidebars, the cards and the session screen add their windows to it), and `hyprctl layers` in the
   sandbox where each window is. `demo click TYPE[:TEXT]` clicks one, as a visitor would, and `demo closeAll` closes
   every card and panel. They become the manifest's hits, in the layout's points (the manifest's `size`): the bar's
-  pills with their keys (Super+Y, M, H; the clock for the right sidebar, Super+N), Super+B and Super+., the
+  pills with their keys (Super+Y, M, H; the status icons for the right sidebar, Super+N), Super+B and Super+., the
   sidebar's tabs, the power button, and a quiet click beside a panel or card that closes it.
 - A clip of a move (the desktop to Music), recorded with `wf-recorder` at 60 frames a second and cut to the motion.
 
@@ -549,6 +555,7 @@ can't drop a step without a word.
 | Key | Meaning |
 |---|---|
 | `on` | The setting that says whether it's on, such as `fork:bar.jellyfin.enable`. |
+| `opt_in` | `true` for a module that gives a permission. Only its own name turns it on: no preset has it, `everything` included. Its `pkgbuilds` are removed once it's off, and by `uninstall`. The only one is [One password per update](updates-password.md). |
 | `uses` | The account or server of yours it needs, in Markdown, for the README's module tables. `python3 scripts/readme_modules.py` writes those from the manifests. |
 | `packages` | Packages from Arch's repos. |
 | `pkgbuilds` | Folders of `packages/arch` whose PKGBUILDs `install` builds. |
@@ -567,6 +574,6 @@ without whose answer this isn't asked) and `list`. A `[[setup]]` step's
   set yet, the session bus and the keyring), where the standard names every error: they are what install is for, and
   homeserver's `up` likewise checks only after its own setup steps have run.
 
-- The standard's `extras`, `opt_in` and `recommends` keys aren't read, as no module has optional parts, none is left
-  out of every preset and none works better with another. A manifest with one is refused as an unknown key, so the
-  first module that needs one brings the CLI's support with it.
+- The standard's `extras` and `recommends` keys aren't read, as no module has optional parts and none works better with
+  another. A manifest with one is refused as an unknown key, so the first module that needs one brings the CLI's
+  support with it.

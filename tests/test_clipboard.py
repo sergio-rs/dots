@@ -40,8 +40,8 @@ class ClipboardTest(unittest.TestCase):
         for content in contents:
             self.fakes.cliphist('store', given=content)
 
-    def script(self, *words):
-        return self.fakes.script(SCRIPT, str(self.pins), *words)
+    def script(self, *words, **options):
+        return self.fakes.script(SCRIPT, str(self.pins), *words, **options)
 
     def done(self, *words):
         said = self.script(*words)
@@ -64,8 +64,8 @@ class ClipboardTest(unittest.TestCase):
         self.done('pin', self.number(preview))
         return self.pin_of(preview)
 
-    def paste(self, *entries, window=WINDOW):
-        said = self.script('paste', window, TERMINALS, *entries)
+    def paste(self, *entries, window=WINDOW, **options):
+        said = self.script('paste', window, TERMINALS, *entries, **options)
         return said.returncode, self.fakes.asked()
 
 
@@ -174,7 +174,7 @@ class PasteTest(ClipboardTest):
     def test_it_waits_for_the_launcher_to_go_and_the_focus_to_return(self):
         up = {'window': WINDOW, 'launcher': True}
         self.fakes.desktop(up, up, {'window': '0xother'}, {'window': WINDOW})
-        self.assertEqual(self.paste(self.number('plain'))[1][1:], [key('CTRL')])
+        self.assertEqual(self.paste(self.number('plain'), wait=15)[1][1:], [key('CTRL')])
         self.assertEqual(json.loads((self.fakes.folder / 'desktop.json').read_text()), [{'window': WINDOW}], 'it asked until then')
 
     def test_another_window_with_the_focus_gets_nothing(self):

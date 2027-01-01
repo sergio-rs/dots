@@ -93,7 +93,7 @@ MouseArea {
         }
         Row {
             anchors.verticalCenter: parent.verticalCenter
-            readonly property bool hasReading: Config.options.bar.weather.enable && !!Weather.data.lastRefresh
+            readonly property bool hasReading: Config.options.bar.weather.enable && Weather.current
             visible: hasReading
             spacing: Math.round(Appearance.sizes.iconTextSpacingCompact * root.unit)
 

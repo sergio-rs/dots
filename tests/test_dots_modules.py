@@ -121,6 +121,18 @@ class DotsModulesTest(unittest.TestCase):
         for preset in presets:
             self.assertLessEqual(set(preset['modules']) - {'all'}, names, preset['name'])
 
+    def test_a_permission_comes_on_only_by_its_own_name(self):
+        name = 'updates-password'
+        everything = self.json('--dry-run', 'init', '--preset', 'everything')['modules']
+        self.assertIn('updates', everything)
+        self.assertNotIn(name, everything)
+        self.write('fork.json', {'bar': {'updates': {'enable': True}}})  # From before modules: what asks nothing is on
+        on = {m['name'] for m in self.json('modules')['modules'] if m['on']}
+        self.assertIn('terminal', on)
+        self.assertNotIn(name, on)
+        self.assertEqual(self.json('enable', name)['enabled'], [name])
+        self.assertIs(self.read('fork.json')['modules']['updatesPassword'], True)
+
     def test_every_example_is_an_answer_its_question_takes(self):
         for module in checks.load_modules(config=configs.Config(self.folder)):
             for ask in module.asks:
@@ -156,7 +168,7 @@ class DotsModulesTest(unittest.TestCase):
         self.keyring('jellyfin')
         report = self.json('init', '--modules', 'watch,read')
         self.assertEqual([q['key'] for q in report['unanswered']], ['read.token'])
-        self.assertEqual({q['key'] for q in report['optional']}, {'watch.seerr-url', 'watch.seerr-token', 'read.koreader-token'})
+        self.assertEqual({q['key'] for q in report['optional']}, {'watch.seerr-url', 'watch.seerr-token', 'read.requests-url', 'read.koreader-token'})
         written = self.read('fork.json')
         self.assertEqual(written['bar']['jellyfin']['url'], 'https://jf.example.com')
         self.assertEqual(written['library']['kavitaUrl'], 'https://kavita.example.com')
@@ -377,7 +389,7 @@ class DotsModulesTest(unittest.TestCase):
 
     def test_in_a_terminal_init_asks_what_is_open_and_never_shows_a_secret(self):
         shown, out, code = self.answer(*self.in_terminal('init', '--modules', 'read'),
-                                       (b"Kavita's address", 'https://kavita.example.com'), (b'Kavita API key', SECRET), (b'for KOReader', ''))
+                                       (b"Kavita's address", 'https://kavita.example.com'), (b'Kavita API key', SECRET), (b"requests service's address", ''), (b'for KOReader', ''))
         self.assertEqual(code, 0, shown.decode(errors='replace'))
         self.assertNotIn(SECRET.encode(), shown + out)
         self.assertEqual(self.read('fork.json')['library']['kavitaUrl'], 'https://kavita.example.com')
@@ -385,7 +397,7 @@ class DotsModulesTest(unittest.TestCase):
 
     def test_a_keyring_that_refuses_leaves_the_question_open_and_keeps_the_rest(self):
         shown, out, code = self.answer(*self.in_terminal('init', '--modules', 'read', FAKE_STORE_FAILS='1'),
-                                       (b"Kavita's address", 'https://kavita.example.com'), (b'Kavita API key', SECRET), (b'for KOReader', ''))
+                                       (b"Kavita's address", 'https://kavita.example.com'), (b'Kavita API key', SECRET), (b"requests service's address", ''), (b'for KOReader', ''))
         self.assertEqual(code, 0, shown.decode(errors='replace'))
         self.assertIn(b'A Kavita API key: not set yet', out)
         self.assertEqual(self.read('fork.json')['library']['kavitaUrl'], 'https://kavita.example.com')

@@ -119,7 +119,8 @@ ShellRoot {
             const left = row.mapToItem(root, 0, 0).x;
             const right = left + row.width;
             let column = row.parent;
-            while (column && column !== root && Math.abs(column.mapToItem(root, 0, 0).x - left) < 0.5)
+            const beside = harness.kind(root) === "QQuickRowLayout"; // Columns side by side: each is its rows' content column
+            while (column && column !== root && !(beside && column.parent === root) && Math.abs(column.mapToItem(root, 0, 0).x - left) < 0.5)
                 column = column.parent;
             const columnLeft = column.mapToItem(root, 0, 0).x;
             const insets = [columnLeft - left, right - (columnLeft + column.width)];

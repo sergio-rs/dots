@@ -2,7 +2,7 @@
 """A feeder's meals in Today, in isolated, offscreen Quickshell (tests/shell_harness.py): from the feeder's
 next-meal sensor in Home Assistant (its attribute `meals`), each meal of the day is an item at its time with
 its grams, done once given, red when the feeder failed it and amber when skipped; the next one still to give is
-the Today pill's time when nothing comes before it; with no plan (the sensor unavailable) the meals go and the
+the day's next time when nothing comes before it; with no plan (the sensor unavailable) the meals go and the
 whole day's grams come back.
 Run with: python3 tests/run.py cat_meals
 """

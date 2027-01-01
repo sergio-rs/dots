@@ -66,7 +66,7 @@ Its pills, their groups and the island. The cards they open are in [cards.md](ca
   toggles in the right sidebar, not a pill: the Actions pill shows only while `bar.utilButtons` turns one of them on,
   which the
   default config doesn't. The home's lights and the pets' feeder live in the Home pill's card only, never in
-  Actions or Today.**
+  Actions or the day's.**
   Why: the left reads as "my server" and the right as "this PC", as end-4's bar had it; the middle goes to what is live, which a
   glance looks for there, and the workspaces take the bar's start.
   The status icons take the corner because the Pixel's do: they sit in the corner its quick settings pull down from,
@@ -103,14 +103,14 @@ Its pills, their groups and the island. The cards they open are in [cards.md](ca
   place, the note until it's fetched; its title, its artist unless the title holds it, and a thin progress line on
   the shell's one playback clock), each of Home Assistant's attention items that applies (its name and what it reads,
   in amber: "Office CO₂ high 1777 ppm", the figure an alert's entry names as its `reading`, never a plain "On"), and
-  the day's next item from Today (its title and time), and last, always unless turned off (Settings → Bar → Island,
+  the day's next item (its title and time), and last, always unless turned off (Settings → Bar → Island,
   `ForkConfig bar.island.resources`), the memory and CPU in use ("Memory 54%",
-  "CPU 12%", in amber past either's warning or the swap's, the one past it second, where a page's amber is, a new reading changing the figures in place rather than fading the page
+  "CPU 12%", in amber past either's warning or the swap's (`ResourceUsage.memoryHigh`, `cpuHigh` and `swapHigh`, which the card's dots and the Actions pill's rings read too), the one past it second, where a page's amber is, a new reading changing the figures in place rather than fading the page
   in again, each digit taking the widest's room (`CounterText`) so the centred island doesn't move with them), with a dot per page (`pagerDotSize`), set a step apart from
   the page, while there is more than one, amber for a page that warns, so one behind the song is seen without the island
   turning to it. Turned off, the memory and CPU are still a page while past a warning, as nothing else on the bar tells
   it. A click steps to the next page, a hover
-  opens that page's own card (the music's, Home's, Today's, CPU and memory's) and a right click pins it; a lone page's
+  opens that page's own card (the music's, Home's, the day's, CPU and memory's) and a right click pins it; a lone page's
   click pins its card. The page shown is kept by what it is, so a list that changes under it doesn't move it,
   until something new comes live (or that page goes): then the first page shows again, so a click away never hides
   what comes later. Its texts elide to the
@@ -133,22 +133,32 @@ Its pills, their groups and the island. The cards they open are in [cards.md](ca
   bar between the groups with its title elided); the motion, and a reading's figures changing without a fade or a move, by eye*
 - **On the right each thing is told in one place, and no pill gathers what others tell. The bell is for notifications
   only. The updates are the Updates pill (`UpdatesBar`), in the system's group: an icon and how many wait, there only
-  while any wait or are being applied, neutral, amber or red by how much they press (`SystemUpdates.severity`). While
+  while it has something to say, neutral, amber or red by how much they press (`SystemUpdates.severity`). While
   they are applied a `SpinnerRing` takes the icon's place and the count says how far it is ("12/53"), and the card's first
-  row names the step (`SystemUpdates.step`, read from the log) with its bar; a hover
+  row names the step (`SystemUpdates.step`, read from the log) with its bar; a key takes the ring's place while it waits
+  for the password. Once it ended the pill says what is left of it, still an icon and a count: a red icon for a failure
+  until it is tried again or dismissed, an amber `restart_alt` while the PC needs a restart and no update waits, a
+  neutral check until its card has shown what was updated. Settings files to review, and a failed check with nothing
+  held, are the card's alone. A hover
   opens their card, a click pins it, a right click checks again. Pull requests and their checks are GitHub's pill, and
   CPU, memory or swap past its warning is the island's.**
   Why: a second bell that counted kinds of thing said a number that was nobody's (updates, GitHub and the load were "3")
   beside pills that already told the same, and its card was one more step to the one that says what.
+  Why: a restart that is needed holds until it's done, so it is said where one looks, but in the icon it already has; a
+  settings file can wait for months, and an icon that long is one nobody reads.
   *checked: tests/test_updates_pill_qml.py, tests/test_bar_regroup_qml.py (the updates come and go without moving the
   status icons), tests/test_live_island_qml.py (the load and the swap)*
 - **The day is the group before the system's in the bar's corner: the date ("Mon 1 Dec", `ForkConfig bar.dateFormat`)
-  and the time, then the weather now (its icon and temperature; the today icon alone until there is a reading, so the
-  day's card stays in reach), as Pixel's At a Glance has them. The day's next item is the island's. Nothing on the right gives way: the
+  and the time, then the weather now (its icon and temperature; with no reading, or once it is three
+  hours old and says the present no more, `Weather.current`, an icon alone that says why, a cloud struck through or a
+  place to set, so the card that tells the rest stays in reach), as Pixel's At a Glance has them. The day's next item is the island's. Nothing on the right gives way: the
   island leaves room instead.**
   Why: the day read as part of the server while it sat at the end of the homeserver's group, far from the date it
   belongs with; with the next item's title in the pill, a crowded right had to hide it, then the pill, a frame late.
-  *checked: tests/test_bar_regroup_qml.py, tests/test_today_pill_qml.py (the weather)*
+  Why an old reading goes: the pill has no room to say from when it is, and a mark on it would be one more thing to
+  learn; the lock screen's date line drops it the same way, and the cards keep it with its time.
+  *checked: tests/test_bar_regroup_qml.py, tests/test_today_pill_qml.py (the weather), tests/test_weather_states_qml.py
+  (a reading four hours old, and the icon for each reason)*
 - **The bar is horizontal only: at the top, or at the bottom (`bar.bottom`). There is no vertical bar and no Left or
   Right position; a config that still says `bar.vertical` gets the top bar, or the bottom one with `bar.bottom`. The
   island leaves the screen's middle rather than run into the groups after it, and on a bar too short for it, it gives

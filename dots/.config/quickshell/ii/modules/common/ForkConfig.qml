@@ -108,6 +108,7 @@ Singleton {
                 property bool videoPlayer: true
                 property bool keepAwake: true
                 property bool memory: true
+                property bool updatesPassword: false
             }
 
             // "layout" or "layout:variant", as XKB names them; hypr/custom/general.lua reads it straight off this file
@@ -260,7 +261,7 @@ Singleton {
                     property bool enable: false // The Home module (bin/dots): off, the pill, the card and the tab hide
                     property string url: ""
                     property string dashboardPath: "" // Opened from the card and the tab, like "home"
-                    // Today's items: a feeder's grams given and planned, and what Today calls its meals and the day's
+                    // The clock card's day: a feeder's grams given and planned, and what it calls its meals and the day's
                     // food ("Meal" and "Fed" when empty).
                     property string foodDispensed: ""
                     property string foodPlanned: ""
@@ -364,12 +365,18 @@ Singleton {
                 // The Documents module (bin/dots): Paperless-ngx's inbox and latest documents
                 property bool documents: false
                 property string kavitaUrl: ""
+                // The library's requests service, where books and manga are asked for and answered (docs/library-requests.md):
+                // "https://library.example.com"; empty, nothing of it shows and nothing is asked.
+                property string requestsUrl: ""
                 property string immichUrl: ""
                 property string paperlessUrl: ""
                 property string navidromeUrl: ""
                 // Soulbeet, where music is asked for and filed into Navidrome's library: a search that finds little
                 // offers to look there ("https://soulbeet.example.com"); empty, it doesn't.
                 property string soulbeetUrl: ""
+                // The music's requests service, which follows playlists and looks for better copies (docs/music-requests.md):
+                // "https://requests.example.com"; empty, nothing of it shows and nothing is asked.
+                property string musicRequestsUrl: ""
             }
         }
     }

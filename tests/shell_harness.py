@@ -52,6 +52,19 @@ Singleton {
 }
 '''
 
+# Asks for no password, unless a test says that something does: the real one registers with the session's polkit.
+POLKIT_STUB = '''pragma Singleton
+import QtQuick
+import Quickshell
+
+Singleton {
+    property bool active: false
+    property var flow: null
+    property int cancels: 0
+    function cancel() { cancels++; active = false; }
+}
+'''
+
 # A bar popup is a PanelWindow, which needs Wayland: this one lays its content out in place, so the
 # pill and its popup's bindings still load and run.
 POPUP_STUB = '''import QtQuick
@@ -74,6 +87,7 @@ Item {
     property var takeoverPopup: null
     property bool animateChanges: false
     property real maxContentHeight: 0
+    property var barScreen: null
     property bool canGoBack: false
     signal backRequested()
     property var cameFrom: null
@@ -239,7 +253,8 @@ class ShellHarnessTest(unittest.TestCase):
 
     def install_services(self):
         services = self.config / 'services'
-        reader = ('Reader.qml',) if 'Library.qml' in self.KEPT_SERVICES else ()  # What opens a manga wherever Library lists it
+        reader = ('Reader.qml', 'WatchRequests.qml', 'ReadRequests.qml') if 'Library.qml' in self.KEPT_SERVICES else ()  # What opens a manga wherever Library lists it, and what its tabs and cards list of what was asked for
+        reader += ('MusicRequests.qml',) if 'Music.qml' in self.KEPT_SERVICES else ()  # Its tab's Requests page
         reader += ('DocumentReader.qml', 'DocumentDraft.qml') if 'Documents.qml' in self.KEPT_SERVICES else ()  # Its tab opens a document's pages, and edits it
         kept = {name: (services / name).read_text() for name in (*self.KEPT_SERVICES, *reader)}
         shutil.rmtree(services)
@@ -249,6 +264,8 @@ class ShellHarnessTest(unittest.TestCase):
             path.write_text(text)
         (services / 'KeyringStorage.qml').write_text(KEYRING_STUB)
         (services / 'Translation.qml').write_text((SOURCE / 'services/Translation.qml').read_text() if self.LANGUAGE else TRANSLATION_STUB)
+        if 'SystemUpdates.qml' in self.KEPT_SERVICES:  # It says when an upgrade waits for the password
+            (services / 'PolkitService.qml').write_text(POLKIT_STUB)
         (services / 'Battery.qml').write_text('''pragma Singleton
 import QtQuick
 import Quickshell
@@ -287,6 +304,7 @@ Singleton {
                    XDG_STATE_HOME=str(self.home / 'state'), XDG_CACHE_HOME=str(self.home / 'cache'),
                    QT_QPA_PLATFORM='offscreen', QS_DISABLE_CRASH_HANDLER='1')
         env['XDG_RUNTIME_DIR'] = str(self.runtime_dir())
+        env['QT_QUICK_CONTROLS_HOVER_ENABLED'] = '1'  # A button hovers by the platform theme's hint: the desktop's has it on, CI has none
         # Nor the desktop's buses, which CI has none of: the island showed what this machine played, and a laptop's
         # battery, network and Bluetooth made the status pill longer than CI's. A test with a session bus of its own
         # (bar_fakes.private_bus) has put its address in the environment.

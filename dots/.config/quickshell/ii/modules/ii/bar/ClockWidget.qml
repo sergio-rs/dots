@@ -1,10 +1,13 @@
 import qs.modules.common
 import qs.modules.common.functions
 import qs.modules.common.widgets
+import qs.modules.ii.bar.tasks
 import qs.services
 import QtQuick
 import QtQuick.Layouts
 
+// The date and the time, which open the day (ClockWidgetPopup): a click pins its card, a right click asks again for its
+// events, tasks and meals. Every task (the task board) opens in the card's place.
 BarPill {
     id: root
     what: Translation.tr("Clock")
@@ -50,10 +53,30 @@ BarPill {
     }
 
     hoverEnabled: !Config.options.bar.tooltips.clickToShow
+    altAction: () => Agenda.refresh()
+    onClicked: {
+        if (tasksDetail.card?.pinned)
+            tasksDetail.forceClose();
+        popup.made().togglePin();
+    }
+
+    readonly property list<var> details: [tasksDetail]
+    function openDetail(name, from) {
+        tasksDetail.made().openFrom(from); // Headed with the way back to it
+    }
 
     BarCard {
+        id: popup
         ClockWidgetPopup {
             hoverTarget: root
+        }
+    }
+    BarCard {
+        id: tasksDetail
+        hoverOpens: false
+        TasksPopup {
+            hoverTarget: root
+            hoverOpens: false
         }
     }
 }

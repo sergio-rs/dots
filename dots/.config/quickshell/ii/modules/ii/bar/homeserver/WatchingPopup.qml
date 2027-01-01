@@ -13,8 +13,9 @@ import Quickshell
 
 // The Watching pill's card, the left sidebar's Watch at a glance: a search over shows and films, Seerr's requests
 // that wait for a yes with Approve and Decline on their rows, who is watching now (what, how far in), what needs a
-// look (the downloads), what came in, then a row of covers to pick up again, with how far in, scrolling sideways as
-// the tab's. A click on a cover, a new item or a search result opens its page in the card (WatchingItemPage); a right
+// look (the downloads), what was asked for and isn't here, what came in, then a row of covers to pick up again, with how
+// far in, scrolling sideways as the tab's. A click on a cover, a new item or a search result opens its page in the card
+// (WatchingItemPage), and one on a request its own (WatchingRequestPage); a right
 // click on a cover opens its menu beside it. What came in is seen once it closes.
 MediaCard {
     id: root
@@ -111,12 +112,39 @@ MediaCard {
         }
     }
 
+    // A request's page in the card, as the Watch tab's
+    function openRequest(request) {
+        root.requestTitle = request.title;
+        root.requestNote = RequestWords.kind(request);
+        root.askedRequest = "request:" + request.id;
+        WatchRequests.open(root.askedRequest);
+        root.pages.openPage(requestSource);
+    }
+    property string requestTitle
+    property string requestNote
+    property string askedRequest
+    readonly property QtObject requestSource: QtObject {
+        id: requestSource
+        readonly property string pageTitle: root.requestTitle
+        readonly property string pageNote: root.requestNote
+        readonly property Component pageView: Component {
+            WatchingRequestPage {
+                host: root
+                room: root.pages.room
+            }
+        }
+    }
+
     onActiveChanged: {
         Downloads.watchers += root.active ? 1 : -1;
         if (root.active) {
             if (ForkConfig.options.bar.jellyfin.seerrUrl.length > 0)
                 Library.refreshStaleWatch();
+            WatchRequests.refreshStale();
         } else {
+            if (root.askedRequest.length > 0 && WatchRequests.asked === root.askedRequest)
+                WatchRequests.close();
+            root.askedRequest = "";
             Jellyfin.markSeen();
             if (root.askedItem.length > 0 && Library.itemAsked?.itemId === root.askedItem)
                 Library.closeItem();
@@ -148,6 +176,9 @@ MediaCard {
         dotColor: modelData.status === "failed" ? Tokens.color.error : "transparent"
         label: modelData.title
         subtitle: [modelData.year, modelData.kind === "tv" ? Translation.tr("Series") : Translation.tr("Film")].filter(part => (part ?? "").length > 0).join(" · ")
+        tappable: true
+        showChevron: false
+        onTapped: root.openRequest(requestRow.modelData)
         trailing: Item { // The buttons keep their room once answered, the answer in it, so nothing moves
             implicitWidth: answerButtons.implicitWidth
             implicitHeight: answerButtons.implicitHeight
@@ -262,6 +293,18 @@ MediaCard {
                 pages: root.pages
                 source: root.viewersList
                 count: Jellyfin.watching.length
+            }
+            PopupRow { // What was asked for and is on its way or missing, at a glance: the sidebar's page has them all
+                objectName: "requestsRow"
+                visible: WatchRequests.groups.coming.length + WatchRequests.groups.missing.length > 0
+                icon: "movie_filter"
+                label: Translation.tr("Requests")
+                subtitle: RequestWords.summary(false)
+                tappable: true
+                onTapped: {
+                    WatchRequests.wanted = true;
+                    root.openSidebar();
+                }
             }
             PopupRow {
                 objectName: "downloadsRow"

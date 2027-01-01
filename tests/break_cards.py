@@ -91,7 +91,7 @@ def do(args):
 
 
 CARDS = ("music", "watching", "reading", "photos", "home", "homeserver", "updates", "github", "resources",
-         "capture", "bitwarden", "today", "weather", "tasks", "clock", "battery", "actions")
+         "capture", "bitwarden", "weather", "tasks", "clock", "battery", "actions")
 RENDERS = Path.home() / "Pictures/agent-renders/break-the-bar-cards"
 
 
@@ -210,8 +210,7 @@ def sheet(args):
 
 
 # A pill, the button that pins its card, a row of that card that opens another in its place, and that one's title
-PINNED = (("TodayBar", "left", "Feels like", "Weather"), ("TodayBar", "left", "See all tasks", "Tasks"),
-          ("LiveIsland", "right", "Feels like", "Weather"), ("LiveIsland", "right", "See all tasks", "Tasks"))
+PINNED = (("ClockWidget", "left", "See all tasks", "Tasks"), ("LiveIsland", "right", "See all tasks", "Tasks"))
 
 
 def card_texts():
@@ -234,7 +233,7 @@ def pinned(args):
     """A card pinned by a click on its pill, then a click on a row that opens another card in its place: that card
     is up, Escape goes back to the pinned one, and a click outside closes it. Needs a session; exits 1 if one broke.
     Only a compositor shows this (the card's focus grab is Hyprland's), so no test in tests/run.py can hold it."""
-    send("back", "sample demo", "sleep 1", "hits pinned TodayBar,LiveIsland")
+    send("back", "sample demo", "sleep 1", "hits pinned ClockWidget,LiveIsland")
     bar = demo_capture.layer_places(OUT / "pinned.layers.json")["quickshell:bar"]
     pills = {hit["type"]: (round(bar[0] + hit["rect"][0] + hit["rect"][2] / 2), round(bar[1] + hit["rect"][1] + hit["rect"][3] / 2))
              for hit in json.loads((OUT / "pinned.hits.json").read_text())}
@@ -278,7 +277,7 @@ def pinned(args):
 
 # A pill, the rows that lead to the card to try (each clicked once), and what is then double clicked: a row's text,
 # or None for the way back
-DOUBLE = (("TodayBar", ("Feels like",), None), ("TodayBar", (), "Feels like"))
+DOUBLE = (("ClockWidget", ("See all tasks",), None), ("ClockWidget", (), "See all tasks"))
 
 
 def clickable():
@@ -295,7 +294,7 @@ def double(args):
     where the card that opens takes a click too: under --interval, the system's double click time, the second click
     does nothing, and from it on it does what a click there does. A link opened is the sandbox's xdg-open called
     (calls.log). With --clips, a clip of each. Needs a session; exits 1 if one broke."""
-    send("back", "sample demo", "sleep 1", "hits pinned TodayBar")
+    send("back", "sample demo", "sleep 1", "hits pinned ClockWidget")
     bar = demo_capture.layer_places(OUT / "pinned.layers.json")["quickshell:bar"]
     pills = {hit["type"]: (round(bar[0] + hit["rect"][0] + hit["rect"][2] / 2), round(bar[1] + hit["rect"][1] + hit["rect"][3] / 2))
              for hit in json.loads((OUT / "pinned.hits.json").read_text())}

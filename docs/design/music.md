@@ -121,3 +121,34 @@ The player, the music card and the Music tab. The rules every surface shares are
   *checked: tests/test_music_up_next_qml.py (the queue and the card's three following mpv, the chip opening the page
   and the card's doing nothing, a tap, the ✕ and Clear, the count, Save's songs, a set's tracks and its seek, the two
   lines, the back arrow and a search leaving it); the look by eye*
+- **What is asked of the music's requests service is a page of the tab, as Read's and Watch's (`RequestsFrame`, the three
+  pages' shared parts), behind one row over the playlists that says how many songs and links need a look and how
+  many songs are on the way. It comes in on the shared axis over the whole of the tab but the player, as the other two's do, and a playlist or
+  Up next opened from it comes over it the same way, with back to it. The page's own field asks for a playlist's link, and the row
+  under it says what Enter will do before it is pressed: follow that playlist, or look for the words in Soulbeet, in the
+  browser. With no Soulbeet set, words do nothing and the row says what to paste. Then Needs a look, only while something does: the songs that
+  arrived wrong or couldn't be filed and the links refused, which are nowhere else, its count the outside row's. A link has one row, the last that came of it, and a refused one has a ✕ that
+  dismisses it on this computer, for good unless it is refused again. One pressed
+  on is no longer counted but keeps its place while others need a look, so no row moves under the pointer. Then the
+  links that wait, the playlists followed, those that fill themselves (Navidrome's smart ones, never told by the service) and the
+  better copies: on the way, the last ones swapped. A group shows six at first and the rest unfold;
+  the many songs nobody shares are one row with their number, whatever it is.**
+  Why: the row outside said that two needed a look, and they were the last thing on the page. The service lists its last refusals
+  and can't drop one, so without the ✕ something would always need a look. A playlist was followed from another app, and nothing said which of its songs never arrived; a list of 230
+  songs that all say the same hides the five that don't. *checked: tests/test_music_requests_qml.py (each state's and
+  code's words, the order, the field with and without Soulbeet, the ways in, back and by keyboard, 235 songs), tests/test_requests_motion_qml.py (what slides, which way); the look by
+  eye*
+- **A playlist followed says In step only when the last check went well, none of its songs is coming and none is
+  missing; those are one row under it that unfolds. Its tap opens the tab's own page of it, and the way back is the
+  requests. What the service says is as old as its last pass: each says when that was, and one that failed, or that
+  hasn't run for three of its turns, says so over the groups. A download's percent moves with the answers, once a minute, and isn't
+  animated.** Why: "In step" over a check that failed hides the failure. *checked: tests/test_music_requests_qml.py (in
+  step, failed, late and null passes)*
+- **What was pressed is said as pressed, "To be looked for again · waits for its turn", until the service says otherwise,
+  also after the shell starts again; one it took and didn't carry out says so. The same buttons (`MusicRequestActions`) are on a song of the better copies, a playlist followed and
+  a song it lacks: Search now, and a ✕ that stops looking or following, beside the chevron, so the row's own tap still opens the
+  playlist. The ✕ says before and after it's pressed that the playlist and its songs stay in Navidrome; while one is being
+  left, nothing is looked for in it. Neither can be undone there, so each waits five seconds with Undo first, as Read's no (`RequestsLink`, the two services' shared
+  part).** Why: as for the books. *checked: tests/test_music_requests_qml.py (each act's body, once; the five seconds,
+  undone, closed and stopped in; 400, 403, 404, 409, 503 and down), tests/test_music_requests.py (the script against a
+  stand-in)*

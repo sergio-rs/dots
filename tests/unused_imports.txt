@@ -144,8 +144,6 @@ modules/ii/bar/library/MediaSearchField.qml	import qs.modules.ii.bar
 modules/ii/bar/library/SeerrAsk.qml	import qs
 modules/ii/bar/music/MusicBar.qml	import qs
 modules/ii/bar/tasks/TasksPopup.qml	import qs.modules.common
-modules/ii/bar/updates/UpdatesPopup.qml	import qs.modules.common.functions
-modules/ii/bar/updates/UpdatesPopup.qml	import qs.modules.common.widgets
 modules/ii/filePicker/FilePicker.qml	import qs
 modules/ii/filePicker/FilePickerContent.qml	import qs
 modules/ii/gallery/GalleryContent.qml	import qs.modules.ii.bar
@@ -276,7 +274,6 @@ services/KeyringStorage.qml	import qs
 services/KeyringStorage.qml	import qs.modules.common.functions
 services/SessionWarnings.qml	import qs.modules.common
 services/SessionWarnings.qml	import qs.modules.common.functions
-services/SystemUpdates.qml	import qs.modules.common.functions
 services/Wallpapers.qml	import qs.modules.common.models
 services/Ydotool.qml	import qs.modules.common
 settings.qml	import qs.modules.ii.bar

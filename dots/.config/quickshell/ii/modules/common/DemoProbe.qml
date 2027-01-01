@@ -151,6 +151,11 @@ Singleton {
             return JSON.stringify(found);
         }
 
+        // Where an update stands, for its card and pill: one of FixtureUpdates.states
+        function updates(state: string): string {
+            return FixtureUpdates.show(state) ? "showing " + state : "no " + state;
+        }
+
         function card(name: string): string {
             const holder = GlobalStates.barCards.find(card => card.parent?.visible && card.made().name === name); // Its name comes with the card
             const popup = holder?.card;

@@ -26,6 +26,7 @@ import qs.services
 import QtQuick
 import QtTest
 import Quickshell
+import Quickshell.Io
 
 ShellRoot {
     id: harnessRoot
@@ -78,16 +79,43 @@ ShellRoot {
     function press(key, modifiers) {
         keys.keyClick(key, modifiers ?? Qt.NoModifier);
     }
+    FileView {
+        id: asked
+        path: Quickshell.env("FAKES") + "/asked"
+        blockLoading: true
+        printErrors: false
+    }
+    // How many lines the fakes were asked
+    function asks() {
+        asked.reload();
+        return asked.text().split("\\n").length - 1;
+    }
+    function pinned(count) {
+        return Cliphist.found.pins.length === count;
+    }
+    function drew() {
+        return harnessRoot.picture(searchWidget)?.[1] === true;
+    }
+    // A step is what it does, or what it waits for and then does: on a busy computer the script's answer and a picture
+    // come late. After ten seconds it goes on without it, so the test says what was there instead
     property var script: SCRIPT
     property int at: 0
+    property int waits: 0
     Timer {
         id: step
         running: true
         interval: 1500
         onTriggered: {
-            harnessRoot.script[harnessRoot.at]();
+            const now = harnessRoot.script[harnessRoot.at];
+            if (Array.isArray(now) && !now[0]() && harnessRoot.waits < 100) {
+                harnessRoot.waits += 1;
+                step.interval = 100;
+                return step.start();
+            }
+            harnessRoot.waits = 0;
+            (Array.isArray(now) ? now[1] : now)();
             harnessRoot.at += 1;
-            step.interval = 700; // Past the typing's debounce, and the script's answer
+            step.interval = 700; // Past the typing's debounce
             if (harnessRoot.at < harnessRoot.script.length)
                 return step.start();
             console.log("TEST load ok: true");
@@ -99,30 +127,30 @@ ShellRoot {
 
 PIN = '''[
     () => { Cliphist.refresh(); harnessRoot.open(";"); },
-    () => { harnessRoot.log("opened"); harnessRoot.press(Qt.Key_Down); harnessRoot.press(Qt.Key_Down); harnessRoot.press(Qt.Key_P, Qt.ControlModifier); },
-    () => { harnessRoot.log("third pinned"); harnessRoot.press(Qt.Key_End); harnessRoot.press(Qt.Key_P, Qt.ControlModifier); },
-    () => { harnessRoot.log("last pinned"); searchWidget.setSearchingText(";climb"); },
-    () => { harnessRoot.log("searched"); searchWidget.setSearchingText("/wipe"); },
-    () => { harnessRoot.log("wipe offered"); harnessRoot.press(Qt.Key_Return); },
-    () => harnessRoot.open(";"),
-    () => harnessRoot.log("wiped"),
+    [() => harnessRoot.drew(), () => { harnessRoot.log("opened"); harnessRoot.press(Qt.Key_Down); harnessRoot.press(Qt.Key_Down); harnessRoot.press(Qt.Key_P, Qt.ControlModifier); }],
+    [() => harnessRoot.pinned(1) && harnessRoot.drew(), () => { harnessRoot.log("third pinned"); harnessRoot.press(Qt.Key_End); harnessRoot.press(Qt.Key_P, Qt.ControlModifier); }],
+    [() => harnessRoot.pinned(2), () => { harnessRoot.log("last pinned"); searchWidget.setSearchingText(";climb"); }],
+    [() => harnessRoot.rows(searchWidget, []).length === 1, () => { harnessRoot.log("searched"); searchWidget.setSearchingText("/wipe"); }],
+    [() => harnessRoot.row("/wipeclipboard") !== undefined, () => { harnessRoot.log("wipe offered"); harnessRoot.press(Qt.Key_Return); }],
+    [() => Cliphist.entries.length === 0, () => harnessRoot.open(";")],
+    [() => harnessRoot.drew(), () => harnessRoot.log("wiped")],
 ]'''
 
 RESTARTED = '''[
     () => { Cliphist.refresh(); harnessRoot.open(";"); },
-    () => { harnessRoot.log("restarted"); harnessRoot.press(Qt.Key_P, Qt.ControlModifier); },
-    () => { harnessRoot.log("first unpinned"); harnessRoot.press(Qt.Key_Home); harnessRoot.press(Qt.Key_Up); harnessRoot.press(Qt.Key_Delete, Qt.ShiftModifier); },
-    () => harnessRoot.log("pin deleted"),
+    [() => harnessRoot.pinned(2), () => { harnessRoot.log("restarted"); harnessRoot.press(Qt.Key_P, Qt.ControlModifier); }],
+    [() => harnessRoot.pinned(1), () => { harnessRoot.log("first unpinned"); harnessRoot.press(Qt.Key_Home); harnessRoot.press(Qt.Key_Up); harnessRoot.press(Qt.Key_Delete, Qt.ShiftModifier); }],
+    [() => harnessRoot.pinned(0), () => harnessRoot.log("pin deleted")],
 ]'''
 
 PASTE = '''[
     () => { Cliphist.refresh(); harnessRoot.open(";"); },
-    () => { harnessRoot.press(Qt.Key_Down); harnessRoot.press(Qt.Key_Return); harnessRoot.log("entered"); },
-    () => harnessRoot.open(";"),
+    [() => harnessRoot.row("two") !== undefined, () => { harnessRoot.press(Qt.Key_Down); harnessRoot.press(Qt.Key_Return); harnessRoot.log("entered"); }],
+    [() => harnessRoot.asks() === 2, () => harnessRoot.open(";")],
     () => { const row = harnessRoot.row("two"); keys.mouseClick(row.target, 40, 20); harnessRoot.log("clicked"); },
-    () => harnessRoot.open(";"),
+    [() => harnessRoot.asks() === 4, () => harnessRoot.open(";")],
     () => { harnessRoot.press(Qt.Key_Return, Qt.ShiftModifier); harnessRoot.log("copied"); },
-    () => { harnessRoot.open(";"); harnessRoot.log("over a window"); Cliphist.target = ""; },
+    [() => harnessRoot.asks() === 5, () => { harnessRoot.open(";"); harnessRoot.log("over a window"); Cliphist.target = ""; }],
     () => harnessRoot.log("over none"),
 ]'''
 
@@ -279,7 +307,8 @@ class LauncherClipboardTest(LauncherHarness):
     def test_a_paste_that_fails_says_so(self):
         self.fakes.cliphist('store', given=b'one')
         self.fakes.set('refuses', 'send_shortcut')
-        self.steps('''[() => { Cliphist.refresh(); harnessRoot.open(";"); }, () => harnessRoot.press(Qt.Key_Return), () => {}]''')
+        self.steps('''[() => { Cliphist.refresh(); harnessRoot.open(";"); }, [() => harnessRoot.row("one") !== undefined, () => harnessRoot.press(Qt.Key_Return)],
+            [() => harnessRoot.asks() === 4, () => {}]]''')
         self.assertEqual(self.fakes.asked()[-1], 'notice Copied, but not pasted')
         self.assertEqual(self.fakes.clipboard(), b'one')
 

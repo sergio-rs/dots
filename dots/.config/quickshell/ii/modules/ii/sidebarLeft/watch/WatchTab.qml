@@ -14,9 +14,10 @@ import QtQuick.Layouts
 import Quickshell
 
 // The left sidebar's Watch tab, Jellyfin's whole list where the media card has a glance: a search over Jellyfin,
-// Seerr's requests that wait for a yes with Approve and Decline on their rows, Continue watching, Next up, this
-// week's Sonarr and Radarr calendar, the other requests and what came in lately. A click on a film, series or episode
-// opens its page in the tab (SidebarItemPage over the Watching card's own WatchingItemPage), under a back heading that
+// Seerr's requests that wait for a yes with Approve and Decline on their rows, the way in to all of them (RequestsPage),
+// Continue watching, Next up, this week's Sonarr and Radarr calendar and what came in lately. A click on a film, series or
+// episode opens its page in the tab (SidebarItemPage over the Watching card's own WatchingItemPage), and one on a request
+// its own (WatchingRequestPage), under a back heading that
 // returns to the list where it was, as Escape does; a right click on a cover, or the ⋮ on a row, opens its menu
 // beside it (ItemMenu, MediaMenus).
 Item {
@@ -30,11 +31,9 @@ Item {
     property bool searching: false
     property string words: ""
     readonly property real posterRowHeight: Appearance.sizes.listRowTwoLineHeight // A poster row's, two lines (PopupRow), held by one being built
-    readonly property int requestsShown: 4
     readonly property var foundVideos: root.searching ? Library.found.filter(item => item.kind === "film" || item.kind === "series") : []
     readonly property var requests: Library.requests.state === "ok" ? Library.requests.items : []
     readonly property var waitingRequests: root.requests.filter(item => item.status === "pending")
-    readonly property var answeredRequests: root.requests.filter(item => item.status !== "pending").slice(0, root.requestsShown)
     readonly property var calendar: Library.calendar.state === "ok" ? Library.calendar.items : []
 
     function leave(go) {
@@ -76,6 +75,95 @@ Item {
             KeyNav.focus(root.openedFrom);
         root.openedFrom = null;
     }
+    // The requests' page, and one request's over it or straight over the list
+    property bool requestsOpen: false
+    property bool requestOpen: false
+    property string askedRequest
+    property string requestTitle
+    property string requestKind
+    property Item requestFrom: null // As openedFrom, a page each
+    property Item requestsFrom: null
+    function openRequests() {
+        menu.close();
+        root.requestsFrom = KeyNav.shown ? root.Window.activeFocusItem : null;
+        root.requestsOpen = true;
+        WatchRequests.refreshStale();
+        if (KeyNav.shown) {
+            pages.show(2, true);
+            KeyNav.focus(requestsPage.focusStop);
+        }
+    }
+    function closeRequests(atOnce) {
+        if (!root.requestsOpen)
+            return;
+        root.requestsOpen = false;
+        if (atOnce)
+            pages.show(pages.current, true);
+        if (KeyNav.shown && root.requestsFrom?.visible)
+            KeyNav.focus(root.requestsFrom);
+        root.requestsFrom = null;
+    }
+    function openRequest(key, title, kind) {
+        menu.close();
+        root.requestFrom = KeyNav.shown ? root.Window.activeFocusItem : null;
+        root.askedRequest = key;
+        root.requestTitle = title;
+        root.requestKind = kind;
+        WatchRequests.open(key);
+        requestPage.show();
+        root.requestOpen = true;
+        if (KeyNav.shown) {
+            pages.show(3, true);
+            KeyNav.focus(requestPage.heading.button);
+        }
+    }
+    function closeRequest(atOnce) {
+        if (!root.requestOpen)
+            return;
+        root.requestOpen = false;
+        if (atOnce)
+            pages.show(pages.current, true);
+        if (WatchRequests.asked === root.askedRequest)
+            WatchRequests.close();
+        root.askedRequest = "";
+        if (KeyNav.shown && root.requestFrom?.visible)
+            KeyNav.focus(root.requestFrom);
+        root.requestFrom = null;
+    }
+    PageStep {
+        id: requestsStep
+        page: root
+        open: root.requestsOpen
+        place: "requests"
+        back: atOnce => root.closeRequests(atOnce)
+        reopen: () => root.openRequests()
+    }
+    PageStep {
+        id: requestStep
+        page: root
+        open: root.requestOpen
+        place: ({key: root.askedRequest, title: root.requestTitle, kind: root.requestKind})
+        back: atOnce => root.closeRequest(atOnce)
+        reopen: place => root.openRequest(place.key, place.title, place.kind)
+    }
+    Connections { // As the item's below
+        target: WatchRequests
+        function onAskedChanged() {
+            if (root.requestOpen && WatchRequests.asked === "")
+                WatchRequests.open(root.askedRequest);
+        }
+        function onWantedChanged() {
+            root.takeWanted();
+        }
+    }
+    function takeWanted() { // The Watching card's way in to the requests' page
+        if (!root.shown || !WatchRequests.wanted)
+            return;
+        WatchRequests.wanted = false;
+        root.closeItem(true);
+        root.closeRequest(true);
+        root.openRequests();
+    }
     PageStep {
         id: itemStep
         page: root
@@ -94,18 +182,30 @@ Item {
     }
     Shortcut {
         sequences: ["Escape"]
-        enabled: root.shown && root.itemOpen && !menu.shown // An open menu takes Escape first
-        onActivated: itemStep.leave(true)
+        enabled: root.shown && pages.current > 0 && !menu.shown // An open menu takes Escape first
+        onActivated: {
+            if (root.requestOpen)
+                requestStep.leave(true);
+            else if (!root.requestsOpen)
+                itemStep.leave(true);
+            else if (!requestsPage.clear())
+                requestsStep.leave(true);
+        }
     }
     function videoMenu(anchor, item, continuing) {
         menu.openAt(anchor, [item.title, item.subtitle].filter(part => (part ?? "").length > 0).join(" · "), MediaMenus.video(item, continuing, root.leave, false));
+    }
+    function closeAll() {
+        root.closeItem(true);
+        root.closeRequest(true);
+        root.closeRequests(true);
     }
     function takeQuery() {
         if (!root.shown || Library.query.length === 0)
             return;
         searchField.text = Library.query;
         Library.query = "";
-        root.closeItem(true); // The words' results are on the tab's own page
+        root.closeAll(); // The words' results are on the tab's own page
     }
 
     onShownChanged: {
@@ -115,11 +215,13 @@ Item {
             return;
         }
         Library.refreshStaleWatch();
+        WatchRequests.refreshStale();
         root.takeQuery();
+        root.takeWanted();
         if (root.itemOpen && Library.itemPage.state === "loading") // Opened again before the sidebar was gone
             Library.refreshItem();
     }
-    onUpChanged: if (!root.up) root.closeItem(true) // It opens on the tab's own page
+    onUpChanged: if (!root.up) root.closeAll() // It opens on the tab's own page
     onSearchWantedChanged: searchChange.cut()
     FadeThrough {
         id: searchChange
@@ -134,7 +236,9 @@ Item {
     }
     Component.onCompleted: if (root.shown) {
         Library.refreshStaleWatch();
+        WatchRequests.refreshStale();
         root.takeQuery();
+        root.takeWanted();
     }
     Connections {
         target: Library
@@ -181,7 +285,7 @@ Item {
     SharedAxisPages {
         id: pages
         anchors.fill: parent
-        current: root.itemOpen ? 1 : 0
+        current: root.requestOpen ? 3 : root.requestsOpen ? 2 : root.itemOpen ? 1 : 0
 
         Item { // Its own, as the list's edge fades sit beside it
             height: pages.height
@@ -277,6 +381,9 @@ Item {
                                     icon: "movie_filter"
                                     label: modelData.title
                                     subtitle: [modelData.year, modelData.kind === "tv" ? Translation.tr("Series") : Translation.tr("Film")].filter(part => (part ?? "").length > 0).join(" · ")
+                                    tappable: true
+                                    showChevron: false
+                                    onTapped: root.openRequest("request:" + modelData.id, modelData.title, modelData.kind)
                                     trailing: RowLayout {
                                         spacing: Appearance.sizes.iconTextSpacingCompact
                                         PopupButton {
@@ -292,6 +399,20 @@ Item {
                                         }
                                     }
                                 }
+                            }
+                        }
+
+                        PopupSection {
+                            visible: !root.searching && (WatchRequests.on || WatchRequests.items.length > 0)
+                            posterColumn: true
+                            PopupRow {
+                                objectName: "requestsRow"
+                                icon: "movie_filter"
+                                label: Translation.tr("Requests")
+                                subtitle: WatchRequests.load.has ? RequestWords.summary(true)
+                                    : WatchRequests.load.status === "error" ? Translation.tr("Can't reach them now") : Translation.tr("Loading")
+                                tappable: true
+                                onTapped: root.openRequests()
                             }
                         }
 
@@ -355,25 +476,6 @@ Item {
                         }
 
                         PopupSection {
-                            visible: !root.searching && root.answeredRequests.length > 0
-                            posterColumn: true
-                            label: Translation.tr("Requests")
-                            Repeater {
-                                model: ScriptModel {
-                                    values: root.answeredRequests
-                                    objectProp: "id"
-                                }
-                                delegate: PopupRow {
-                                    required property var modelData
-                                    objectName: "answeredRequest"
-                                    icon: "movie_filter"
-                                    label: modelData.title
-                                    subtitle: Translation.said(modelData.subtitle)
-                                }
-                            }
-                        }
-
-                        PopupSection {
                             visible: !root.searching && Library.latest.length > 0
                             label: Translation.tr("Recently added")
                             CoverRow {
@@ -407,6 +509,30 @@ Item {
                 WatchingItemPage {
                     host: root
                     room: itemPage.room
+                }
+            }
+        }
+        RequestsPage {
+            id: requestsPage
+            objectName: "requestsPage"
+            height: pages.height
+            open: root.requestsOpen
+            ahead: root.shown && WatchRequests.on
+            onBack: requestsStep.leave(KeyNav.shown)
+            onOpened: item => root.openRequest(item.key, item.title, item.kind)
+        }
+        SidebarItemPage {
+            id: requestPage
+            objectName: "requestPage"
+            open: root.requestOpen
+            height: pages.height
+            title: root.requestTitle
+            note: RequestWords.kind({kind: root.requestKind})
+            onBack: requestStep.leave(KeyNav.shown)
+            view: Component {
+                WatchingRequestPage {
+                    host: root
+                    room: requestPage.room
                 }
             }
         }

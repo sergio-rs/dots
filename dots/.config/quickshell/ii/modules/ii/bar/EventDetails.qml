@@ -7,8 +7,8 @@ import Quickshell
 
 // What a calendar event's row opens under it (its `below`): when it runs and where, up to four lines of its notes, then
 // Join (its video call), Directions (its place in Google Maps) and Calendar (its page), each only when it has one, and,
-// where it can be changed (the calendars' day lists), Edit and Delete, which asks first in the actions' place. Shared by
-// the Today card and the calendars' day lists.
+// where it can be changed, Edit and Delete, which asks first in the actions' place. Shared by
+// the clock card and the right sidebar's calendar.
 ColumnLayout {
     id: root
     required property var event // { span, location, notes, meet, url, item }

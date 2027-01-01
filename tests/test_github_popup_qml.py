@@ -505,6 +505,107 @@ class GithubChecksFetchTest(ShellHarnessTest):
         self.assertEqual(self.read, [[3, 'FAILURE', ['tests (arch)', 'build', 'ci/legacy']], [4, None, []]])
 
 
+RUNNING_HARNESS = """//@ pragma UseQApplication
+//@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
+import qs.modules.common
+import qs.modules.ii.bar.github
+import qs.services
+import QtQuick
+import Quickshell
+
+ShellRoot {
+    id: harness
+    GithubPopup { id: popup }
+    function rows(item, result = {}) {
+        if (item.modelData?.number > 0 && item.subtitle !== undefined)
+            result[item.modelData.number] = [item.subtitle, item.subtitleShort];
+        for (const child of item.children)
+            harness.rows(child, result);
+        return result;
+    }
+    StepTimer {
+        interval: 100
+        running: true
+        onFired: {
+            const rows = harness.rows(popup.contentItem);
+            if (Object.keys(rows).length < 8 || !Github.account.has)
+                return;
+            running = false;
+            console.log("TEST rows: " + JSON.stringify(rows));
+            console.log("TEST load ok: true");
+            Qt.quit();
+        }
+    }
+}
+"""
+
+# A gh that gives a check's start and the checks' number only to a query that asks for them, as GitHub does, and counts
+# the searches
+RUNNING_GH = """#!/usr/bin/env python3
+import datetime, json, pathlib, sys
+args = sys.argv[1:]
+if args[:2] == ['api', 'user']:
+    sys.exit(print(json.dumps({'login': 'octocat', 'name': '', 'html_url': 'https://github.com/octocat'})))
+if args[:2] != ['api', 'graphql']:
+    sys.exit(print('[]') if args[:2] == ['api', 'user/orgs'] else 1)
+query = ' '.join(args)
+with (pathlib.Path(__file__).parent / 'searches').open('a') as asked:
+    asked.write('.')
+def ago(minutes):
+    return (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=minutes, seconds=20)).strftime('%Y-%m-%dT%H:%M:%SZ')
+def run(conclusion=None, minutes=None):
+    return {'name': 'check', 'conclusion': conclusion, **({'startedAt': minutes and ago(minutes)} if 'startedAt' in query else {})}
+def status(state, minutes):
+    return {'context': 'ci', 'state': state, **({'createdAt': ago(minutes)} if 'createdAt' in query else {})}
+def pull(number, state, checks, total=None, draft=False, review=None):
+    contexts = {'nodes': checks, **({'totalCount': total or len(checks)} if 'totalCount' in query else {})}
+    return {'number': number, 'title': f'Pull {number}', 'url': f'https://github.com/octocat/example/pull/{number}', 'isDraft': draft,
+            'updatedAt': ago(180), 'author': {'login': 'octocat'}, 'repository': {'nameWithOwner': 'octocat/example'}, 'reviewDecision': review,
+            'commits': {'nodes': [{'commit': {'statusCheckRollup': {'state': state, 'contexts': contexts}}}]}}
+print(json.dumps({'data': {'review': {'nodes': [
+    pull(1, 'PENDING', [run('SUCCESS', 40), run('SKIPPED', 40), run(None, 5), run(None, 12), run()]),
+    pull(2, 'PENDING', [run('SUCCESS', 200), run(None, 125)], total=51),
+    pull(3, 'PENDING', [run(), run()]),
+    pull(4, 'PENDING', [status('SUCCESS', 90), status('PENDING', 60)], review='APPROVED')]},
+  'own': {'nodes': [
+    pull(5, 'FAILURE', [run('FAILURE', 30), run(None, 30)]), pull(6, 'SUCCESS', [run('SUCCESS', 30)]),
+    pull(7, 'PENDING', [run(None, 30)], draft=True), pull(8, 'SUCCESS', [run('SUCCESS', 30)], review='APPROVED')]}}}))
+"""
+
+
+class GithubRunningChecksTest(ShellHarnessTest):
+    """A pull request whose checks run says in its row, after which it is, how many are done and for how long, from the one search"""
+    SHELL = RUNNING_HARNESS
+    CONFIG = {'bar': {'github': {'enable': True}}}
+
+    def run_once(self):
+        self.stub_bar_popups()
+        tools = Path(tempfile.mkdtemp(prefix='github-running-bin-'))
+        (tools / 'gh').write_text(RUNNING_GH)
+        (tools / 'gh').chmod(0o755)
+        path = os.environ['PATH']
+        os.environ['PATH'] = f'{tools}:{path}'
+        self.addCleanup(os.environ.__setitem__, 'PATH', path)
+        self.rows = json.loads(self.run_harness()['rows'])
+        self.searches = len((tools / 'searches').read_text())
+
+    def test_it_counts_the_checks_done_and_the_time_of_the_one_that_has_run_the_longest(self):
+        self.assertEqual(self.rows['1'], ['octocat/example#1 · Checks running: 2 of 5 done · 12 min · octocat', 'octocat/example#1 · 2 of 5 checks · 12 min'])
+        self.assertEqual(self.rows['4'][0], 'octocat/example#4 · Checks running: 1 of 2 done · 1 h · octocat') # A status, approved already
+
+    def test_what_github_did_not_say_is_left_out(self):
+        self.assertEqual(self.rows['2'], ['octocat/example#2 · Checks running · 2 h 5 min · octocat', 'octocat/example#2 · Running · 2 h 5 min']) # The first of 51: no count
+        self.assertEqual(self.rows['3'][0], 'octocat/example#3 · Checks running: 0 of 2 done · octocat') # Waiting for a machine: no time
+
+    def test_a_row_with_none_running_reads_as_before(self):
+        self.assertEqual({number: self.rows[number] for number in '5678'}, {
+            '5': ['check failed · octocat/example#5 · 3h ago', ''], '6': ['octocat/example#6 · 3h ago', ''],
+            '7': ['octocat/example#7 · 3h ago', ''], '8': ['octocat/example#8 · 3h ago', '']})
+
+    def test_it_costs_no_other_search(self):
+        self.assertEqual(self.searches, 1)
+
+
 REFRESH_HARNESS = """//@ pragma UseQApplication
 //@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
 import qs.modules.common

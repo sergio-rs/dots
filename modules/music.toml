@@ -1,8 +1,8 @@
 title = "Music"
 icon = "🎵"
-tagline = "Your own music library, played from the sidebar"
-summary = "The left sidebar's Music tab (Super+M): search, play and keep favourites. Uses Navidrome, and Soulbeet to ask for more."
-uses = "Navidrome; Soulbeet to ask for more"
+tagline = "Your own music library, played from the sidebar, and the playlists and better copies on their way to it"
+summary = "The left sidebar's Music tab (Super+M): search, play and keep favourites. A Requests page follows playlists by their link and says how the search for better copies goes. Uses Navidrome, Soulbeet to ask for more, and a requests service of your own."
+uses = "Navidrome; Soulbeet to ask for more; a requests service of your own to follow playlists"
 group = "Your media"
 on = "fork:library.music"
 # The player is mpv; mpv-mpris puts it in the bar's media pill.
@@ -30,6 +30,15 @@ to = "fork:library.soulbeetUrl"
 label = "Your Soulbeet's address"
 help = "Where music is asked for when a search finds little. Leave it empty if you don't use it."
 example = "https://soulbeet.example.com"
+pattern = "^https?://"
+optional = true
+
+[[ask]]
+name = "requests-url"
+to = "fork:library.musicRequestsUrl"
+label = "Your music's requests service's address"
+help = "What follows playlists and looks for better copies, if you run one: docs/music-requests.md says what it answers. It takes no key, as your network says who asks. Leave it empty if you have none."
+example = "https://requests.example.com"
 pattern = "^https?://"
 optional = true
 

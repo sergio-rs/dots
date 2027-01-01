@@ -201,7 +201,6 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.ii.bar
-import qs.modules.ii.bar.today
 import QtQuick
 import Quickshell
 
@@ -210,20 +209,20 @@ ShellRoot {
     FloatingWindow {
         implicitWidth: 600
         implicitHeight: 900
-        TodayPopup { id: popup; hoverTarget: null; maxContentHeight: 800 }
+        ClockWidgetPopup { id: popup; hoverTarget: null; maxContentHeight: 800 }
     }
 ''' + HELPERS + '''
-    // What the Schedule says: its texts, and its heading's note of an older day
+    // What the day says: its texts, and its heading's note of an older day
     function schedule() {
         let section = null;
         const walk = item => {
-            if (item.pageTitle === "Schedule")
+            if (item.pageTitle === "Today")
                 section = item;
             for (const child of item.children)
                 walk(child);
         };
         walk(popup.contentItem);
-        return {texts: harness.texts(section).filter(text => text !== "Schedule" && text !== "See all tasks"), note: section.stateNote};
+        return {texts: harness.texts(section).filter(text => text !== "Today" && text !== section.note && text !== "See all tasks"), note: section.stateNote};
     }
     // Each source as its service leaves it: what it answered (`value`, at `at`) and how its last try went; {} is one
     // still on its first answer, {retry: true} the next try after whatever it was

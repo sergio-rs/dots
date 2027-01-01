@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Today's events open in place (TodayPopup), in isolated, offscreen Quickshell: events read from Google's answer
+"""Today's events open in place (the clock's card, ClockWidgetDay), in isolated, offscreen Quickshell: events read from Google's answer
 (GoogleCalendar.groupEventsByDate) carry their notes as plain text and their video call's link, a tap opens one under
 its row (its time span and place, its notes, then Join, Directions and Calendar for what it has), one at a time, and
 closes it again or with the card; its buttons open only web addresses, through a stand-in xdg-open on PATH; and past
@@ -20,7 +20,7 @@ HARNESS = '''//@ pragma UseQApplication
 import qs
 import qs.services
 import qs.modules.common
-import qs.modules.ii.bar.today
+import qs.modules.ii.bar
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -30,8 +30,9 @@ ShellRoot {
     FloatingWindow {
         implicitWidth: 600
         implicitHeight: 900
-        TodayPopup { id: popup; hoverTarget: null; maxContentHeight: 800 }
+        ClockWidgetPopup { id: popup; hoverTarget: null; maxContentHeight: 1000 }
     }
+    readonly property var today: harness.find(popup.contentItem, item => item.objectName === "day")
     function say(key, value) {
         console.log("TEST " + key + ": " + JSON.stringify(value));
     }
@@ -100,8 +101,8 @@ ShellRoot {
                 event("e4", "Event 4", 4, {location: " https://zoom.example/j/9 "}), // A link typed as its place
                 ...[5, 6, 7, 8].map(n => event("e" + n, "Event " + n, n))]));
         }],
-        [() => popup.entries.length === 8, () => {
-            harness.say("read", popup.entries.slice(0, 4).map(entry => [entry.title, entry.notes, entry.meet, entry.location]));
+        [() => harness.today.entries.length === 8, () => {
+            harness.say("read", harness.today.entries.slice(0, 4).map(entry => [entry.title, entry.notes, entry.meet, entry.location]));
             harness.say("summary", [harness.rows().map(row => row.modelData.title), harness.find(popup.contentItem, item => item.objectName === "seeAll")?.label ?? ""]);
             harness.say("closed", harness.opened("Design review"));
             harness.row("Design review").tapped();
@@ -117,7 +118,7 @@ ShellRoot {
             harness.press("Design review", "join");
             popup.active = false;
             popup.active = true;
-            harness.say("after closing", popup.openKey);
+            harness.say("after closing", harness.today.openKey);
             harness.find(popup.contentItem, item => item.objectName === "seeAll").tapped();
             const list = harness.find(popup.contentItem, item => item.objectName === "pageList");
             harness.say("see all", [popup.canGoBack, list.model.values.map(entry => entry.title)]);
@@ -131,15 +132,15 @@ ShellRoot {
                 {title: "Retro", location: "", allDay: false, start: later, end: new Date(later.getTime() + 600000), firstDay: true, lastDay: true}];
             GoogleCalendar.load.succeed(events);
         }],
-        [() => popup.entries.length === 2 && !!harness.row("Retro"), () => {
+        [() => harness.today.entries.length === 2 && !!harness.row("Retro"), () => {
             harness.row("Retro").tapped();
-            harness.say("without ids", [popup.entries.map(entry => entry.key).length === new Set(popup.entries.map(entry => entry.key)).size,
+            harness.say("without ids", [harness.today.entries.map(entry => entry.key).length === new Set(harness.today.entries.map(entry => entry.key)).size,
                 harness.opened("Stand-up").open, harness.opened("Retro").open]);
             harness.day(["Walk", 2], ["Call", 3]);
         }],
         [() => !!harness.row("Walk"), () => harness.day(["Walk", 2], ["Call", 1])],
-        [() => popup.entries[0].title === "Call" && harness.rows()[0]?.modelData.title === "Call", () => {
-            harness.say("passed another", harness.rows().map(row => row.value) + "" === popup.entries.map(entry => entry.label) + "");
+        [() => harness.today.entries[0].title === "Call" && harness.rows()[0]?.modelData.title === "Call", () => {
+            harness.say("passed another", harness.rows().map(row => row.value) + "" === harness.today.entries.map(entry => entry.label) + "");
             console.log("TEST load ok: true");
             Qt.quit();
         }],
@@ -167,6 +168,7 @@ XDG_OPEN = '#!/usr/bin/env python3\nimport json, sys\nopen(%r, "a").write(json.d
 
 class TodayEventsTest(TodayPillHarness):
     SHELL = HARNESS
+    CONFIG = {'bar': {**TodayPillHarness.CONFIG['bar'], 'googleCalendar': {'enable': True}}}  # Off, opening the card would let its events go
 
     def run_once(self):
         tools = Path(tempfile.mkdtemp(prefix='today-events-bin-'))

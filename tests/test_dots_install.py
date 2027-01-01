@@ -20,6 +20,7 @@ from fork_choices import chosen  # noqa: E402
 DOTS = REPO / 'bin/dots'
 CUSTOM = REPO / 'dots/.config/hypr/custom'
 
+PASSWORD = 'illogical-impulse-updates-password'  # The one package that goes when its module is off
 # Every installed package at the version its PKGBUILD names, except what FAKE_MISSING names.
 PACMAN = '''
     import os, subprocess, sys
@@ -237,6 +238,22 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(texts['illogical-impulse-audio'], f'update illogical-impulse-audio from old-1 to {version}')
         self.assertEqual(self.states(report)['illogical-impulse-basic'], 'done')
         self.assertFalse((self.home / '.config/quickshell').exists())
+
+    def test_the_kept_password_comes_with_its_module_and_goes_with_it(self):
+        self.tool('pacman', PACMAN)
+
+        def step(**fake):
+            report = self.dots('--dry-run', 'install', '--packages-only', **fake)
+            [found] = [s for s in report['steps'] if s['label'] in (PASSWORD, 'One password per update')]
+            return found['state'], found['text']
+
+        self.assertEqual(step(missing=PASSWORD)[0], 'done', 'off, and not here')
+        self.assertEqual(step(), ('todo', f"remove {PASSWORD}, as it's off"))
+        self.choose(modules={'updatesPassword': True})
+        self.assertEqual(step(missing=PASSWORD), ('todo', f'build and install {PASSWORD}'))
+        self.assertEqual(step()[0], 'done', 'on, and already here')
+        state, text = step(old=PASSWORD)
+        self.assertEqual((state, text.partition(' to ')[0]), ('todo', f'update {PASSWORD} from old-1'))
 
     def test_with_no_session_bus_the_gtk_settings_say_how_to_set_them(self):
         self.tool('pacman', PACMAN)
