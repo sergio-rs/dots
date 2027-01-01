@@ -17,6 +17,7 @@ RippleButton {
     property string label
     property string count
     property bool menu: false
+    property bool instant: false // Picked from the keys, so its check and its fill are there at once
     Accessible.name: StringUtils.spoken([root.label, root.count])
     Accessible.selectable: root.kind === "filter" && !root.menu
     Accessible.selected: root.toggled
@@ -59,6 +60,7 @@ RippleButton {
     background: Item {
         PillState {
             pill: root
+            instant: root.instant
             width: parent.width
             height: parent.height
             radius: root.size.shape
@@ -74,6 +76,7 @@ RippleButton {
             visible: root.look.outline !== "transparent" && opacity > 0
             opacity: root.toggled ? 0 : 1
             Behavior on opacity {
+                enabled: !root.instant
                 NumberAnimation {
                     duration: Tokens.motion.exit.duration
                     easing.type: Tokens.motion.exit.type
@@ -106,6 +109,7 @@ RippleButton {
                 Component.onCompleted: lead.shown = root.leading
                 property real open: root.leading.length > 0 ? 1 : 0
                 Behavior on open {
+                    enabled: !root.instant
                     NumberAnimation {
                         duration: Tokens.motion.moveSmall.duration
                         easing.type: Tokens.motion.moveSmall.type
@@ -133,6 +137,7 @@ RippleButton {
                     color: root.toggled || lead.shown !== root.symbol ? root.selectedLook.content : root.look.icon
                     opacity: root.leading.length > 0 ? 1 : 0
                     Behavior on opacity {
+                        enabled: !root.instant
                         NumberAnimation {
                             duration: Tokens.motion.standard.fastEffects.duration
                             easing.type: Tokens.motion.standard.fastEffects.type

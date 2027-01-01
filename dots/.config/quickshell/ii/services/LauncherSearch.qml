@@ -16,6 +16,30 @@ Singleton {
     property string query: ""
     onQueryChanged: nonAppResultsTimer.restart() // Asked as the query changes, never again as an answer lands
 
+    // The clipboard is what the query's prefix asks for, and its filter the kind of entry shown ("" for all), which an
+    // opening starts without
+    readonly property string clipboardPrefix: Config.options.search.prefix.clipboard
+    readonly property bool clipboard: !ShellPicker.inSearch && root.clipboardPrefix !== "" && root.query.startsWith(root.clipboardPrefix)
+    readonly property var clipboardKinds: [
+        {"key": "", "label": Translation.tr("All"), "none": Translation.tr("No copied items"), "symbol": "content_paste_off"},
+        {"key": "text", "label": Translation.tr("Text"), "none": Translation.tr("No copied text"), "symbol": "notes"},
+        {"key": "link", "label": Translation.tr("Links"), "none": Translation.tr("No copied links"), "symbol": "link"},
+        {"key": "image", "label": Translation.tr("Images"), "none": Translation.tr("No copied images"), "symbol": "image"},
+        {"key": "file", "label": Translation.tr("Files"), "none": Translation.tr("No copied files"), "symbol": "draft"}
+    ]
+    property string clipboardKind: ""
+    onClipboardChanged: root.clipboardKind = ""
+    Connections {
+        target: GlobalStates
+        function onOverviewOpenChanged() {
+            root.clipboardKind = "";
+        }
+    }
+    function stepClipboardKind(by) { // To the next kind, and round
+        const at = root.clipboardKinds.findIndex(kind => kind.key === root.clipboardKind);
+        root.clipboardKind = root.clipboardKinds[(at + by + root.clipboardKinds.length) % root.clipboardKinds.length].key;
+    }
+
     function ensurePrefix(prefix) {
         if ([Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.emojis, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch,].some(i => root.query.startsWith(i))) {
             root.query = prefix + root.query.slice(1);
@@ -256,19 +280,24 @@ Singleton {
             return [];
 
         ///////////// Special cases ///////////////
-        if (!ShellPicker.inSearch && root.query.startsWith(Config.options.search.prefix.clipboard)) {
-            // Clipboard
-            const searchString = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.clipboard);
-            const entries = Cliphist.fuzzyQuery(searchString);
-            const latest = searchString.trim() === "" ? Cliphist.view.latest : undefined;
+        if (root.clipboard) {
+            const searchString = StringUtils.cleanPrefix(root.query, root.clipboardPrefix);
+            const entries = Cliphist.fuzzyQuery(searchString, root.clipboardKind);
+            const latest = searchString.trim() === "" ? Cliphist.latest(root.clipboardKind) : undefined;
             const verb = Cliphist.pastes ? Translation.tr("Paste") : Translation.tr("Copy"); // With no window, that is all it does
             return entries.map(entry => {
                 const pinned = Cliphist.isPinned(entry);
+                const about = Cliphist.about(entry);
                 return resultComp.createObject(null, {
                     rawValue: entry,
                     key: Cliphist.keyOf(entry), // Two entries can have one text
                     startsSelected: entry === latest,
-                    name: StringUtils.cleanCliphistEntry(entry).replace(/^\[\[ binary data .* (\d+)x(\d+) \]\]$/, (all, width, height) => `${Translation.tr("Image")} · ${width} × ${height}`),
+                    name: about.label,
+                    previewed: true,
+                    mark: pinned ? "keep" : "",
+                    iconName: about.kind === "image" ? entry : about.site || about.symbol,
+                    iconType: about.kind === "image" ? LauncherSearchResult.IconType.Copied
+                        : about.site ? LauncherSearchResult.IconType.Site : LauncherSearchResult.IconType.Material,
                     verb: verb,
                     section: pinned ? Translation.tr("Pinned") : Translation.tr("Clipboard"),
                     execute: () => {
@@ -291,7 +320,7 @@ Singleton {
                                 Cliphist.togglePin(entry);
                             }
                         }), resultComp.createObject(null, {
-                            name: Translation.tr("Delete"),
+                            name: Translation.tr("Delete (Shift+Delete)"),
                             does: "remove",
                             iconName: "delete",
                             iconType: LauncherSearchResult.IconType.Material,
@@ -307,7 +336,6 @@ Singleton {
             return Emojis.fuzzyQuery(searchString).map(entry => {
                 const emoji = entry.match(/^\s*(\S+)/)?.[1] || "";
                 return resultComp.createObject(null, {
-                    rawValue: entry,
                     name: entry.replace(/^\s*\S+\s+/, ""),
                     iconName: emoji,
                     iconType: LauncherSearchResult.IconType.Text,

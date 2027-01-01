@@ -15,6 +15,28 @@ RowLayout {
     signal keyPressed(var event) // Before the field's own handling, so the results can take a key
     property string searchingText
 
+    // What the field says is the query, but for the clipboard's prefix, which the field's symbol and hint say
+    function setText(text) {
+        LauncherSearch.query = text;
+        searchInput.text = LauncherSearch.clipboard ? text.slice(LauncherSearch.clipboardPrefix.length) : text;
+    }
+    function typed() {
+        const text = searchInput.text, at = searchInput.cursorPosition;
+        if (LauncherSearch.clipboard) {
+            LauncherSearch.query = LauncherSearch.clipboardPrefix + text;
+            return;
+        }
+        LauncherSearch.query = text;
+        if (LauncherSearch.clipboard) { // The prefix typed, or put before what was there
+            root.setText(text);
+            searchInput.cursorPosition = Math.max(0, at - LauncherSearch.clipboardPrefix.length);
+        }
+    }
+    // Deleting back past the clipboard's prefix leaves it, for a search of what is left
+    function leavesClipboard(event) {
+        return LauncherSearch.clipboard && event.key === Qt.Key_Backspace && searchInput.cursorPosition === 0 && searchInput.selectedText === "";
+    }
+
     function forceFocus() {
         searchInput.forceActiveFocus();
     }
@@ -76,11 +98,13 @@ RowLayout {
         focus: GlobalStates.overviewOpen
         font.pixelSize: Appearance.font.pixelSize.larger
         // A script's choice (ShellPicker) says what it asks, and is as wide as the results
-        placeholderText: ShellPicker.inSearch && ShellPicker.prompt ? ShellPicker.prompt : Translation.tr("Search or run")
+        placeholderText: ShellPicker.inSearch && ShellPicker.prompt ? ShellPicker.prompt
+            : LauncherSearch.clipboard ? Translation.tr("Search what you copied") : Translation.tr("Search or run")
+        Layout.fillWidth: LauncherSearch.clipboard
         // Widens at once as typing starts: what typing changes doesn't wait on motion (DESIGN.md, "Motion")
         implicitWidth: root.searchingText == "" && !ShellPicker.inSearch ? Appearance.sizes.searchWidthCollapsed : Appearance.sizes.searchWidth
 
-        onTextChanged: LauncherSearch.query = text
+        onTextChanged: root.typed()
 
         onAccepted: root.accepted()
         Keys.onPressed: event => root.keyPressed(event)
@@ -89,22 +113,24 @@ RowLayout {
     PopupButton {
         variant: "icon"
         size: "toolbar"
-        visible: !ShellPicker.inSearch
+        visible: !ShellPicker.inSearch && !LauncherSearch.clipboard
         onClicked: {
             GlobalStates.overviewOpen = false;
             Quickshell.execDetached(["qs", "-p", Quickshell.shellPath(""), "ipc", "call", "region", "search"]);
         }
         symbol: "image_search"
+        focusPolicy: Qt.TabFocus // A click leaves the keys in the field
         tip: Translation.tr("Google Lens")
     }
 
     PopupButton {
         variant: "icon"
         size: "toolbar"
-        visible: !ShellPicker.inSearch
+        visible: !ShellPicker.inSearch && !LauncherSearch.clipboard
         toggled: SongRec.running
         onClicked: SongRec.toggleRunning()
         symbol: "music_cast"
+        focusPolicy: Qt.TabFocus
         tip: Translation.tr("Recognize music")
     }
 }

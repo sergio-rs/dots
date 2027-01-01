@@ -58,12 +58,17 @@ CLIPHIST_STUB = '''pragma Singleton
 import QtQuick
 import Quickshell
 Singleton {
-    readonly property var view: ({"latest": entries[0]})
     property list<string> entries: ["3\\tsame", "2\\tsame", "1\\tother"]
     function entryIsImage(entry) { return false; }
     function isPinned(entry) { return false; }
     function keyOf(entry) { return entry.split("\\t")[0]; }
-    function fuzzyQuery(search) { return entries.slice(); }
+    function fuzzyQuery(search, kind) { return entries.slice(); }
+    function latest(kind) { return entries[0]; }
+    function about(entry) { return {kind: "text", symbol: "notes", label: entry.split("\\t")[1]}; }
+    function idOf(entry) { return entry.split("\\t")[0]; }
+    readonly property bool pastes: true
+    property var content: null
+    function show(entry) {}
 }
 '''
 
