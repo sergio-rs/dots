@@ -311,8 +311,8 @@ Item {
                 implicitHeight: root.room > 0 ? Math.min(list.contentHeight, root.room) : list.contentHeight
                 interactive: list.contentHeight > list.height
                 animateAppearance: false // Its rows come and go with the page, not on their own
-                model: ScriptModel { // No rows until a See all, and none once the card has closed
-                    values: root.source?.pageRows ?? []
+                model: KeyedRows { // No rows until a See all, and none once the card has closed
+                    rows: root.source?.pageRows ?? []
                     objectProp: root.source?.pageKey ?? ""
                 }
                 delegate: root.source?.pageRow ?? null

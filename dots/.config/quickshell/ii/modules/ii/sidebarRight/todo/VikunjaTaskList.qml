@@ -35,8 +35,8 @@ Item {
         id: listView
         anchors.fill: parent
         animateAppearance: false
-        model: ScriptModel {
-            values: root.rows
+        model: KeyedRows {
+            rows: root.rows
             // Diff by the task's stable id, not full value equality (the default), or every row
             // after a changed one looks new and ScriptModel briefly shows the list twice
             objectProp: "id"

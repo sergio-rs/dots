@@ -2,13 +2,13 @@ pragma ComponentBehavior: Bound
 
 import qs
 import qs.modules.common
+import qs.modules.common.widgets
 import qs.modules.ii.bar
 import qs.modules.ii.bar.library
 import qs.modules.ii.library
 import qs.services
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 
 // The Reading pill's card, the left sidebar's Read at a glance: a search over the books, what was asked for and needs the
 // user, answered on its row, what arrived this week, what to pick up again (a row of covers with how far in, scrolling
@@ -132,8 +132,8 @@ MediaCard {
             Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
             ReadRequestsProblem {}
             Repeater {
-                model: ScriptModel {
-                    values: root.need.slice(0, root.needShown)
+                model: KeyedRows {
+                    rows: root.need.slice(0, root.needShown)
                     objectProp: "key"
                 }
                 delegate: ReadRequestRow {
@@ -155,8 +155,8 @@ MediaCard {
             label: Translation.tr("Arrived")
             Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
             Repeater {
-                model: ScriptModel {
-                    values: root.arrived
+                model: KeyedRows {
+                    rows: root.arrived
                     objectProp: "key"
                 }
                 delegate: ArrivedRow {
@@ -239,8 +239,8 @@ MediaCard {
             readonly property string pageKey: "seriesId"
             readonly property Component pageRow: BookPageRow {}
             Repeater {
-                model: ScriptModel {
-                    values: root.foundBooks.slice(0, root.shown)
+                model: KeyedRows {
+                    rows: root.foundBooks.slice(0, root.shown)
                     objectProp: "seriesId"
                 }
                 delegate: BookRow {

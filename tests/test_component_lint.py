@@ -186,7 +186,7 @@ def list_models(source):
             continue
         for number, text in block.direct():
             model = re.match(r'\s*model\s*:\s*(.*\S)', text)
-            if model and not re.match(r'\d+$|(?:ScriptModel|SongRows)\b', model.group(1)):  # SongRows is one, keyed by the songs' ids
+            if model and not re.match(r'\d+$|(?:ScriptModel|KeyedRows|SongRows)\b', model.group(1)):  # The others are ones, SongRows keyed by the songs' ids
                 yield number, model.group(1)
 
 

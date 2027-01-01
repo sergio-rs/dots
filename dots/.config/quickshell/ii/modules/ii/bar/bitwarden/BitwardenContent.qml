@@ -9,7 +9,6 @@ import qs.modules.ii.bar.library
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Quickshell
 
 // The Bitwarden popup's content: the master password while the vault is locked; once it's open,
 // the items on the left (a search, the folders, favourites then recently used) and the one picked
@@ -546,8 +545,8 @@ ColumnLayout {
                 spacing: Appearance.sizes.settingsRowGap
                 PopupChipRow {
                     Repeater {
-                        model: ScriptModel { // A sync keeps the chips, and where their row is scrolled to
-                            values: [{
+                        model: KeyedRows { // A sync keeps the chips, and where their row is scrolled to
+                            rows: [{
                                     "id": "",
                                     "name": Translation.tr("All"),
                                     "symbol": ""
@@ -616,6 +615,7 @@ ColumnLayout {
                 }
                 ListView { // Its rows' plates reach popupRowInset past the column's edges, their text on them
                     id: list
+                    objectName: "items"
                     anchors.fill: parent
                     anchors.leftMargin: -Appearance.sizes.popupRowInset
                     anchors.rightMargin: -Appearance.sizes.popupRowInset
@@ -627,8 +627,8 @@ ColumnLayout {
                     }
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: StyledScrollBar {}
-                    model: ScriptModel { // A sync keeps the rows, and where the list is scrolled to
-                        values: root.shown
+                    model: KeyedRows { // A sync keeps the rows, and where the list is scrolled to
+                        rows: root.shown
                         objectProp: "id"
                     }
                     currentIndex: root.index

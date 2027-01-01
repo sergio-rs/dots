@@ -8,7 +8,6 @@ import qs.modules.ii.bar
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Quickshell
 
 ColumnLayout {
     id: root
@@ -148,8 +147,8 @@ ColumnLayout {
                 visible: Bitwarden.sends.length > 0
                 label: Translation.tr("Your Sends")
                 Repeater {
-                    model: ScriptModel {
-                        values: Bitwarden.sends
+                    model: KeyedRows {
+                        rows: Bitwarden.sends
                         objectProp: "id"
                     }
                     delegate: PopupRow {

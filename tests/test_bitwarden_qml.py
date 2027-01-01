@@ -999,6 +999,8 @@ ShellRoot {
         }],
         [() => Bitwarden.items.find(item => item.id === "gh").favorite, () => {
             harnessRoot.say("starred", harnessRoot.names());
+            const list = harnessRoot.find(content, item => item.objectName === "items");
+            harnessRoot.say("starred rows", Array.from({length: list.count}, (_, at) => list.itemAtIndex(at)).map(row => [row.label, row.modelData.favorite]));
             content.query = "beszel.example";
             content.key(Qt.Key_N, Qt.ControlModifier);
             harnessRoot.say("creating", [content.creating, content.form.uri]);
@@ -1131,6 +1133,8 @@ class BitwardenSplitTest(BitwardenHarnessTest):
         self.assertEqual(values['closed'], {})
         # The star went to the vault, and the list follows it: a favourite now, and the most recent.
         self.assertEqual(values['starred'], ['GitHub', 'Beszel', 'Jellyfin', 'bank'])
+        # Its row moves to the top with its star, both from the one answer
+        self.assertEqual(values['starred rows'], [['GitHub', True], ['Beszel', True], ['Jellyfin', True], ['bank', False]])
         edited = json.loads((self.fake / 'edited.json').read_text())
         self.assertEqual([edited['id'], edited['favorite'], edited['login']['password']], ['gh', True, 'hunter2'])
         # Ctrl+N with a site in the search starts the form on it; bw's generator fills the password.

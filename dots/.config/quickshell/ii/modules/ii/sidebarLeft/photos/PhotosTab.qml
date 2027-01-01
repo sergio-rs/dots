@@ -10,7 +10,6 @@ import qs.modules.ii.bar.library
 import qs.modules.ii.library
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 
 // The left sidebar's Photos tab, Immich at a glance: today's On this day as a shelf of portrait covers, the latest
 // photos as a grid of square tiles, and the albums with their names and counts, the newest first. A click opens a photo
@@ -387,8 +386,8 @@ Item {
         implicitHeight: Math.ceil(grid.items.length / Math.max(1, grid.columns)) * grid.cellHeight
 
         Repeater {
-            model: ScriptModel { // A refresh keeps the tiles of the items it still has, a longer pool those it had
-                values: grid.view ? Array.from({length: grid.pool}, (_, slot) => ({id: slot})) : grid.items
+            model: KeyedRows { // A refresh keeps the tiles of the items it still has, a longer pool those it had
+                rows: grid.view ? Array.from({length: grid.pool}, (_, slot) => ({id: slot})) : grid.items
                 objectProp: "id"
             }
             delegate: TurnLoader {

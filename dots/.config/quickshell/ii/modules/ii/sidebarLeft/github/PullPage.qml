@@ -215,8 +215,8 @@ ColumnLayout {
             }
             Repeater {
                 id: checkRows
-                model: ScriptModel {
-                    values: root.checks.slice(0, root.checksShown)
+                model: KeyedRows {
+                    rows: root.checks.slice(0, root.checksShown)
                     objectProp: "key"
                 }
                 PartRow {

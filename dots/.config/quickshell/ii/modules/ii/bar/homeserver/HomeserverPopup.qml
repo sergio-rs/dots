@@ -531,8 +531,8 @@ PopupFrame {
                 }
 
                 Repeater {
-                    model: ScriptModel { // Each reading keeps the rows it already shows
-                        values: root.issues.slice(0, root.issueLimit)
+                    model: KeyedRows { // Each reading keeps the rows it already shows
+                        rows: root.issues.slice(0, root.issueLimit)
                         objectProp: "key"
                     }
                     delegate: IssueRow {}

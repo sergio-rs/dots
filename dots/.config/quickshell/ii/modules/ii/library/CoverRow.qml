@@ -3,7 +3,6 @@ import qs.modules.common
 import qs.modules.common.widgets
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 
 // A titled row of covers that scrolls sideways: "Continue reading", Watch's Resume, Next up, Latest. Each item's `key`
 // keeps its cover in place across a refresh: its url, unless that changes as you go (Kavita's next chapter).
@@ -62,8 +61,8 @@ ColumnLayout {
             vertical: false
         }
         boundsBehavior: Flickable.StopAtBounds
-        model: ScriptModel {
-            values: root.items
+        model: KeyedRows {
+            rows: root.items
             objectProp: root.key
         }
         footer: Item {

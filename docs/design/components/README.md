@@ -54,6 +54,7 @@ tests/test_gallery_qml.py reads this table.
 | `ForkMotionSettings` | A settings page section, shown in the settings app |
 | `ForkWeatherSettings` | A settings page row (the Bar page's Weather subpage), shown in the settings app |
 | `FullscreenPolkitWindow` | A window of its own (the polkit prompt) |
+| `KeyedRows` | A list's model whose rows can move as what they say changes: a moved row takes its new data |
 | `MaskMultiEffect` | An effect that masks what it is given |
 | `NotificationListView` | The live notifications; its groups are NotificationGroup's specimen |
 | `PageButtons` | The mouse's back and forward buttons over a whole panel, for its `PageTrail` |

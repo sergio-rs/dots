@@ -8,7 +8,6 @@ import qs.modules.ii.bar.library
 import qs.services
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 
 // A film's or series' page in the Watching card, or the left sidebar's Watch tab (Library.itemPage), under a back
 // heading: its poster, what's next, its year, genres and length, how far in, then Play (Library.play: it
@@ -109,8 +108,8 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.bottomMargin: Appearance.sizes.sectionTitleGap - root.spacing // Inside its section, as far from its heading as a heading is from its rows
         Repeater {
-            model: ScriptModel {
-                values: root.series ? root.page.seasons : []
+            model: KeyedRows {
+                rows: root.series ? root.page.seasons : []
                 objectProp: "id"
             }
             PopupChip {
@@ -148,8 +147,8 @@ ColumnLayout {
         Behavior on opacity {
             animation: Tokens.motion.standard.fastEffects.numberAnimation.createObject(this)
         }
-        model: ScriptModel {
-            values: root.series ? root.page.episodes : []
+        model: KeyedRows {
+            rows: root.series ? root.page.episodes : []
             objectProp: "itemId"
         }
         // A season's episodes open on what's next in it, the one before it in view; another season, on its first. A

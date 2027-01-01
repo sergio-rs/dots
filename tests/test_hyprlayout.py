@@ -17,6 +17,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -419,6 +420,102 @@ class ShellMenus(unittest.TestCase):
             hyprlayout.time.sleep, hyprlayout.time.monotonic = sleep, mono
         self.assertEqual(self.calls[-1][-1], 'pending')
 
+    def test_a_shell_that_doesnt_answer_is_said_not_taken_for_dismissed(self):
+        answers = hyprlayout.subprocess.run
+
+        def stuck(cmd, **kw):
+            if cmd[0] == 'qs':
+                raise subprocess.TimeoutExpired(cmd, kw['timeout'])
+            return answers(cmd, **kw)
+        hyprlayout.subprocess.run = stuck
+        self.assertIsNone(hyprlayout.choose([hyprlayout.FILES], 'Layouts › '))
+        self.assertEqual([call[0] for call in self.calls], ['notify-send'])  # and no fuzzel beside what may still show
+        self.assertIn("The shell didn't answer", self.calls[0][-1])
+
+    def with_a_clock(self, pending, seconds):
+        """What a menu gives with the shell's answers to `pending`, on a clock of its own that fails the test past so long."""
+        clock, answers = [0.0], hyprlayout.subprocess.run
+        self.answer = 'never'
+
+        def sleep(s):
+            clock[0] += s
+            self.assertLess(clock[0], seconds, 'it waits for good')
+
+        def run(cmd, **kw):
+            if cmd[-1] != 'pending':
+                return answers(cmd, **kw)
+            self.calls.append(cmd)
+            said = pending(clock[0])
+            if said is None:
+                clock[0] += kw['timeout']
+                raise subprocess.TimeoutExpired(cmd, kw['timeout'])
+            return subprocess.CompletedProcess(cmd, 0, self.requests[-1]['id'] if said else '', '')
+        with unittest.mock.patch.object(hyprlayout.subprocess, 'run', run), unittest.mock.patch.object(hyprlayout.time, 'sleep', sleep), \
+                unittest.mock.patch.object(hyprlayout.time, 'monotonic', lambda: clock[0]):
+            return hyprlayout.choose([hyprlayout.FILES], 'Layouts › '), clock[0]
+
+    def test_a_shell_that_stops_answering_with_a_menu_open_is_said(self):
+        choice, took = self.with_a_clock(lambda now: True if now < 60 else None, 120)
+        self.assertIsNone(choice)
+        self.assertEqual(self.calls[-1][0], 'notify-send')
+        self.assertIn("The shell didn't answer", self.calls[-1][-1])
+        self.assertAlmostEqual(took - 60, 17, delta=3)
+
+    def test_a_menu_waits_for_the_person_through_a_shell_busy_now_and_then(self):
+        """Ten minutes, with every other question to the shell unanswered; then it is dismissed."""
+        asked = []
+
+        def pending(now):
+            asked.append(now)
+            return now < 600 and (None if len(asked) % 2 else True)
+        choice, took = self.with_a_clock(pending, 700)
+        self.assertIsNone(choice)
+        self.assertGreater(took, 600)
+        self.assertNotIn('notify-send', [call[0] for call in self.calls])
+
+
+class WithoutAnAnswer(unittest.TestCase):
+    """A program the script asks that never answers: it gives up, and says so. Each is a stand-in that waits for good."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name)
+        self.stand_in('notify-send', f'for said; do :; done; echo "$said" >> "{self.home}/said"')
+        self.env = {**os.environ, 'PATH': f'{self.home}:{os.environ["PATH"]}', 'XDG_CONFIG_HOME': str(self.home), 'XDG_RUNTIME_DIR': str(self.home)}
+
+    def stand_in(self, name, does):
+        (self.home / name).write_text(f'#!/bin/sh\n{does}\n')
+        (self.home / name).chmod(0o755)
+
+    def run_for(self, seconds, *args):
+        """The script's exit code and what it told the user, with at most so long to end."""
+        code = f'import sys; sys.path.insert(0, {str(SCRIPT.parent)!r}); import hyprlayout; hyprlayout.ANSWER_TIMEOUT = 0.5; sys.exit(hyprlayout.main())'
+        ran = subprocess.run([sys.executable, '-c', code, *args], env={**self.env, 'PYTHONDONTWRITEBYTECODE': '1'}, capture_output=True, text=True, timeout=seconds)
+        said = self.home / 'said'
+        return ran.returncode, said.read_text().splitlines() if said.exists() else []
+
+    def test_hyprland_from_the_start(self):
+        self.stand_in('hyprctl', 'exec sleep 60')
+        for args in ((), ('layouts',), ('open', 'ready:halves')):
+            (self.home / 'said').unlink(missing_ok=True)
+            code, said = self.run_for(10, *args)
+            self.assertEqual((code, len(said)), (1, 1), (args, said))
+            self.assertIn("Hyprland didn't answer", said[0])
+
+    def test_hyprland_with_a_layout_half_built(self):
+        """It answers until the windows are to be moved."""
+        window = {'class': 'kitty', 'title': 'a', 'pid': 1, 'mapped': True, 'floating': False, 'at': [0, 0], 'size': [960, 1080], 'monitor': 0,
+                  'workspace': {'id': 1, 'name': '1'}, 'grouped': []}
+        answers = {'activeworkspace': {'id': 1}, 'workspaces': [{'id': 1}], 'getoption': {'float': 1.0},
+                   'clients': [{**window, 'address': f'0x{n}', 'focusHistoryID': n} for n in (1, 2)]}
+        for asked, answer in answers.items():
+            (self.home / asked).write_text(json.dumps(answer))
+        self.stand_in('hyprctl', f'[ "$1" = eval ] && exec sleep 60; cat "{self.home}/$2"')
+        code, said = self.run_for(10, 'open', 'ready:halves')
+        self.assertEqual((code, len(said)), (1, 1), said)
+        self.assertIn("Hyprland didn't answer", said[0])
+
 
 class LoadWithoutHyprland(unittest.TestCase):
     """cmd_load end to end, with Hyprland and process starts stubbed out: which tiles start,
@@ -490,6 +587,29 @@ class LoadWithoutHyprland(unittest.TestCase):
         self.assertEqual(hyprlayout.cmd_load('wall', None, 'empty'), 0)
         self.assertEqual(told, [(None, "Still building layout 'wall' on workspace 1 (1 of 3 tiles up). "
                                        "Wait for it to finish.")])
+
+    def test_a_split_armed_for_a_window_that_never_came_is_let_go(self):
+        """Whatever ends the build, with Hyprland answering again after it or not."""
+        for answers_again in (True, False):
+            with self.subTest(answers_again=answers_again):
+                sent, stuck = [], hyprlayout.Unanswered('the first error')
+                self.windows.clear()
+
+                def lua(code):
+                    sent.extend(re.findall(r'"preselect (\w+)"', code))
+                    if 'preselect none' in code and not answers_again:
+                        raise hyprlayout.Unanswered('the second')
+                opens = hyprlayout.spawn
+
+                def spawn(cmd, cwd=None, env=None):
+                    if 'r' in sent:
+                        raise stuck
+                    return opens(cmd, cwd, env)
+                with unittest.mock.patch.multiple(hyprlayout, lua=lua, layoutmsg=self.saved['layoutmsg'], spawn=spawn):
+                    with self.assertRaises(hyprlayout.Unanswered) as raised:
+                        hyprlayout.cmd_load('wall', None, 'empty')
+                self.assertIs(raised.exception, stuck)
+                self.assertEqual(sent, ['r', 'none'])
 
     def test_leaving_the_workspace_stops_the_build_at_once(self):
         hyprlayout.wait_new_window = self.saved['wait_new_window']
@@ -647,6 +767,17 @@ class WhatOpeningDoes(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, PATH=f"{self.home / 'bin'}:/usr/bin:/bin"):
             work = self.told('ready:work')
         self.assertEqual([(s['name'], s['does']) for s in work['slots']], [('nvim', 'starts'), ('Web', 'starts'), ('kitty', 'stays')])
+
+    def test_a_default_app_that_cant_be_told_is_left_out_and_said(self):
+        """What asks the system for it waits for good, in a program of its own that keeps the answer's pipe open."""
+        (self.home / 'bin/timeout').symlink_to('/usr/bin/timeout')
+        (self.home / 'bin/sh').symlink_to('/bin/sh')
+        self.variables['browser'] = f'/usr/bin/sleep 20; {self.home}/launch_default.sh'
+        said, began = [], time.monotonic()
+        with unittest.mock.patch.multiple(hyprlayout, DEFAULT_APP_TIMEOUT=0.3, notify=lambda msg, **more: said.append(msg)):
+            self.assertEqual(self.does('ready:work'), ['starts', 'missing', 'starts'])
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertEqual(said, ["Couldn't find out a default app, as the system didn't answer. Its slot is left out"])
 
     def test_halves_are_the_last_two_used(self):
         for cls in ('one', 'two', 'three'):

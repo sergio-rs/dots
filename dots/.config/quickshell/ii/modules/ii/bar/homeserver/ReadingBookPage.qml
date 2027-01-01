@@ -8,7 +8,6 @@ import qs.modules.ii.bar.library
 import qs.services
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 
 // A series' or book's page in the Reading card, or the left sidebar's Read tab (Library.bookPage), under a back
 // heading: its cover, the chapter Continue reading opens, its year, writer, genres and length, how far in, then
@@ -141,8 +140,8 @@ ColumnLayout {
         opacity: head.told
         Layout.fillWidth: true
         pageRoom: root.room
-        model: ScriptModel {
-            values: root.parts.length > 1 ? root.parts : []
+        model: KeyedRows {
+            rows: root.parts.length > 1 ? root.parts : []
             objectProp: "id"
         }
         delegate: MediaPageRow {

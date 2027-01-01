@@ -126,8 +126,8 @@ GroupedList {
                 PopupChipRow {
                     choosing: true
                     Repeater {
-                        model: ScriptModel {
-                            values: root.copies.map((copy, at) => ({md5: copy.md5, at, copy}))
+                        model: KeyedRows {
+                            rows: root.copies.map((copy, at) => ({md5: copy.md5, at, copy}))
                             objectProp: "md5"
                         }
                         delegate: PopupChip {

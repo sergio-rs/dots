@@ -7,7 +7,6 @@ import qs.modules.ii.sidebarRight.calendar
 import qs.modules.common.functions
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 
 // A calendar event being written (EventDraft): its title, days and times, place, notes and calendar, then Cancel and Save.
 // The clock card's page and the right sidebar's calendar show it. A day is picked on the month (CalendarMonth), which
@@ -227,8 +226,8 @@ ColumnLayout {
                 objectName: "calendars"
                 visible: !EventDraft.event && EventDraft.tried.length === 0 && GoogleCalendar.writable.length > 1
                 Repeater {
-                    model: ScriptModel {
-                        values: GoogleCalendar.writable
+                    model: KeyedRows {
+                        rows: GoogleCalendar.writable
                         objectProp: "address"
                     }
                     delegate: PopupChip {

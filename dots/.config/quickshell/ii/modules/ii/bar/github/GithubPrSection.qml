@@ -5,7 +5,6 @@ import qs.modules.common.widgets
 
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 import qs.modules.ii.bar
 
 // A titled list of pull requests, in the GitHub popup and the left sidebar's GitHub tab. A row opens its pull request's
@@ -57,8 +56,8 @@ PopupSection {
 
     Repeater {
         // What GitHub sent, even with an error about the rest (the popup says it, above).
-        model: ScriptModel { // Each refresh keeps the rows it already shows
-            values: root.model.slice(0, root.maxVisible)
+        model: KeyedRows { // Each refresh keeps the rows it already shows
+            rows: root.model.slice(0, root.maxVisible)
             objectProp: "url"
         }
 

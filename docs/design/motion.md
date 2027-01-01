@@ -301,8 +301,8 @@ Every duration, curve and transition. A change to motion is also reviewed with t
   view of sight (`EndlessScroll`), with no "Show more" to press, and `Searching…` as its last row while a page is
   on its way. Every list's rows are a `ScriptModel` keyed by the item's own id (`objectProp`), so a refresh or a
   new page updates the rows it already shows in place, never blanks a cover, and keeps what sits at the top of the
-  view there when rows come or go above it. A row a refresh moves keeps its old `modelData`, so one whose place can
-  change with its value (an event's hour) reads the value from the list by its key.
+  view there when rows come or go above it. A row a refresh moves keeps its old `modelData`, so a list whose rows
+  can move as what they say changes (a check that goes down, a password starred) is a `KeyedRows`.
   A source that hands its list over in pages (Jellyfin's search and Recently added, Navidrome's search) is fetched a
   page at a time (`Paging.appended`), a spinner the list's last row meanwhile (`PopupCallout`'s `busy`, or a
   cover row's last cell: `CoverRow`'s `loading`, whose row pages along its width, `EndlessScroll`'s `horizontal`); in a list of several parts (Music's songs, albums, artists), a page for the parts above the last lands
@@ -314,4 +314,5 @@ Every duration, curve and transition. A change to motion is also reviewed with t
   the end is a chore a long list doesn't need. *checked: tests/test_endless_scroll_qml.py, tests/test_music_search_paging_qml.py,
   tests/test_library_service_qml.py (Recently added); tests/test_component_lint.py (in the bar and the sidebars, a
   `Repeater` or a list view whose model is neither a `ScriptModel` nor a number, but for those it names with why);
-  tests/test_homeserver_pill_qml.py (a refresh keeps the row itself), tests/test_today_events_qml.py (a moved one's new hour); the scroll feel by eye*
+  tests/test_homeserver_pill_qml.py (a refresh keeps the row itself, and one it moves says what is
+  new), tests/test_today_events_qml.py (a moved one's new hour); the scroll feel by eye*

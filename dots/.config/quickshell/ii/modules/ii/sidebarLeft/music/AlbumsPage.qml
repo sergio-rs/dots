@@ -142,8 +142,8 @@ Item {
             spacing: metrics.cellSpacing
             add.enabled: !viewChange.running // They come with the grid
             remove: null // Other albums picked aren't these dismissed
-            model: ScriptModel {
-                values: root.rows
+            model: KeyedRows {
+                rows: root.rows
                 objectProp: "key"
             }
             header: Item {

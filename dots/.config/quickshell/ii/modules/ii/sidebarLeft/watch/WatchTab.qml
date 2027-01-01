@@ -326,8 +326,8 @@ Item {
                             label: Translation.tr("Shows and films")
                             note: root.foundVideos.length > 0 ? String(Math.max(root.foundVideos.length, Library.videoTotal)) : "" // All Jellyfin has, as they page in
                             Repeater {
-                                model: ScriptModel {
-                                    values: root.foundVideos
+                                model: KeyedRows {
+                                    rows: root.foundVideos
                                     objectProp: "url"
                                 }
                                 // What the search found is built at once; a later page (once one has come, videoOffset) over the
@@ -421,8 +421,8 @@ Item {
                             posterColumn: true
                             label: Translation.tr("Continue watching")
                             Repeater {
-                                model: ScriptModel {
-                                    values: Library.resume // What was last fetched stays under a problem with the fresh answer
+                                model: KeyedRows {
+                                    rows: Library.resume // What was last fetched stays under a problem with the fresh answer
                                     objectProp: "itemId"
                                 }
                                 delegate: VideoRow {
