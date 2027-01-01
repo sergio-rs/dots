@@ -146,8 +146,8 @@ index 05837d677..5fd3fba86 100644
          ResourceUsage.cpuUsage = worst ? 1 : 0.12;
 +        ResourceUsage.previousCpuStats = {total: 1, idle: 0};
  
-         // ---- Clock and Today (calm bar's middle): today's events, for the clock's day list and Today's timeline. ----
-         // Demo: an all-day event and three timed ones. Worst: the longest titles, and more events than Today's card
+         // ---- The day: today's events, for the clock card's list. ----
+         // Demo: an all-day event and three timed ones. Worst: the longest titles, and more events than the card
 @@ -748,6 +782,8 @@ Singleton {
              Library.continueReading = Library.series.map((item, i) => Object.assign({}, item, {subtitle: root.library.books[i].at || item.subtitle}))
                  .filter(item => item.progress > 0 && item.progress < 1);

@@ -190,8 +190,8 @@ class MusicLibraryTest(ShellHarnessTest):
         self.assertEqual(self.seen['albums'], [ALBUM, BARE_ALBUM], 'the album with no id is left out')
         self.assertEqual(self.seen['artists'], [{'id': 'ar1', 'name': 'Orla', 'songCount': 1}, {'id': 'ar2', 'name': 'Untitled', 'songCount': 0}])
         self.assertEqual(self.seen['playlists'], [
-            {'id': 'p1', 'name': 'Warm-up', 'songCount': 2, 'duration': 600, 'readonly': False, 'cover': 'c1', 'changed': '2026-12-20T09:00:00Z'},
-            {'id': 'p2', 'name': 'Untitled', 'songCount': 0, 'duration': 0, 'readonly': False, 'cover': '', 'changed': ''}])
+            {'id': 'p1', 'name': 'Warm-up', 'songCount': 2, 'duration': 600, 'readonly': False, 'cover': 'c1', 'changed': '2026-12-20T09:00:00Z', 'smart': False, 'comment': ''},
+            {'id': 'p2', 'name': 'Untitled', 'songCount': 0, 'duration': 0, 'readonly': False, 'cover': '', 'changed': '', 'smart': False, 'comment': ''}])
 
     def test_liked_albums_are_read_and_liked_and_unliked_on_the_server(self):
         self.assertEqual(self.seen['liked'], ['al1', True, False])

@@ -30,6 +30,7 @@ Item {
     property string tag
     property color tagColor: root.selected ? Tokens.color.onSecondaryContainer : Tokens.color.onSurfaceVariant
     property string value
+    readonly property real valueRoom: 170 - (root.iconSlotWidth - Appearance.sizes.rowIconSlot) // Past it the value is cut short
     property bool strong: false
     property bool selected: false
     property bool picks: false // One of a list to pick from, `selected` while chosen: a screen reader says which are
@@ -40,11 +41,15 @@ Item {
     property bool muted: false
     property bool tappable: false // A tap opens what the row summarises
     property bool keyStop: root.tappable // The keys land on it; set on a row a tap does nothing to (a song to move, the pick in use)
+    property bool expandable: false // A tap unfolds something in place, there while `expanded`: a screen reader says so, and which
+    property bool expanded: false
     property string spokenAfter // What only a screen reader is told, after the rest (a song's place in the list it is moved in)
     readonly property bool hovered: root.tappable && plate.hovered // Under the pointer, for what a row shows only then
     property bool showChevron: root.tappable
     property string chevron // Another glyph in the chevron's place: "expand_more" on a row that unfolds in place
     property alias trailing: trailingSlot.data
+    property bool trailingOverValue: false // They take the value's place as they show, whoever shows them fading it (valueOpacity)
+    property alias valueOpacity: valueText.opacity
     property alias leading: leadingSlot.data
     // A cover in place of the icon (a series' poster), in a poster's slot; the icon stands in while it
     // has none. Every row of a list with posters has the slot, so their labels keep one column: a section's
@@ -218,6 +223,8 @@ Item {
         buttonRadius: Tokens.shape.small // A plain row's plate (segmented: false); a segmented row's ring takes the container's corners
         focusRingInside: true
         Accessible.name: StringUtils.spoken([root.label, root.tag, root.subtitle, root.value, root.spokenAfter])
+        Accessible.expandable: root.expandable
+        Accessible.expanded: root.expanded
         Accessible.selectable: root.picks
         Accessible.selected: root.picks && root.selected
         background: Item {
@@ -340,7 +347,7 @@ Item {
                 wrapMode: root.subtitleLines > 1 ? Text.Wrap : Text.NoWrap
                 maximumLineCount: root.subtitleLines > 1 ? root.subtitleLines : Math.pow(2, 31) - 1
                 text: root.subtitleLines > 1 ? root.subtitle
-                    : StringUtils.oneLine(wholeSubtitle.advanceWidth <= subtitleText.width ? root.subtitle : root.subtitleShort)
+                    : StringUtils.oneLine(root.subtitleShort.length === 0 || wholeSubtitle.advanceWidth <= subtitleText.width ? root.subtitle : root.subtitleShort)
                 TextMetrics {
                     id: wholeSubtitle
                     font: subtitleText.font
@@ -363,8 +370,10 @@ Item {
             tint: root.tagColor
         }
         StyledText { // A poster's extra width comes out of its room, so a row with one is no wider than one without
+            id: valueText
             visible: root.value.length > 0
-            Layout.maximumWidth: 170 - (root.iconSlotWidth - Appearance.sizes.rowIconSlot)
+            Layout.maximumWidth: root.valueRoom
+            Layout.rightMargin: root.trailingOverValue && trailingSlot.visible ? -row.spacing : 0
             elide: Text.ElideRight
             text: StringUtils.oneLine(root.value)
             font.pixelSize: root.compact ? Appearance.font.pixelSize.smallie : Appearance.font.pixelSize.small
@@ -373,6 +382,7 @@ Item {
         Row {
             id: trailingSlot
             visible: children.length > 0
+            Layout.leftMargin: root.trailingOverValue ? -trailingSlot.implicitWidth : 0 // In no room of its own: the value takes back the gap before it
             Layout.alignment: Qt.AlignVCenter
         }
         MaterialSymbol {

@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Records the screen, or stops the recording that runs. The run that started it says how it ended, whatever ended it.
+
+if pgrep wf-recorder > /dev/null; then
+    pkill wf-recorder
+    exit
+fi
 
 CONFIG_FILE="$HOME/.config/illogical-impulse/config.json"
 JSON_PATH=".screenRecord.savePath"
@@ -37,8 +43,10 @@ getactivemonitor() {
     hyprctl monitors -j | jq -r '.[] | select(.focused == true) | .name'
 }
 
-mkdir -p "$RECORDING_DIR"
-cd "$RECORDING_DIR" || exit
+if ! mkdir -p -- "$RECORDING_DIR" || ! cd -- "$RECORDING_DIR" || [[ ! -w . ]]; then
+    notify-send -a 'Recorder' -- "Recording not saved" "Can't write in $RECORDING_DIR"
+    exit 1
+fi
 
 # parse --region <value> without modifying $@ so other flags like --fullscreen still work
 ARGS=("$@")
@@ -50,7 +58,7 @@ for ((i=0;i<${#ARGS[@]};i++)); do
         if (( i+1 < ${#ARGS[@]} )); then
             MANUAL_REGION="${ARGS[i+1]}"
         else
-            notify-send "Recording cancelled" "No region specified for --region" -a 'Recorder' & disown
+            notify-send -a 'Recorder' -- "Recording cancelled" "No region specified for --region" & disown
             exit 1
         fi
     elif [[ "${ARGS[i]}" == "--sound" ]]; then
@@ -87,33 +95,86 @@ if [[ "$QUALITY" == "high" || "$QUALITY" == "maximum" ]]; then
     CODEC_ARGS+=(-c libx264 -p preset=veryfast -p tune=film -p crf=14)
 fi
 
-if pgrep wf-recorder > /dev/null; then
-    notify-send "Recording Stopped" "Stopped" -a 'Recorder' &
-    pkill wf-recorder &
-else
-    if [[ $FULLSCREEN_FLAG -eq 1 ]]; then
-        notify-send "Starting recording" 'recording_'"$(getdate)"'.mp4' -a 'Recorder' & disown
-        if [[ $SOUND_FLAG -eq 1 ]]; then
-            wf-recorder "${CODEC_ARGS[@]}" -o "$(getactivemonitor)" --pixel-format "$PIXEL_FORMAT" -f './recording_'"$(getdate)"'.mp4' -t --audio="$(getaudiooutput)"
-        else
-            wf-recorder "${CODEC_ARGS[@]}" -o "$(getactivemonitor)" --pixel-format "$PIXEL_FORMAT" -f './recording_'"$(getdate)"'.mp4' -t
-        fi
+# How long the recording is, as a player writes it (2:34). Fails for a file no player could open: one cut off before its end
+# was written has no index. Where there is no ffprobe to ask, any file with something in it passes, with no length.
+length() {
+    [[ -s "$1" ]] || return 1
+    command -v ffprobe > /dev/null || return 0
+    local seconds
+    seconds="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" 2>/dev/null)" || return 1
+    LC_ALL=C printf -v seconds '%.0f' "$seconds" 2>/dev/null || return 0
+    if ((seconds >= 3600)); then
+        printf '%d:%02d:%02d' $((seconds / 3600)) $((seconds % 3600 / 60)) $((seconds % 60))
     else
-        # If a manual region was provided via --region, use it; otherwise run slurp as before.
-        if [[ -n "$MANUAL_REGION" ]]; then
-            region="$MANUAL_REGION"
-        else
-            if ! region="$(slurp 2>&1)"; then
-                notify-send "Recording cancelled" "Selection was cancelled" -a 'Recorder' & disown
-                exit 1
-            fi
-        fi
-
-        notify-send "Starting recording" 'recording_'"$(getdate)"'.mp4' -a 'Recorder' & disown
-        if [[ $SOUND_FLAG -eq 1 ]]; then
-            wf-recorder "${CODEC_ARGS[@]}" --pixel-format "$PIXEL_FORMAT" -f './recording_'"$(getdate)"'.mp4' -t --geometry "$region" --audio="$(getaudiooutput)"
-        else
-            wf-recorder "${CODEC_ARGS[@]}" --pixel-format "$PIXEL_FORMAT" -f './recording_'"$(getdate)"'.mp4' -t --geometry "$region"
-        fi
+        printf '%d:%02d' $((seconds / 60)) $((seconds % 60))
     fi
+}
+
+notification_server() {
+    busctl --user call org.freedesktop.DBus / org.freedesktop.DBus GetNameOwner s org.freedesktop.Notifications 2>/dev/null
+}
+
+# Its buttons work for an hour, as long as this waits. Then they go and the notification stays, unless the shell started
+# again meanwhile: the number it had may be another one's now.
+say_saved() {
+    local file="$PWD/$1" about="$1${2:+ · $2}" server answer code
+    server="$(notification_server)"
+    mapfile -t answer < <(timeout 1h notify-send -a 'Recorder' -p -A "open=Open" -A "folder=Show in folder" -- "Recording saved" "$about")
+    wait $!
+    code=$?
+    case "${answer[1]:-}" in
+        open) xdg-open "$file" ;;
+        folder)
+            gdbus call --session --dest org.freedesktop.FileManager1 --object-path /org/freedesktop/FileManager1 \
+                --method org.freedesktop.FileManager1.ShowItems \
+                "['file://$(jq -rn --arg path "$file" '$path | @uri | gsub("%2F"; "/")')']" "" > /dev/null || xdg-open "$PWD" ;;
+        *)
+            if [[ $code == 124 && -n "${answer[0]:-}" && -n "$server" && "$(notification_server)" == "$server" ]]; then
+                notify-send -a 'Recorder' -r "${answer[0]}" -- "Recording saved" "$about"
+            fi ;;
+    esac
+}
+
+# NAME, wf-recorder's exit code and its last lines
+say_not_saved() {
+    local free why
+    free="$(df --output=avail . 2>/dev/null | tail -n 1)" # In KB; nothing where the folder itself is gone
+    if [[ "$2" == 127 ]]; then
+        notify-send -a 'Recorder' -- "Recording not saved" "wf-recorder isn't installed"
+    elif [[ "$3" == *"No space left"* || "${free:-1024}" -lt 1024 ]]; then
+        notify-send -a 'Recorder' -- "Recording not saved" "The disk is full"
+    elif [[ -s "$1" ]]; then
+        notify-send -a 'Recorder' -- "Recording not saved" "It was cut off, and $1 can't be played"
+    else
+        why="$(grep -iE 'fail|error|cannot|denied' <<< "$3" | tail -n 1)" # In its own words, or nothing
+        notify-send -a 'Recorder' -- "Recording not saved" "$why"
+    fi
+}
+
+WHAT=()
+if [[ $FULLSCREEN_FLAG -eq 1 ]]; then
+    WHAT=(-o "$(getactivemonitor)")
+elif [[ -n "$MANUAL_REGION" ]]; then
+    WHAT=(--geometry "$MANUAL_REGION")
+elif region="$(slurp 2>&1)"; then
+    WHAT=(--geometry "$region")
+else
+    notify-send -a 'Recorder' -- "Recording cancelled" "Selection was cancelled" & disown
+    exit 1
+fi
+[[ $SOUND_FLAG -eq 1 ]] && WHAT+=(--audio="$(getaudiooutput)")
+
+DATE="$(getdate)"
+NAME="recording_$DATE.mp4"
+for ((n = 2; ; n++)); do # A second one in the same second
+    [[ -e "$NAME" ]] || break
+    NAME="recording_${DATE}_$n.mp4"
+done
+notify-send -a 'Recorder' -- "Starting recording" "$NAME" & disown
+SAID="$(wf-recorder "${CODEC_ARGS[@]}" "${WHAT[@]}" --pixel-format "$PIXEL_FORMAT" -f "./$NAME" -t 2>&1 | tail -n 20; exit "${PIPESTATUS[0]}")"
+CODE=$?
+if LENGTH="$(length "$NAME")"; then
+    say_saved "$NAME" "$LENGTH"
+else
+    say_not_saved "$NAME" "$CODE" "$SAID"
 fi

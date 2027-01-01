@@ -114,8 +114,8 @@ Singleton {
         const named = update => typeof update.name === "string" && update.name.trim().length > 0;
         SystemUpdates.pacman.succeed(five(i => ({name: t(i), oldVer: t(i + 1), newVer: t(i + 2)})).filter(named));
         SystemUpdates.aur.succeed(five(i => ({name: t(i + 3), oldVer: t(i + 1), newVer: t(i + 2)})).filter(named));
-        Weather.data = Weather.whole(Object.assign({}, Weather.data, {city: t(0), condition: t(1), wind: t(2), windDir: t(3), precip: t(4), humidity: t(0),
-            visib: t(1), press: t(2), sunrise: t(3), sunset: t(4), degrees: t(0), temp: t(1), tempFeelsLike: t(2), high: t(3), low: t(4)}));
+        Weather.load.succeed(Weather.whole(Object.assign({}, Weather.data, {city: t(0), condition: t(1), wind: t(2), windDir: t(3), precip: t(4), humidity: t(0),
+            visib: t(1), press: t(2), sunrise: t(3), sunset: t(4), degrees: t(0), temp: t(1), tempFeelsLike: t(2), high: t(3), low: t(4)})));
 
         DjMusic.playing = t(0) ?? "";
         DjMusic.folders = five(i => ({name: t(i), path: "/nonexistent/break-" + i, count: 12}));
@@ -123,6 +123,12 @@ Singleton {
         Music.sets = five(i => ({name: t(i), path: `/nonexistent/break-${i}.wav`, recorded: now / 1000 - i * 86400, seconds: 3600,
             tracks: five(j => ({time: j * 400, artist: t(j), title: t(j + 1), bpm: 128, key: "8A", file: ""}))}));
         Fixture.playlists = five(i => ({id: "break-" + i, name: t(i), songs: ["song-0-0", "song-1-1"]}));
+        MusicRequests.answers = Object.assign(FixtureMusicRequests.answer("empty", now), {
+            waiting: five(i => FixtureMusicRequests.link("https://example.com/" + i + (t(i) ?? "").replace(/\s/g, "-"), now)), refused: five(i => FixtureMusicRequests.link("https://example.org/" + i, now, t(i) ?? "")),
+            followed: five(i => FixtureMusicRequests.playlist({name: t(i) ?? "", url: "https://example.com/list/" + i, playlist: "break-" + i, tracks: i, coming: [FixtureMusicRequests.track(t(i) ?? "", t(i + 1) ?? "", now)],
+                missing: [FixtureMusicRequests.lacks("https://example.com/list/" + i, "m", FixtureMusicRequests.track(t(i) ?? "", t(i + 1) ?? "", now))]})),
+            songs: five(i => FixtureMusicRequests.song({key: "song-" + i, artist: t(i) ?? "", title: t(i + 1) ?? "", format: t(i + 2) ?? "", state: ["downloading", "queued", "wrong", "unfiled", "none"][i], percent: 100, can: ["forget", "search"]})),
+            swapped: five(i => Object.assign(FixtureMusicRequests.track(t(i) ?? "", (t(i + 1) ?? "") + i, now), {from: t(i + 2) ?? "", to: t(i + 3) ?? ""}))});
         Music.refresh();
 
         Bitwarden.folders = five(i => ({id: "folder-" + i, name: t(i)}));
@@ -198,6 +204,7 @@ Singleton {
             repo: "user/project-" + (i % 12), author: mine ? "user" : "user" + (i % 7 + 2), url: "https://example.com/pull/" + i,
             updatedAt: new Date(now - i * 1800000).toISOString(),
             checkStatus: i % 3 === 0 ? "FAILURE" : i % 3 === 1 ? "PENDING" : "SUCCESS",
+            running: i % 3 === 1 ? {done: 48, total: i % 2 === 0 ? 50 : 0, minutes: i * 37} : null,
             isDraft: i % 10 === 9,
             failedChecks: i % 3 === 0 ? ["tests", "lint", "build"] : [], reviewDecision: mine ? "APPROVED" : "REVIEW_REQUIRED", mergeable: "MERGEABLE",
             mergeState: "CLEAN", headOid: "0000000"});
@@ -305,6 +312,7 @@ Singleton {
         }))};
         WatchRequests.apply(FixtureRequests.answer("worst", now));
         ReadRequests.answers = FixtureReadRequests.answer("worst", now);
+        MusicRequests.answers = FixtureMusicRequests.answer("worst", now);
         Library.requests = {state: "ok", error: "", items: list(40, i => ({
             id: i + 1,
             title: "Film " + (i + 1),
@@ -403,7 +411,7 @@ Singleton {
             oldVer: "0",
             newVer: "999999999:9999.9999.9999-9999"
         })));
-        Weather.data = Object.assign({}, Weather.data, {
+        Weather.load.succeed(Object.assign({}, Weather.data, {
             degrees: -100.5,
             temp: "-100.5°C",
             tempFeelsLike: "NaN°C",
@@ -412,7 +420,7 @@ Singleton {
             humidity: "250%",
             visib: "1e9 km", press: "0 hPa", uv: 99, high: "9999°", low: "−273°",
             hours: Weather.data.hours.map((hour, i) => Object.assign({}, hour, {temp: ["-100°", "NaN°", "9999°"][i % 3], rain: [250, -10, NaN][i % 3]})),
-            days: Weather.data.days.map((d, i) => Object.assign({}, d, {low: "-273°", high: "9999°", rain: [250, -10, NaN][i % 3]}))});
+            days: Weather.data.days.map((d, i) => Object.assign({}, d, {low: "-273°", high: "9999°", rain: [250, -10, NaN][i % 3]}))}));
         Agents.pc = {running: 1e6, idle: -1, kinds: []};
         Downloads.items = odd.map((n, i) => ({title: "Night Train · S01E" + (i + 1), source: "sonarr", progress: n, eta: n, state: "downloading"}));
         ResourceUsage.memoryTotal = 0;
@@ -467,8 +475,8 @@ Singleton {
         SystemUpdates.aurAvailable = true;
         for (const load of [SystemUpdates.pacman, SystemUpdates.aur, Vikunja.load, GoogleCalendar.load, HomeAssistant.load,
                 Github.account, Github.review, Github.own, Github.minutes,
-                Jellyfin.load, Library.read, Library.shelves, Library.watch, WatchRequests.load, ReadRequests.load, Immich.load,
-                Homeserver.machineLoad, Homeserver.historyLoad, Homeserver.statusLoad]) {
+                Jellyfin.load, Library.read, Library.shelves, Library.watch, WatchRequests.load, ReadRequests.load, MusicRequests.load, Immich.load,
+                Homeserver.machineLoad, Homeserver.historyLoad, Homeserver.statusLoad, Weather.load]) {
             if (!held)
                 load.clear();
             state ? load.fail(state, error) : load.begin();
@@ -482,6 +490,7 @@ Singleton {
         Jellyfin.continuing = [];
         WatchRequests.items = [];
         ReadRequests.answers = ReadRequests.blank;
+        MusicRequests.answers = MusicRequests.blank;
         Library.libraries = [];
         Library.series = [];
         Library.continueReading = [];
@@ -496,8 +505,6 @@ Singleton {
         Homeserver.alerts = [];
         Vikunja.list = [];
         Vikunja.projects = [];
-        Weather.data = {temp: 0, tempFeelsLike: 0, city: 0, wCode: 0, lastRefresh: 0, uv: 0, wind: 0, windDir: 0, precip: 0, humidity: 0, visib: 0, press: 0,
-            sunrise: 0, sunset: 0, hours: [], days: []};
         Bitwarden.items = [];
         Bitwarden.folders = [];
     }

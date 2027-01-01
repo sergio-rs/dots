@@ -30,7 +30,7 @@ optional = true
 [[ask]]
 name = "next-meal"
 to = "fork:bar.homeAssistant.nextMeal"
-label = "A pet feeder's next meal, for Today"
+label = "A pet feeder's next meal, for your day"
 example = "sensor.feeder_next_meal"
 pattern = "^sensor\\."
 optional = true

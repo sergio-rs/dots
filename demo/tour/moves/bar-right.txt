@@ -24,7 +24,7 @@ to 2160 25 380
 mark clock
 wait 950
 to 2280 25 380
-mark today
+mark weather
 wait 950
 to 2353 25 380
 mark updates

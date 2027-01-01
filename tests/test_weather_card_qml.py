@@ -2,7 +2,7 @@
 """The Weather card (WeatherPopup) in isolated, offscreen Quickshell, on the real Weather service fed an answer shaped
 as open-meteo's: now (the figure, the condition and the day's high and low), the next hours from this hour, the next
 seven days by name in the shell's language, a day's row opening its hours on a page in the card and Details the
-tiles. A stand-in curl on PATH answers nothing, so no request leaves the machine.
+tiles. A stand-in curl on PATH reaches nothing, so no request leaves the machine.
 Run with: python3 tests/run.py weather_card
 """
 import datetime
@@ -94,7 +94,7 @@ ShellRoot {
         interval: 200
         running: Config.ready
         onFired: {
-            if (harness.step === 2)
+            if (harness.step === 2 || Weather.load.status !== "error" && harness.step === 0) // Its own fetch fails first
                 return;
             if (harness.step === 0) {
                 harness.say("unavailable", harness.texts(popup.contentItem));
@@ -138,10 +138,11 @@ GAP = '\xa0' * 3  # Between a day's rain and its temperatures: no-break spaces, 
 class WeatherCardTest(ShellHarnessTest):
     SHELL = HARNESS
     KEPT_SERVICES = ShellHarnessTest.KEPT_SERVICES + ('Weather.qml',)
+    CONFIG = {'bar': {'weather': {'enable': True, 'enableGPS': False, 'city': 'Paris'}}}
 
     def run_once(self):
         tools = Path(tempfile.mkdtemp(prefix='weather-card-bin-'))
-        (tools / 'curl').write_text('#!/bin/sh\nexit 0\n')  # Answers nothing: the service's own fetch reaches no one
+        (tools / 'curl').write_text('#!/bin/sh\nexit 6\n')  # Finds no host: the service's own fetch reaches no one
         (tools / 'curl').chmod(0o755)
         # Paris's clock, and this machine's English with Spanish dates: a day or hour through the locale would read
         # "lun." or "13 h", not the shell's own words and figures
@@ -153,7 +154,7 @@ class WeatherCardTest(ShellHarnessTest):
         self.values = {key: json.loads(value) for key, value in self.run_harness().items() if key != 'load ok'}
 
     def test_with_no_reading_it_says_so(self):
-        self.assertIn('Weather data unavailable', self.values['unavailable'])
+        self.assertIn("Can't reach Open-Meteo", self.values['unavailable'])
         self.assertNotIn('Next 7 days', self.values['unavailable'])
 
     def test_now_says_the_sky_and_the_days_high_and_low(self):

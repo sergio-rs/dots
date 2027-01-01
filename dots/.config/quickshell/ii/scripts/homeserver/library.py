@@ -210,7 +210,7 @@ CACHE = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'quic
 COVER_CAP = 300 * 1024 * 1024  # Bytes of covers kept; past it the least recently used go
 ABANDONED = 3600  # Seconds after which a file still half written is one whose run was killed: each is written in one go
 COVER_BATCH = 0.5  # Seconds of covers landing that go to the shell as one line
-KEPT_ANSWERS = ('read', 'shelves', 'watch', 'photos', 'documents', 'requests', 'read-requests')  # Commands (the last two, media_requests.py's and book_requests.py's) whose last good answer is kept for the shell's next start
+KEPT_ANSWERS = ('read', 'shelves', 'watch', 'photos', 'documents', 'requests', 'read-requests', 'music-requests')  # Commands (the last three, media_requests.py's, book_requests.py's and music_requests.py's) whose last good answer is kept for the shell's next start
 used = set()  # The covers this run handed out, which pruning leaves
 awaited = {}  # The covers an answer went out without, by id: [fetch, the answer's items that wait for it] (covered, land)
 # Kavita's MangaFormat for the series whose reader is not the image one (src/app/_models/manga-format.ts).

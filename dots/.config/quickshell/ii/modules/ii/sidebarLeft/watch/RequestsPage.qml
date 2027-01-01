@@ -28,6 +28,9 @@ RequestsFrame {
         ["arrived", Translation.tr("Arrived")], ["declined", Translation.tr("Declined")]]
         .map(([key, label]) => ({key, label, note: String(WatchRequests.groups[key].length), rows: WatchRequests.groups[key]}))
 
+    onShowingChanged: WatchRequests.watchers += root.showing ? 1 : -1
+    Component.onDestruction: if (root.showing) WatchRequests.watchers -= 1
+
     over: Component {
         ColumnLayout {
             id: over
@@ -36,8 +39,6 @@ RequestsFrame {
             readonly property bool bare: !over.broken && WatchRequests.items.length === 0 // Loading, failed or with none
             visible: over.asks || over.broken || over.bare
             spacing: Appearance.sizes.panelBlockSpacing
-            Component.onCompleted: WatchRequests.watchers++
-            Component.onDestruction: WatchRequests.watchers--
             PopupSection {
                 objectName: "asking"
                 visible: over.asks

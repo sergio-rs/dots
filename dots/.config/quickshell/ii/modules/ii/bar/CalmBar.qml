@@ -3,8 +3,8 @@ import qs.modules.ii.bar.github
 import qs.modules.ii.bar.homeserver
 import qs.modules.ii.bar.island
 import qs.modules.ii.bar.music
-import qs.modules.ii.bar.today
 import qs.modules.ii.bar.updates
+import qs.modules.ii.bar.weather
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -260,8 +260,7 @@ Item {
         }
     }
 
-    // The day, before the system: the date and the time (a click opens the right sidebar, as the indicators do), then
-    // the weather (its card is Today's).
+    // The day, before the system: the date and the time, which open the day, then the weather, each with its own card.
     BarGroup {
         id: dayGroup
         x: systemGroup.x - Appearance.sizes.barGroupSpacing - width
@@ -275,12 +274,12 @@ Item {
                 id: clockWidget
                 objectName: "clockWidget"
                 anchors.fill: parent
-                onClicked: GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen
                 showDate: true
             }
         }
-        TodayBar {
+        WeatherBar {
             Layout.alignment: Qt.AlignCenter
+            visible: Config.options.bar.weather.enable
         }
     }
 

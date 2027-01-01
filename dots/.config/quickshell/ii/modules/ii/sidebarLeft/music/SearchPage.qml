@@ -108,22 +108,8 @@ PopupListView {
         }
         Component {
             id: soulbeetRow
-            PopupRow {
-                objectName: "findInSoulbeet"
-                tappable: true
-                sidePadding: Appearance.sizes.groupRowSidePadding
-                showChevron: false
-                label: Translation.tr("Find “%1” in Soulbeet").arg(root.words.trim())
-                subtitle: Translation.tr("Opens in the browser; what it downloads comes into your library")
-                onTapped: Music.openSoulbeet(root.words)
-                leading: CoverTile {
-                    icon: "travel_explore"
-                }
-                trailing: MaterialSymbol {
-                    text: "open_in_new"
-                    iconSize: Appearance.font.pixelSize.larger
-                    color: Tokens.color.subtext
-                }
+            SoulbeetRow {
+                words: root.words
             }
         }
         Component {

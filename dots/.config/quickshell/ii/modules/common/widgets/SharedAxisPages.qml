@@ -17,6 +17,9 @@ Item {
     id: root
     property int current: 0
     property real shift: Tokens.motion.axisShift
+    // Whether a change of `current` runs back: to a lower index, unless a page can be under another and over it (Music's lists)
+    property var goesBack: (from, to) => to < from
+    readonly property alias sliding: slide.running
     property bool atOnce: false // A change of `current` lands at once: its owner moves the pages itself (PopupPages)
     default property alias content: holder.data
     readonly property list<Item> pages: holder.children.filter(child => child !== null)
@@ -55,7 +58,7 @@ Item {
             }
             return;
         }
-        const back = root.pages.indexOf(coming) < root.pages.indexOf(leaving);
+        const back = root.goesBack(root.pages.indexOf(leaving), root.pages.indexOf(coming));
         if (!coming.visible) {
             coming.opacity = 0;
             coming.x = back ? -root.distance : root.distance;

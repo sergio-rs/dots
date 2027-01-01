@@ -381,6 +381,18 @@ def pkgbuild_step(folder):
     return Step("Packages", folder, probe)
 
 
+def leftover_step(module):
+    """What an opt-in module put on the system, taken away once it's off."""
+    def probe():
+        left = checks.leftover(module.pkgbuilds)
+        if not left:
+            return done("off, and nothing of it is here")
+        return todo(f"remove {', '.join(left)}, as it's off",
+                    lambda ctx: ctx.sh([*ctx.sudo(), "pacman", "-R", "--noconfirm", *left]))
+
+    return Step("Packages", module.title, probe)
+
+
 def remove(path):
     """PATH and everything in it, though makepkg leaves its pkg folder unreadable (mode 111)."""
     if not path.exists():
@@ -624,10 +636,11 @@ def link_step():
 
 # The plan
 
-def plan(modules, arch, packages_only=False):
+def plan(modules, off, arch, packages_only=False):
     names = list(dict.fromkeys(p for m in modules for p in m.packages))
     folders = [f for m in modules for f in m.pkgbuilds]
-    steps = package_steps(names, folders) if arch else []
+    # What is off goes first: taking a permission back doesn't wait for a download or a build that may fail
+    steps = [*(leftover_step(m) for m in off if m.opt_in), *package_steps(names, folders)] if arch else []
     if packages_only:
         return steps
     steps += [file_step(entry) for m in modules for entry in m.files]
@@ -703,7 +716,8 @@ def cmd_install(args, out):
                           f"git -C {dev.tilde(ROOT)} submodule update --init --recursive")
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and not args.dry_run:
         dev.refuse_if_locked()  # the shell reloads as its files are copied, and a reload under the lock ends it
-    modules = [m for m in checks.load_modules(config=config) if m.on]
+    known = checks.load_modules(config=config)
+    modules, off = [m for m in known if m.on], [m for m in known if not m.on]
     if not args.force and not args.packages_only:
         stops = checks.stops_install(checks.check_modules(modules, config))
         if stops:
@@ -737,7 +751,7 @@ def cmd_install(args, out):
              f"{COMMAND} doctor lists what's missing, for you to install")
         if not args.packages_only:
             show("Setup", "Setup", "skipped", "end-4's setup steps are for Arch, so they're left out")
-    for step in plan(modules, arch, args.packages_only):
+    for step in plan(modules, off, arch, args.packages_only):
         try:
             found = step.probe()
             if found.state != "todo" or args.dry_run:

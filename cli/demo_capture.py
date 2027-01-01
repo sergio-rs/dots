@@ -28,7 +28,7 @@ ENCODERS = {"avifenc": "libavif", "ffmpeg": "ffmpeg", "wf-recorder": "wf-recorde
 EN_ES = lambda en, es: {"en": en, "es": es}  # noqa: E731
 
 # The bar's pills: the type DemoProbe finds, the state a click on it opens, its key on the real desktop, what it does.
-# The library's, the house's and GitHub's open the left sidebar on their tab, the clock the right sidebar, the rest their card.
+# The library's, the house's and GitHub's open the left sidebar on their tab, the status icons the right sidebar, the rest their card.
 PILLS = [("ReadingBar", "read", None, EN_ES("Open books and manga", "Abrir libros y manga")),
          ("WatchingBar", "watch", None, EN_ES("Open films and series", "Abrir películas y series")),
          ("MusicBar", "music", "KeyM", EN_ES("Open the music", "Abrir la música")),
@@ -37,10 +37,11 @@ PILLS = [("ReadingBar", "read", None, EN_ES("Open books and manga", "Abrir libro
          ("HomeBar", "home", "KeyH", EN_ES("Open the flat's lights and sensors", "Abrir las luces y sensores del piso")),
          ("HomeserverBar", "homeserver", None, EN_ES("See the home server", "Ver el servidor de casa")),
          ("GithubBar", "github", None, EN_ES("See your pull requests", "Ver tus pull requests")),
-         ("ClockWidget", "right", "KeyN", EN_ES("Open quick settings and the calendar",
-                                               "Abrir los ajustes rápidos y el calendario")),
-         ("TodayBar", "today", None, EN_ES("See today's weather and plans", "Ver el tiempo y los planes de hoy")),
-         ("UpdatesBar", "updates", None, EN_ES("See the system's updates", "Ver las actualizaciones del sistema"))]
+         ("ClockWidget", "today", None, EN_ES("See the month and the day's plan", "Ver el mes y el plan del día")),
+         ("WeatherBar", "weather", None, EN_ES("See the weather", "Ver el tiempo")),
+         ("UpdatesBar", "updates", None, EN_ES("See the system's updates", "Ver las actualizaciones del sistema")),
+         ("StatusPill", "right", "KeyN", EN_ES("Open quick settings and the calendar",
+                                              "Abrir los ajustes rápidos y el calendario"))]
 # Keys with no control of their own on the desktop: Super+B opens the left sidebar (on Read) and
 # Super+. the emoji picker
 KEYS = [("KeyB", "read", EN_ES("Open the left sidebar", "Abrir la barra lateral izquierda")),
@@ -57,8 +58,9 @@ FOLD, UNFOLD = "PopupButton:keyboard_arrow_down", "PopupButton:keyboard_arrow_up
 RIGHT_PAGES = {"right": {"todo": "NavigationRailButton:To Do", "notifications": FOLD},
                "todo": {"right": "NavigationRailButton:Calendar", "notifications": FOLD},
                "notifications": {"right": UNFOLD}}
-# A card a pill pins, over the desktop. Not the island's: a click on it steps its pages (the next event, the music)
-CARDS = ("homeserver", "today", "updates")
+# A card a pill pins, over the desktop, the day's under the name the site knows it by. Not the island's: a click on it
+# steps its pages (the next event, the music)
+CARDS = ("homeserver", "today", "weather", "updates")
 SESSION = "QuickToggleButton:power_settings_new"  # The right sidebar's power button
 # Each state: the IPC calls that open it from the desktop, its label, the window it is (its layer's namespace)
 STATES = {
@@ -81,7 +83,8 @@ STATES = {
     "notifications": (["demo bottom notifications", "sidebarRight open"], EN_ES("Notifications", "Notificaciones"),
                       "quickshell:sidebarRight"),
     "homeserver": (["demo click HomeserverBar"], EN_ES("Home server", "Servidor de casa"), "quickshell:popupSwitch"),
-    "today": (["demo click TodayBar"], EN_ES("Today", "Hoy"), "quickshell:popupSwitch"),
+    "today": (["demo click ClockWidget"], EN_ES("Your day", "Tu día"), "quickshell:popupSwitch"),
+    "weather": (["demo click WeatherBar"], EN_ES("Weather", "El tiempo"), "quickshell:popupSwitch"),
     "updates": (["demo click UpdatesBar"], EN_ES("System updates", "Actualizaciones del sistema"),
                 "quickshell:popupSwitch"),
     "emoji": (["search emojiToggle"], EN_ES("Emoji", "Emoji"), "quickshell:overview"),

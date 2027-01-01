@@ -16,7 +16,7 @@ said. A row is {"key" (its id there), "kind" ("book" or "manga"), "title" (a man
 "refused", "reasons" ([[code, fact...]])}. Covers the cache lacks come after it, as {"covers": {coverId: file}}.
 
 act sends one answer or request, as it is given and with whom it is for. "state" is "ok" once the service took it, which is
-not yet done; "invalid" (400), "rejected" (403), "mismatch" (409, somebody else is signed in), "busy" (503) or "unreachable",
+not yet done; "invalid" (400), "rejected" (403), "gone" (404), "mismatch" (409, somebody else is signed in), "busy" (503) or "unreachable",
 when it may have arrived all the same. It is the one command that writes, and nothing here sends it twice.
 
 find asks Open Library for books and AniList for manga, with the words and nothing else: {"items": [{"key", "kind",
@@ -34,15 +34,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 import library
 from homeserver import Failure
+from requests_service import CLIENT, MOST, TIMEOUT, answered, listed, number, post, read, refusal, rows, run, text, whole
 
 KEPT = 'read-requests'
-TIMEOUT = 15
-CLIENT = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64)'}  # Nothing of whose it is; AniList refuses Python's own
-MOST = 4 * 1024 * 1024  # Bytes of an answer read
 COVER = re.compile(r'https://(?:covers\.openlibrary\.org|s4\.anilist\.co)/[A-Za-z0-9_./-]{1,200}')  # The catalogues' own, where every cover is from
 KEEPER = re.compile(r'https://(?:[a-z0-9-]+\.)*archive\.org/.*')  # Open Library's covers are there, and it redirects to them
 MARK = re.compile(r'[0-9a-f]{32}')  # A copy, or its file, as the service names them
-REFUSALS = {400: 'invalid', 401: 'rejected', 403: 'rejected', 409: 'mismatch', 429: 'busy', 503: 'busy'}
 BOOKS, MANGA = 'https://openlibrary.org/search.json', 'https://graphql.anilist.co'
 EDITIONS = ('es', 'spa')  # The language whose editions are looked for first, by its two codes
 ANSWERS = ('approve', 'drop', 'retry')
@@ -52,18 +49,11 @@ MANGA_QUERY = '''query($q:String){Page(perPage:%d){media(search:$q,type:MANGA,is
 id title{romaji english} synonyms volumes status coverImage{large} staff(perPage:2,sort:RELEVANCE){nodes{name{full}}}}}}''' % SEARCHED
 
 
-class Stays(urllib.request.HTTPRedirectHandler):
-    """A redirect is a refusal: followed, a sign-in page would say 200 to an answer nobody took."""
-    def redirect_request(self, *args):
-        return None
-
-
 class Covers(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, asked, answer, code, message, headers, url):
         return super().redirect_request(asked, answer, code, message, headers, url) if KEEPER.fullmatch(url) else None
 
 
-opener = urllib.request.build_opener(Stays)
 covers = urllib.request.build_opener(Covers)
 
 
@@ -77,63 +67,7 @@ def fetch_cover(url, headers):
     return data if len(data) <= MOST else None
 
 
-def ask(url, headers, data=None):
-    """(status, body, headers) of a request, whatever its status; Failure when nothing answers."""
-    try:
-        with opener.open(urllib.request.Request(url, data, {**CLIENT, **headers}), timeout=TIMEOUT) as response:
-            return response.status, response.read(MOST), response.headers
-    except urllib.error.HTTPError as error:
-        with error:
-            return error.code, b'', error.headers
-    except (urllib.error.URLError, OSError, ValueError):
-        raise Failure('unreachable', 'no answer from ' + urllib.parse.urlsplit(url).netloc)
-
-
-def refusal(status, url):
-    host = urllib.parse.urlsplit(url).netloc
-    kind = 'rejected' if 300 <= status < 400 else REFUSALS.get(status, 'unreachable')
-    return Failure(kind, f'{host} answered {status}')
-
-
-def answered(url, headers, data=None):
-    """A JSON object from a server, or Failure."""
-    status, body, _ = ask(url, headers, data)
-    if status != 200:
-        raise refusal(status, url)
-    return parsed(body, url)
-
-
-def parsed(body, url):
-    try:
-        found = json.loads(body)
-    except ValueError:
-        found = None
-    if not isinstance(found, dict):
-        raise Failure('unreachable', 'no answer from ' + urllib.parse.urlsplit(url).netloc)
-    return found
-
-
 # ---- What the service said, each field of its type ----
-def text(value):
-    return str(value).strip() if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ''
-
-
-def number(value):
-    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
-
-
-def whole(value, most):
-    return value if type(value) is int and 0 < value <= most else None
-
-
-def listed(value):
-    return value if isinstance(value, list) else []
-
-
-def rows(value, make):
-    return [made for made in map(make, listed(value)) if made]
-
-
 def picture(value):
     return value if isinstance(value, str) and COVER.fullmatch(value) else ''
 
@@ -192,29 +126,8 @@ def desk(raw):
 
 
 # ---- The commands ----
-def kept(base):
-    try:
-        answer = json.loads((library.CACHE / f'{KEPT}.json').read_text())
-        answer.pop('at', None)  # library.keep's, and put anew
-        return answer if answer['base'] == base else None
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-
-
 def list_requests(base):
-    base = base.rstrip('/')
-    before = kept(base)
-    url = f'{base}/api/desk'
-    status, body, headers = ask(url, {'Accept': 'application/json', **({'If-None-Match': before['etag']} if before and before['etag'] else {})})
-    if status == 304 and before:
-        answer = before
-    elif status == 200:
-        found = parsed(body, url)
-        if not isinstance(found.get('need'), list):  # A sign-in page's JSON, or another service's
-            raise Failure('unreachable', 'no answer from ' + urllib.parse.urlsplit(url).netloc)
-        answer = {'base': base, 'etag': headers.get('ETag') or '', **desk(found)}
-    else:
-        raise refusal(status, url)
+    answer = read(KEPT, base, '/api/desk', lambda raw: desk(raw) if isinstance(raw.get('need'), list) else None)
     for one in answer['need'] + answer['way'] + answer['lost']:
         if one['coverUrl']:
             cover(one)
@@ -233,13 +146,9 @@ def cover(one):
 
 
 def act(base, given):
-    base = base.rstrip('/')
-    whole = urllib.parse.urlsplit(base)
-    url = f'{base}/api/act'
-    body = json.dumps({**json.loads(given), 'for': ''}).encode()  # "": the library's owner, whose desktop this is
-    status, _, _ = ask(url, {'Content-Type': 'application/json', 'Origin': f'{whole.scheme}://{whole.netloc}'}, body)
-    if status != 204:  # A sign-in page says 200
-        raise refusal(status, url)
+    status, _ = post(base, '/api/act', {**json.loads(given), 'for': ''})  # "": the library's owner, whose desktop this is
+    if status != 204:
+        raise refusal(status, base)
     return {}
 
 
@@ -319,21 +228,7 @@ def find(words):
 
 
 def main(args):
-    commands = {'list': (list_requests, 2), 'act': (act, 3), 'find': (find, 2)}
-    if not args or args[0] not in commands or len(args) != commands[args[0]][1]:
-        sys.exit(__doc__)
-    try:
-        answer = {'error': '', 'state': 'ok', **commands[args[0]][0](*args[1:])}
-    except Failure as failure:
-        answer = {'state': failure.state, 'error': failure.error}
-    print(json.dumps(answer), flush=True)
-    if args[0] != 'list' or answer['state'] != 'ok':
-        return
-    library.land()
-    sys.stdout.close()
-    library.keep(KEPT, answer)
-    if library.used:
-        library.prune()
+    run(KEPT, {'list': (list_requests, 2), 'act': (act, 3), 'find': (find, 2)}, __doc__, args)
 
 
 if __name__ == '__main__':

@@ -10,8 +10,8 @@ import qs.modules.common.functions
 
 // The books and manga asked for, for the Read tab's Requests page, a request's own page (there and in the Reading card) and
 // their summaries: what the library's requests service says (docs/library-requests.md), through
-// scripts/homeserver/book_requests.py, which says what each row holds. What they are called is ReadRequestWords'. With no
-// address set, nothing is asked and nothing shows.
+// scripts/homeserver/book_requests.py, which says what each row holds. What they are called is ReadRequestWords'. RequestsLink
+// asks and sends; with no address set, nothing is asked and nothing shows.
 //
 // An answer the service took is only pressed: a pass of its own carries it out later, and until then it is among what the
 // service says of its row (`answered`). So an act goes through `presses` here (undoing, sending, sent, or failed and why), then
@@ -19,21 +19,62 @@ import qs.modules.common.functions
 Singleton {
     id: root
 
-    readonly property int staleAfter: 60 * 1000 // As Library's
-    readonly property int undoFor: 5 * 1000 // A no can't be taken back once it's sent
     readonly property int lookedEvery: 90 * 60 * 1000 // Past it, the service has missed a look at the library
-    readonly property string url: ForkConfig.options.library.requestsUrl.replace(/\/+$/, "")
-    readonly property bool on: root.url.length > 0
-    readonly property string script: Quickshell.shellPath("scripts/homeserver/book_requests.py")
-
-    readonly property LoadState load: LoadState {}
-    property real fetchedAt: 0
+    readonly property alias url: link.url
+    readonly property alias on: link.on
+    readonly property alias load: link.load
+    readonly property alias current: link.current
+    property alias fetchedAt: link.fetchedAt
+    property alias watchers: link.watchers
+    property alias presses: link.presses // By a row's key, or askKey: RequestsLink's { state, kind, at, args }, with { act, body, was (the row's state), asks, match (what it asks for) }
+    readonly property alias senders: link.senders
     readonly property var blank: ({base: "", checked: "", counts: {}, need: [], way: [], lost: [], arrived: [], followed: [], lists: [], waiting: []})
     property var answers: root.blank
-    property int watchers: 0 // The pages and cards that show them: asked again on a timer only then
     property bool wanted: false // The Reading card asks for the tab's Requests page (taken, then cleared)
+    RequestsLink {
+        id: link
+        script: "book_requests"
+        reason: "book_requests.py gave no answer"
+        url: ForkConfig.options.library.requestsUrl.replace(/\/+$/, "")
+        keptAs: "read-requests"
+        soon: root.answers.waiting.length > 0 || Object.values(root.presses).some(press => press.state === "sent") // A pass follows a press in moments
+        stands: (key, press) => {
+            const row = root.find(key);
+            return row?.state === press.was && !row.answered; // As in apply
+        }
+        onTold: answer => root.apply(answer)
+        onAdded: line => {
+            const covered = items => items.map(item => line.covers?.[item.coverId] === undefined ? item : Object.assign({}, item, {cover: line.covers[item.coverId]}));
+            root.answers = Object.assign({}, root.answers, {need: covered(root.answers.need), way: covered(root.answers.way), lost: covered(root.answers.lost)});
+        }
+        onForgotten: {
+            root.answers = root.blank;
+            root.returned = {};
+            root.picks = {};
+            root.search("");
+        }
+        onPretended: key => {
+            const {need, way, lost, waiting} = root.answers;
+            const body = root.presses[key].body;
+            const told = items => items.map(item => item.key === body.id ? Object.assign({}, item, {answered: body.act}) : item);
+            root.answers = Object.assign({}, root.answers, body.id ? {need: told(need), way: told(way), lost: told(lost)}
+                : {waiting: waiting.concat([{act: body.act, id: key, kind: body.series ? "manga" : "book", title: body.series ?? body.title, author: body.author ?? "", by: ""}])});
+            root.setPress(key, body.id ? null : Object.assign({}, root.presses[key], {state: "sent"}));
+        }
+    }
+    function refreshStale() {
+        link.refreshStale();
+    }
+    function refresh() {
+        link.refresh();
+    }
+    function renew() {
+        link.renew();
+    }
+    function setPress(key, press) {
+        link.setPress(key, press);
+    }
 
-    readonly property bool current: root.load.has && !root.load.stale // Nothing is answered on what may have changed since
     readonly property var rows: [].concat(root.answers.need, root.answers.way, root.answers.lost)
     readonly property int needed: root.answers.need.filter(item => !root.inHand(item)).length
     readonly property int coming: ["new", "approved", "downloading"].reduce((sum, state) => sum + (root.answers.counts[state] ?? 0), 0) // `way` has only the first
@@ -47,27 +88,6 @@ Singleton {
     }
 
     // ---- What it says ----
-    function refreshStale() {
-        if (Date.now() - root.fetchedAt > root.staleAfter)
-            root.refresh();
-    }
-    function refresh() {
-        if (Fixture.active || !root.on || lister.running)
-            return;
-        lister.answered = false;
-        lister.overtaken = false;
-        lister.command = ["python3", root.script, "list", root.url];
-        root.load.begin();
-        lister.running = true;
-    }
-    // Asked by a run begun now: what one already out says may be from before a press
-    function renew() {
-        if (!lister.running)
-            return root.refresh();
-        lister.overtaken = true;
-        if (lister.answered) // Still fetching covers, which the cache keeps
-            lister.running = false;
-    }
     function apply(answer) {
         const before = root.answers;
         const asking = [].concat(answer.need, answer.lost);
@@ -98,99 +118,9 @@ Singleton {
         root.presses = presses;
         root.returned = returned;
     }
-    function forget() { // Another service, or none
-        if (lister.running) {
-            lister.overtaken = true;
-            lister.running = false;
-        }
-        root.fetchedAt = 0;
-        root.answers = root.blank;
-        root.presses = {};
-        root.returned = {};
-        root.picks = {};
-        root.search("");
-        root.load.clear();
-    }
-    onUrlChanged: {
-        root.forget();
-        if (root.watchers > 0)
-            Qt.callLater(root.refresh);
-    }
-    onWatchersChanged: if (root.watchers > 0) root.refreshStale()
-    Timer { // A look that has nothing new costs a 304. Something just pressed is followed closer, as a pass follows it in moments
-        readonly property bool pressed: root.answers.waiting.length > 0 || Object.values(root.presses).some(press => press.state === "sent")
-        interval: pressed && root.load.errorKind.length === 0 ? root.staleAfter / 6 : root.staleAfter
-        running: root.watchers > 0 && root.on && !Fixture.active
-        repeat: true
-        onTriggered: root.refresh()
-    }
-    Process {
-        id: lister
-        property bool answered: false // Its answer came; lines of covers may follow
-        property bool overtaken: false // A press reached the service while it asked
-        onExited: {
-            if (!lister.answered && !lister.overtaken && root.on && !Fixture.active) {
-                root.fetchedAt = Date.now();
-                root.load.fail("unreachable", "book_requests.py gave no answer");
-            }
-            if (lister.overtaken)
-                Qt.callLater(root.refresh);
-        }
-        stdout: SplitParser {
-            onRead: line => {
-                if (Fixture.active || !root.on || lister.overtaken)
-                    return;
-                let answer;
-                try {
-                    answer = JSON.parse(line);
-                } catch (e) {
-                    return;
-                }
-                if (answer.covers !== undefined) {
-                    const covered = items => items.map(item => answer.covers[item.coverId] === undefined ? item : Object.assign({}, item, {cover: answer.covers[item.coverId]}));
-                    root.answers = Object.assign({}, root.answers, {need: covered(root.answers.need), way: covered(root.answers.way), lost: covered(root.answers.lost)});
-                    return;
-                }
-                lister.answered = true;
-                root.fetchedAt = Date.now();
-                if (answer.state !== "ok")
-                    return root.load.fail(answer.state, answer.error);
-                root.apply(answer);
-                root.load.succeed(true);
-            }
-        }
-    }
-    // The last good answer, shown as the shell starts until a fresh one comes (as Library's keptRead)
-    FileView {
-        id: kept
-        path: `${Library.keptFolder}/read-requests.json`
-        onLoaded: {
-            if (Fixture.active || root.load.has)
-                return;
-            let answer;
-            try {
-                answer = JSON.parse(kept.text());
-            } catch (e) { // Cut short, as a full disk leaves it
-                return;
-            }
-            if (!root.on || answer.base !== root.url)
-                return;
-            root.apply(answer);
-            root.load.restore(true, answer.at ?? Date.now());
-        }
-    }
 
     // ---- What is answered ----
-    property var presses: ({}) // By a row's key, or askKey: { act, state, kind (why it failed), at, body, was (the row's state), asks, match (what it asks for) }
     property var returned: ({}) // By key, the act the service took and didn't carry out
-    function setPress(key, press) {
-        const next = Object.assign({}, root.presses);
-        if (press === null)
-            delete next[key];
-        else
-            next[key] = press;
-        root.presses = next;
-    }
     // The act on its way to being done, here or as the service has it: { act, state: "undoing", "sending", "sent" or "waiting" }
     function inHand(item) {
         const press = item ? root.presses[item.key] : undefined;
@@ -200,7 +130,7 @@ Singleton {
     }
     // What a double click's second press lands on, now that the first changed the row: nothing
     function justPressed(item) {
-        return Date.now() - (root.presses[item?.key]?.at ?? 0) < Qt.styleHints.mouseDoubleClickInterval;
+        return link.justPressed(item?.key);
     }
     function takeable(item) { // The copies a yes can name
         return (item?.choices ?? []).filter(copy => !copy.refused && copy.md5.length > 0);
@@ -232,89 +162,10 @@ Singleton {
         const returned = Object.assign({}, root.returned);
         delete returned[item.key];
         root.returned = returned;
-        root.setPress(item.key, {act: body.act, state: body.act === "drop" ? "undoing" : "sending", kind: "", at: Date.now(), body, was: item.state, asks: false});
-        if (body.act !== "drop")
-            root.send(item.key);
+        link.press(item.key, {act: body.act, args: [JSON.stringify(body)], body, was: item.state, asks: false}, body.act === "drop"); // A no can't be taken back once it's sent
     }
     function undo(item) {
-        if (root.presses[item.key]?.state === "undoing" && !root.justPressed(item))
-            root.setPress(item.key, null);
-    }
-    // The no's time to be undone is over. It goes on with the sidebar closed; a shell that stops or reloads meanwhile sends
-    // nothing, and the row asks again.
-    Instantiator {
-        model: ScriptModel {
-            values: Object.keys(root.presses).filter(key => root.presses[key].state === "undoing")
-        }
-        delegate: Timer {
-            id: wait
-            required property string modelData
-            interval: root.undoFor
-            running: true
-            onTriggered: {
-                const press = root.presses[wait.modelData];
-                const row = root.find(wait.modelData);
-                if (row?.state !== press.was || row.answered) // As in apply
-                    return root.setPress(wait.modelData, null);
-                root.setPress(wait.modelData, Object.assign({}, press, {state: "sending"}));
-                root.send(wait.modelData);
-            }
-        }
-    }
-    property var senders: [] // { key, command }, a process each
-    function send(key) {
-        const body = root.presses[key].body;
-        if (Fixture.active) {
-            const {need, way, lost, waiting} = root.answers;
-            const told = items => items.map(item => item.key === body.id ? Object.assign({}, item, {answered: body.act}) : item);
-            root.answers = Object.assign({}, root.answers, body.id ? {need: told(need), way: told(way), lost: told(lost)}
-                : {waiting: waiting.concat([{act: body.act, id: key, kind: body.series ? "manga" : "book", title: body.series ?? body.title, author: body.author ?? "", by: ""}])});
-            root.setPress(key, body.id ? null : Object.assign({}, root.presses[key], {state: "sent"}));
-            return;
-        }
-        root.senders = root.senders.concat([{key, command: ["python3", root.script, "act", root.url, JSON.stringify(body)]}]);
-    }
-    function sent(key, answer) {
-        const press = root.presses[key];
-        if (press && answer.state === "ok") {
-            root.setPress(key, Object.assign({}, press, {state: "sent"}));
-        } else if (press) {
-            console.warn(`ReadRequests: an answer didn't go through (${answer.state}): ${answer.error}`);
-            root.setPress(key, Object.assign({}, press, {state: "failed", kind: answer.state}));
-        }
-        root.renew(); // Whatever it said: one that timed out may have arrived
-    }
-    Instantiator {
-        model: ScriptModel {
-            values: root.senders
-            objectProp: "key"
-        }
-        delegate: Process {
-            id: sender
-            required property var modelData
-            property bool told: false
-            command: sender.modelData.command
-            running: true
-            function tell(text) {
-                if (sender.told)
-                    return;
-                sender.told = true;
-                const key = sender.modelData.key;
-                let answer = {state: "unreachable", error: "book_requests.py gave no answer"};
-                try {
-                    answer = JSON.parse(text);
-                } catch (e) {}
-                root.sent(key, answer);
-                Qt.callLater(() => root.senders = root.senders.filter(one => one.key !== key));
-            }
-            stdout: StdioCollector {
-                onStreamFinished: sender.tell(text)
-            }
-            onExited: {
-                if (!sender.told) // It gave nothing
-                    Qt.callLater(sender.tell, "");
-            }
-        }
+        link.undo(item.key);
     }
 
     // ---- What is asked for ----
@@ -342,7 +193,7 @@ Singleton {
             return;
         }
         root.searched.begin();
-        finder.command = ["python3", root.script, "find", words];
+        finder.command = ["python3", link.path, "find", words];
         finder.running = true;
     }
     Process {
@@ -408,7 +259,6 @@ Singleton {
         const cover = match.cover ? {cover: match.cover} : {};
         const body = match.kind === "manga" ? Object.assign({act: "follow", series: match.name}, match.last > 0 ? {last: match.last} : {}, cover)
             : Object.assign({act: "ask", title: match.name, author: match.author}, cover);
-        root.setPress(key, {act: body.act, state: "sending", kind: "", at: Date.now(), body, was: "", asks: true, match});
-        root.send(key);
+        link.press(key, {act: body.act, args: [JSON.stringify(body)], body, was: "", asks: true, match}, false);
     }
 }

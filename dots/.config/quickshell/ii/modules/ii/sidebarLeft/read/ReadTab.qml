@@ -804,6 +804,7 @@ Item {
             objectName: "requestsPage"
             height: pages.height
             open: root.requestsOpen
+            ahead: root.shown && ReadRequests.on
             onBack: requestsStep.leave(KeyNav.shown)
             onOpened: item => root.openRequest(item.key)
             onOpenedBook: series => root.openBook(series)

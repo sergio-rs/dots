@@ -268,7 +268,7 @@ Singleton {
             const said = check.conclusion ?? check.state ?? "";
             const state = Github.failedConclusions.includes(said) ? "failed"
                 : said === "SUCCESS" ? "passed"
-                : said === "" || said === "PENDING" || said === "EXPECTED" ? "pending" : "skipped";
+                : Github.runningStates.includes(said) ? "pending" : "skipped";
             const url = Fields.text(check.detailsUrl ?? check.targetUrl);
             return {
                 name, state,

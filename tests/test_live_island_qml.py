@@ -3,7 +3,7 @@
 song playing first, then Home Assistant's attention items (the card's, in amber), then the day's next item; a click
 steps to the next page, kept by what it shows when the list changes; hovering opens the page's own card and a right
 click pins it; the memory and CPU in use are always the last page, their figures changing in place, in amber past a
-warning (the swap's too, and then even when turned off); a page that warns has an amber dot, also behind another page;
+warning (the swap's too, and then even when turned off), which their card's row is marked in as well; a page that warns has an amber dot, also behind another page;
 with nothing live there are no other pages.
 Run with: python3 tests/run.py live_island
 """
@@ -26,6 +26,7 @@ HARNESS = '''//@ pragma UseQApplication
 import qs
 import qs.services
 import qs.modules.common
+import qs.modules.ii.bar
 import qs.modules.ii.bar.island
 import QtQuick
 import Quickshell
@@ -36,6 +37,7 @@ ShellRoot {
         implicitWidth: 900
         implicitHeight: 40
         LiveIsland { id: island }
+        Resources { id: pill; alwaysShowAllResources: true }
     }
     function find(item, name) {
         for (const child of item.children) {
@@ -57,8 +59,30 @@ ShellRoot {
             dots: harness.find(island, "island:pager").visible ? harness.find(island, "island:pager").children.length - 1 : 0,
             amberDots: island.pages.map(page => page.key).filter((key, at) =>
                 Qt.colorEqual(harness.find(island, "island:pager").children[at].color, Tokens.color.warning)),
-            hoverOpens: ["music", "home", "today", "resources"].filter(name => harness.popup(name).hoverOpens),
-            cover: harness.find(island, "island:cover")?.status === Image.Ready };
+            hoverOpens: ["music", "home", "clock", "resources"].filter(name => harness.popup(name).hoverOpens),
+            rings: harness.rings(), cover: harness.find(island, "island:cover")?.status === Image.Ready, card: harness.marked() };
+    }
+    // Whether each ring of the bar's own pill (memory, swap, CPU) is amber
+    function rings() {
+        const found = [];
+        const walk = item => {
+            if (item.colPrimary !== undefined && item.accountForLightBleeding !== undefined)
+                found.push(Qt.colorEqual(item.colPrimary, Tokens.color.warning));
+            Array.from(item.children).forEach(walk);
+        };
+        walk(pill);
+        return found;
+    }
+    // The rows of the memory and CPU's card that have a mark, and whether it's amber
+    function marked() {
+        const rows = [];
+        const walk = item => {
+            if (item.dotColor !== undefined && item.dotColor.a > 0)
+                rows.push([item.label, Qt.colorEqual(item.dotColor, Tokens.color.warning)]);
+            Array.from(item.children).forEach(walk);
+        };
+        walk(harness.popup("resources").contentItem);
+        return rows;
     }
     function home(window) {
         HomeAssistant.load.succeed({
@@ -94,7 +118,7 @@ ShellRoot {
             } else if (step === 3) {
                 console.log("TEST third: " + JSON.stringify(harness.state()));
                 island.altAction();
-                console.log("TEST pinned: " + JSON.stringify(["music", "home", "today"].filter(name => harness.popup(name).pinned)));
+                console.log("TEST pinned: " + JSON.stringify(["music", "home", "clock"].filter(name => harness.popup(name).pinned)));
                 harness.home("off");
             } else if (step === 4) {
                 console.log("TEST window shut: " + JSON.stringify(harness.state()));
@@ -133,6 +157,10 @@ ShellRoot {
                 island.clicked();
             } else if (step === 14) {
                 console.log("TEST swap: " + JSON.stringify(harness.state()));
+                ResourceUsage.swapUsedPercentage = 0.3;
+                ResourceUsage.cpuUsage = 0.92; // Past the CPU's (90) alone
+            } else if (step === 15) {
+                console.log("TEST cpu: " + JSON.stringify(harness.state()));
                 console.log("TEST load ok: true");
                 Qt.quit();
             }
@@ -145,6 +173,8 @@ AGENDA = ('pragma Singleton\nimport QtQuick\nimport Quickshell\nimport qs.module
           '    readonly property var entries: [next]\n'
           '    readonly property LoadState load: LoadState { Component.onCompleted: succeed([], Date.now()) }\n'  # The day, answered
           '    readonly property bool retrying: false\n'
+          '    readonly property var overdue: []\n    readonly property var asked: [{}]\n    readonly property LoadState otherLoad: load\n'
+          '    function entriesOn(day) { return []; }\n    function retry() {}\n    function refresh() {}\n'
           '    readonly property var next: ({ kind: "meal", at: Date.now() + 1200000, timed: true, title: "Cats\' meal · 20 g",'
           ' icon: "restaurant", overdue: false, status: "pending", label: "18:00" })\n}\n')
 
@@ -229,10 +259,10 @@ class LiveIslandTest(LiveIslandHarness):
         self.assertEqual([second['shown'], second['title'], second['detail']], ['home:binary_sensor.office_co2_high', 'Office CO₂ high', '1777 ppm'])
         self.assertEqual([third['shown'], third['title'], third['detail']], ['today', "Cats' meal · 20 g", '18:00'])
         self.assertFalse(third['amber'])
-        self.assertEqual(third['hoverOpens'], ['today'])
+        self.assertEqual(third['hoverOpens'], ['clock'])
 
     def test_a_right_click_pins_the_pages_card(self):
-        self.assertEqual(self.value('pinned'), ['today'])
+        self.assertEqual(self.value('pinned'), ['clock'])
 
     def test_the_page_shown_stays_when_the_list_changes(self):
         shut = self.value('window shut')
@@ -269,6 +299,14 @@ class LiveIslandTest(LiveIslandHarness):
     def test_the_swap_past_its_warning_is_told_too(self):
         swap = self.value('swap')
         self.assertEqual([swap['shown'], swap['title'], swap['detail'], swap['amber']], ['resources', 'Memory 54%', 'Swap 92%', True])
+
+    def test_the_card_marks_what_the_island_says_in_the_same_amber(self):
+        self.assertEqual([self.value(state)['card'] for state in ('resources', 'hot', 'swap', 'cpu')],
+                         [[], [['Memory', True]], [['Swap', True]], [['CPU', True]]])
+
+    def test_the_bars_own_rings_are_amber_past_the_same_warnings(self):
+        self.assertEqual([self.value(state)['rings'] for state in ('resources', 'hot', 'swap', 'cpu')],
+                         [[False, False, False], [True, False, False], [False, True, False], [False, False, True]])
 
     def test_a_page_that_warns_has_an_amber_dot_even_behind_another(self):
         self.assertEqual(self.value('resources')['amberDots'], ['home:binary_sensor.window', 'home:binary_sensor.office_co2_high'])

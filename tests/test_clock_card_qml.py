@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The bar's clock in isolated, offscreen Quickshell (tests/shell_harness.py): its pill shows the time
-alone unless its bar asks for the date (end-4's bar did), and its card is the calendar only: the
-calendar's own list of the day picked, today included, and none of today's tasks, which are the
-Today card's. A day with more events than the list has room for ends in See all, which opens the day in the card.
+alone unless its bar asks for the date (end-4's bar did), and its card is the calendar and, beside it, the day picked:
+one list of its events and the tasks due that day, today's overdue tasks on a line of their own. A day with more than
+the card has room for ends in See all, which opens the day in the card, and the card fits a 1080-pixel-high screen
+with everything open. The right sidebar's list of the day (CalendarEventList) opens an event whole in view.
 Run with: python3 tests/run.py clock_card
 """
 import datetime
@@ -18,6 +19,7 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.ii.bar
+import qs.modules.ii.sidebarRight.calendar
 import QtQuick
 import Quickshell
 
@@ -31,7 +33,17 @@ ShellRoot {
             ClockWidget { id: datedClock; showDate: true }
         }
     }
-    ClockWidgetPopup { id: clockPopup; hoverTarget: clock }
+    ClockWidgetPopup { id: clockPopup; hoverTarget: clock; maxContentHeight: 998 } // A 1080 screen's
+    readonly property var day: harnessRoot.under(clockPopup.contentItem, item => item.objectName === "day")
+    FloatingWindow {
+        implicitWidth: 400
+        implicitHeight: 400
+        CalendarEventList {
+            id: sidebarDay
+            width: 400
+            selectedIso: GoogleCalendar.dateKey(new Date())
+        }
+    }
     function say(key, value) {
         console.log("TEST " + key + ": " + JSON.stringify(value));
     }
@@ -58,40 +70,34 @@ ShellRoot {
         }
         return null;
     }
-    // A day with that many events: how many rows the list draws, whether they fit in it and it leaves See all clear
-    // (it takes the clicks where it lies), and what See all says ("" while it isn't there)
-    function dayOf(count, location) {
+    function giveEvents(count, location) {
         const day = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
         GoogleCalendar.load.succeed({ [GoogleCalendar.dateKey(day)]: Array.from({ length: count }, (_, i) => ({ "id": "e" + i, "title": "Event " + (i + 1),
             "location": location, "allDay": true, "start": day, "end": new Date(day.getTime() + 86400000), "firstDay": true, "lastDay": true, "url": "" })) });
-        const list = harnessRoot.under(clockPopup.contentItem, item => item.objectName === "dayEvents");
-        const more = harnessRoot.under(clockPopup.contentItem, item => item.objectName === "seeAll");
-        list.forceLayout();
-        return [list.count, list.contentHeight <= list.height && (!more.visible || list.mapToItem(null, 0, list.height).y <= more.mapToItem(null, 0, 0).y), more.visible ? more.label : ""];
     }
-    // The card's day list, and whether any row of the card's own (a PopupRow outside that list) shows: [list shown, rows]
-    function lists() {
-        const calendar = harnessRoot.under(clockPopup.contentItem, item => item.resetToToday !== undefined);
-        const own = calendar.children.find(item => item.selectedIso !== undefined && item.events !== undefined);
-        let rows = 0;
-        const walk = item => {
-            for (const child of item.children) {
-                if (!child.visible || child === own)
-                    continue;
-                if (child.tappable !== undefined && child.label !== undefined)
-                    rows += 1;
-                walk(child);
-            }
-        };
-        walk(clockPopup.contentItem);
-        return [own.visible, rows];
+    function dayRows() { // The rows the day shows, but its ways on
+        const section = harnessRoot.under(harnessRoot.day, item => item.pageRows !== undefined && item.pageTitle !== "Overdue");
+        return Array.from(section.rows).filter(row => row.visible && row.modelData !== undefined);
     }
-    function dayShown() { // Whether the list has events, and whether it names tomorrow: [events, tomorrow]
-        const list = harnessRoot.under(clockPopup.contentItem, item => item.objectName === "dayEvents");
-        list.forceLayout();
-        return [list.count > 0, harnessRoot.popupTexts().includes(new Date(harnessRoot.tomorrow + "T00:00:00").toLocaleDateString(Qt.locale(), "dddd, MMMM d"))];
+    function seeAll() { // What the day's See all says ("" while it isn't there)
+        const more = harnessRoot.under(harnessRoot.day, item => item.objectName === "seeAll");
+        return more.visible ? more.label : "";
+    }
+    // A day with that many events: how many rows the card draws, and what See all says
+    function dayOf(count, location) {
+        harnessRoot.giveEvents(count, location);
+        return [harnessRoot.dayRows().length, harnessRoot.seeAll()];
+    }
+    function lists() { // The day's rows, and the overdue line ("" while it isn't there)
+        const overdue = harnessRoot.under(harnessRoot.day, item => item.objectName === "overdue");
+        return [harnessRoot.dayRows().map(row => row.label), overdue.visible ? overdue.label : ""];
+    }
+    function dayShown() { // Whether it has events, and whether it names tomorrow: [events, tomorrow]
+        return [harnessRoot.dayRows().some(row => row.label.startsWith("Event")), harnessRoot.popupTexts().includes(Translation.date(new Date(harnessRoot.tomorrow + "T00:00:00"), "dddd, d MMMM"))];
     }
     property string tomorrow
+    property string firstRow
+    property var shorter
     property int step: 0
     StepTimer {
         interval: 1500
@@ -120,48 +126,63 @@ ShellRoot {
                 harnessRoot.say("lists today", harnessRoot.lists());
                 harnessRoot.say("texts today", harnessRoot.popupTexts());
                 calendar.selectedIso = GoogleCalendar.dateKey(new Date(at(24, 0)));
-                harnessRoot.say("lists another day", harnessRoot.lists());
-                calendar.resetToToday();
-                Vikunja.list = [];
-                GoogleCalendar.load.succeed({});
             } else if (harnessRoot.step === 2) {
+                harnessRoot.say("lists another day", harnessRoot.lists());
+                harnessRoot.under(clockPopup.contentItem, item => item.resetToToday !== undefined).resetToToday();
+                Vikunja.list = [];
+                HomeAssistant.load.succeed({});
+                GoogleCalendar.load.succeed({});
+            } else if (harnessRoot.step === 3) {
                 harnessRoot.say("empty texts", harnessRoot.popupTexts());
                 harnessRoot.say("five", harnessRoot.dayOf(5, ""));
-                const events = harnessRoot.under(clockPopup.contentItem, item => item.objectName === "dayEvents");
                 const said = row => [row.open, row.value, harnessRoot.under(row, item => item.objectName === "eventWhen").text];
                 harnessRoot.dayOf(2, "Room 2");
-                events.itemAtIndex(0).tapped();
-                const first = said(events.itemAtIndex(0));
-                events.itemAtIndex(1).tapped();
-                // The last row of a full list, as Reduce motion opens it: at once, and whole in view
+                harnessRoot.dayRows()[0].tapped();
+                const first = said(harnessRoot.dayRows()[0]);
+                harnessRoot.dayRows()[1].tapped();
+                harnessRoot.say("opened", [first, harnessRoot.dayRows()[0].open, harnessRoot.dayRows()[1].open]);
+                clockPopup.active = false;
+                clockPopup.active = true;
+                harnessRoot.say("opened once closed", harnessRoot.dayRows()[1].open);
+                // The last row of the right sidebar's full list, as Reduce motion opens it: at once, and whole in view
                 ForkConfig.options.appearance.reducedMotion = true;
-                harnessRoot.dayOf(5, "");
+                harnessRoot.giveEvents(5, "");
+                const events = harnessRoot.under(sidebarDay, item => item.objectName === "dayEvents");
+                events.forceLayout();
                 events.itemAtIndex(4).tapped();
                 const last = events.itemAtIndex(4);
                 harnessRoot.say("last opened", [last.height > last.lineHeight, last.y + last.height <= events.contentY + events.height + 1]);
                 ForkConfig.options.appearance.reducedMotion = false;
-                harnessRoot.dayOf(2, "Room 2");
-                events.itemAtIndex(1).tapped();
-                harnessRoot.say("opened", [first, events.itemAtIndex(0).open, events.itemAtIndex(1).open]);
-                clockPopup.active = false;
-                clockPopup.active = true;
-                harnessRoot.say("opened once closed", events.itemAtIndex(1).open);
-                harnessRoot.dayOf(30, ""); // See all takes its height once it shows
-            } else if (harnessRoot.step === 3) {
+                harnessRoot.dayOf(30, "");
+            } else if (harnessRoot.step === 4) {
                 harnessRoot.under(clockPopup.contentItem, item => item.resetToToday !== undefined).selectedIso = harnessRoot.tomorrow = GoogleCalendar.dateKey(new Date(at(24, 0)));
                 harnessRoot.say("another day picked", harnessRoot.dayShown());
-            } else if (harnessRoot.step === 4) {
+            } else if (harnessRoot.step === 5) {
                 harnessRoot.say("another day shown", harnessRoot.dayShown());
                 harnessRoot.under(clockPopup.contentItem, item => item.resetToToday !== undefined).resetToToday();
-            } else if (harnessRoot.step === 5) {
-                harnessRoot.say("thirty", harnessRoot.dayOf(30, ""));
-                harnessRoot.say("thirty with places", harnessRoot.dayOf(30, "Room 2"));
-                harnessRoot.under(clockPopup.contentItem, item => item.objectName === "seeAll").tapped();
             } else if (harnessRoot.step === 6) {
+                harnessRoot.say("thirty", harnessRoot.dayOf(30, "Room 2"));
+                // The tallest day: titles on two lines, and fifteen overdue tasks unfolded over it
+                const long = "A title so long that it takes both of the lines its row has for it, whatever the font";
+                Vikunja.list = Array.from({ length: 15 }, (_, i) => ({ "id": 10 + i, "content": long, "done": false, "dueAt": at(-24 * (i + 1), 0), "projectId": 1, "status": "todo" }))
+                    .concat(Array.from({ length: 9 }, (_, i) => ({ "id": 40 + i, "content": long, "done": false, "dueAt": at(0, 0), "projectId": 1, "status": "todo" })));
+                harnessRoot.under(harnessRoot.day, item => item.objectName === "overdue").tapped();
+            } else if (harnessRoot.step === 7) {
+                const fit = () => [harnessRoot.lists()[1], harnessRoot.dayRows().length, clockPopup.contentItem.implicitHeight, clockPopup.maxContentHeight];
+                harnessRoot.say("tallest", fit());
+                clockPopup.maxContentHeight = 686; // A 768 screen's
+                harnessRoot.shorter = fit;
+            } else if (harnessRoot.step === 8) {
+                harnessRoot.say("tallest on a shorter screen", harnessRoot.shorter());
+                clockPopup.maxContentHeight = 998;
+                Vikunja.list = [];
+                harnessRoot.firstRow = harnessRoot.dayRows()[0].label;
+                harnessRoot.under(harnessRoot.day, item => item.objectName === "seeAll").tapped();
+            } else if (harnessRoot.step === 9) {
                 const page = harnessRoot.under(clockPopup.contentItem, item => item.objectName === "pageList");
                 page.forceLayout();
                 const first = page.itemAtIndex(0);
-                harnessRoot.say("page", [clockPopup.canGoBack, page.count, first.label, first.subtitle, first.value]);
+                harnessRoot.say("page", [clockPopup.canGoBack, page.count, first.label === harnessRoot.firstRow, first.value]);
                 // Pinned, the pointer gone from it: then closed, its fade over
                 const calendar = harnessRoot.under(clockPopup.contentItem, item => item.resetToToday !== undefined);
                 calendar.selectedIso = harnessRoot.tomorrow;
@@ -206,29 +227,35 @@ class ClockCardTest(ShellHarnessTest):
         self.assertEqual(len(dated), 2)
         self.assertEqual(dated[1], self.values['time'])
 
-    def test_today_shows_in_the_calendars_own_list(self):
-        # Today's events in the calendar's list, as any other day's, and no rows of the card's own.
-        self.assertEqual(self.values['lists today'], [True, 0])
-        self.assertEqual(self.values['lists another day'], [True, 0])
-        self.assertIn('Call', self.values['texts today'])
-        self.assertIn('Holiday', self.values['texts today'])
+    def test_a_day_is_one_list_of_its_events_and_the_tasks_due_that_day(self):
+        # What is over or done is not in it, and an overdue task is on its own line, under today alone.
+        self.assertEqual(self.values['lists today'], [['Fed', 'Holiday', 'Call', 'Pay the rent'], '1 overdue'])
+        self.assertEqual(self.values['lists another day'], [['Tomorrow'], ''])
+        self.assertNotIn('Late', self.values['texts today'])  # Folded
 
-    def test_a_day_past_what_fits_ends_in_see_all_with_no_row_cut(self):
-        self.assertEqual(self.values['five'], [5, True, ''])
-        self.assertEqual(self.values['thirty'], [4, True, 'See all 30'])
-        shown, whole, more = self.values['thirty with places']  # Two lines each, so fewer
-        self.assertLess(shown, 4)
-        self.assertEqual([whole, more], [True, 'See all 30'])
+    def test_a_day_past_its_rows_ends_in_see_all(self):
+        self.assertEqual(self.values['five'], [5, ''])
+        self.assertEqual(self.values['thirty'], [6, 'See all 30'])
+
+    def test_with_the_overdue_tasks_open_a_1080_screen_holds_the_day_and_on_a_shorter_one_it_gives_way(self):
+        overdue, rows, height, most = self.values['tallest']
+        self.assertEqual((overdue, rows), ('15 overdue', 6))  # Whole, beside the month
+        self.assertLessEqual(height, most)
+        overdue, rows, height, most = self.values['tallest on a shorter screen']
+        self.assertEqual(overdue, '15 overdue')
+        self.assertGreaterEqual(rows, 3)
+        self.assertLess(rows, 6)
+        self.assertLessEqual(height, most)
 
     def test_an_event_opens_in_place_one_at_a_time_until_the_card_closes(self):
         self.assertEqual(self.values['opened'], [[True, 'All day', 'All day · Room 2'], False, True])
         self.assertFalse(self.values['opened once closed'])
 
-    def test_the_last_event_opens_whole_in_view_with_reduced_motion(self):
+    def test_the_sidebars_last_event_opens_whole_in_view_with_reduced_motion(self):
         self.assertEqual(self.values['last opened'], [True, True])
 
     def test_see_all_opens_the_whole_day_in_the_card(self):
-        self.assertEqual(self.values['page'], [True, 30, 'Event 1', 'Room 2', 'All day'])
+        self.assertEqual(self.values['page'], [True, 30, True, 'All day'])  # It starts with the day's first row
 
     # Its name and its events go together, once the last day's have faded out: none of them slides off as if dismissed.
     def test_another_day_picked_takes_the_last_ones_place_whole(self):
@@ -240,8 +267,7 @@ class ClockCardTest(ShellHarnessTest):
         self.assertTrue(self.values['closed is back on today'])
 
     def test_an_empty_day_says_so(self):
-        self.assertIn('No events', self.values['empty texts'])
-        self.assertNotIn('Nothing scheduled for today', self.values['empty texts'])
+        self.assertIn('Nothing scheduled for today', self.values['empty texts'])
 
 
 if __name__ == '__main__':

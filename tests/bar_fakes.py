@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import subprocess
 import threading
+from pathlib import Path
 
 FAKE_SECRET_TOOL = '''#!/bin/sh
 # secret-tool lookup service <service> account <account>: the file <folder>/<account>
@@ -92,9 +93,13 @@ def private_bus(folder):
     return subprocess.Popen(['dbus-daemon', '--nofork', f'--config-file={config}']), f'unix:path={folder / "bus"}'
 
 
-# ResourceUsage with fixed figures (memory 54%, CPU 12%, no swap), writable: the machine's own would make what the bar
-# shows, and its width, change from one read to the next (the island's resources page)
-RESOURCE_USAGE = ('pragma Singleton\nimport QtQuick\nimport Quickshell\nSingleton {\n'
-                  '    property real memoryTotal: 32000000\n    property real memoryUsed: 17280000\n'
-                  '    property real memoryUsedPercentage: 0.54\n    property real swapTotal: 0\n    property real swapUsed: 0\n'
-                  '    property real swapUsedPercentage: 0\n    property real cpuUsage: 0.12\n    property var previousCpuStats: ({})\n}\n')
+# The real ResourceUsage, its warnings included, that reads nothing and has fixed figures (memory 54%, CPU 12%, no swap
+# in use), writable: the machine's own would make what the bar shows, and its width, change from one read to the next (the
+# island's resources page)
+RESOURCE_USAGE = (Path(__file__).resolve().parents[1] / 'dots/.config/quickshell/ii/services/ResourceUsage.qml').read_text()
+for as_written, fixed in (('running: !Fixture.active', 'running: false'), ('real memoryTotal: 1', 'real memoryTotal: 32000000'),
+                          ('real memoryFree: 0', 'real memoryFree: 14720000'), ('real swapTotal: 1', 'real swapTotal: 8000000'),
+                          ('real swapFree: 0', 'real swapFree: 8000000'), ('real cpuUsage: 0', 'real cpuUsage: 0.12'),
+                          ('var previousCpuStats', 'var previousCpuStats: ({})')):
+    assert as_written in RESOURCE_USAGE, as_written
+    RESOURCE_USAGE = RESOURCE_USAGE.replace(as_written, fixed, 1)

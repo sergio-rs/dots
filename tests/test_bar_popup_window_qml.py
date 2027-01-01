@@ -652,7 +652,7 @@ class DetailInPlaceTest(PopupHarnessTest):
     SCREEN_WIDTH = 1920  # The two cards far apart along the bar, so one carried starts away from its own place
     STEPS = [
         '[100, () => popup.togglePin()]',
-        # A row's detail opened in the card's place (TodayBar's openDetail), then its way back
+        # A row's detail opened in the card's place (a pill's openDetail), then its way back
         """[500, () => {
             detailWatch.start();
             grabWatch.enabled = true;
@@ -675,7 +675,7 @@ class DetailInPlaceTest(PopupHarnessTest):
         self.values = self.run_harness()
 
     # Hyprland ends a focus grab left with no surface, and the shell takes that as a click outside: every card closed
-    # (a pinned Today card's weather row, 20 Dec 2026). A card not yet on screen has no surface, so through a detail
+    # (a pinned card's row, 20 Dec 2026). A card not yet on screen has no surface, so through a detail
     # opening in a pinned card's place and the way back, the grab holds a card that is on screen at every change.
     # The pinned card leaving the grab as the detail is asked for, the detail alone in it before its first frame, fails.
     def test_the_grab_holds_a_card_on_screen_all_through_a_detail_opening_in_a_pinned_card_and_back(self):
@@ -699,7 +699,7 @@ class DetailInPlaceTest(PopupHarnessTest):
 class DoubleClickTest(PopupHarnessTest):
     STEPS = [
         '[100, () => popup.togglePin()]',
-        # A click on the pinned card's row opens its detail in its place (TodayBar's openDetail), under the pointer
+        # A click on the pinned card's row opens its detail in its place (a pill's openDetail), under the pointer
         """[500, () => {
             clickWatch.watch(popupB);
             pointer.mouseClick(find(popup.item.contentItem, "contentButton"), 10, 10);

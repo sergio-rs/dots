@@ -45,7 +45,7 @@ ShellRoot {
             height: Appearance.sizes.barHeight
         }
     }
-    readonly property var pills: ["GithubBar", "UpdatesBar", "LiveIsland", "Workspaces", "WatchingBar", "ReadingBar", "ClockWidget", "MusicBar", "PhotosBar", "DocumentsBar", "TodayBar",
+    readonly property var pills: ["GithubBar", "UpdatesBar", "LiveIsland", "Workspaces", "WatchingBar", "ReadingBar", "ClockWidget", "MusicBar", "PhotosBar", "DocumentsBar", "WeatherBar",
         "BitwardenBar", "HomeserverBar", "HomeBar", "CaptureBar", "ActionsBar"]
     function typeName(item) {
         return String(item).split(/_QML|\\(/)[0];
@@ -236,7 +236,6 @@ ShellRoot {
                     .sort((a, b) => a.x - b.x).filter(group => group.x + group.width > bar.width / 2);
                 const widest = groups.slice(1).map((group, i) => [groups[i].x + groups[i].width, group.x]).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0];
                 const empty = [bar, (widest[0] + widest[1]) / 2, bar.height / 2];
-                status.hoverEnabled = true; // A button hovers by the Qt theme's hint, which the desktop's has on and a bare Qt (CI) off
                 pointer.mouseMove(...empty);
                 const lit = { empty: status.buttonColor.a };
                 pointer.mouseClick(...empty);
@@ -266,7 +265,7 @@ ShellRoot {
 }
 '''
 
-AT_REST = ['Workspaces', 'ClockWidget+date', 'TodayBar', 'HomeserverBar', 'WatchingBar', 'ReadingBar', 'MusicBar', 'PhotosBar', 'DocumentsBar', 'HomeBar', 'BitwardenBar',
+AT_REST = ['Workspaces', 'ClockWidget+date', 'WeatherBar', 'HomeserverBar', 'WatchingBar', 'ReadingBar', 'MusicBar', 'PhotosBar', 'DocumentsBar', 'HomeBar', 'BitwardenBar',
            'LiveIsland', 'CaptureBar', 'GithubBar']
 # The pill that opens each of the left sidebar's tabs
 TAB_PILLS = {'read': 'ReadingBar', 'watch': 'WatchingBar', 'music': 'MusicBar', 'photos': 'PhotosBar', 'documents': 'DocumentsBar', 'home': 'HomeBar'}
@@ -320,6 +319,8 @@ class BarRegroupTest(ShellHarnessTest):
             '    readonly property var entries: [next]\n'
             '    readonly property LoadState load: LoadState { Component.onCompleted: succeed([], Date.now()) }\n'  # The day, answered
             '    readonly property bool retrying: false\n'
+            '    readonly property var overdue: []\n    readonly property var asked: [{}]\n    readonly property LoadState otherLoad: load\n'
+            '    function entriesOn(day) { return []; }\n    function retry() {}\n    function refresh() {}\n'
             '    readonly property var next: ({ kind: "meal", at: Date.now() + 1200000, timed: true, title: "%s",'
             ' icon: "restaurant", overdue: false, status: "pending", label: "18:00" })\n}\n' % self.NEXT_TITLE)
 
@@ -407,7 +408,7 @@ class PillMetrics:
     def test_github_then_the_apps_then_the_day_then_the_system_in_the_corner(self):  # Measured with updates waiting
         groups = pill_groups(self.metrics)
         self.assertEqual(groups[-4:-2], [['GithubBar'], ['CaptureBar', 'BitwardenBar']])
-        self.assertEqual(groups[-2][1:], ['TodayBar'])  # After the clock: test_the_time_is_in_the_group_before_the_corner
+        self.assertEqual(groups[-2][1:], ['WeatherBar'])  # After the clock: test_the_time_is_in_the_group_before_the_corner
         self.assertEqual(groups[-1], ['UpdatesBar', 'StatusPill'])
 
     def test_the_updates_come_and_go_without_moving_the_status_icons(self):
@@ -564,8 +565,8 @@ class WideBarTest(BarPlacement, BarRegroupTest):
     def test_the_weather_ends_the_day_with_everything_on(self):  # After the clock: test_the_time_is_in_the_group_before_the_corner
         self.assertEqual(sorted(self.hot['pills']), sorted(AT_REST + ['UpdatesBar']))
         groups = pill_groups(self.metrics)
-        self.assertEqual(groups[-2][-1], 'TodayBar')
-        self.assertEqual(sum(group.count('TodayBar') for group in groups), 1)
+        self.assertEqual(groups[-2][-1], 'WeatherBar')
+        self.assertEqual(sum(group.count('WeatherBar') for group in groups), 1)
 
 
 class NarrowBarTest(BarChecks, BarRegroupTest):
@@ -580,7 +581,7 @@ class CrampedBarTest(BarRegroupTest):
     NEXT_TITLE = 'Quarterly planning with the infrastructure platform operations team'
 
     def test_the_day_and_the_clock_stay(self):
-        self.assertIn('TodayBar', self.hot['pills'])
+        self.assertIn('WeatherBar', self.hot['pills'])
         self.assertIn('ClockWidget+date', self.hot['pills'])
 
     def test_the_island_keeps_between_the_groups(self):

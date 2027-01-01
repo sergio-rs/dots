@@ -29,7 +29,7 @@ import qs.modules.common
 import qs.modules.ii.bar
 import qs.modules.ii.bar.homeserver
 import qs.modules.ii.bar.bitwarden
-import qs.modules.ii.bar.today
+import qs.modules.ii.bar.weather
 import QtQuick
 import Quickshell
 
@@ -41,7 +41,7 @@ ShellRoot {
         Row {
             x: 200
             ClockWidget { id: clock }
-            TodayBar { id: today }
+            WeatherBar { id: today }
             BitwardenBar { id: bitwarden }
             Resource { id: resources; iconName: "memory"; percentage: harnessRoot.load }
         }

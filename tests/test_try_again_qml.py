@@ -230,11 +230,11 @@ class NoAddressTest(NotSetUpTest):
                 self.assertTrue([text for text in self.seen[name]['texts'] if f'bin/dots config set {command} <address>' in text], self.seen[name])
 
 
-TODAY = HARNESS[:HARNESS.index('    TestCase {')].replace('import QtTest\n', 'import qs.modules.ii.bar.today\n') + '''
+TODAY = HARNESS[:HARNESS.index('    TestCase {')].replace('import QtTest\n', 'import qs.modules.ii.bar\n') + '''
     FloatingWindow {
         implicitWidth: 600
         implicitHeight: 900
-        TodayPopup { id: popup; hoverTarget: null; maxContentHeight: 800 }
+        ClockWidgetPopup { id: popup; hoverTarget: null; maxContentHeight: 800 }
     }
     property var before: null
     property string last: ""

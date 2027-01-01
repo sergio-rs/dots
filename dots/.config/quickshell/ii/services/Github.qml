@@ -103,6 +103,20 @@ Singleton {
         return Translation.tr("Open", "state");
     }
 
+    // A row's words while its checks run, "" otherwise: how many are done and for how long they have run, as GitHub last
+    // said, so nothing here ticks. While one of the user's own runs they are asked for again each minute. `short` where
+    // the words leave no room for the repository's name.
+    function runningText(pr, short) {
+        if (root.checkState(pr) !== "pending")
+            return "";
+        const {done = 0, total = 0, minutes = -1} = pr.running ?? {};
+        return [total === 0 ? (short ? Translation.tr("Running") : Translation.tr("Checks running"))
+                : (short ? Translation.tr("%1 of %2 checks") : Translation.tr("Checks running: %1 of %2 done")).arg(done).arg(total),
+            minutes < 1 ? "" : minutes < 60 ? Translation.tr("%1 min").arg(minutes)
+                : minutes % 60 === 0 ? Translation.tr("%1 h").arg(minutes / 60) : Translation.tr("%1 h %2 min").arg(Math.floor(minutes / 60)).arg(minutes % 60)]
+            .filter(part => part.length > 0).join(" · ");
+    }
+
     // The way out to GitHub: the browser comes up, so the sidebar goes
     function browse(url) {
         GlobalStates.sidebarLeftOpen = false;
@@ -210,9 +224,10 @@ Singleton {
                         statusCheckRollup {
                             state
                             contexts(first: 50) {
+                                totalCount
                                 nodes {
-                                    ... on CheckRun { name conclusion }
-                                    ... on StatusContext { context state }
+                                    ... on CheckRun { name conclusion startedAt }
+                                    ... on StatusContext { context state createdAt }
                                 }
                             }
                         }
@@ -228,6 +243,8 @@ Singleton {
 
     // A check run's conclusion or a status's state that fails the commit's checks (statusCheckRollup FAILURE or ERROR)
     readonly property list<string> failedConclusions: ["FAILURE", "TIMED_OUT", "CANCELLED", "STARTUP_FAILURE", "ACTION_REQUIRED", "ERROR"]
+    // What a check says while it hasn't ended: a check run no conclusion yet, a status one of the others
+    readonly property list<string> runningStates: ["", "PENDING", "EXPECTED"]
 
     // What a pull request's row can do in place (buttons under its text, and its menu), each offered only in the state
     // where GitHub lets it through as asked, so never with --admin or --auto. One with a `question` asks it in the
@@ -381,11 +398,27 @@ Singleton {
                 failedChecks: Fields.list(rollup?.contexts?.nodes, check => check)
                     .filter(check => root.failedConclusions.includes(check.conclusion ?? check.state))
                     .map(check => Fields.text(check.name ?? check.context)).filter(name => name.length > 0),
+                running: root.readRunning(rollup),
                 mergeable: pr.mergeable ?? null,
                 mergeState: pr.mergeStateStatus ?? null,
                 headOid: Fields.text(pr.headRefOid),
             };
         });
+    }
+    // How far a commit's checks are: { done, total, minutes }, the minutes those that run now have run for at most, as this
+    // answer came. No total where GitHub gave only the first of them, and no minutes where none has started; null with
+    // none running.
+    function readRunning(rollup) {
+        const checks = Fields.list(rollup?.contexts?.nodes, check => check);
+        const running = checks.filter(check => root.runningStates.includes(check.conclusion ?? check.state ?? ""));
+        if (running.length === 0)
+            return null;
+        const started = running.map(check => new Date(check.startedAt ?? check.createdAt ?? "").getTime()).filter(at => at > 0);
+        return {
+            done: checks.length - running.length,
+            total: Fields.number(rollup.contexts.totalCount) > checks.length ? 0 : checks.length,
+            minutes: started.length > 0 ? Math.max(0, Math.floor((Date.now() - Math.min(...started)) / 60000)) : -1,
+        };
     }
     // gh as a command for a Process. Through bash, as a program that can't be started never exits, which would leave its
     // load waiting for good; nor does one that gets no answer, so it has a minute.

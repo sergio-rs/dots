@@ -39,8 +39,8 @@ header was such a wrapper (`CalendarHeaderButton`) and is `PopupButton`s now. *c
 open`, docs/design/components/README.md) shows every shared component live in each of its states and is the source of truth for how one looks; docs/design-system/index.html
 shows each pattern as a sketch (open it from disk) and lists what isn't on it yet. A pull request that adds or changes
 a shared component updates both. tests/test_left_group_patterns_qml.py
-(the vault, Home, Homeserver, Watching, Reading, Music) and tests/test_middle_right_patterns_qml.py (Today,
-the clock, GitHub, Updates, CPU and RAM, Capture, Actions, Weather, Battery; not Tasks, end-4's to-do board) load those cards
+(the vault, Home, Homeserver, Watching, Reading, Music) and tests/test_middle_right_patterns_qml.py (the clock's
+day, GitHub, Updates, CPU and RAM, Capture, Actions, Weather, Battery; not Tasks, end-4's to-do board) load those cards
 and fail on an icon button that isn't square and centred, a plate with unequal insets, a bare
 `MouseArea` hover or a second primary button; a new card goes into one of them. tests/test_design_citations.py fails
 on a test this file names that doesn't exist.

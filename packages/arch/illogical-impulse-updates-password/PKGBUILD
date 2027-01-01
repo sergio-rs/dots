@@ -1,0 +1,15 @@
+pkgname=illogical-impulse-updates-password
+pkgver=1.0
+pkgrel=1
+pkgdesc='dots: polkit keeps the password given to pacman for five minutes, so an update asks for it once'
+arch=(any)
+options=(!strip !debug) # nothing to strip or debug, so building it needs neither binutils nor debugedit
+license=(GPL-3.0-only)
+# No depends, though it needs polkit and pacman: the desktop has both, and install runs `yay -S --needed` on what is
+# named here, which would bring pacman up to date without the rest of the system.
+source=(dots.updates.policy)
+sha256sums=(SKIP)
+
+package() {
+  install -Dm644 dots.updates.policy "$pkgdir/usr/share/polkit-1/actions/dots.updates.policy"
+}

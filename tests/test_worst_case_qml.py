@@ -7,6 +7,7 @@ import shutil
 import unittest
 from unittest import mock
 
+from bar_fakes import RESOURCE_USAGE
 from shell_harness import ShellHarnessTest, SOURCE
 
 HARNESS = '''//@ pragma UseQApplication
@@ -21,7 +22,6 @@ import qs.modules.ii.bar.github
 import qs.modules.ii.bar.homeserver
 import qs.modules.ii.bar.music
 import qs.modules.ii.bar.tasks
-import qs.modules.ii.bar.today
 import qs.modules.ii.bar.updates
 import qs.modules.ii.bar.weather
 import QtQuick
@@ -44,7 +44,7 @@ ShellRoot {
             MusicBar { id: musicPill }
             WatchingBar { id: watchingPill }
             ReadingBar { id: readingPill }
-            TodayBar { id: todayPill }
+            WeatherBar { id: weatherPill }
             GithubBar { id: githubPill }
             UpdatesBar { id: updatesPill }
             BitwardenBar { id: vaultPill }
@@ -58,7 +58,6 @@ ShellRoot {
     WatchingPopup { id: watching }
     ReadingPopup { id: reading }
     PhotosPopup { id: photos }
-    TodayPopup { id: today }
     WeatherPopup { id: weather }
     UpdatesPopup { id: updates }
     HomePopup { id: home }
@@ -82,9 +81,9 @@ ShellRoot {
 
     property int step: 0
     readonly property var samples: ["demo", "worst", "empty", "one"]
-    readonly property var pills: ({music: musicPill, watching: watchingPill, reading: readingPill, today: todayPill, github: githubPill, updates: updatesPill,
+    readonly property var pills: ({music: musicPill, watching: watchingPill, reading: readingPill, weather: weatherPill, github: githubPill, updates: updatesPill,
         vault: vaultPill, resources: resources, battery: batteryPill, clock: clockPill, actions})
-    readonly property var popups: ({music, watching, reading, photos, today, weather, updates, github: githubPill.children.find(item => item.hoverTarget !== undefined), home, capture, vault,
+    readonly property var popups: ({music, watching, reading, photos, weather, updates, github: githubPill.children.find(item => item.hoverTarget !== undefined), home, capture, vault,
         resources: resourcePopup, battery, clock, tasks,
         actions: actions.children.find(item => item.objectName === "actionsMenu")})
     function visibleText(item, skipPopups = false) {
@@ -179,28 +178,15 @@ def install_fake_services(config):
     (services / 'Weather.qml').write_text('''pragma Singleton
 import QtQuick
 import Quickshell
+import qs.modules.common
 Singleton {
-    property bool gpsActive: false
-    property var data: ({temp: "—", tempFeelsLike: "—", lastRefresh: 0, uv: 0, wind: "", windDir: "",
-        precip: "", humidity: "", visib: "", press: "", sunrise: "", sunset: ""})
+    property LoadState load: LoadState {}
+    readonly property bool current: load.has
+    readonly property var data: load.value ?? {temp: "", tempFeelsLike: ""}
+    function getData() {}
 }
 ''')
-    (services / 'ResourceUsage.qml').write_text('''pragma Singleton
-import QtQuick
-import Quickshell
-Singleton {
-    property real memoryTotal: 1
-    property real memoryFree: 0
-    readonly property real memoryUsed: memoryTotal - memoryFree
-    readonly property real memoryUsedPercentage: memoryUsed / memoryTotal
-    property real swapTotal: 1
-    property real swapFree: 0
-    readonly property real swapUsed: swapTotal - swapFree
-    readonly property real swapUsedPercentage: swapUsed / swapTotal
-    property real cpuUsage: 0
-    property var previousCpuStats: [0, 0]
-}
-''')
+    (services / 'ResourceUsage.qml').write_text(RESOURCE_USAGE)
     (services / 'Battery.qml').write_text('''pragma Singleton
 import QtQuick
 import Quickshell
@@ -253,7 +239,7 @@ class FixtureTest(FixtureHarness):
         states = {name: json.loads(data[name]) for name in ('demo', 'worst', 'empty', 'one')}
         self.assertEqual([states[name]['tasks'] for name in states], [4, 1001, 0, 1])
         for name, state in states.items():
-            self.assertEqual(len(state['contents']), 16, name)
+            self.assertEqual(len(state['contents']), 15, name)
             self.assertEqual(len(state['figures']), 11, name)
 
         demo, worst, empty, one = (states[name] for name in ('demo', 'worst', 'empty', 'one'))
@@ -289,21 +275,21 @@ class FixtureTest(FixtureHarness):
         late = (24 * 60 - (now.hour * 60 + now.minute)) <= 20
         for pane, prefix in (
             ('github', 'Aleksandra'), ('github', 'Keep <b>release candidates</b>'),
-            ('today', 'Quarterly planning with'),
+            ('clock', 'Quarterly planning with'),
             ('home', 'Wohnzimmerbeleuchtung'), ('weather', 'Villa de Santa María'),
         ):
             with self.subTest(pane=pane, text=prefix):
                 width, _, text = worst['contents'][pane]
                 # The Home card is as wide as Reading's and Watching's (Appearance.sizes.mediaCardColumnWidth); a long name
                 # elides rather than widening any of them
-                self.assertLessEqual(width, 524 if pane == 'home' else 440)
-                if pane == 'today' and late:
+                self.assertLessEqual(width, {'home': 524, 'clock': 340 + 16 + 340}.get(pane, 440))  # The clock's in two columns
+                if pane == 'clock' and late:
                     continue
                 self.assertTrue(any(value.startswith(prefix) and elides and plain for value, elides, _, plain in text), text)
 
         for pane, label in (
-            ('today', 'Nothing scheduled for today'), ('today', 'Weather unavailable'),
-            ('weather', 'Weather data unavailable'), ('updates', 'Up to date'),
+            ('clock', 'Nothing scheduled for today'),
+            ('weather', "Can't reach Open-Meteo"), ('updates', 'Up to date'),
             ('github', 'No pull requests to review.'),
             ('home', 'Offline'),
             ('vault', 'Nothing in the vault'), ('tasks', 'No tasks'),
@@ -329,21 +315,17 @@ class FixtureTest(FixtureHarness):
         self.assertIn('1 year ago', texts(worst, 'photos'))  # Immich's On this day, the latest year first
         self.assertTrue(any(text.startswith('Die unendliche') for text in texts(worst, 'reading')))  # Kavita's next book
         self.assertIn('🦊', texts(worst, 'vault'))
-        self.assertFalse(any('NaN' in value for value in texts(worst, 'today')))
+        self.assertFalse(any('NaN' in value for value in texts(worst, 'clock')))
 
-        # Clock and Today: the worst day is more than Today's six rows (12 events and 2 overdue tasks),
-        # its titles elide in the clock's day list too, which has no list of its own for today, and the Today
-        # pill is the weather now, its icon alone with no reading.
-        self.assertIn('See all 14', texts(worst, 'today'))  # Six rows, then a page of all fourteen
+        # The clock's card: the worst day is more than its six rows (12 events and 2 tasks whose hour has gone by).
+        # The weather pill is the weather now, its icon alone with no reading.
+        self.assertIn('See all 14', texts(worst, 'clock'))
         self.assertFalse(any(value.endswith(' more') for value in texts(worst, 'clock')))
-        _, _, text = worst['contents']['clock']
-        self.assertTrue(any(value.startswith('Quarterly planning with') and elides for value, elides, _, _ in text), text)
-        self.assertNotIn('Nothing scheduled for today', texts(empty, 'clock'))
-        self.assertEqual(empty['figures']['today'][1], [])
-        self.assertEqual(demo['figures']['today'][1], ['4°'])
-        self.assertEqual(worst['figures']['today'][1], ['−19.5°'])
+        self.assertEqual(empty['figures']['weather'][1], [])
+        self.assertEqual(demo['figures']['weather'][1], ['4°'])
+        self.assertEqual(worst['figures']['weather'][1], ['−19.5°'])
         self.assertIn('Dentist', texts(one, 'clock'))
-        self.assertIn("Birthday", texts(demo, 'today'))  # All day, so it shows whatever the hour
+        self.assertIn("Birthday", texts(demo, 'clock'))  # All day, so it shows whatever the hour
 
 
 class FixtureOffTest(FixtureHarness):

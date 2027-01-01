@@ -46,7 +46,7 @@ class FakeNavidrome:
         self.starred = []
         self.starredAlbums = []
         self.playlists = {'p1': {'id': 'p1', 'name': 'Hard Groove', 'owner': 'user', 'readonly': False, 'songs': ['s1', 's2', 's3']},
-                          'smart': {'id': 'smart', 'name': 'Smart', 'owner': 'user', 'readonly': True, 'songs': ['s1']},
+                          'smart': {'id': 'smart', 'name': 'Smart', 'owner': 'user', 'readonly': True, 'validUntil': '2026-12-31T10:00:00Z', 'comment': 'New songs', 'songs': ['s1']},
                           'theirs': {'id': 'theirs', 'name': 'Ana', 'owner': 'ana', 'readonly': False, 'songs': ['s2']}}
         self.writes = []
         self.failing = set()  # Calls the server fails, as a Navidrome with a full disk would
@@ -227,6 +227,7 @@ class NavidromeHelperTest(unittest.TestCase):
         listed = self.ask('playlists')['playlists']
         self.assertEqual([(item['id'], item['songCount'], item['readonly']) for item in listed],
                          [('p1', 3, False), ('smart', 1, True), ('theirs', 1, True)])
+        self.assertEqual([(item['smart'], item['comment']) for item in listed], [(False, ''), (True, 'New songs'), (False, '')], "somebody else's fills itself no more than yours")
         made = self.ask('create', name='zz probe (delete me)', songs=['s4'])['playlist']
         self.assertEqual((made['id'], made['name'], [song['id'] for song in made['songs']]), ('new', 'zz probe (delete me)', ['s4']))
         added = self.ask('add', playlistId='new', songs=['s5', 's6'])['playlist']
