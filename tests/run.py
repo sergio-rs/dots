@@ -5,7 +5,7 @@ Usage:
     python3 tests/run.py                    # every tests/test_*.py
     python3 tests/run.py ai_chat bridge     # only files whose name contains one of these words
     python3 tests/run.py keys rail          # a word no file name has picks the tests whose name has it
-    python3 tests/run.py --part 1/2         # every other test, for two machines that share them (CI)
+    python3 tests/run.py --part 1/4         # every fourth test, for four machines that share them (CI)
 
 Each test starts its own isolated Quickshell or bridge process, in a HOME of its own, so they do not
 share state and are safe to run side by side.  One process per test rather than per file, as most
@@ -19,6 +19,7 @@ and prints the output of the attempt that failed: a test that fails only sometim
 run red, so read that list.
 """
 
+import math
 import os
 import subprocess
 import sys
@@ -36,7 +37,7 @@ REPO = TESTS.parent
 WORKERS = max(4, min(12, (os.cpu_count() or 4) // 2))
 # A flaky test fails alone, or with one or two others. Past this many failures it's breakage (an
 # import, a QML file that doesn't load), and running them all again would only double the run. The
-# parts of a shared run (--part) share it too, rounded down.
+# parts of a shared run (--part) share it too, rounded up: two flaky tests can meet in one part.
 RETRY_AT_MOST = 5
 
 
@@ -83,7 +84,7 @@ def units(tests):
 
 
 def part(tests, spec):
-    """The PART of OF ("1/2") of these tests: every OF-th, so a slow file's tests are shared out as well."""
+    """The PART of OF ("1/4") of these tests: every OF-th, so a slow file's tests are shared out as well."""
     number, of = map(int, spec.split('/'))
     if not 1 <= number <= of:
         sys.exit(f"--part {spec}: the first number goes from 1 to {of}")
@@ -115,7 +116,7 @@ def main(words):
         sys.exit(f"no test matches {words}")
     if share:
         tests = part(tests, share)
-        retry_at_most //= int(share.split('/')[1])
+        retry_at_most = math.ceil(retry_at_most / int(share.split('/')[1]))
     start = time.monotonic()
     # Each Quickshell leaves a folder with its log in the runtime directory, which is held in memory
     # and which nothing else empties: in one of the run's own, a run takes them all with it.
