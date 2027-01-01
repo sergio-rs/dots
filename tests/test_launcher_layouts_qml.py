@@ -350,6 +350,40 @@ class SlotsTest(LayoutsHarness):
         self.assertEqual(self.did, [['open', '--fill', '{"3":{"kind":"window","window":"0x1"}}', '--', 'ready:work'], ['open', '--', 'ready:work']])
 
 
+class PickingByKeysTest(LayoutsHarness):
+    """The list of what goes in a slot scrolls as the launcher's others do, with the chooser's pages before and after it."""
+    WINDOWS = tuple(window(n, 'pen', f'page {n}', box=[10, 40, 1900, 1030]) for n in range(1, 16))
+    STEPS = '''[
+    () => harnessRoot.start(),
+    [() => harnessRoot.told, () => { harnessRoot.press(Qt.Key_E, Qt.ControlModifier); harnessRoot.press(Qt.Key_Space); }],
+    () => {
+        const places = [];
+        for (const key of [...Array(18).fill(Qt.Key_Down), ...Array(18).fill(Qt.Key_Up)]) {
+            harnessRoot.press(key);
+            keys.wait(20); // A frame, which lays the list out
+            const row = harnessRoot.found(item => item.hasOwnProperty("startsGroup") && item.index >= 0).find(row => row.target.current), list = row.ListView.view;
+            const top = row.target.mapToItem(list, 0, 0).y;
+            places.push([row.index, top, list.height - top - row.target.height, list.contentY - list.originY + list.topMargin, list.originY + list.contentHeight + list.bottomMargin - list.contentY - list.height]);
+        }
+        console.log("TEST places: " + JSON.stringify({places: places}));
+        harnessRoot.press(Qt.Key_Escape); harnessRoot.press(Qt.Key_Right);
+        harnessRoot.log("slots"); harnessRoot.press(Qt.Key_Escape); harnessRoot.press(Qt.Key_Down); harnessRoot.press(Qt.Key_Up); harnessRoot.press(Qt.Key_Right); harnessRoot.log("tiles");
+    },
+]'''
+
+    def test_the_selected_row_is_clear_of_the_fades_and_the_pages_keep_their_keys(self):
+        seen = self.seen()
+        places = seen['places']['places']
+        self.assertEqual([row for row, *_ in places], [*range(1, 19), *range(17, -1, -1)])
+        self.assertTrue(any(before > 0 for *_, before, _ in places), 'it scrolled')
+        for index, above, below, before, after in places:
+            with self.subTest(row=index):
+                self.assertGreaterEqual(above, min(40, before), 'the fade is as long as what is past it')
+                self.assertGreaterEqual(below, min(40, after))
+        self.assertEqual((seen['slots']['page'], seen['slots']['slot']), ('slots', 'Browser'))
+        self.assertEqual((seen['tiles']['page'], seen['tiles']['chosen']), ('choose', 'Film'))
+
+
 class MineTest(LayoutsHarness):
     WINDOWS = (window(1, 'web', 'Docs', box=[10, 40, 1140, 1030], pid=os.getpid()), window(2, 'pen', 'plan.md', box=[1160, 40, 750, 1030], pid=os.getpid()))
     LAYOUTS = {'day': saved('day', ['web'])}

@@ -67,9 +67,22 @@ Item { // Wrapper
     function clearOfFades() {
         appResults.forceLayout();
         const row = appResults.currentItem, fade = Appearance.sizes.edgeFade;
+        if (!row)
+            return;
         const start = appResults.originY - appResults.topMargin, end = appResults.originY + appResults.contentHeight + appResults.bottomMargin - appResults.height;
         const at = Math.max(row.y + row.height + fade - appResults.height, Math.min(row.y - fade, appResults.contentY));
         appResults.contentY = Math.max(start, Math.min(end, at));
+        root.followed = row;
+    }
+    // Among rows of other heights (the headings') the list measures those it has just made a frame later, which moves
+    // this one: the view goes with it, until it is chosen or scrolled by the pointer
+    property Item followed: null
+    Connections {
+        target: root.followed
+        function onYChanged() {
+            if (root.followed === appResults.currentItem)
+                Qt.callLater(root.clearOfFades);
+        }
     }
 
     // Tab's order: each app, then each row
@@ -186,8 +199,7 @@ Item { // Wrapper
         }
         root.browsing = true;
         event.accepted = true;
-        if (appResults.currentItem)
-            root.clearOfFades();
+        root.clearOfFades();
     }
 
     function openSelected() {
@@ -417,6 +429,7 @@ Item { // Wrapper
                 topMargin: LauncherSearch.clipboard ? 0 : Appearance.sizes.launcherResultsGap
                 bottomMargin: inset
                 spacing: Tokens.space.connectedGap
+                onMovementStarted: root.followed = null
                 highlightMoveDuration: 0 // The view follows the current row from the keyboard, so it scrolls at once
                 readonly property real cellWidth: Appearance.sizes.launcherAppGridIconSize + 2 * Tokens.space.inset.medium
                 readonly property int columns: Math.max(1, Math.floor((width - inset * 2) / cellWidth))
@@ -519,7 +532,10 @@ Item { // Wrapper
                                 current: resultDelegate.ListView.isCurrentItem
                                 first: resultDelegate.startsGroup
                                 last: root.groupOf(resultModel.values[resultDelegate.index + 1]) !== resultDelegate.group
-                                onChosen: root.select(resultDelegate.index, 0)
+                                onChosen: {
+                                    root.followed = null;
+                                    root.select(resultDelegate.index, 0);
+                                }
                                 query: StringUtils.cleanOnePrefix(root.searchingText, [Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.emojis, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch])
                             }
                         }
