@@ -26,8 +26,9 @@ QtObject {
     property string genericName: ""
     property list<string> keywords: []
 
+    property bool startsSelected: false // The one selected as the results come, instead of the first
     property bool isApp: false // An app, which goes in the grid
-    property bool removes: false // An action that deletes its result, as Shift+Delete does
+    property string does: "" // What an action does to its result, for the key that does it: "remove", "copy" or "pin"
 
     // The heading over the group of results it is in, as the Pixel's search has its sections ("" for none)
     property string section: ""

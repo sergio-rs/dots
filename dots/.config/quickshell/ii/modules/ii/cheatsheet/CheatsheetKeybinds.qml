@@ -29,6 +29,8 @@ Item {
                 { keys: [root.prefix.shellCommand], text: Translation.tr("Run a command") },
                 { keys: [root.prefix.action], text: Translation.tr("The shell's actions, as /dark") },
                 { modmask: root.shift, keys: ["Delete"], text: Translation.tr("Forget the copy that's picked") },
+                { modmask: root.shift, keys: ["Return"], text: Translation.tr("Copy it again, without pasting it") },
+                { modmask: root.ctrl, keys: ["P"], text: Translation.tr("Pin it on top, or unpin it") },
             ]
         },
         {

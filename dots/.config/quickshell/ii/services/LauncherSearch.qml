@@ -110,6 +110,7 @@ Singleton {
         },
         {
             action: "wipeclipboard",
+            detail: Translation.tr("What's pinned stays"),
             execute: () => {
                 Cliphist.wipe();
             }
@@ -238,7 +239,7 @@ Singleton {
             execute: () => ShellPicker.answer(index),
             actions: (item.actions ?? []).map(action => resultComp.createObject(null, {
                 name: Translation.tr(action.name ?? ""),
-                removes: action.name === "Delete",
+                does: action.name === "Delete" ? "remove" : "",
                 iconName: action.icon ?? "",
                 iconType: LauncherSearchResult.IconType.Material,
                 execute: () => ShellPicker.answer({ index, action: action.name })
@@ -258,26 +259,40 @@ Singleton {
         if (!ShellPicker.inSearch && root.query.startsWith(Config.options.search.prefix.clipboard)) {
             // Clipboard
             const searchString = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.clipboard);
-            return Cliphist.fuzzyQuery(searchString).map((entry, index) => {
+            const entries = Cliphist.fuzzyQuery(searchString);
+            const latest = searchString.trim() === "" ? Cliphist.view.latest : undefined;
+            const verb = Cliphist.pastes ? Translation.tr("Paste") : Translation.tr("Copy"); // With no window, that is all it does
+            return entries.map(entry => {
+                const pinned = Cliphist.isPinned(entry);
                 return resultComp.createObject(null, {
                     rawValue: entry,
-                    key: /^(\d+)\t/.exec(entry)?.[1] ?? `${index}`, // Its cliphist id: two entries can have one text
-                    name: StringUtils.cleanCliphistEntry(entry),
-                    verb: "",
-                    section: Translation.tr("Clipboard"),
+                    key: Cliphist.keyOf(entry), // Two entries can have one text
+                    startsSelected: entry === latest,
+                    name: StringUtils.cleanCliphistEntry(entry).replace(/^\[\[ binary data .* (\d+)x(\d+) \]\]$/, (all, width, height) => `${Translation.tr("Image")} · ${width} × ${height}`),
+                    verb: verb,
+                    section: pinned ? Translation.tr("Pinned") : Translation.tr("Clipboard"),
                     execute: () => {
-                        Cliphist.copy(entry);
+                        Cliphist.paste([entry]);
                     },
                     actions: [resultComp.createObject(null, {
-                            name: Translation.tr("Copy"),
+                            name: Translation.tr("Copy (Shift+Enter)"),
+                            does: "copy",
                             iconName: "content_copy",
                             iconType: LauncherSearchResult.IconType.Material,
                             execute: () => {
                                 Cliphist.copy(entry);
                             }
                         }), resultComp.createObject(null, {
+                            name: pinned ? Translation.tr("Unpin (Ctrl+P)") : Translation.tr("Pin (Ctrl+P)"),
+                            does: "pin",
+                            iconName: pinned ? "keep_off" : "keep",
+                            iconType: LauncherSearchResult.IconType.Material,
+                            execute: () => {
+                                Cliphist.togglePin(entry);
+                            }
+                        }), resultComp.createObject(null, {
                             name: Translation.tr("Delete"),
-                            removes: true,
+                            does: "remove",
                             iconName: "delete",
                             iconType: LauncherSearchResult.IconType.Material,
                             execute: () => {
@@ -425,6 +440,7 @@ Singleton {
                     name: root.query.startsWith(actionString) ? root.query : actionString,
                     verb: Translation.tr("Run"),
                     section: Translation.tr("Actions"), // its heading says what it is
+                    type: action.detail ?? "",
                     iconName: 'settings_suggest',
                     iconType: LauncherSearchResult.IconType.Material,
                     execute: () => {

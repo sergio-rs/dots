@@ -58,7 +58,10 @@ PanelWindow {
         return a.floating ? -1 : 1;
     })
     readonly property var layers: HyprlandData.layers
-    Component.onCompleted: HyprlandData.updateLayers() // Read only here; back before the screenshot that shows this
+    Component.onCompleted: {
+        GlobalFocusGrab.addUngrabbed(root);
+        HyprlandData.updateLayers(); // Read only here; back before the screenshot that shows this
+    }
     readonly property real falsePositivePreventionRatio: 0.5
 
     // Screen & interaction vars

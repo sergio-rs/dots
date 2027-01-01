@@ -16,6 +16,7 @@ Singleton {
 
     property list<var> persistent: []
     property list<var> dismissable: []
+    property list<var> ungrabbed: [] // Panels that can have the keyboard on their own, outside this grab
 
     function dismiss() {
         root.dismissable = [];
@@ -52,9 +53,20 @@ Singleton {
         }
     }
 
+    function addUngrabbed(window) {
+        root.ungrabbed.push(window);
+        window.Component.destruction.connect(() => root.ungrabbed = root.ungrabbed.filter(other => other !== window));
+    }
+
     function hasActive(window) {
         const focused = window?.contentItem?.Window.activeFocusItem ?? null;
         return focused !== null && focused !== window.contentItem.Window.contentItem; // The window's root holds the focus while nothing in it does
+    }
+
+    // Whether one of the shell's panels has the keyboard, not only is up. Qt.application.active won't do: it stays true
+    // once a panel that had it has gone
+    function hasKeyboard(): bool {
+        return [...root.dismissable, ...root.persistent, ...root.ungrabbed].some(window => window?.contentItem?.Window.active);
     }
 
     HyprlandFocusGrab {

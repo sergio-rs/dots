@@ -58,8 +58,11 @@ CLIPHIST_STUB = '''pragma Singleton
 import QtQuick
 import Quickshell
 Singleton {
+    readonly property var view: ({"latest": entries[0]})
     property list<string> entries: ["3\\tsame", "2\\tsame", "1\\tother"]
     function entryIsImage(entry) { return false; }
+    function isPinned(entry) { return false; }
+    function keyOf(entry) { return entry.split("\\t")[0]; }
     function fuzzyQuery(search) { return entries.slice(); }
 }
 '''
@@ -360,6 +363,10 @@ class LauncherClipboardTest(LateAnswersHarness):
 
 class LauncherIdleMathTest(LateAnswersHarness):
     harness = IDLE_MATH_HARNESS
+
+    def setUp(self):
+        super().setUp()
+        (self.config / 'services' / 'Cliphist.qml').write_text(CLIPHIST_STUB)
 
     def test_qalc_is_asked_only_for_an_expression_the_math_row_shows(self):
         self.steps()

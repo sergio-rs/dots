@@ -124,8 +124,10 @@ RippleButton {
         GlobalStates.overviewOpen = false
         root.itemExecute()
     }
-    function remove() { // Shift+Delete on it: a clipboard entry's Delete
-        root.entry.actions.find(action => action.removes)?.execute();
+    function act(does) { // A key that does what one of its actions does; false if it has none
+        const action = root.entry.actions.find(action => action.does === does);
+        action?.execute();
+        return !!action;
     }
 
     RowLayout {

@@ -20,6 +20,7 @@ Scope {
                 id: panelWindow
                 required property var modelData
                 screen: modelData
+                Component.onCompleted: GlobalFocusGrab.addUngrabbed(panelWindow)
                 
                 anchors {
                     top: true

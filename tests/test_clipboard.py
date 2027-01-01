@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""scripts/clipboard/clipboard.py: the clipboard's history with what is pinned in it, and pasting into the window that had
+the focus. The real cliphist on a history of the test's own, and a fake wl-copy and Hyprland (clipboard_fakes.py).
+Run with: python3 tests/run.py clipboard
+"""
+import json
+import shutil
+import stat
+import struct
+import subprocess
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+from clipboard_fakes import WINDOW, Fakes, key
+
+SCRIPT = Path(__file__).resolve().parents[1] / 'dots/.config/quickshell/ii/scripts/clipboard/clipboard.py'
+ODD = b"-n it's \"odd\" $(touch hacked) `id`\n\\ttwo\t\xc3\xb1 \n"
+TERMINALS = 'kitty,org.wezfurlong.wezterm,,foot'
+
+
+def picture(red):
+    """A PNG, 20 by 10, whose preview says the same whatever its colour."""
+    chunk = lambda kind, data: struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    rows = b''.join(b'\0' + bytes([red, 0, 0]) * 20 for _ in range(10))
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>2I5B', 20, 10, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b'')
+
+
+@unittest.skipUnless(shutil.which('cliphist'), 'cliphist is required')
+class ClipboardTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix='clipboard-')
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.fakes = Fakes(self.home)
+        self.pins = self.home / 'state/user/clipboard'
+
+    def store(self, *contents):
+        for content in contents:
+            self.fakes.cliphist('store', given=content)
+
+    def script(self, *words, **options):
+        return self.fakes.script(SCRIPT, str(self.pins), *words, **options)
+
+    def done(self, *words):
+        said = self.script(*words)
+        self.assertEqual(said.returncode, 0, said.stderr)
+        return said.stdout
+
+    def shown(self):
+        """The previews as the launcher has them: the pins, and the history without what they hold."""
+        found = json.loads(self.done('list'))
+        rest = [line.split('\t', 1) for line in found['entries']]
+        return [line.split('\t', 1)[1] for line in found['pins']], [preview for number, preview in rest if number not in found['held']]
+
+    def number(self, preview):
+        return next(line.split('\t')[0] for line in json.loads(self.done('list'))['entries'] if preview in line)
+
+    def pin_of(self, preview):
+        return next(line.split('\t')[0] for line in json.loads(self.done('list'))['pins'] if preview in line)
+
+    def pin(self, preview):
+        self.done('pin', self.number(preview))
+        return self.pin_of(preview)
+
+    def paste(self, *entries, window=WINDOW, **options):
+        said = self.script('paste', window, TERMINALS, *entries, **options)
+        return said.returncode, self.fakes.asked()
+
+
+class PinTest(ClipboardTest):
+    def test_nothing_copied_yet_is_an_empty_history(self):
+        self.assertEqual(self.shown(), ([], []))
+
+    def test_pins_are_first_in_the_order_pinned_and_each_shows_once(self):
+        self.store(b'one', b'two', b'three')
+        self.pin('two')
+        self.pin('one')
+        self.assertEqual(self.shown(), (['two', 'one'], ['three']))
+        self.done('pin', self.number('two'))  # Asked twice, as by a key pressed twice
+        self.assertEqual(self.shown(), (['two', 'one'], ['three']))
+        self.store(b'four', b'two')  # Copied again, so cliphist gives it another number
+        self.assertEqual(self.shown(), (['two', 'one'], ['four', 'three']))
+
+    def test_two_that_look_the_same_cut_short_are_told_apart(self):
+        self.store(b'a' * 150 + b'1', b'a' * 150 + b'2', picture(1), picture(2))
+        self.done('pin', self.number('aaa'))
+        self.done('pin', self.number('png'))
+        pins, rest = self.shown()
+        self.assertEqual((len(pins), len(rest)), (2, 2))
+        self.assertEqual(self.fakes.cliphist('decode', self.number('aaa'))[-1:], b'2', 'the newest one is the one pinned')
+
+    def test_a_pin_outlives_a_wipe_and_what_cliphist_drops(self):
+        self.store(ODD, picture(200), b'other')
+        odd, image = self.pin("it's"), self.pin('png')
+        self.done('wipe')
+        self.assertEqual([len(part) for part in self.shown()], [2, 0])
+        for pin, content in ((odd, ODD), (image, picture(200))):
+            self.done('copy', pin)
+            self.assertEqual(self.fakes.clipboard(), content)
+
+    def test_only_its_user_can_read_what_is_pinned(self):
+        self.store(b'private')
+        self.pin('private')
+        modes = {path.name: stat.S_IMODE(path.stat().st_mode) for path in self.pins.iterdir()}
+        self.assertEqual(stat.S_IMODE(self.pins.stat().st_mode), 0o700)
+        self.assertEqual(set(modes.values()), {0o600}, modes)
+
+    def test_unpinned_it_goes_back_to_the_history(self):
+        self.store(b'one', b'two')
+        self.done('unpin', self.pin('one'))
+        self.assertEqual(self.shown(), ([], ['two', 'one']), 'in its place, if it is still there')
+        pin = self.pin('one')
+        self.fakes.cliphist('wipe')
+        self.done('unpin', pin)
+        self.assertEqual(self.shown(), ([], ['one']), 'and again, if a wipe took it')
+
+    def test_deleting_a_pin_forgets_it_and_its_copies(self):
+        self.store(b'secret plan', b'two')
+        self.done('delete', self.pin('secret'))
+        self.assertEqual(self.shown(), ([], ['two']))
+        self.assertEqual([path.name for path in self.pins.iterdir() if b'secret' in path.read_bytes()], [])
+        self.done('delete', self.number('two'))
+        self.assertEqual(self.shown(), ([], []))
+
+    def test_what_a_crash_left_half_done_is_swept(self):
+        self.store(b'one', b'two')
+        self.pin('one')
+        (self.pins / 'f00').write_text('pinned, but not in the index yet')
+        self.pin('two')
+        self.assertFalse((self.pins / 'f00').exists())
+        self.assertEqual(self.shown(), (['one', 'two'], []))
+
+    def test_what_a_password_manager_marks_never_gets_there(self):
+        self.store(b'one')
+        self.fakes.cliphist('store', given=b'hunter2', CLIPBOARD_STATE='sensitive')
+        self.assertEqual(self.shown(), ([], ['one']))
+
+
+class PasteTest(ClipboardTest):
+    def setUp(self):
+        super().setUp()
+        self.store(ODD, picture(1), b'plain')
+
+    def test_an_odd_text_goes_whole_into_a_normal_window(self):
+        code, asked = self.paste(self.number("it's"))
+        self.assertEqual((code, self.fakes.clipboard()), (0, ODD))
+        self.assertTrue(asked[0].startswith('copy --type text/plain'), 'the text never in an argument')
+        self.assertEqual(asked[1:], [key('CTRL')])
+        self.assertFalse(list(self.home.rglob('hacked')))
+
+    def test_a_picture_too_with_wl_copy_saying_what_it_is(self):
+        code, asked = self.paste(self.number('png'))
+        self.assertEqual((code, self.fakes.clipboard(), asked[1:]), (0, picture(1), [key('CTRL')]))
+        self.assertTrue(asked[0].startswith("copy b'\\x89PNG"), asked)
+
+    def test_a_terminal_by_its_class_or_its_program_takes_shift_too(self):
+        self.fakes.desktop({'window': WINDOW, 'class': 'org.wezfurlong.wezterm'})
+        self.assertEqual(self.paste(self.number('plain'))[1][1:], [key('CTRL SHIFT')])
+        with subprocess.Popen(['sleep', '20']) as app:  # A window of a class of its own, whose program is a terminal's
+            self.fakes.desktop({'window': WINDOW, 'class': 'notes', 'pid': app.pid})
+            self.script('paste', WINDOW, 'kitty,sleep', self.number('plain'))
+            app.kill()
+        self.assertEqual(self.fakes.asked()[1:], [key('CTRL SHIFT')])
+
+    def test_a_terminal_started_through_a_wrapper_makes_no_terminal_of_what_else_uses_it(self):
+        with subprocess.Popen(['bash', '-c', 'read'], stdin=subprocess.PIPE) as app:  # Its program's name is bash
+            self.fakes.desktop({'window': WINDOW, 'class': 'electron', 'pid': app.pid})
+            said = self.script('paste', WINDOW, 'env,bash,electron,kitty', self.number('plain'))
+            app.stdin.close()
+        self.assertEqual((said.returncode, self.fakes.asked()[1:]), (0, [key('CTRL')]))
+
+    def test_it_waits_for_the_launcher_to_go_and_the_focus_to_return(self):
+        up = {'window': WINDOW, 'launcher': True}
+        self.fakes.desktop(up, up, {'window': '0xother'}, {'window': WINDOW})
+        self.assertEqual(self.paste(self.number('plain'), wait=15)[1][1:], [key('CTRL')])
+        self.assertEqual(json.loads((self.fakes.folder / 'desktop.json').read_text()), [{'window': WINDOW}], 'it asked until then')
+
+    def test_another_window_with_the_focus_gets_nothing(self):
+        for state in ({'window': '0xother'}, {'window': WINDOW, 'launcher': True}):
+            self.fakes.desktop(state)
+            code, asked = self.paste(self.number('plain'))
+            self.assertEqual((code, len(asked)), (3, 1), asked)
+            self.assertEqual(self.fakes.clipboard(), b'plain')
+
+    def test_with_no_window_or_locked_it_only_copies(self):
+        self.assertEqual(self.paste(self.number('plain'), window=''), (0, ["copy --type text/plain b'plain'"]))
+        for state in ({'window': None}, {'window': WINDOW, 'locked': True}):
+            self.fakes.desktop(state)
+            self.assertEqual(self.paste(self.number('plain')), (0, ["copy --type text/plain b'plain'"]))
+
+    def test_a_layout_without_a_v_is_pasted_by_the_keys_place(self):
+        self.fakes.set('refuses', 'key = "V"')
+        self.assertEqual(self.paste(self.number('plain'))[1][1:], [key('CTRL'), key('CTRL', 'code:55')])
+
+    def test_a_tool_that_fails_or_is_gone_leaves_it_copied_and_says_so(self):
+        self.fakes.set('refuses', 'send_shortcut')
+        self.assertEqual(self.paste(self.number('plain'))[0], 3)
+        (self.fakes.bin / 'hyprctl').write_text('#!/bin/sh\nexit 1\n')
+        self.assertEqual(self.paste(self.number("it's"))[0], 3)
+        self.assertEqual(self.fakes.clipboard(), ODD)
+
+    def test_what_cannot_be_copied_is_another_failure(self):
+        self.assertEqual(self.paste('999')[0], 1)
+        self.fakes.set('no-copy')
+        self.assertEqual(self.paste(self.number('plain')), (1, []))
+
+    def test_several_go_one_after_another(self):
+        code, asked = self.paste(self.pin('plain'), self.number("it's"))
+        self.assertEqual((code, [line.split()[0] for line in asked]), (0, ['copy', 'key', 'copy', 'key']))
+
+
+if __name__ == '__main__':
+    unittest.main()

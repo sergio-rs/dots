@@ -135,6 +135,18 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   tests/test_launcher_late_answers_qml.py (stand-ins for the library and qalc that answer late: the rows, the
   selection and the Math row through each answer, past the rows shown while typing, and qalc asked only for an
   expression the Math row shows)*
+- **An entry of the clipboard (Super+V) does what Enter does in Raycast: Enter or a click pastes it into the window the
+  launcher was opened over, and the row's label says Paste, or Copy when there is no window or a panel of the shell had the keyboard. Shift+Enter only copies it, and Ctrl+P pins
+  it or unpins it; the row's buttons do the same (`content_copy`, `keep` or `keep_off`, `delete`), Copy and Pin with their key in the tip. The
+  pinned entries come first, under a heading of their own, in the order they were pinned, and an entry shows once however
+  often it is copied. It opens with the latest copy selected (its pin, if it is pinned), the pins above it, and a search selects its first match. The one pinned stays selected where it went. Wiping the history leaves them, and its row says so. A paste that fails leaves it copied and says so in a notification.**
+  Why: Enter only copied, so each entry took a second shortcut in the window it was for, and what is pasted every week
+  was lost among 750 others. The latest copy is what is wanted most, so pins never put it further away. The paste key is Hyprland's own `send_shortcut`, addressed to that window, so it can't
+  land in another; wtype names its keys wrong (its Ctrl+Shift+V ran the shortcut on Ctrl+Shift+Escape). *checked:
+  tests/test_launcher_clipboard_qml.py (the keys, the click, the headings, the search, a wipe and a restart, and
+  how many results and rows an opening makes),
+  tests/test_clipboard.py (the script), tests/test_clipboard_nested_hyprland.py (a real window, a terminal and a
+  panel of the shell under the launcher); the look by eye*
 - **The settings app (Super+I) and the welcome window are M3 windows on the tokens: the window
   `Tokens.color.background`, its pane `surfaceContainerLow` at `Tokens.shape.large`, every button a `PopupButton`
   (tonal, the close button `icon`), every choice a `ConfigSelectionArray` (Quick's Light and Dark too; the welcome

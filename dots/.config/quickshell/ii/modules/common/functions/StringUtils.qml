@@ -173,12 +173,12 @@ Singleton {
     }
 
     /**
-     * Cleans a cliphist entry by removing leading digits and tab.
+     * Cleans a cliphist entry by removing its ID (a number, or a pin's) and tab.
      * @param { string } str
      * @returns { string }
      */
     function cleanCliphistEntry(str: string): string {
-        return str.replace(/^\d+\t/, "");
+        return str.replace(/^\w+\t/, "");
     }
 
     /**

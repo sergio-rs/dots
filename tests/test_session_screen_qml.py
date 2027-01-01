@@ -186,6 +186,7 @@ Singleton {
 
 
 class SessionNamesTest(ShellHarnessTest):
+    KEPT_SERVICES = ShellHarnessTest.KEPT_SERVICES + ('GlobalFocusGrab.qml',)
     SHELL = NAMES
     LANGUAGE = 'en_US'
     SAID = ['Lock', 'Sleep', 'Logout', 'Task Manager', 'Hibernate', 'Shutdown', 'Reboot', 'Reboot to firmware settings']

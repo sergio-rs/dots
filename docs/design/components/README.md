@@ -36,7 +36,7 @@ tests/test_gallery_qml.py reads this table.
 | `ColorStyleChoice` | Settings' colour styles (`ConfigSelectionArray`) with the swatches a script makes of the wallpaper |
 | `PillState` | The pills' and buttons' state fill: hover, press and selected over a container |
 | `PopupStyle` | Finds the look (card, compact, glance) of the popup a piece sits in |
-| `CliphistImage` | Decodes a live clipboard entry |
+| `CliphistImage` | A picture in the clipboard's history, decoded, or a pinned one's file |
 | `ClockUser` | A clock subscription, no item |
 | `Colorizer` | An effect that tints what it is given |
 | `DragManager` | A MouseArea that tracks a drag |

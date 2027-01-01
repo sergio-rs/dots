@@ -455,6 +455,7 @@ LazyLoader {
             popupWindow.holdTakeoverHeight();
             // Content still lent to another card (it was on its way out there) comes back as this one shows
             popupWindow.ownsContent = root.contentItem?.parent?.objectName !== "lentLayer";
+            GlobalFocusGrab.addUngrabbed(popupWindow); // As well: it is out of the grab before the launcher looks who had the keyboard
             if (popupWindow.grabbing)
                 GlobalFocusGrab.addDismissable(popupWindow);
         }

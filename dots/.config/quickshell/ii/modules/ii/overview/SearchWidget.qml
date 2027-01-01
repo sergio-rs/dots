@@ -119,7 +119,17 @@ Item { // Wrapper
         case Qt.Key_Delete:
             if (event.modifiers !== Qt.ShiftModifier || !root.browsing || inGrid)
                 return;
-            appResults.currentItem.target.remove();
+            appResults.currentItem?.target.act("remove");
+            break;
+        case Qt.Key_Return:
+        case Qt.Key_Enter: // Copies without pasting; a result with nothing to copy opens, as with Enter alone
+            if (!(event.modifiers & Qt.ShiftModifier) || inGrid || !appResults.currentItem?.target.act("copy"))
+                return;
+            GlobalStates.overviewOpen = false;
+            break;
+        case Qt.Key_P:
+            if (event.modifiers !== Qt.ControlModifier || inGrid || !appResults.currentItem?.target.act("pin"))
+                return;
             break;
         default:
             return;
@@ -136,8 +146,12 @@ Item { // Wrapper
             target?.clicked();
     }
 
+    function firstOf(results) {
+        return Math.max(0, results.findIndex(result => result.startsSelected));
+    }
+
     function focusFirstItem() {
-        root.select(0, 0);
+        root.select(root.firstOf(resultModel.values), 0);
     }
 
     // The results shown, and the query they answer. An answer that lands for the same query (the library's, qalc's)
@@ -311,7 +325,9 @@ Item { // Wrapper
                         // An answer for the query shown comes whole, so the rows past the limit stay
                         if (LauncherSearch.query === root.shownQuery)
                             return root.show(LauncherSearch.results);
-                        root.show(LauncherSearch.results.slice(0, root.typingResultLimit));
+                        // Around the one selected: every row here is made, in view or not, and the pins can be many
+                        const first = root.firstOf(LauncherSearch.results);
+                        root.show(LauncherSearch.results.slice(Math.max(0, first - root.typingResultLimit), first + root.typingResultLimit));
                         debounceTimer.restart();
                     }
                 }
