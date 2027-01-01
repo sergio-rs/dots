@@ -22,8 +22,6 @@ Singleton {
         RecordWithSound
     }
 
-    property string imageSearchEngineBaseUrl: Config.options.search.imageSearch.imageSearchEngineBaseUrl
-    property string fileUploadApiEndpoint: "https://uguu.se/upload" // dead (NXDOMAIN); only non-Lens engines still use it
     readonly property string lensSearchScriptPath: FileUtils.trimFileProtocol(`${Directories.scriptPath}/images/lens-search.sh`)
 
     // The area is in the picture's pixels, or for a recording in the layout's points. The picture is deleted after
@@ -58,17 +56,10 @@ Singleton {
                     Translation.tr("Screenshot"), Translation.tr("Screenshot failed"), Translation.tr("Could not open the area to edit it"));
             }
             case ScreenshotAction.Action.Search:
-                if (root.imageSearchEngineBaseUrl.includes("lens.google.com")) {
-                    // uguu.se, the upload host for uploadbyurl, is gone (NXDOMAIN, 2026-12), so
-                    // Lens opened with no image. lens-search.sh has the browser post the crop to
-                    // Lens itself (a curl upload opens without the picture); no third-party host
-                    // sees the image. The crop is passed by path and deleted right after.
-                    return run(`${cropInPlace} && bash ${quote(root.lensSearchScriptPath)} ${picture}`,
-                        "Google Lens", Translation.tr("Image search failed"), Translation.tr("Could not prepare the screenshot for Google Lens"));
-                }
-                return run(`${cropInPlace} && url=$(curl -sfF files[]=@${picture} ${root.fileUploadApiEndpoint} | jq -er '.files[0].url') `
-                    + `&& xdg-open ${quote(root.imageSearchEngineBaseUrl)}"$url"`,
-                    Translation.tr("Screenshot"), Translation.tr("Image search failed"), Translation.tr("Could not upload the area"));
+                // The browser posts the crop to Lens itself: a curl upload opens without the picture, and no third-party
+                // host sees the screen
+                return run(`${cropInPlace} && bash ${quote(root.lensSearchScriptPath)} ${picture}`,
+                    "Google Lens", Translation.tr("Image search failed"), Translation.tr("Could not prepare the screenshot for Google Lens"));
             case ScreenshotAction.Action.CharRecognition:
                 return run(`${cropInPlace} && tesseract ${picture} stdout -l $(tesseract --list-langs | awk 'NR>1{print $1}' | tr '\\n' '+' | sed 's/\\+$/\\n/') | wl-copy`,
                     Translation.tr("Screenshot"), Translation.tr("Text recognition failed"), Translation.tr("Could not copy the text of the area"));
