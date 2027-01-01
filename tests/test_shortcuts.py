@@ -1,7 +1,7 @@
 """The desktop's shortcuts (hypr/hyprland/keybinds.lua), loaded in plain Lua against a stand-in for Hyprland's `hl`:
 none is bound twice, none takes four keys, one that the sheet leaves out is a second way to something it lists, the
-README's are bound, a module's keys are bound only while the shell says it's on (services/ShellKeys.qml writes them), and what the app keys run (launch_first_available.sh) opens the first app
-installed or says there is none. In a real Hyprland: test_shortcuts_nested_hyprland.py.
+README's are bound, a module's keys are bound only while the shell says it's on (services/ShellKeys.qml writes them), and what the app keys run opens the
+system's default (launch_default.sh), the first app installed or says there is none (launch_first_available.sh). In a real Hyprland: test_shortcuts_nested_hyprland.py.
 Run with: python3 tests/run.py shortcuts
 """
 import collections
@@ -105,10 +105,9 @@ class BindsTest(unittest.TestCase):
         for mods, key, released, _, action, _ in load(self.ALL):
             by_chord[mods, key, released].append(action)
         for chord, actions in by_chord.items():
-            # Two on purpose: one that runs only while the shell is dead, and Ctrl+Print, which saves and copies
+            # A second one on purpose runs only while the shell is dead
             live = [a for a in actions if 'TEST_ALIVE' not in a]
-            if chord[1] != 'print':
-                self.assertEqual(len(live), 1, (chord, actions))
+            self.assertEqual(len(live), 1, (chord, actions))
 
     def test_none_takes_four_keys(self):
         for mods, key, *_ in load(self.ALL):
@@ -119,22 +118,24 @@ class BindsTest(unittest.TestCase):
         listed = {action for *_, description, action, _ in rows if description}
         chords_listed = {(mods, key) for mods, key, _, description, *_ in rows if description}
         for mods, key, _, description, action, _ in rows:
-            # A key with its name on it (volume, brightness) needs no line, and Alt+F4 says which one closes a window
-            if description or key.startswith('xf86') or (mods, key) == ({'ALT'}, 'f4') or (mods, key) in chords_listed:
+            # A key with its name on it (volume, brightness) needs no line
+            if description or key.startswith('xf86') or (mods, key) in chords_listed:
                 continue
             if 'TEST_ALIVE' in action:  # For when the shell is down: what the key does with it up is what counts
                 action = next(live for m, k, _, _, live, _ in rows if (m, k) == (mods, key) and 'TEST_ALIVE' not in live)
             self.assertIn(action, listed, (mods, key))
 
-    def test_a_captures_two_keys_do_the_same_with_the_shell_down_or_the_screen_locked_too(self):
+    def test_shift_captures_the_whole_screen_with_the_shell_down_or_the_screen_locked_too(self):
         does = collections.defaultdict(list)
         for mods, key, _, _, action, locked in load():
             does[mods, key].append((action, locked))
-        for key in 'sr':
+        for key, script in {'s': 'screenshot-screen.sh', 'r': 'record.sh --fullscreen --sound'}.items():
             with self.subTest(key=key):
-                self.assertEqual(does[frozenset({'SUPER', 'SHIFT'}), key], does[frozenset({'SUPER'}), key])
+                (action, locked), = does[frozenset({'SUPER', 'SHIFT'}), key]
+                self.assertTrue(action.endswith(script), action)
+                self.assertTrue(locked)
                 self.assertTrue(any('TEST_ALIVE' in action for action, _ in does[frozenset({'SUPER'}), key]))
-                self.assertEqual({locked for _, locked in does[frozenset({'SUPER'}), key]}, {key == 'r'})
+        self.assertEqual(does[frozenset(), 'print'], does[frozenset({'SUPER', 'SHIFT'}), 's'])
 
     def test_the_readmes_shortcuts_are_bound(self):
         table = (HYPR.parents[2] / 'README.md').read_text().split('## Shortcuts')[1].split('```')[0]
@@ -190,6 +191,37 @@ class LaunchTest(unittest.TestCase):
         self.assertIn('first, btop.', said)
         said = self.launch(['btop'], 'first', 'command -v btop && kitty -1 btop')
         self.assertIn('first, kitty.', said)
+
+
+class DefaultAppTest(unittest.TestCase):
+    """What Super+E opens with Dolphin-like `files` and an editor installed, and DEFAULT the system's app for a folder."""
+    def opens(self, default, has_gio=True):
+        with tempfile.TemporaryDirectory(prefix='default-') as folder:
+            bin_dir, log, apps = Path(folder) / 'bin', Path(folder) / 'log', Path(folder) / 'share/applications'
+            bin_dir.mkdir()
+            apps.mkdir(parents=True)
+            (apps / 'files.desktop').write_text('[Desktop Entry]\nCategories=Qt;System;FileManager;\n')
+            (apps / 'editor.desktop').write_text('[Desktop Entry]\nCategories=TextEditor;NotAFileManager;\n')
+            does = {'xdg-mime': f'echo "{default}"', 'first': f'echo first >> "{log}"',
+                    **({'gio': f'echo "$1 $(/usr/bin/basename "$2")" >> "{log}"'} if has_gio else {})}
+            for name, what in does.items():
+                (bin_dir / name).write_text(f'#!/bin/sh\n{what}\n')
+                (bin_dir / name).chmod(0o755)
+            for name in ('grep', 'dirname', 'bash'):
+                (bin_dir / name).symlink_to(shutil.which(name))
+            subprocess.run([shutil.which('bash'), str(LAUNCH.with_name('launch_default.sh')), 'inode/directory', 'FileManager', 'first'],
+                           env={'PATH': str(bin_dir), 'HOME': folder, 'XDG_DATA_DIRS': f'{folder}/none:{folder}/share'},
+                           stdout=subprocess.PIPE, timeout=10, check=True)
+            return log.read_text().strip()
+
+    def test_the_systems_default_opens(self):
+        self.assertEqual(self.opens('files.desktop'), 'launch files.desktop')
+
+    def test_with_none_or_one_of_another_kind_the_first_installed_opens(self):
+        for default in ('', 'gone.desktop', 'editor.desktop'):
+            with self.subTest(default=default):
+                self.assertEqual(self.opens(default), 'first')
+        self.assertEqual(self.opens('files.desktop', has_gio=False), 'first')
 
 
 if __name__ == '__main__':

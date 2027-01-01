@@ -101,7 +101,7 @@ class ShortcutsTest(unittest.TestCase):
         shell = ROOT / 'dots/.config/quickshell/ii'
         source = '\n'.join(path.read_text() for path in (shell / 'modules/ii').rglob('*.qml'))
         asked = re.findall(r'"quickshell:(\w+)"', EXAMPLES)
-        self.assertEqual(len(asked), 1)
+        self.assertEqual(len(asked), 2)
         for name in asked:
             self.assertIn(f'name: "{name}"', source)
         self.assertIn('function autotypePassword(', (shell / 'services/Bitwarden.qml').read_text())

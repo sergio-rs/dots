@@ -22,6 +22,9 @@ Nothing else opens these. Copy the lines you want.
 hl.bind("SUPER + Z", hl.dsp.workspace.toggle_special("special"), { description = "Workspaces: Scratchpad" })
 hl.bind("SUPER + SHIFT + Z", hl.dsp.window.move({ workspace = "special:special", follow = false }), { description = "Windows: Send to the scratchpad" })
 
+-- Widgets over your windows: notes, a crosshair, the recorder, what the PC is using and the volume of each app
+hl.bind("SUPER + SHIFT + W", hl.dsp.global("quickshell:overlayToggle"), { description = "Shell: Widgets over your windows" })
+
 -- Save this workspace's windows as a layout, or load one (it needs mpv)
 hl.bind("SUPER + CTRL + L", hl.dsp.exec_cmd("~/.config/hypr/hyprland/scripts/hyprlayout.py"), { description = "Windows: Save or load a layout" })
 

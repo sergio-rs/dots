@@ -29,7 +29,6 @@ hl.bind("SUPER + V", hl.dsp.global("quickshell:overviewClipboardToggle"))
 hl.bind("SUPER + Period", hl.dsp.global("quickshell:overviewEmojiToggle"))
 hl.bind("SUPER + N", hl.dsp.global("quickshell:sidebarRightToggle"), { description = "Start here: Notifications and calendar: the right sidebar" })
 hl.bind("SUPER + F1", hl.dsp.global("quickshell:cheatsheetToggle"), { description = "Start here: This sheet" })
-hl.bind("SUPER + SHIFT + W", hl.dsp.global("quickshell:overlayToggle"), { description = "Shell: Widgets over your windows" })
 hl.bind("SUPER + SHIFT + B", hl.dsp.global("quickshell:barAutoHideToggle"), { description = "Look: Bar: hide it until you hover its edge" })
 hl.bind("CTRL + ALT + Delete", hl.dsp.global("quickshell:sessionToggle"), { description = "Session: Lock, sleep, power off" })
 hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd(qsIsAlive .. " || pkill wlogout || wlogout -p layer-shell"))
@@ -54,15 +53,14 @@ hl.bind("SUPER + V", hl.dsp.exec_cmd(
 hl.bind("SUPER + Period", hl.dsp.exec_cmd(
         qsIsAlive .. " || pkill fuzzel || " .. hyprScripts .. "/fuzzel-emoji.sh copy"),
     { description = "Shell: Copy an emoji" })
--- Super and the key, and with Shift too, which the sheet leaves out: Windows has S and R there, and some laptops' capture
--- key types Super+Shift+S
-local function capture(key, action, flags)
-    hl.bind("SUPER + " .. key, action, flags)
-    hl.bind("SUPER + SHIFT + " .. key, action, { locked = flags and flags.locked })
-end
-capture("S", hl.dsp.global("quickshell:regionScreenshot"), { description = "Start here: Screenshot an area" })
-capture("S",
+-- Super and S or R take an area, and with Shift the whole screen, also with the screen locked. A laptop's capture key that
+-- types Super+Shift+S takes the screen, as Print does
+local screenshotScreen = hl.dsp.exec_cmd(qsScripts .. "/images/screenshot-screen.sh")
+hl.bind("SUPER + S", hl.dsp.global("quickshell:regionScreenshot"), { description = "Start here: Screenshot an area" })
+hl.bind("SUPER + S",
     hl.dsp.exec_cmd(qsIsAlive .. " || pidof slurp || hyprshot --freeze --clipboard-only --mode region --silent"))
+hl.bind("SUPER + SHIFT + S", screenshotScreen, { locked = true, description = "Capture: Screenshot the whole screen" })
+hl.bind("Print", screenshotScreen, { locked = true })
 hl.bind("SUPER + G", hl.dsp.global("quickshell:regionSearch"), { description = "Capture: Google Lens on an area" })
 hl.bind("SUPER + G", hl.dsp.exec_cmd(qsIsAlive .. " || pidof slurp || " .. hyprScripts .. "/snip_to_search.sh"))
 --# OCR
@@ -74,18 +72,11 @@ hl.bind("SUPER + T", hl.dsp.exec_cmd(
 ))
 --# Recording stuff
 -- With sound (the default sink's monitor), as the bar's record button and the overlay's
-capture("R", hl.dsp.global("quickshell:regionRecordWithSound"),
+hl.bind("SUPER + R", hl.dsp.global("quickshell:regionRecordWithSound"),
     { locked = true, description = "Capture: Record an area, with sound" })
-capture("R", hl.dsp.exec_cmd(qsIsAlive .. " || " .. qsScripts .. "/videos/record.sh --sound"), { locked = true })
---# Fullscreen screenshot
-local grimhyprctl = "grim -o \"$(hyprctl activeworkspace -j | jq -r '.monitor')\""
-hl.bind("Print", hl.dsp.exec_cmd(grimhyprctl .. " - | wl-copy"),
-    { locked = true, description = "Capture: Copy the whole screen" })
-hl.bind("CTRL + Print", hl.dsp.exec_cmd(
-    "mkdir -p $(xdg-user-dir PICTURES)/Screenshots && " ..
-    grimhyprctl .. " $(xdg-user-dir PICTURES)/Screenshots/Screenshot_\"$(date '+%Y-%m-%d_%H.%M.%S')\".png"
-), { locked = true, non_consuming = true, description = "Capture: Copy the whole screen and save it" })
-hl.bind("CTRL + Print", hl.dsp.exec_cmd(grimhyprctl .. " - | wl-copy"), { locked = true, non_consuming = true })
+hl.bind("SUPER + R", hl.dsp.exec_cmd(qsIsAlive .. " || " .. qsScripts .. "/videos/record.sh --sound"), { locked = true })
+hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd(qsScripts .. "/videos/record.sh --fullscreen --sound"),
+    { locked = true, description = "Capture: Record the whole screen, with sound" })
 
 --##! Screen
 --# Zoom
@@ -145,13 +136,8 @@ for key, by in pairs({ Left = { -40, 0 }, Right = { 40, 0 }, Up = { 0, -40 }, Do
         { repeating = true, description = "Windows: Make larger or smaller" })
 end
 
-hl.bind("ALT + F4",
-    function()
-        hl.exec_cmd(
-            "notify-send \"Wrong close keybind\" \"Super+Q to close. Use Alt+F4 for Windows VMs\" -a Hyprland")
-    end,
-    { non_consuming = true })
 hl.bind("SUPER + Q", hl.dsp.window.close(), { description = "Start here: Close the window" })
+hl.bind("ALT + F4", hl.dsp.window.close())
 hl.bind("SUPER + SHIFT + Q", hl.dsp.exec_cmd("hyprctl kill"), { description = "Windows: Kill a frozen window: click it" })
 
 --# Positioning mode
@@ -178,7 +164,9 @@ for i = 1, 10 do
     hl.bind("SUPER + SHIFT + code:" .. (9 + i), send, { description = "Windows: Send to a workspace" })
     hl.bind("SUPER + SHIFT + code:" .. numpadkey[i], send)
 end
---# The wheel goes right as it turns up, and with Shift takes the window along
+--# The last one used on this screen, so two can take turns
+hl.bind("SUPER + Tab", hl.dsp.focus({ workspace = "previous_per_monitor" }), { description = "Workspaces: Back to the last one used" })
+--# The wheel goes right as it turns up, as over the bar's numbers, and with Shift takes the window along
 for wheel, beside in pairs({ mouse_up = "r+1", mouse_down = "r-1" }) do
     hl.bind("SUPER + " .. wheel, hl.dsp.focus({ workspace = beside }), { description = "Workspaces: Go to the one beside" })
     hl.bind("SUPER + SHIFT + " .. wheel, hl.dsp.window.move({ workspace = beside }),

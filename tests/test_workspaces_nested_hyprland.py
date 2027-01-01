@@ -33,7 +33,8 @@ class Nested(unittest.TestCase):
 
 # Each key on the second screen, where the first has windows on 1 and 3
 class KeysTest(Nested):
-    KEYS = {'super+3': 13, 'super+wheelup': 14, 'super+wheeldown': 13, 'super+1': 11, 'super+wheeldown again': 11, 'super+0': 20}
+    KEYS = {'super+3': 13, 'super+wheelup': 14, 'super+wheeldown': 13, 'super+1': 11, 'super+tab': 13, 'super+tab again': 11,
+            'super+wheeldown again': 11, 'super+0': 20}
     SENDS = {'super+shift+2': 12, 'super+shift+3': 13}
     CARRIES = {'super+shift+wheelup': 14, 'super+shift+wheeldown': 13}
     SCRIPT = f'''

@@ -20,7 +20,7 @@ Item {
         }
     }
 
-    // Super+Shift+W opens it, so it is there at once and gone at once: no zoom, and the scrim with no fade.
+    // A shortcut opens it, so it is there at once and gone at once: no zoom, and the scrim with no fade.
     Rectangle {
         id: bg
         anchors.fill: parent

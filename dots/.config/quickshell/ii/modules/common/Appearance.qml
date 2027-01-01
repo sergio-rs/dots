@@ -472,7 +472,7 @@ Singleton {
         // assets/icons fill theirs, so they are drawn at this share of the size to look as big.
         readonly property real markScale: 5 / 6
 
-        // The overlay (Super+Shift+W), the wallpaper selector and the file picker, at end-4's values
+        // The overlay (widgets over your windows), the wallpaper selector and the file picker, at end-4's values
         property real overlayTaskbarTop: 50 // The overlay's taskbar from the screen's top
         property real overlayTaskbarInset: 8 // Its dividers from its top and bottom, its clock and battery from its outer ends
         property real overlayTaskbarReadoutGap: 6 // Its clock and battery from the divider between them

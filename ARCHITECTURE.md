@@ -95,7 +95,7 @@ under what it's mainly for: `homeserver/library.py` also serves Films, Photos an
 | Power and session | `Battery` `Idle` `IdleInhibit` `SessionWarnings` | | `lock` `sessionScreen` |
 | Resources and widgets over the windows | `ResourceUsage` `ResourceApps` | `resources/apps.py` | `overlay` |
 | Notifications | `Notifications` | | `notificationPopup` |
-| Capture and translate | `Capture` | `videos/record.sh` `images/find-regions-venv.sh` `images/find_regions.py` `images/lens-search.sh` `images/text-color-venv.sh` `images/text_color.py` | `regionSelector` `screenTranslator` |
+| Capture and translate | `Capture` | `videos/record.sh` `images/find-regions-venv.sh` `images/find_regions.py` `images/lens-search.sh` `images/screenshot-screen.sh` `images/text-color-venv.sh` `images/text_color.py` | `regionSelector` `screenTranslator` |
 | Wallpaper and colours | `Wallpapers` `MaterialThemeLoader` | `colors/scheme_swatches.sh` `colors/switchwall.sh` `colors/applycolor.sh` `colors/generate_colors_material.py` `colors/scheme_for_image.py` `colors/code/material-code-set-color.sh` `thumbnails/thumbgen-venv.sh` `thumbnails/thumbgen.py` `thumbnails/generate-thumbnails-magick.sh` `images/least-busy-region-venv.sh` `images/least_busy_region.py` | `background` `wallpaperSelector` |
 | Keyboard and input | `HyprlandKeybinds` `HyprlandXkb` `ShellKeys` `GlobalFocusGrab` `Ydotool` | `keyboard_layouts.py` `key_names.py` | `cheatsheet` `onScreenKeyboard` `screenCorners` |
 | The shell itself | `Translation` `FirstRunExperience` `ConflictKiller` `SystemInfo` `HyprlandConfig` | `hyprland/hyprconfigurator.py` `demo/covers.py` `demo/library.py` | `gallery` |
