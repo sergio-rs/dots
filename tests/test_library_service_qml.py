@@ -405,6 +405,7 @@ ShellRoot {
     id: harnessRoot
     property var seen: ({})
     property int step: 0
+    property int waits: 0
     property var shown: [] // What the list held at each of its changes since the last search was asked
     readonly property var words: ["dune", "dunes", "zzz", "down", "messiah", ""]
     function titles() {
@@ -420,9 +421,14 @@ ShellRoot {
         }
     }
     StepTimer {
-        interval: 2500 // Past the wait for the typing to rest and the stand-in's second
+        interval: 500
         running: true
+        // Each search is over before the next is asked, however slow the computer. After twenty seconds it goes on
+        // without its answer, so the tests say what was there instead
         onFired: {
+            if (Library.searchPending && ++harnessRoot.waits < 40)
+                return;
+            harnessRoot.waits = 0;
             const s = harnessRoot.seen;
             const at = harnessRoot.step++;
             if (at > 0)
