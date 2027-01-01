@@ -396,7 +396,7 @@ Singleton {
         case "asks": return Translation.tr("You choose it first");
         }
         return ({"not_installed": Translation.tr("Not installed"), "no_command": Translation.tr("No command yet"), "no_window": Translation.tr("No window for it"),
-            "no_jellyfin": Translation.tr("Jellyfin isn't set up"), "one_player": Translation.tr("Jellyfin is in another slot"), "set_aside": Translation.tr("Jellyfin is pinned or hidden")})[slot.why] ?? Translation.tr("Not found");
+            "no_jellyfin": Translation.tr("Left out"), "one_player": Translation.tr("Left out"), "set_aside": Translation.tr("Left out")})[slot.why] ?? Translation.tr("Not found");
     }
     function detail(slot) {
         const thing = slot.kind === "film" && slot.title ? slot.title : slot.name;
@@ -430,7 +430,7 @@ Singleton {
         if (slot.why === "changes")
             return Translation.tr("Jellyfin's player");
         if (slot.kind === "film")
-            return slot.title && slot.does === "starts" ? `“${slot.title}”` : Translation.tr("the film");
+            return slot.title && slot.does === "starts" ? Translation.tr("“%1”").arg(slot.title) : Translation.tr("the film");
         return slot.name;
     }
     function listed(names, appFirst) { // To start a sentence; an app keeps its name as it writes it

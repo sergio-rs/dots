@@ -23,7 +23,7 @@ windows of the workspace go to the next free one. No window is closed.
 |---|---|
 | Arrows, or type a name | Choose one |
 | <kbd>Enter</kbd> | Open it |
-| <kbd>Ctrl</kbd>+<kbd>E</kbd> | Change what goes in each place first: another app, an open window, a film or nothing |
+| <kbd>Ctrl</kbd>+<kbd>E</kbd> | Change what goes in each place first: another app, an open window, a film by its name or nothing |
 | <kbd>Ctrl</kbd>+<kbd>S</kbd> | There, save it as one of yours |
 | <kbd>Shift</kbd>+<kbd>Enter</kbd> | One of yours: open it with other files, or empty |
 | <kbd>F2</kbd>, <kbd>Shift</kbd>+<kbd>Delete</kbd> | One of yours: rename it, delete it |
@@ -32,6 +32,12 @@ windows of the workspace go to the next free one. No window is closed.
 "Save these windows" keeps the workspace as it is now. The editor, browser and terminal are your default apps, and Monitor shows
 `btop` and `cava` if you have them. Its server's place runs a command of yours, in Settings, Services, Window layouts.
 Only videos and empty places need `mpv`. With an empty place in front, the same shortcut chooses what goes in it.
+
+A film is looked for by its file's name in your Videos folder, in the folder you last chose one from and on the drives that are
+connected, but not in network folders. With Jellyfin set up, in Settings, its films and series are found too. They need
+`jellyfin-mpv-shim`, which shows one thing at a time, so a layout has room for one of them. A series opens at its next
+episode. A layout you save keeps its film: if the file is gone its place opens empty, and if Jellyfin can't play it a
+notification says why.
 
 ## Things that have no shortcut
 

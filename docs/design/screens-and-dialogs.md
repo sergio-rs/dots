@@ -228,6 +228,18 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   tests/test_launcher_layouts_qml.py (the keys, the clicks, each page, saving, replacing, renaming, deleting, and each of them
   with a script that answers late, fails or is missing),
   tests/test_hyprlayout.py and tests/test_hyprlayout_nested_hyprland.py (the script, real windows)*
+- **A film for a slot is found by its name, in the same list as the apps and windows and always after them, under "Videos
+  on this PC" and "Jellyfin". Apps and windows show at once. Films are added below as each folder and the server answer, so no row that is
+  there moves, and an answer for other words, or after the chooser closed, is dropped. The folders are looked through once in an
+  opening, by name only, each apart from the others and up to a limit of depth, files and seconds. Those on the network and opened
+  vaults are left out. If Jellyfin fails its heading stays, with a row to try again. Its player has one window, so a second
+  slot with something of Jellyfin's is left out, and the line says why. What is kept of it in a layout is its id and title, never the server's
+  address or a key.**
+  Why: a disk may sleep and a server may be off, and neither may hold the typing or change what Enter would choose. A
+  network folder that is gone can hang whoever looks in it, and a vault's names are as private as what is in it. *checked:
+  tests/test_launcher_layouts_qml.py (both sources, a late, a failed and a dropped answer, no Jellyfin),
+  tests/test_hyprlayout.py (the folders and their limits, what is saved),
+  tests/test_hyprlayout_nested_hyprland.py (the player's window in its slot, with a stand-in server and player)*
 - **The settings app (Super+I) and the welcome window are M3 windows on the tokens: the window
   `Tokens.color.background`, its pane `surfaceContainerLow` at `Tokens.shape.large`, every button a `PopupButton`
   (tonal, the close button `icon`), every choice a `ConfigSelectionArray` (Quick's Light and Dark too; the welcome

@@ -428,7 +428,7 @@ class FilmsTest(FilmsHarness):
         self.assertEqual(seen['series']['row'], 'Nightly Show')
         self.assertEqual(seen['series put']['slots'][0], ['Series', 'Nightly Show · Will open'])
         self.assertEqual(seen['series put']['line'], '“Nightly Show” and your browser will open.')
-        self.assertEqual(seen['two']['slots'][1], ['Film', 'Night Train · Jellyfin is in another slot'])
+        self.assertEqual(seen['two']['slots'][1], ['Film', 'Night Train · Left out'])
         self.assertEqual(seen['two']['line'], "“Nightly Show” will open. “Night Train” is left out: Jellyfin's player shows one thing at a time.")
         video = str(self.home / 'Videos/Night.Ferry_(1999).mkv')
         keep, opened = self.did
