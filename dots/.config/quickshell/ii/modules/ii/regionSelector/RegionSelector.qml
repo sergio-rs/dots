@@ -18,12 +18,17 @@ Scope {
     
     // The screen in use has its selector first: a press there may be a moment after the key
     readonly property var screenInUse: Quickshell.screens.find(screen => screen.name === Hyprland.focusedMonitor?.name)
-    property bool oneShown: false
+    property bool inUseFirst: true
     Connections {
         target: GlobalStates
         function onRegionSelectorOpenChanged() {
-            root.oneShown = false;
+            root.inUseFirst = true;
         }
+    }
+    Timer { // Its picture may never come
+        interval: 500
+        running: GlobalStates.regionSelectorOpen && root.inUseFirst
+        onTriggered: root.inUseFirst = false
     }
 
     Variants {
@@ -35,8 +40,8 @@ Scope {
 
             sourceComponent: RegionSelection {
                 screen: regionSelectorLoader.modelData
-                waits: !root.oneShown && root.screenInUse !== undefined && root.screenInUse !== regionSelectorLoader.modelData
-                onShown: root.oneShown = true
+                waits: root.inUseFirst && root.screenInUse !== undefined && root.screenInUse !== regionSelectorLoader.modelData
+                onShown: root.inUseFirst = false
                 onDismiss: root.dismiss()
                 onRecordingStarted: area => {
                     outline.screen = regionSelectorLoader.modelData;

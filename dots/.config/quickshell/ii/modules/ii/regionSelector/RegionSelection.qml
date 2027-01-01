@@ -127,6 +127,7 @@ PanelWindow {
         return (root.targetedRegionX >= 0 && root.targetedRegionY >= 0)
     }
 
+    // What a click takes. Where circles are drawn no layer or window is marked, so it takes none
     function updateTargetedRegion(x, y) {
         // Image regions
         const clickedRegion = root.imageRegions.find(region => {
@@ -142,7 +143,7 @@ PanelWindow {
 
         // Layer regions
         const clickedLayer = root.layerRegions.find(region => {
-            return region.at[0] <= x && x <= region.at[0] + region.size[0] && region.at[1] <= y && y <= region.at[1] + region.size[1];
+            return !root.isCircleSelection && region.at[0] <= x && x <= region.at[0] + region.size[0] && region.at[1] <= y && y <= region.at[1] + region.size[1];
         });
         if (clickedLayer) {
             root.targetedRegionX = clickedLayer.at[0];
@@ -154,7 +155,7 @@ PanelWindow {
 
         // Window regions
         const clickedWindow = root.windowRegions.find(region => {
-            return region.at[0] <= x && x <= region.at[0] + region.size[0] && region.at[1] <= y && y <= region.at[1] + region.size[1];
+            return !root.isCircleSelection && region.at[0] <= x && x <= region.at[0] + region.size[0] && region.at[1] <= y && y <= region.at[1] + region.size[1];
         });
         if (clickedWindow) {
             root.targetedRegionX = clickedWindow.at[0];
@@ -322,16 +323,17 @@ PanelWindow {
         }
         onReleased: {
             root.dragging = false;
-            if (!root.draggedAway) { // A click
+            const xs = root.points.map(p => p.x), ys = root.points.map(p => p.y);
+            const minX = Math.min(...xs), minY = Math.min(...ys);
+            const drawnWidth = Math.max(...xs) - minX, drawnHeight = Math.max(...ys) - minY;
+            if (root.isCircleSelection && Math.max(drawnWidth, drawnHeight) > root.clickReach) { // By its size, as it ends where it began
+                const padding = Config.options.regionSelector.circle.padding + Config.options.regionSelector.circle.strokeWidth / 2;
+                root.snip(minX - padding, minY - padding, drawnWidth + padding * 2, drawnHeight + padding * 2);
+            } else if (!root.draggedAway) { // A click
                 const padding = Config.options.regionSelector.targetRegions.selectionPadding; // Make borders not cut off n stuff
                 if (root.targetedRegionValid())
                     root.snip(root.targetedRegionX - padding, root.targetedRegionY - padding,
                         root.targetedRegionWidth + padding * 2, root.targetedRegionHeight + padding * 2);
-            } else if (root.isCircleSelection) {
-                const padding = Config.options.regionSelector.circle.padding + Config.options.regionSelector.circle.strokeWidth / 2;
-                const xs = root.points.map(p => p.x), ys = root.points.map(p => p.y);
-                const minX = Math.min(...xs), minY = Math.min(...ys);
-                root.snip(minX - padding, minY - padding, Math.max(...xs) - minX + padding * 2, Math.max(...ys) - minY + padding * 2);
             } else if (Math.max(root.regionWidth, root.regionHeight) > root.clickReach) { // Or back where it began: never mind
                 root.snip(root.regionX, root.regionY, root.regionWidth, root.regionHeight);
             }

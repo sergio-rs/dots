@@ -15,5 +15,9 @@ Process {
     readonly property double startedAt: Date.now()
     readonly property string screenshotPath: `${Directories.screenshotTemp}/image-${screen.name}-${startedAt}`
     command: ["bash", "-c", `mkdir -p '${StringUtils.shellSingleQuoteEscape(Directories.screenshotTemp)}' && exec grim -t ${format} -o '${StringUtils.shellSingleQuoteEscape(screen.name)}' '${StringUtils.shellSingleQuoteEscape(screenshotPath)}'`]
-    Component.onDestruction: if (!root.taken) Quickshell.execDetached(["rm", "-f", root.screenshotPath])
+    Component.onDestruction: {
+        if (root.taken) return;
+        root.signal(15); // First, or grim could write it after
+        Quickshell.execDetached(["rm", "-f", root.screenshotPath]);
+    }
 }

@@ -24,92 +24,91 @@ from cli import demo
 from cli.dev import Refusal
 
 FROZEN = 'modules/common/utils/FrozenScreen.qml'
-STEPS = '''
+# `layers NAME COUNT`: how many selectors there are once there are COUNT, or after 15 s, as a loaded computer takes seconds.
+# `shown NAME`: a shot of one, once it's there and has had its time to draw
+LAYERS = r'''
+set +e
+count() { hyprctl layers | grep -c quickshell:regionSelector; }
+reach() { for _ in {1..150}; do [ "$(count)" = "$1" ] && return; sleep 0.1; done; }
+layers() { reach "$2"; echo "$1 $(count)" >> "$out/left"; }
+shown() { reach 1; sleep 2; grim "$out/$1.png"; }
+'''
+STEPS = LAYERS + '''
 grim "$out/before.png"
 for time in first second; do
     call %s
-    sleep 2
-    grim "$out/$time.png"
+    shown $time
     echo "key escape" > "$pointer_in"
-    sleep 1
-    hyprctl layers | grep -c quickshell:regionSelector >> "$out/left" || true
+    layers $time 0
 done
 '''
 
 # An area dragged over in the selector, then the translator opened
-WITHOUT_A_COPY = '''
+WITHOUT_A_COPY = LAYERS + '''
 grim "$out/before.png"
 call region screenshot
-sleep 2
-grim "$out/selector.png"
+shown selector
 echo "move 1300 500 ; down ; move 1400 600 ; move 1500 700 ; up" > "$pointer_in"
-sleep 1.5
-hyprctl layers | grep -c quickshell:regionSelector >> "$out/left" || true
+layers selector 0
+for _ in {1..100}; do grep -q wl-copy "$out/calls.log" && break; sleep 0.1; done
 call screenTranslator translate
-sleep 2
-grim "$out/translator.png"
+shown translator
 echo "key escape" > "$pointer_in"
-sleep 1
-hyprctl layers | grep -c quickshell:regionSelector >> "$out/left" || true
+layers translator 0
 '''
 
 # With a second screen: an area recorded, a screenshot opened meanwhile, the recorder ended from outside the selector,
 # then another recording, ended by its key
-RECORDING = '''
-layers() { echo "$1 $(hyprctl layers | grep -c quickshell:regionSelector)" >> "$out/left"; }
+RECORDING = LAYERS + '''
+recorder() { for _ in {1..50}; do pgrep -x wf-recorder > /dev/null && return; sleep 0.1; done; return 1; }
 drag="move 1300 500 ; down ; move 1400 600 ; move 1500 700 ; up"
 hyprctl output create headless SECOND > /dev/null
 sleep 2
 call region record
-sleep 2
-layers selecting
+layers selecting 2
 echo "$drag" > "$pointer_in"
-sleep 2
-pgrep -x wf-recorder > /dev/null && layers recording
+recorder && layers recording 1
 call region screenshot
-sleep 1
-layers screenshot
+layers screenshot 3
 echo "key escape" > "$pointer_in"
-sleep 1
-layers escaped
+layers escaped 1
 pkill -INT -x wf-recorder
-sleep 1
-layers stopped
+layers stopped 0
 call region record
-sleep 2
-layers again
+layers again 2
 echo "$drag" > "$pointer_in"
-sleep 2
-pgrep -x wf-recorder > /dev/null && layers recording
+recorder && layers recording 1
 call region record
-sleep 2
-pgrep -x wf-recorder > /dev/null || layers key
+layers key 0
+pgrep -x wf-recorder > /dev/null && echo "recorder still" >> "$out/left"
 '''
 
-# What the steps below share. `key NAME`: a capture's shortcut, back once the selector is on the screen. `drag X Y X Y`: an
-# area, begun at once. `got NAME`: what was saved since the last time, by that name, and whether the selector is still open.
-# The stand-ins say what they were given: the clipboard, the notifications
+# What the steps below share, all by what they wait for, as a loaded computer takes seconds. `key NAME`: a capture's shortcut,
+# once the last selector is gone, back when this one is on the screen (on each of SCREENS). `drag X Y X Y`: an area, begun at
+# once. `got NAME`: what was saved since the last time, by that name, and whether the selector is still open; `got_none` where
+# nothing should be. The stand-ins say what they were given: the clipboard, the notifications
 SAVING = r'''
 set +e
-bin="$XDG_RUNTIME_DIR/bin" saved="$out/saved" temporary=/tmp/quickshell/media/screenshot
+bin="$XDG_RUNTIME_DIR/bin" saved="$out/saved" temporary=/tmp/quickshell/media/screenshot screens=1
 mkdir -p "$saved" "$out/taken" "$out/clipboard"
-stand_in() { printf '#!/bin/bash\n%s\n' "$2" > "$bin/$1"; chmod +x "$bin/$1"; }
+stand_in() { printf '#!/bin/bash\n%s\n' "$2" > "$bin/$1.new"; chmod +x "$bin/$1.new"; mv "$bin/$1.new" "$bin/$1"; }
 stand_in wl-copy "cat > $out/clipboard/\$(date +%s%N).png"
 stand_in notify-send "echo \"\$*\" >> $out/said"
-showing() { hyprctl layers | grep -q quickshell:regionSelector; }
-key() { hyprctl dispatch "hl.dsp.global('quickshell:$1')" > /dev/null; for _ in {1..400}; do showing && break; sleep 0.005; done; }
+showing() { hyprctl layers | grep -c quickshell:regionSelector; }
+wait_for() { local end=$((SECONDS + 20)); while [ $SECONDS -lt $end ]; do eval "$1" && return; sleep 0.005; done; echo "waited in vain: $1" >> "$out/vain"; }
+press() { hyprctl dispatch "hl.dsp.global('quickshell:$1')" > /dev/null; }
+key() { wait_for '[ $(showing) = 0 ]'; press "$1"; wait_for '[ $(showing) = $screens ]'; }
 pointer() { echo "$*" > "$pointer_in"; }
 drag() { pointer "move $1 $2 ; down ; wait 20 ; move $((($1 + $3) / 2)) $((($2 + $4) / 2)) ; wait 20 ; move $3 $4 ; wait 20 ; up"; }
-escape() { for _ in {1..20}; do showing || break; pointer "key escape"; sleep 0.2; done; } # The first may come before it has the keys
+escape() { wait_for '[ $(showing) = 0 ] || { pointer "key escape"; sleep 0.2; false; }'; } # The first may come before it has the keys
 got() {
-    local file
-    for _ in {1..15}; do # Nothing saved takes them all
-        sleep 0.1
-        file=$(find "$saved" -type f -size +0 -printf '%f\n' | head -n 1)
-        [ -n "$file" ] && ! showing && break
-    done
-    echo "$1 $([ -n "$file" ] && echo saved || echo nothing) $(showing && echo open || echo closed)" >> "$out/got"
-    [ -n "$file" ] && mv "$saved/$file" "$out/taken/$1.png"
+    wait_for '[ -n "$(find "$saved" -type f -size +0)" ] && [ $(showing) = 0 ]'
+    mv "$saved"/* "$out/taken/$1.png"
+}
+got_none() {
+    sleep 1.5
+    echo "$1 $([ -n "$(ls "$saved")" ] && echo saved || echo nothing) $([ $(showing) = 0 ] && echo closed || echo open)" >> "$out/got"
+    rm -f "$saved"/*
     escape
 }
 grim "$out/before.png"
@@ -123,7 +122,7 @@ key regionScreenshot; drag 1500 700 1200 300; got second
 
 CLICKS = SAVING + r'''
 click() { pointer "move $1 $2 ; wait 30 ; down ; wait 30 ; move $3 $4 ; wait 30 ; up"; }
-key regionScreenshot; sleep 0.5; click 800 400 800 400; got nothing-there
+key regionScreenshot; sleep 0.5; click 800 400 800 400; got_none nothing-there
 key regionScreenshot; sleep 0.5; click 800 400 800 400; sleep 0.5; drag 300 200 316 216; got small-after-it
 kitty --title below sleep 1000 &
 sleep 3
@@ -132,38 +131,46 @@ key regionScreenshot; sleep 0.5; click 800 400 800 400; got still
 key regionScreenshot; sleep 0.5; click 800 400 801 402; got tremor
 key regionScreenshot; sleep 0.5; click 800 400 806 410; got large-tremor
 key regionScreenshot; sleep 0.5; pointer "down ; wait 30 ; up"; got pointer-there-before
-key regionScreenshot; sleep 0.5; click 800 400 1100 400; got flat
-key regionScreenshot; sleep 0.5; pointer "move 800 400 ; down ; wait 30 ; move 1000 600 ; wait 30 ; move 803 402 ; wait 30 ; up"; got back-where-it-began
+key regionScreenshot; sleep 0.5; click 800 400 1100 400; got_none flat
+key regionScreenshot; sleep 0.5; pointer "move 800 400 ; down ; wait 30 ; move 1000 600 ; wait 30 ; move 803 402 ; wait 30 ; up"; got_none back-where-it-began
 '''
 
 # Cropping takes longer the larger the area: on a 4K screen, a window's takes two seconds more than a small area's
 IN_A_ROW = SAVING + r'''
 stand_in magick 'for word; do case $word in 400x300*) sleep 1.5 ;; esac; done; exec /usr/bin/magick "$@"'
-key regionScreenshot; drag 700 400 1100 700; sleep 0.3
-key regionScreenshot; drag 300 200 500 350; sleep 4
+key regionScreenshot; drag 700 400 1100 700
+key regionScreenshot; drag 300 200 500 350
+wait_for '[ $(find "$saved" "$out/clipboard" -type f -size +0 | wc -l) = 4 ]'
 i=0; for file in $(ls -tr "$saved"); do mv "$saved/$file" "$out/taken/$((++i)).png"; done
-key regionScreenshot; escape; sleep 1
+key regionScreenshot; escape
+sleep 1
 ls "$temporary"/image-* > "$out/left" 2> /dev/null
 stand_in magick 'exit 1'
-key regionScreenshot; drag 300 200 500 350; got failed
+key regionScreenshot; drag 300 200 500 350; wait_for '[ -s "$out/said" ]'; got_none failed
 '''
 
 # Another screen at the right, at 1.5, put there while the shell runs, and a pointer over both. The recognition answers in
-# the picture's pixels: an area that is 200,300 200x160 on that screen
+# the picture's pixels: an area that is 200,300 200x160 on that screen. Then the picture of the screen in use never comes
 SCREENS = SAVING + r'''
 hyprctl output create headless SECOND > /dev/null
 sleep 0.5
 hyprctl eval 'hl.monitor({ output = "SECOND", mode = "1920x1080@60", position = "1920x0", scale = 1.5 })' > /dev/null
-pointer_in="$XDG_RUNTIME_DIR/pointer.both"
+pointer_in="$XDG_RUNTIME_DIR/pointer.both" screens=2
 mkfifo "$pointer_in"
 python3 "$XDG_RUNTIME_DIR/pointer.py" "$pointer_in" 3200 1080 > /dev/null &
-sleep 1.5
-grim -o SECOND "$out/second.png"
-key regionScreenshot; sleep 0.5; drag 2020 100 2220 250; got second
-key regionScreenshot; sleep 0.5; drag 1800 300 2000 500; got past-the-edge
-key regionScreenshot; sleep 0.5; pointer "move 2200 350 ; wait 30 ; down ; wait 30 ; up"; got recognised
+# The new screen has its wallpaper and has stopped changing
+wait_for 'sleep 0.5; mv "$out/second.png" "$out/second-last.png"; grim -o SECOND "$out/second.png"
+    [ "$(magick "$out/second.png" -crop 300x225+150+150 -format %k info:)" -gt 1000 ] && cmp -s "$out/second.png" "$out/second-last.png"' 2> /dev/null
+key regionScreenshot; drag 2020 100 2220 250; got second
+key regionScreenshot; drag 1800 300 2000 500; got past-the-edge
+key regionScreenshot # A click before the recognition answers takes nothing, and it stays open
+wait_for '[ -n "$(ls "$saved")" ] || { pointer "move 2200 350 ; wait 30 ; down ; wait 30 ; up"; sleep 0.3; false; }'; got recognised
 stand_in wf-recorder "echo \"\$*\" >> $out/recorded"
-key regionRecord; sleep 1; drag 2020 100 2220 250; sleep 1.5
+key regionRecord; drag 2020 100 2220 250; wait_for '[ -s "$out/recorded" ]'
+wait_for '[ $(showing) = 0 ]'
+stand_in grim 'case "$*" in *WAYLAND-1*) exec sleep 1000 ;; esac; exec /usr/bin/grim "$@"'
+pointer "move 900 500"; sleep 0.3; screens=1
+key regionScreenshot; drag 2020 100 2220 250; got other-not-copied
 '''
 
 # What each of the other uses is given, by its program. Google Lens takes a circle here, ended where it began
@@ -171,14 +178,22 @@ USES = SAVING + r'''
 stand_in tesseract "[ \$1 = --list-langs ] || { cp \$1 $out/taken/text.png; echo words; }"
 stand_in satty "cat > $out/taken/edit.png"
 stand_in xdg-open "cp \$1 $out/lens.html"
-key regionOcr; drag 700 400 1000 600; sleep 1.5
-key regionSearch; pointer "move 700 400 ; down ; wait 20 ; move 1000 400 ; wait 20 ; move 1000 600 ; wait 20 ; move 700 600 ; wait 20 ; move 702 402 ; wait 20 ; up"; sleep 1.5
-key regionScreenshot; pointer "move 700 400 ; down right ; wait 20 ; move 850 500 ; wait 20 ; move 1000 600 ; wait 20 ; up right"; sleep 1.5
-grep -o 'b64 = "[^"]*' "$out/lens.html" | cut -d '"' -f 2 | base64 -d > "$out/taken/lens.png"
+lens() { wait_for '[ -s "$out/lens.html" ]'; grep -o 'b64 = "[^"]*' "$out/lens.html" | cut -d '"' -f 2 | base64 -d > "$out/taken/$1.png"; rm "$out/lens.html"; }
+key regionOcr; drag 700 400 1000 600; wait_for '[ -s "$out/taken/text.png" ]'
+key regionSearch; pointer "move 700 400 ; down ; wait 20 ; move 1000 400 ; wait 20 ; move 1000 600 ; wait 20 ; move 700 600 ; wait 20 ; move 702 402 ; wait 20 ; up"; lens lens
+key regionScreenshot; pointer "move 700 400 ; down right ; wait 20 ; move 850 500 ; wait 20 ; move 1000 600 ; wait 20 ; up right"; wait_for '[ -s "$out/taken/edit.png" ]'
+# Small circles over a window, all of them less than 10 points from where they began
+kitty --title below sleep 1000 &
+wait_for 'hyprctl clients | grep -q "title: below"'; sleep 1
+grim "$out/window.png"
+key regionSearch; pointer "move 800 400 ; down ; wait 20 ; move 809 405 ; wait 20 ; move 800 410 ; wait 20 ; move 791 405 ; wait 20 ; move 800 400 ; wait 20 ; up"; lens small-circle
+key regionSearch; pointer "move 800 400 ; down ; wait 20 ; move 802 401 ; wait 20 ; up"; got_none circle-clicked
+[ -e "$out/lens.html" ] && echo searched >> "$out/got"
 stand_in tesseract '[ $1 = --list-langs ] || exit 1'
 stand_in satty 'exit 1'
-key regionOcr; drag 700 400 1000 600; sleep 1.5
-key regionScreenshot; pointer "move 700 400 ; down right ; wait 20 ; move 1000 600 ; wait 20 ; up right"; sleep 1.5
+key regionOcr; drag 700 400 1000 600; wait_for '[ "$(wc -l < "$out/said")" = 1 ]'
+key regionScreenshot; pointer "move 700 400 ; down right ; wait 20 ; move 1000 600 ; wait 20 ; up right"; wait_for '[ "$(wc -l < "$out/said")" = 2 ]'
+sleep 0.5
 ls "$temporary"/image-* > "$out/left" 2> /dev/null
 '''
 
@@ -255,7 +270,7 @@ class SelectorTest(Captures):
             self.assertAlmostEqual(self.light[time] / self.light['before'], self.KEEPS, delta=0.03, msg=time)
 
     def test_escape_closes_it(self):
-        self.assertEqual(self.left, ['0', '0'])
+        self.assertEqual(self.left, ['first', '0', 'second', '0'])
 
 
 class TranslatorTest(SelectorTest):
@@ -273,7 +288,7 @@ class NoCopyTest(Captures):
 
     def test_an_area_dragged_over_is_copied_and_each_closes(self):
         self.assertTrue([call for call in self.calls if call.startswith('wl-copy')], self.calls)
-        self.assertEqual(self.left, ['0', '0'])
+        self.assertEqual(self.left, ['selector', '0', 'translator', '0'])
 
 
 class RecordingTest(Captures):
@@ -301,6 +316,7 @@ class SavingTest(Captures):
         def lines(name):
             return (out / name).read_text().splitlines() if (out / name).is_file() else []
         cls.got = {line.split()[0]: line.split()[1:] for line in lines('got')}
+        assert not lines('vain'), lines('vain')
         cls.said, cls.left, cls.recorded = lines('said'), lines('left'), lines('recorded')
         cls.sizes = {picture.stem: size(picture) for picture in sorted((out / 'taken').iterdir())}
         cls.clipboard = [size(picture) for picture in sorted((out / 'clipboard').iterdir())]
@@ -362,7 +378,8 @@ class InARowTest(SavingTest):
 
 class ScreensTest(SavingTest):
     STEPS = SCREENS
-    AREAS = {'second': ('second', '300x225+150+150'), 'past-the-edge': ('before', '120x200+1800+300')}
+    AREAS = {'second': ('second', '300x225+150+150'), 'past-the-edge': ('before', '120x200+1800+300'),
+             'other-not-copied': ('second', '300x225+150+150')}
 
     @classmethod
     def prepare(cls, shell):
@@ -385,10 +402,13 @@ class UsesTest(SavingTest):
     STEPS = USES
     CONFIG = {**SavingTest.CONFIG, 'search': {'imageSearch': {'useCircleSelection': True}}}
     AREAS = {'text': ('before', '300x200+700+400'), 'edit': ('before', '300x200+700+400'),
-             'lens': ('before', '326x226+687+387')}  # With the 13 points around it a circle adds
+             'lens': ('before', '326x226+687+387'), 'small-circle': ('window', '44x36+778+387')}  # With the 13 points a circle adds
 
     def test_each_is_given_the_area_dragged(self):
         self.check_areas()
+
+    def test_a_click_where_a_circle_is_drawn_never_takes_the_window(self):
+        self.assertEqual(self.got, {'circle-clicked': ['nothing', 'open']})
 
     def test_one_that_fails_says_so(self):
         self.assertEqual(len(self.said), 2, self.said)
