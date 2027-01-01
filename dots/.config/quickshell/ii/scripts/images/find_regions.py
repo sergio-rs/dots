@@ -32,7 +32,7 @@ def non_max_suppression(regions, iou_threshold=0.7):
         regions = [r for r in regions if iou(current, r) < iou_threshold]
     return keep
 
-def find_regions(image_path, min_width, min_height, max_width=None, max_height=None, quality=False, k=150, min_size=20, sigma=0.8, resize_factor=1.0):
+def find_regions(image_path, min_width, min_height, max_share=None, quality=False, k=150, min_size=20, sigma=0.8, resize_factor=1.0):
     image = cv2.imread(image_path)
     if image is None:
         print(f'Error: Could not load image {image_path}', file=sys.stderr)
@@ -59,7 +59,7 @@ def find_regions(image_path, min_width, min_height, max_width=None, max_height=N
         if w == orig_w and h == orig_h and x == 0 and y == 0:
             continue
         if w > min_width and h > min_height:
-            if (max_width is None or w < max_width) and (max_height is None or h < max_height):
+            if max_share is None or (w < orig_w * max_share and h < orig_h * max_share):
                 regions.append({'x': int(x), 'y': int(y), 'width': int(w), 'height': int(h)})
     # Remove duplicates/overlaps
     regions = non_max_suppression(regions, iou_threshold=0.7)
@@ -83,8 +83,7 @@ def main():
     parser.add_argument('-do', '--debug-output', help='Path to save debug image with rectangles')
     parser.add_argument('--min-width', type=int, default=200, help='Minimum width of detected region')
     parser.add_argument('--min-height', type=int, default=100, help='Minimum height of detected region')
-    parser.add_argument('--max-width', type=int, help='Maximum width of detected region')
-    parser.add_argument('--max-height', type=int, help='Maximum height of detected region')
+    parser.add_argument('--max-share', type=float, help="Maximum width and height of detected region, as a share of the image's")
     parser.add_argument('--single', action='store_true', help='Only output the most likely (largest) region')
     parser.add_argument('--quality', action='store_true', help='Use quality mode for selective search (slower, less sensitive)')
     parser.add_argument('--k', type=int, default=3000, help='Segmentation parameter k (default: 150)')
@@ -98,8 +97,7 @@ def main():
         args.image,
         min_width=args.min_width,
         min_height=args.min_height,
-        max_width=args.max_width,
-        max_height=args.max_height,
+        max_share=args.max_share,
         quality=args.quality,
         k=args.k,
         min_size=args.min_size,

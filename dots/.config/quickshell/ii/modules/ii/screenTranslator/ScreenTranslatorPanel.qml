@@ -30,10 +30,6 @@ PanelWindow {
         bottom: true
     }
 
-    // Config
-    readonly property string screenshotDir: Directories.screenshotTemp
-    readonly property string screenshotPath: `${root.screenshotDir}/image-${screen.name}`
-
     // Preparation
     property bool screenshotReady: false
 
@@ -45,8 +41,6 @@ PanelWindow {
         id: screenshotProc
         running: true
         screen: root.screen
-        screenshotDir: root.screenshotDir
-        screenshotPath: root.screenshotPath
         onExited: (_, __) => {
             root.visible = true;
             root.performTranslation();
@@ -122,7 +116,7 @@ PanelWindow {
 
             active: root.screenshotReady && screencopy.ready
             sourceComponent: ScreenTextOverlay {
-                screenshotPath: root.screenshotPath
+                screenshotPath: screenshotProc.screenshotPath
                 scaleFactor: root.scale
             }
         }
