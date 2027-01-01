@@ -38,6 +38,12 @@ Scope {
             component: PanelWindow { // Bar window
                 id: barRoot
                 screen: barLoader.modelData
+                visible: !fullscreenWait.holds
+
+                FullscreenWait {
+                    id: fullscreenWait
+                    screenName: barLoader.modelData.name
+                }
 
                 Timer {
                     id: showBarTimer
