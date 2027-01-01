@@ -141,10 +141,10 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   leading slot (an image's thumbnail, a link's favicon, `draft` or `file_copy` for files, `notes` for text, in the
   symbol's circle), what it is in words (a file by its name, several by how many, a link with no https://, an image by
   its size) and, on a pinned one, a quiet `keep`. A row has no buttons. The preview is a `surfaceContainerHigh` panel: a
-  `surfaceContainer` well with the image whole, the text as it was copied (`monospace` if half its lines read as code or a
-  command; its first 20,000 characters), the link's whole address, or the file's name with its picture if it is one, or why there is nothing to show;
+  `surfaceContainer` well with the image whole, the text as it was copied (its first 20,000 characters), or the file's name
+  with its picture if it is one, or why there is nothing to show;
   then two facts, no more than are known (cliphist keeps no times); then what can be done, once: the `filled` button for
-  Enter, and Copy, Pin and Delete as `icon` buttons with their key in the tip. What is known from the row shows at
+  Enter, and Open (a link's), Copy, Pin and Delete as `icon` buttons with their key in the tip. What is known from the row shows at
   once, and the rest comes into room kept for it, so nothing moves. An answer for an entry no longer selected is
   dropped. Nothing the keys bring has motion; a chip under the pointer keeps its own.**
   Why: every row had the same three buttons, louder than what was copied and cutting it short; an image was drawn in
@@ -152,12 +152,24 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   Whether an entry is the right one is answered by seeing it whole, which Raycast does this way too. *checked:
   tests/test_launcher_clipboard_preview_qml.py (each kind's row, preview and facts, a huge text, a late answer, one that
   can't be read, an empty history), tests/test_clipboard.py (what the script says an entry holds); the look by eye*
+- **The clipboard's preview draws each kind of text as what it is. Code (half its lines read as it, or as a command) is a
+  `CodeView`: `monospace`, in its language's colours, its lines numbered and a long one going on under itself. A colour
+  (`#rgb`, `#rrggbb`, `rgb()` or `hsl()`, and nothing else in the entry) is a swatch over its HEX, RGB and HSL, rows that
+  copy it as a style sheet takes it and close the launcher. A short text is `pixelSize.title` where it fits. A link is its
+  site, large, with its favicon, over its path and each parameter, decoded, a line each: all of it, as its row shows it. One
+  to a site that says what its links lead to (`scripts/clipboard/links.py`) turns into that, whole and at once: a video
+  or a song, its picture over its title and author (a wide picture fills its room, a cover is whole); a post, its author over its
+  text. Until the site answers, or if it doesn't, the link stays as it reads, with no mark of waiting or of failing.**
+  Why: an address says little of what it leads to, and a video is known by its picture; the same text at one size for a
+  word and for a page made the short ones look lost. Nothing says a site didn't answer, as nothing is missing: the link is
+  there to read and to open. *checked: tests/test_launcher_clipboard_preview_qml.py (each kind, a late answer, a site out
+  of reach, the numbers beside their lines, a colour's click), tests/test_clipboard_texts.py (code, its language, colours); the look by eye*
 - **The clipboard's keys. Enter pastes the selected entry into the window the launcher was opened over, and the filled
   button says Paste, or Copy when there is no window or a panel of the shell had the keyboard. A click selects an entry,
   and a click on the selected one pastes it; the field keeps the keys through both, as through any click in the launcher. Shift+Enter only copies, Ctrl+P pins or unpins, and Shift+Delete deletes, and
   the next entry takes the selection. The chips over the list (All, Text, Links, Images, Files) narrow it together with
   the search: Ctrl+Tab and Ctrl+Shift+Tab, or Ctrl+Page Down and Ctrl+Page Up, go along them as along the settings'
-  pages, and each opening starts on All. Ctrl+Down and Ctrl+Up scroll the preview. The field shows its hint, "Search what you
+  pages, and each opening starts on All. Ctrl+Down and Ctrl+Up scroll the preview. Ctrl+O opens a link in the browser, as it was copied, and closes the launcher. The field shows its hint, "Search what you
   copied", and not the prefix; Backspace with nothing before the caret leaves for the launcher's search. The pinned
   entries come first, under a heading of their own, in the order they were pinned, and an entry shows once however
   often it is copied. It opens with the latest copy selected (its pin, if it is pinned), the pins above it, and so does a
@@ -174,16 +186,23 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   tests/test_launcher_clipboard_preview_qml.py (the filters, the field, Shift+Delete, the scroll), tests/test_clipboard.py
   (the script), tests/test_clipboard_nested_hyprland.py (a real window, a terminal and a panel of the shell under the
   launcher)*
-- **What was copied can be a secret. It goes in no log, no argument and no request: an entry is named to its scripts by
-  its ID alone. What is made of it to be drawn (an image decoded, a link to a copied picture's file, as Qt logs the address
+- **What was copied can be a secret. It goes in no log and no argument, and in no request but the two below: an entry is named to its scripts by
+  its ID alone. (A link the user opens is the browser's argument, as there is no other way to give it one.) What is made of it to be drawn (an image decoded, a link to a copied picture's file, as Qt logs the address
   of a picture it can't draw) is in a folder only its user can enter, each with a name of its own, and goes as
   it stops showing. The preview forgets its entry as the launcher closes or the clipboard is left. A link's favicon is
   asked for by the site's name, and only by one that reads as public: no password before it, no address of numbers, no
-  name without a dot and none of a private network (`.local`, `.lan`, `.internal`, `.home.arpa`, `.ts.net` and their like). The
-  preview of a link asks for nothing more.**
+  name without a dot and none of a private network (`.local`, `.lan`, `.internal`, `.home.arpa`, `.ts.net` and their like).
+  A copied link is never opened to preview it. A few sites that have a public address for this, with no key (oEmbed, or
+  the site's API), are asked what theirs lead to, and a site is added to `links.py` only if it has one. What is sent is made again from the ids in
+  the link, so no parameter or fragment goes along, and a link with a user, a password or a port is not asked about. It is asked once the
+  selection has rested on it, not as it passes, and with no cookie, no redirect followed, a limit of size and of time,
+  and a picture only from the site's own hosts. Each answer is kept in memory alone, its picture too, until the entry goes.
+  Settings turns it off (`ForkConfig.options.clipboard.linkPreviews`).**
   Why: cliphist leaves out only what a password manager marks, a home server's name is nobody else's business, and the
-  decoded images were once in a folder every user of the computer could read. *checked: tests/test_clipboard.py,
-  tests/test_launcher_clipboard_preview_qml.py (the sites asked for, the log, the folder and what is left in it)*
+  decoded images were once in a folder every user of the computer could read. Many copied links work once (a sign-in, a
+  password reset): to open one for its preview would spend it, or tell its site. *checked: tests/test_clipboard.py,
+  tests/test_clipboard_links.py (which links are asked about and exactly what is sent, against a server of the test's own),
+  tests/test_launcher_clipboard_preview_qml.py (the sites asked for, a link passed by, the setting off, the log, the folder and what is left in it)*
 - **The settings app (Super+I) and the welcome window are M3 windows on the tokens: the window
   `Tokens.color.background`, its pane `surfaceContainerLow` at `Tokens.shape.large`, every button a `PopupButton`
   (tonal, the close button `icon`), every choice a `ConfigSelectionArray` (Quick's Light and Dark too; the welcome

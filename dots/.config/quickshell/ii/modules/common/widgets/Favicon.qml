@@ -24,7 +24,8 @@ IconImage {
     Process {
         id: faviconDownloadProcess
         running: false
-        command: ["bash", "-c", `[ -f ${faviconFilePath} ] || curl -s '${root.faviconUrl}' -o '${faviconFilePath}' -L -H 'User-Agent: ${downloadUserAgent}'`]
+        // Whole at once: a site can have two on screen, and one would read what the other has half written
+        command: ["bash", "-c", `[ -f ${faviconFilePath} ] || { curl -s '${root.faviconUrl}' -o '${faviconFilePath}.'$$ -L -H 'User-Agent: ${downloadUserAgent}' && mv '${faviconFilePath}.'$$ '${faviconFilePath}'; }`]
         onExited: (exitCode, exitStatus) => {
             root.urlToLoad = root.faviconFilePath
         }

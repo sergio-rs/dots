@@ -673,5 +673,6 @@ Singleton {
         property real aboutLogoMargin: 10 // Above and below the About page's logo rows (modules/settings/About.qml)
     }
 
-    syntaxHighlightingTheme: root.m3colors.darkmode ? "Monokai" : "ayu Light"
+    // Of those KSyntaxHighlighting has, the two that read best on a surfaceContainer: about 4:1 or more, but for a few marks at 3:1
+    syntaxHighlightingTheme: root.m3colors.darkmode ? "VSCodium Dark" : "GitHub Light"
 }

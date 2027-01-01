@@ -149,6 +149,14 @@ Why: anyone can write a pull request's comment, and a name over another's addres
 to break, as Qt takes seconds to wrap one of 8,000 letters: a pasted key would stop the shell. *checked: tests/test_markdown_view_qml.py (each block, what is
 clicked, nothing fetched, 60 KB of the worst texts), tests/test_sidebar_github_qml.py; the look by eye*
 
+## `CodeView`
+
+Code to read, as an editor shows it: the clipboard's preview. **Parts:** `text`, `language` (KSyntaxHighlighting's name for it, "None" for no colours), `viewTop` and
+`viewHeight` (what of it its scroller shows). **Tokens:** `monospace` at `smallie`, `onSurface`, its numbers `subtext`; the language's colours are a theme of KSyntaxHighlighting's for each
+mood (`Appearance.syntaxHighlightingTheme`). **States:** with a language, with none; a long line goes on under itself with no number. **Motion:** none. **Use it** for code that is read; **not**
+for a block of it inside a text (`MarkdownView`), nor to write in. Why it is told what shows: a line's number sits where the line was laid out, which is slow to ask for each of ten thousand.
+*checked: tests/test_launcher_clipboard_preview_qml.py (the lines numbered and where); the look by eye*
+
 ## `MaterialSymbol`
 
 A Material Symbols Rounded glyph: a `StyledText` on the icon font, with its fill, weight and optical size axes.

@@ -81,7 +81,7 @@ Item { // Wrapper
         root.select(appResults.currentIndex + by, by > 0 ? 0 : next - 1 - (next - 1) % appResults.columns);
     }
     // The clipboard's own keys, which work with no entry to show too: Ctrl+Tab and Ctrl+Page Down go to the next kind
-    // and with Shift, or Page Up, back, as Settings' pages; Ctrl+Down and Up scroll the preview
+    // and with Shift, or Page Up, back, as Settings' pages; Ctrl+Down and Up scroll the preview, and Ctrl+O opens its link
     function clipboardKey(event) {
         if (searchBar.leavesClipboard(event)) {
             LauncherSearch.query = searchBar.searchInput.text;
@@ -96,6 +96,7 @@ Item { // Wrapper
         case Qt.Key_PageUp: LauncherSearch.stepClipboardKind(-1); return true;
         case Qt.Key_Down: preview.item?.scroll(1); return true;
         case Qt.Key_Up: preview.item?.scroll(-1); return true;
+        case Qt.Key_O: return preview.item?.open() ?? false;
         }
         return false;
     }

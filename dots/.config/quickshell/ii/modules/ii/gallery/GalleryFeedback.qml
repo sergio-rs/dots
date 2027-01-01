@@ -188,6 +188,19 @@ GalleryPage {
     }
 
     GallerySpecimen {
+        name: "CodeView"
+        note: "Code to read, in its language's colours. Who scrolls it says what of it shows, as only those lines are numbered."
+        GalleryState {
+            label: "A language"
+            CodeView { width: page.textWidth; viewHeight: height; language: "Python"; text: "def area(radius):\n    # Of a circle\n    return 3.14159 * radius ** 2\n\nprint(area(2))" }
+        }
+        GalleryState {
+            label: "None known, and a line longer than it"
+            CodeView { width: page.textWidth; viewHeight: height; text: page.longText + "\nend" }
+        }
+    }
+
+    GallerySpecimen {
         name: "MaterialSymbol"
         note: "A Material Symbols Rounded glyph: outlined, or filled with `fill`."
         GalleryState { label: "Outlined, 15"; MaterialSymbol { text: "favorite"; color: Tokens.color.onSurfaceVariant } }
