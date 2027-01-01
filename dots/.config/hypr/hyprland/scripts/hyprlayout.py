@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
-"""Save a Hyprland (dwindle) workspace's tiling layout and rebuild it later,
-choosing what goes into each slot.
+"""Open a layout of windows on a Hyprland (dwindle) workspace: a ready-made one (READY: work, film,
+halves, monitor) or one saved from a workspace, in ~/.config/hyprlayout/. Super+O runs it.
 
-Super+O runs it. Layouts live in ~/.config/hyprlayout/. Every slot is an
-mpv window (a "tile", see hyprlayout-tile.lua), so mpv has to be installed.
+Opening one arranges the windows that are open already, wherever they are, and starts only what is
+missing. What else is tiled on the workspace goes together, as it is, to the next free one. No
+window is ever closed. Opened again, it finds its windows in place and starts what has gone.
 
-Loading asks once what fills the layout: what was saved, files picked in one
-dialog (one per slot, in order; extras queue in the last slot), a folder's
-videos, or nothing. Videos play in the tile itself, so no window is replaced.
-Afterwards, drop a file onto any tile to play it there, click an empty one to
-choose what goes in it, or focus any tile and press your shortcut. Other apps
-still take a slot's place: they split the tile and the tile closes.
+Videos play in "tiles", mpv windows of our own (see hyprlayout-tile.lua), and a slot with nothing in
+it is a tile too: click it to choose what goes there, or drop a file onto any tile to play it. Only
+those need mpv.
 
   hyprlayout.py                     menu (the shell's search, else fuzzel): load a saved layout
                                     or save this workspace (a saved one's row has
                                     buttons to rename or delete it);
                                     on a tile, choose what goes in it
+  hyprlayout.py layouts [ID]        every layout (or one) as JSON: its slots, where each goes and
+                                    what opening it would do (see told()). Changes nothing
+  hyprlayout.py open ID [-w WS]     open ready:NAME or saved:NAME, without questions
+  hyprlayout.py keep ID NAME        save it as the user's own NAME
+        --fill JSON                 of these three: other contents for some slots, by number,
+                                    {"2": {"kind": "app", "app": "org.kde.kate"}} (see KINDS)
   hyprlayout.py save NAME [-w WS]   save the tiled windows of WS (default: active workspace)
-  hyprlayout.py load NAME [-w WS]   rebuild NAME on WS (default: active workspace, must be empty)
+  hyprlayout.py load NAME [-w WS]   open the saved NAME, asking what fills it: what was saved, files
+                                    (one per slot, in order; extras queue in the last), a folder's
+                                    videos, or nothing
                                     WS is Hyprland's id: 11 is the second screen's 1
         --saved                     fill every slot with what was there when saved, no questions
         --empty                     only build the empty slots
@@ -28,16 +34,19 @@ still take a slot's place: they split the tile and the tile closes.
 import argparse
 import fcntl
 import functools
+import itertools
 import json
 import os
 import random
 import re
+import shlex
 import shutil
 import signal
 import socket
 import subprocess
 import sys
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 
 LAYOUT_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "hyprlayout"
@@ -51,6 +60,7 @@ IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp"}  # mpv shows these too
 SLOT_CLASS = "hyprlayout-slot"
 SLOT_TITLE = re.compile(r"Slot (\d+)/(\d+)(?: · (.*))?$")
 SLOT_BG = "#1e1e2e"
+STAGE = "special:hyprlayout"  # where windows wait, unseen, within one arrange()
 WINDOW_TIMEOUT = 20.0
 TOL = 3  # px slack when looking for a straight cut between windows
 QS = ["qs", "-c", os.environ.get("qsConfig", "ii")]
@@ -90,16 +100,31 @@ def layoutmsg(msg):
     dispatch(f'hl.dsp.layout("{msg}")')
 
 
+def all_clients():
+    return [c for c in hypr_json("clients") if c["mapped"]]
+
+
 def clients_on(ws_id):
-    return [c for c in hypr_json("clients") if c["workspace"].get("id") == ws_id and c["mapped"]]
+    return [c for c in all_clients() if c["workspace"].get("id") == ws_id]
 
 
-def wait_new_window(ws_id, known, timeout=WINDOW_TIMEOUT, pid=None, stop=None):
-    """The new window on ws_id, or None after timeout, or as soon as stop() (if given) is true."""
+def units(clients):
+    """One window for each group, whose windows share a place and move together, and every other."""
+    seen, out = set(), []
+    for c in clients:
+        if c["address"] not in seen:
+            seen.update(c.get("grouped") or [c["address"]])
+            out.append(c)
+    return out
+
+
+def wait_new_window(ws_id, known, timeout=WINDOW_TIMEOUT, pid=None, stop=None, tiled=False):
+    """The new window on ws_id, or None after timeout, or as soon as stop() (if given) is true.
+    With tiled, one that floats (a splash, a question) isn't it."""
     end = time.time() + timeout
     while time.time() < end:
         for c in clients_on(ws_id):
-            if c["address"] not in known and (pid is None or c["pid"] == pid):
+            if c["address"] not in known and (pid is None or c["pid"] == pid) and not (tiled and c["floating"]):
                 time.sleep(0.05)  # let the layout settle
                 return c
         if stop and stop():
@@ -113,15 +138,26 @@ def left(ws_id):
     return hypr_json("activeworkspace")["id"] != ws_id
 
 
-def number(ws_id):
-    """What the bar calls this workspace: a second screen's 11 is its 1 (hypr/custom/workspaces.lua)."""
+def screen_workspaces():
+    """Each screen's first and last workspace (hypr/custom/workspaces.lua)."""
     file = Path(os.environ.get("XDG_RUNTIME_DIR", ""), "hypr", os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", ""),
                 "workspace-screens")
-    for line in file.read_text().splitlines() if file.is_file() else []:
-        kind, first, last, *_ = line.split("\t")
-        if kind == "on" and int(first) <= ws_id <= int(last):
-            return ws_id - int(first) + 1
-    return ws_id
+    lines = [line.split("\t") for line in file.read_text().splitlines()] if file.is_file() else []
+    return [(int(first), int(last)) for kind, first, last, *_ in lines if kind == "on"]
+
+
+def number(ws_id):
+    """What the bar calls this workspace: a second screen's 11 is its 1."""
+    return next((ws_id - first + 1 for first, last in screen_workspaces() if first <= ws_id <= last), ws_id)
+
+
+def free_workspace(ws_id):
+    """The next workspace of ws_id's screen that isn't there yet, or one past every screen's."""
+    taken = {w["id"] for w in hypr_json("workspaces") if w.get("id")}
+    screens = screen_workspaces()
+    first, last = next((s for s in screens if s[0] <= ws_id <= s[1]), (1, sys.maxsize))
+    return next((n for n in itertools.chain(range(max(ws_id + 1, first), last + 1), range(first, ws_id)) if n not in taken),
+                max(taken.union(last for _, last in screens)) + 1)
 
 
 def notify(msg, urgent=False):
@@ -194,6 +230,9 @@ def cmd_save(name, ws):
         rect = {"x": c["at"][0] - mon["x"], "y": c["at"][1] - mon["y"],
                 "w": c["size"][0], "h": c["size"][1],
                 "class": cls, "title": c["title"], "cmd": cmd, "cwd": cwd}
+        monitor = next((m for m, (name, _) in MONITORS.items() if name == cls), None)
+        if monitor:  # its terminal may share a process with others, so cmd isn't its own
+            rect.update(kind="monitor", monitor=monitor)
         # the drive each file is on, so loading finds it if the drive mounts elsewhere
         drives_used = {d[1]: d[0] for d in map(drive_of, leaf_files(rect)) if d}
         if drives_used:
@@ -202,13 +241,19 @@ def cmd_save(name, ws):
     tree = build_tree(rects)
     for i, leaf in enumerate(leaves(tree), 1):
         leaf["slot"] = i
+    write_layout(name, ws_id, mon, tree)
+    notify(f"Saved '{name}': {len(rects)} windows from workspace {number(ws_id)}")
+    return 0
+
+
+def write_layout(name, ws_id, mon, tree):
     LAYOUT_DIR.mkdir(parents=True, exist_ok=True)
     data = {"name": name, "saved": time.strftime("%Y-%m-%d %H:%M"), "workspace": ws_id,
             "monitor": {"name": mon["name"], "width": mon["width"], "height": mon["height"]},
-            "slots": len(rects), "tree": tree}
-    (LAYOUT_DIR / f"{name}.json").write_text(json.dumps(data, indent=1))
-    notify(f"Saved '{name}': {len(rects)} windows from workspace {number(ws_id)}")
-    return 0
+            "slots": len(leaves(tree)), "tree": tree}
+    part = LAYOUT_DIR / f".{name}.part"
+    part.write_text(json.dumps(data, indent=1))
+    part.replace(LAYOUT_DIR / f"{name}.json")
 
 
 # ---------------------------------------------------------------- load
@@ -416,45 +461,513 @@ def busy_message():
         return ASKING
 
 
+# ---------------------------------------------------------------- apps
+
+ROLES = {"editor": "codeEditor", "browser": "browser", "terminal": "terminal"}  # each one's variable in hypr/hyprland/variables.lua
+SHARED = {"", "env", "sh", "bash", "flatpak", "python", "python3", "java"}  # programs that don't tell an app from another
+# How each terminal is told its window's class, and what comes before the command it runs
+TERMINALS = {"kitty": (["--class", "{}"], []), "foot": (["--app-id", "{}"], []), "alacritty": (["--class", "{}"], ["-e"]),
+             "wezterm": (["start", "--class", "{}"], ["--"]), "xterm": (["-class", "{}"], ["-e"]),
+             "uxterm": (["-class", "{}"], ["-e"]), "kgx": ([], ["--"])}
+MONITORS = {"pc": ("btop", "btop"), "server": ("hyprlayout-server", None), "sound": ("cava", "cava")}  # window class, program
+# What the server's command said stays to read once it ends, in a shell
+STAY_OPEN = 'eval "$1"; printf "\\n"; exec "${SHELL:-sh}"'
+
+
+@dataclass(frozen=True)
+class App:
+    """An app a slot can hold: its name and icon, the classes its windows can have (lower case) and how it starts."""
+    name: str
+    icon: str
+    classes: frozenset
+    start: list
+    argv: list = field(default_factory=list)  # the program itself, where `start` goes through a shell
+
+
+@functools.lru_cache(maxsize=None)
+def desktop_entries():
+    """Every installed app's .desktop file by its id, the user's own over the system's."""
+    found = {}
+    data = [os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share",
+            *(os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")]
+    for base in (Path(d, "applications") for d in data):
+        for path in sorted(base.rglob("*.desktop")) if base.is_dir() else []:
+            name = "-".join(path.relative_to(base).with_suffix("").parts)
+            try:
+                text = path.read_text(errors="replace")
+            except OSError:
+                continue
+            section = re.search(r"^\[Desktop Entry\]\s*$(.*?)(?=^\[|\Z)", text, re.M | re.S)
+            if name not in found and section:
+                found[name] = {**dict(re.findall(r"^([\w-]+)[ \t]*=[ \t]*(.*?)[ \t]*$", section[1], re.M)), "file": str(path)}
+    return found
+
+
+def words(command):
+    try:
+        return shlex.split(command)
+    except ValueError:  # an unclosed quote
+        return []
+
+
+def program(argv):
+    """The program a command runs, past env and its variables."""
+    return next((os.path.basename(w) for w in argv if "=" not in w and os.path.basename(w) != "env"), "")
+
+
+def entry_argv(entry):
+    return [w for w in words(entry.get("Exec", "")) if not re.fullmatch(r"%[a-zA-Z]", w)]
+
+
+def entry_classes(name, entry):
+    """What the app's windows can have as class, the surest first."""
+    return [c.lower() for c in (entry.get("StartupWMClass", ""), name, program(entry_argv(entry))) if c not in SHARED]
+
+
+@functools.lru_cache(maxsize=None)
+def entry_of_class(cls):
+    """The id of the app whose windows have this class, or None."""
+    fits = [(entry.get("NoDisplay") == "true", entry_classes(name, entry).index(cls.lower()), name)
+            for name, entry in desktop_entries().items() if cls.lower() in entry_classes(name, entry)]
+    return min(fits)[2] if fits else None
+
+
+def entry_of_command(argv):
+    """The id of the app a command starts, or None."""
+    runs = program(argv)
+    fits = [(name != runs, len(name), name) for name, entry in desktop_entries().items() if entry.get("NoDisplay") != "true"
+            and (name in argv or runs not in SHARED and program(entry_argv(entry)) == runs)]
+    return min(fits)[2] if fits else None
+
+
+def installed_app(name):
+    """The app with this .desktop id, or None if it isn't installed."""
+    entry = desktop_entries().get(name)
+    argv = entry_argv(entry) if entry else []
+    if not argv or not shutil.which(argv[0]):
+        return None
+    if entry.get("Terminal") == "true":
+        return in_terminal(entry.get("Name", name), argv, program(argv), entry.get("Icon", ""))
+    return App(entry.get("Name", name), entry.get("Icon", ""), frozenset(entry_classes(name, entry)),
+               ["gio", "launch", entry["file"]])
+
+
+def in_terminal(name, argv, cls, icon=""):
+    """A program in the default terminal, its window known again by a class of its own where the terminal can give it
+    one; None without a terminal."""
+    terminal = default_app("terminal")
+    if not terminal:
+        return None
+    named, runs = TERMINALS.get(program(terminal.argv), ([], ["-e"]))
+    return App(name, icon, frozenset([cls.lower()] if named else []),
+               [*terminal.argv, *(w.format(cls) for w in named), *runs, *argv])
+
+
+@functools.lru_cache(maxsize=None)
+def app_variables():
+    """What Hyprland's config has as each default app, the user's own choice included."""
+    SOCK_DIR.mkdir(parents=True, exist_ok=True)
+    path = SOCK_DIR / f"apps-{os.getpid()}"
+    lua(f'local f = io.open("{path}", "w") '
+        + " ".join(f'f:write(tostring({variable} or ""), "\\0")' for variable in ROLES.values()) + " f:close()")
+    try:
+        return dict(zip(ROLES, path.read_text().split("\0")))
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def which_app(value):
+    """What a default app's variable would start: a .desktop file or a command; None if nothing it names is installed."""
+    if "launch_first_available.sh" in value or "launch_default.sh" in value:
+        said = subprocess.run(["sh", "-c", value], env={**os.environ, "LAUNCH_SAY": "1"}, capture_output=True, text=True)
+        return said.stdout.strip() or None
+    for command in value.split("||"):
+        run = next((w for w in words(command) if "=" not in w), "")
+        if run and shutil.which(os.path.expanduser(run)):
+            return command.strip()
+    return None
+
+
+@functools.lru_cache(maxsize=None)
+def default_app(role):
+    """The user's editor, browser or terminal, or None if they have none."""
+    value = app_variables()[role]
+    said = which_app(value)
+    if not said:
+        return None
+    inside = re.match(r"command -v (\S+) && ", said)
+    if inside:  # an editor that runs in a terminal
+        return in_terminal(inside[1], [inside[1]], inside[1])
+    argv = [os.path.expanduser(w) for w in words(said)]
+    name = (next((n for n, e in desktop_entries().items() if e["file"] == said), None) if said.endswith(".desktop")
+            else entry_of_command(argv))
+    entry = desktop_entries().get(name, {})
+    return App(entry.get("Name") or program(argv), entry.get("Icon") or program(argv),
+               frozenset(entry_classes(name, entry) if entry else [program(argv).lower()]), ["sh", "-c", value], argv)
+
+
+def window_app(c):
+    """An open window's app: its .desktop id (None if it has none), name and icon."""
+    name = entry_of_class(c["class"]) or entry_of_class(c.get("initialClass") or c["class"])
+    entry = desktop_entries().get(name, {})
+    return name, entry.get("Name") or c["class"], entry.get("Icon") or c["class"]
+
+
+def plays_films(c):
+    kinds = desktop_entries().get(window_app(c)[0], {}).get("Categories", "").split(";")
+    return c["class"] == "mpv" or "Video" in kinds and "Player" in kinds
+
+
+def server_command():
+    """The command of the user's own that says how their server is (the shell's settings: layouts.serverCommand)."""
+    path = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "illogical-impulse/fork.json"
+    try:
+        return str(json.loads(path.read_text())["layouts"]["serverCommand"]).strip()
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+
+
+# ---------------------------------------------------------------- what goes in each slot
+
+def split(axis, ratio, a, b):
+    return {"split": axis, "ratio": ratio, "a": a, "b": b}
+
+
+# The ready-made layouts. A ratio is dwindle's: 1 cuts in the middle, 1.2 gives the first half 60%
+READY = {
+    "work": {"name": "Work", "tree": split("v", 1.2, {"slot": 1, "kind": "app", "app": "editor"}, split(
+        "h", 1.0, {"slot": 2, "kind": "app", "app": "browser"}, {"slot": 3, "kind": "app", "app": "terminal"}))},
+    "film": {"name": "Film", "tree": split("v", 1.5, {"slot": 1, "kind": "film"}, {"slot": 2, "kind": "app", "app": "browser"})},
+    "halves": {"name": "Halves", "tree": split("v", 1.0, {"slot": 1, "kind": "recent"}, {"slot": 2, "kind": "recent"})},
+    "monitor": {"name": "Monitor", "tree": split("h", 1.2, split(
+        "v", 1.0, {"slot": 1, "kind": "monitor", "monitor": "pc"}, {"slot": 2, "kind": "monitor", "monitor": "server"}),
+        {"slot": 3, "kind": "monitor", "monitor": "sound"})},
+}
+
+
+@dataclass
+class Slot:
+    """What a slot gets. `does` is one of
+      stays    its window is on the workspace already
+      moves    its window is on another one
+      starts   nothing open fits, so it starts
+      asks     a film has to be chosen first
+      missing  nothing to put there: the slot is left out. `why`: not_installed, no_command, no_window"""
+    does: str
+    why: str = ""
+    name: str = ""
+    icon: str = ""
+    window: dict = None
+    start: list = None
+    cwd: str = None
+    files: list = None
+    tile: bool = False  # starts as a tile, with its files or empty
+
+
+class Desk:
+    """The open windows, for a layout's slots to take, each once."""
+
+    def __init__(self, ws_id, clients, name, total):
+        self.ws_id, self.name, self.total, self.taken = ws_id, name, total, set()
+        # Not one in a scratchpad or pinned over every workspace: it was put there to be out of the tiling
+        self.windows = sorted((c for c in clients if not c.get("pinned")
+                               and not str(c["workspace"].get("name", "")).startswith("special:")),
+                              key=lambda c: c.get("focusHistoryID", 0))
+
+    def here(self, c):
+        return c["workspace"].get("id") == self.ws_id
+
+    def take(self, fits, rank=None):
+        """The best window that fits, as a Slot, or None: a tiled one before a floating one, one on the workspace before
+        the rest, then the last used. `rank` comes before all that."""
+        free = [c for c in self.windows if c["address"] not in self.taken and fits(c)]
+        if not free:
+            return None
+        best = min(free, key=lambda c: (rank(c) if rank else 0, c["floating"], not self.here(c)))
+        return self.have(best)
+
+    def have(self, c):
+        self.taken.update(c.get("grouped") or [], [c["address"]])  # a group moves whole
+        return Slot("stays" if self.here(c) else "moves", window=c)
+
+    def app(self, app, rank=None):
+        if not app:
+            return Slot("missing", "not_installed")
+        slot = self.take(lambda c: app.classes & {c["class"].lower(), c.get("initialClass", "").lower()}, rank) or Slot("starts")
+        slot.name, slot.icon, slot.start = app.name, app.icon, app.start
+        return slot
+
+    def others(self):
+        """The windows that leave with the workspace as the layout takes their place: all but the layout's, if any is tiled."""
+        rest = [c for c in units(self.windows) if self.here(c) and c["address"] not in self.taken]
+        return rest if any(not c["floating"] for c in rest) else []
+
+
+def a_window(desk, spec):
+    return desk.take(lambda c: c["address"] == spec["window"]) or Slot("missing", "no_window")
+
+
+def a_tile(desk, spec):
+    """A video or an empty slot, in the tile it is in already if the layout is open."""
+    files = spec.get("files")
+
+    def same(c):
+        return tile_slot(c) == (spec["slot"], desk.total, desk.name) and (files or parse_slot_title(c["title"]))
+    slot = desk.take(same)
+    if not slot and not shutil.which("mpv"):
+        return Slot("missing", "not_installed", name="mpv")
+    slot = slot or Slot("starts", tile=True)
+    slot.files = files
+    return slot
+
+
+def a_saved_window(desk, spec):
+    """A window as it was saved: one of the same class, its title too if there is one, or its command again."""
+    name, title, icon = window_app(spec)
+    slot = desk.app(App(title, icon, frozenset([spec["class"].lower()]), spec["cmd"]), lambda c: c["title"] != spec.get("title"))
+    slot.cwd = spec.get("cwd")
+    if slot.does == "starts" and not shutil.which(spec["cmd"][0]):
+        return Slot("missing", "not_installed", name=title, icon=icon)
+    return slot
+
+
+def a_monitor(desk, spec):
+    cls, runs = MONITORS[spec["monitor"]]
+    command = [runs] if runs else server_command()
+    if not command:
+        return Slot("missing", "no_command")
+    if runs and not shutil.which(runs):
+        return Slot("missing", "not_installed", name=runs)
+    return desk.app(in_terminal(runs or "", command if runs else ["sh", "-c", STAY_OPEN, "sh", command], cls,
+                                desktop_entries().get(runs, {}).get("Icon", "")))
+
+
+def a_film(desk, spec):
+    """The film chosen; without one, a film that is open, or the last one this opened, where it was left."""
+    chosen = spec.get("files")
+    slot = desk.take(lambda c: plays_films(c) and (not chosen or chosen[0] in (proc_info(c["pid"])[0] or [])))
+    if slot:
+        slot.name, slot.icon = window_app(slot.window)[1:]
+        return slot
+    if not shutil.which("mpv"):
+        return Slot("missing", "not_installed", name="mpv")
+    files = chosen or load_state().get("last_film")
+    return Slot("starts", files=files, start=film_cmd(files)) if files else Slot("asks")
+
+
+def film_cmd(files):
+    return ["mpv", "--player-operation-mode=pseudo-gui", "--save-position-on-quit", "--", *files]
+
+
+def an_app(desk, spec):
+    return desk.app(default_app(spec["app"]) if spec["app"] in ROLES else installed_app(spec["app"]))
+
+
+def a_recent_window(desk, spec):
+    """The window used last, of those no other slot has."""
+    order = {c["address"]: n for n, c in enumerate(desk.windows)}
+    return desk.take(lambda c: True, lambda c: order[c["address"]]) or Slot("missing", "no_window")
+
+
+# What can go in a slot, by its spec's "kind", and what each needs besides. They take their windows in this order, the
+# choosiest first
+KINDS = {
+    "window": a_window,         # window: its address
+    "files": a_tile,            # files: the videos of a wall's tile
+    "empty": a_tile,
+    "saved": a_saved_window,    # class, title, cmd, cwd
+    "monitor": a_monitor,       # monitor: one of MONITORS
+    "film": a_film,             # files: the film's, or none for the last one
+    "app": an_app,              # app: one of ROLES, or a .desktop id
+    "recent": a_recent_window,
+}
+
+
+def spec_of(leaf):
+    """What a layout's file says goes in a slot. Ones saved before there were kinds have a window's command, or none
+    for an empty slot."""
+    if "kind" in leaf:
+        return leaf
+    files = leaf_files(leaf)
+    if files:
+        return {"slot": leaf["slot"], "kind": "files", "files": files}
+    return {**leaf, "kind": "saved"} if leaf.get("cmd") else {"slot": leaf["slot"], "kind": "empty"}
+
+
+def fill_specs(tree, fill):
+    """Each slot's spec, with the contents chosen for some of them (--fill) in place of the layout's."""
+    specs = {leaf["slot"]: spec_of(leaf) for leaf in leaves(tree)}
+    for n, spec in fill.items():
+        if int(n) not in specs or spec.get("kind") not in KINDS:
+            raise RuntimeError(f"no slot {n}, or nothing of the kind {spec.get('kind')!r} to put there")
+        specs[int(n)] = {**spec, "slot": int(n)}
+    return specs
+
+
+def resolve(desk, specs):
+    """slot number -> its Slot."""
+    kinds = list(KINDS)
+    return {n: KINDS[spec["kind"]](desk, spec) for n, spec in sorted(specs.items(), key=lambda s: (kinds.index(s[1]["kind"]), s[0]))}
+
+
+# ---------------------------------------------------------------- putting windows in place
+
+def prune(node, keep):
+    """The tree without the slots not in keep, the rest taking their room; None if none is left."""
+    if "split" not in node:
+        return node if node["slot"] in keep else None
+    a, b = prune(node["a"], keep), prune(node["b"], keep)
+    return {**node, "a": a, "b": b} if a and b else a or b
+
+
+def boxes(node, x=0.0, y=0.0, w=1.0, h=1.0):
+    """slot number -> its [x, y, w, h], as parts of the screen."""
+    if "split" not in node:
+        return {node["slot"]: [round(v, 4) for v in (x, y, w, h)]}
+    part = node["ratio"] / 2
+    if node["split"] == "v":
+        return {**boxes(node["a"], x, y, w * part, h), **boxes(node["b"], x + w * part, y, w * (1 - part), h)}
+    return {**boxes(node["a"], x, y, w, h * part), **boxes(node["b"], x, y + h * part, w, h * (1 - part))}
+
+
+def first(node):
+    return leaves(node)[0]["slot"]
+
+
+def splits(node):
+    """Every cut, as (the slot that has the room, the one that takes the second half, the cut), in an order where each
+    finds the first slot holding exactly the room to cut."""
+    if "split" in node:
+        yield first(node["a"]), first(node["b"]), node
+        yield from splits(node["a"])
+        yield from splits(node["b"])
+
+
+def beside(tree, present, slot):
+    """Where slot's window goes among those of the present slots: (the one it splits, the direction, the cut, whether
+    that is its exact place), or None if it's the only one. It isn't when the other side of the cut has several windows:
+    dwindle can only split one."""
+    found = None
+    node = tree
+    while "split" in node:
+        inside, other, way = ((node["b"], node["a"], "rd") if slot in [l["slot"] for l in leaves(node["b"])]
+                              else (node["a"], node["b"], "lu"))
+        there = [l["slot"] for l in leaves(other) if l["slot"] in present]
+        if there:
+            found = there[0], way[node["split"] == "h"], node, len(there) == 1
+        node = inside
+    return found
+
+
 class Builder:
-    def __init__(self, ws_id, total, name, plan=None, lock=None):
-        self.ws_id, self.total, self.name, self.lock = ws_id, total, name, lock
-        self.plan = plan or {}  # slot number -> files its tile opens with
-        self.opened = 0
+    def __init__(self, ws_id, tree, slots, name, lock=None):
+        self.ws_id, self.slots, self.name, self.lock = ws_id, slots, name, lock
+        self.tree = prune(tree, [n for n, slot in slots.items() if slot.does != "missing"])
+        self.total = len(leaves(tree))  # as the tiles' titles have it
+        self.at = {n: slot.window["address"] for n, slot in slots.items() if slot.window}  # slot number -> its window
         self.default_ratio = hypr_json("getoption", "dwindle:default_split_ratio")["float"]
 
-    def open_slot(self, slot):
-        if self.lock:
-            set_busy(self.lock, f"Still building layout '{self.name}' on workspace {number(self.ws_id)} "
-                                f"({self.opened} of {self.total} tiles up). Wait for it to finish.")
-        known = {c["address"] for c in clients_on(self.ws_id)}
-        argv, env = tile_cmd(slot, self.total, self.name, self.plan.get(slot))
-        p = spawn(argv, env=env)
-        c = wait_new_window(self.ws_id, known, pid=p.pid,
-                            stop=lambda: p.poll() is not None or left(self.ws_id))
-        if not c:
-            p.kill()
-            if left(self.ws_id):
-                raise RuntimeError(f"Left workspace {number(self.ws_id)} while layout '{self.name}' was "
-                                   f"building: stopped at slot {slot} of {self.total}")
-            raise RuntimeError(f"slot {slot}'s window never showed up")
-        self.opened += 1
-        return c["address"]
-
-    def build(self, node, addr):
-        if "split" not in node:
-            return
-        focus_window(addr)
-        layoutmsg("preselect " + ("r" if node["split"] == "v" else "d"))
-        # whichever window holds a subtree ends up in its first slot
-        new_addr = self.open_slot(leaves(node["b"])[0]["slot"])
-        focus_window(addr)
+    def ratio(self, node):
         # 0.56 only takes deltas; a fresh split starts at default_split_ratio
         delta = node["ratio"] - self.default_ratio
-        if abs(delta) > 0.0005:
-            layoutmsg(f"splitratio {delta:+.4f}")
-        self.build(node["a"], addr)
-        self.build(node["b"], new_addr)
+        return [f"splitratio {delta:+.4f}"] if abs(delta) > 0.0005 else []
+
+    def arrange(self, leaving=None):
+        """Put the windows there are in their slots, in one go that Hyprland draws only once done. With `leaving`, the
+        workspace's other windows go to that one, which is this one under another number, so their tiling stays."""
+        used = {c["address"]: c for c in all_clients()}
+        self.at = {n: address for n, address in self.at.items() if address in used}  # one may have closed meanwhile
+        tree = prune(self.tree, self.at)
+        steps = [step for address in self.at.values() for step in self.lift(used[address])]
+        if leaving:
+            steps += [f'hl.dsp.workspace.change_id({{ workspace = "{self.ws_id}", id = {leaving} }})',
+                      f'hl.dsp.focus({{ workspace = "{self.ws_id}" }})']
+        if tree:
+            steps.append(self.put(first(tree)))
+            for one, new, node in splits(tree):
+                to_one = f'hl.dsp.focus({{ window = "address:{self.at[one]}" }})'
+                steps += [to_one, self.message("preselect " + ("r" if node["split"] == "v" else "d")), self.put(new),
+                          to_one, *map(self.message, self.ratio(node))]
+            # a group shows the window that is meant
+            steps += [f'hl.dsp.focus({{ window = "address:{a}" }})' for a in self.at.values() if used[a].get("grouped")]
+        if not steps:
+            return
+        try:
+            lua(" ".join(f"hl.dispatch({step})" for step in steps))
+        finally:
+            unstage(self.ws_id)
+
+    @staticmethod
+    def lift(c):
+        """Take a window out of where it is."""
+        where = f'window = "address:{c["address"]}"'
+        if c.get("fullscreen"):
+            yield f"hl.dsp.window.fullscreen_state({{ {where}, internal = 0, client = 0 }})"
+        if c["floating"]:
+            yield f'hl.dsp.window.float({{ {where}, action = "disable" }})'
+        yield f'hl.dsp.window.move({{ {where}, workspace = "{STAGE}", follow = false }})'
+
+    def put(self, slot):
+        return f'hl.dsp.window.move({{ window = "address:{self.at[slot]}", workspace = "{self.ws_id}", follow = false }})'
+
+    @staticmethod
+    def message(said):
+        return f'hl.dsp.layout("{said}")'
+
+    def open(self, n):
+        """Start a slot's app and give its window, or None if none came."""
+        slot = self.slots[n]
+        known = {c["address"] for c in clients_on(self.ws_id)}
+        argv, env = tile_cmd(n, self.total, self.name, slot.files) if slot.tile else (slot.start, None)
+        p = spawn(argv, slot.cwd, env)
+        c = wait_new_window(self.ws_id, known, pid=p.pid if slot.tile else None, tiled=True,
+                            stop=lambda: p.poll() is not None and (slot.tile or p.poll() != 0) or left(self.ws_id))
+        if not c and slot.tile:
+            p.kill()
+        if not c and left(self.ws_id):
+            raise RuntimeError(f"Left workspace {number(self.ws_id)} while layout '{self.name}' was "
+                               f"building: stopped at slot {n} of {self.total}")
+        return c
+
+    def build(self, leaving=None):
+        """Arrange what is open, then start the rest one by one, each straight in its place."""
+        self.arrange(leaving)
+        preselected = False
+        for n in [first(self.tree), *(new for _, new, _ in splits(self.tree))]:
+            if n in self.at:
+                continue
+            if self.lock:
+                set_busy(self.lock, f"Still building layout '{self.name}' on workspace {number(self.ws_id)} "
+                                    f"({len(self.at)} of {self.total} tiles up). Wait for it to finish.")
+            place = beside(self.tree, self.at, n)
+            if place:
+                one, way, node, exact = place
+                focus_window(self.at[one])
+                layoutmsg(f"preselect {way}")
+                preselected = True
+            c = self.open(n)
+            if not c:
+                notify(f"{self.slots[n].name or f'Slot {n}'} opened no window, so its place is left out")
+                continue
+            self.at[n], preselected = c["address"], False
+            if c.get("grouped"):  # beside a group of tabs, Hyprland opens it as one more
+                dispatch(f'hl.dsp.window.move({{ window = "address:{c["address"]}", out_of_group = true }})')
+                exact = False
+            if place and exact:
+                focus_window(self.at[one])
+                for said in self.ratio(node):
+                    layoutmsg(said)
+            elif place:
+                self.arrange()
+        if preselected:
+            layoutmsg("preselect none")  # or the next window the user opens goes there
+
+
+def unstage(ws_id):
+    """Bring back any window an arrange() that failed half way left where nobody sees it."""
+    for c in units(all_clients()):
+        if c["workspace"].get("name") == STAGE:
+            dispatch(f'hl.dsp.window.move({{ window = "address:{c["address"]}", workspace = "{ws_id}", follow = false }})')
 
 
 def load_state():
@@ -657,6 +1170,8 @@ def mpv_cmd(paths):
 
 def leaf_files(leaf):
     """The files a saved mpv window was playing (relative ones against its cwd)."""
+    if "files" in leaf:
+        return leaf["files"]
     if leaf.get("class") != "mpv" or not leaf.get("cmd"):
         return []
     cwd = leaf.get("cwd") or ""
@@ -892,19 +1407,12 @@ ICONS = {SAVED: "replay", FILES: "video_file", FOLDER: "folder_open", APP: "rock
          LOAD_SAVED: "play_arrow", LOAD_EACH: "quiz", LOAD_EMPTY: "check_box_outline_blank"}
 
 
-def cmd_load(name, ws, mode):
+def cmd_load(name, ws, mode, fill=None):
     data = load_layout(name)
     if not data:
         notify(f"No saved layout '{name}'", urgent=True)
         return 1
-    if ws is not None:
-        focus_workspace(ws)
-        time.sleep(0.15)
-    active = hypr_json("activeworkspace")
-    ws_id = active["id"]
-    if [c for c in clients_on(ws_id) if not c["floating"]]:
-        notify(f"Workspace {number(ws_id)} isn't empty. Go to an empty one, or use -w N.", urgent=True)
-        return 1
+    ws_id = go_to(ws)
     lock = take_lock(0)
     if not lock:
         notify(busy_message(), urgent=True)
@@ -918,21 +1426,8 @@ def cmd_load(name, ws, mode):
             return 0
         mode = {LOAD_SAVED: "saved", FILES: "files", FOLDER: "folder", LOAD_EACH: "each",
                 LOAD_EMPTY: "empty"}[choice]
-    plan = {}
-    apps = [l for l in leaves(tree) if l.get("cmd") and not leaf_files(l)]
     if mode == "saved":
-        missing = 0
-        for l in leaves(tree):
-            files, miss = resolve_files(l)
-            missing += miss
-            if files:
-                plan[l["slot"]] = files
-        if missing and not plan and not apps:
-            notify("None of the saved videos were found. Is their drive connected?", urgent=True)
-            return 0
-        if missing:
-            notify("1 saved video not found: its slot stays empty" if missing == 1
-                   else f"{missing} saved videos not found: those slots stay empty")
+        specs = saved_specs(tree, fill or {})
     elif mode in ("files", "folder"):
         paths = pick(mode == "folder", None, load_state())
         if mode == "folder" and paths:
@@ -942,21 +1437,171 @@ def cmd_load(name, ws, mode):
         if not paths:
             return 0
         plan = spread(paths, total)
-    b = Builder(ws_id, total, name, plan, lock)
-    b.build(tree, b.open_slot(1))
-    if mode == "saved":  # apps still take a slot's place
-        set_busy(lock, f"Still starting layout '{name}''s apps on workspace {number(ws_id)}. "
-                       "Wait for it to finish.")
-        for leaf in apps:
-            s = slots_on(ws_id).get(leaf["slot"])
-            if s:
-                fill_slot(ws_id, leaf["slot"], s, leaf["cmd"], leaf.get("cwd"))
-    if mode == "each":
+        specs = {n: {"slot": n, "kind": "files", "files": plan[n]} if n in plan else {"slot": n, "kind": "empty"}
+                 for n in range(1, total + 1)}
+    else:
+        specs = {leaf["slot"]: {"slot": leaf["slot"], "kind": "empty"} for leaf in leaves(tree)}
+    opened = specs and open_layout(ws_id, name, tree, specs, lock)
+    if opened and mode == "each":
         set_busy(lock, ASKING)
         fill_slots(ws_id, data)
-    else:
-        focus_first(ws_id)
     lock.close()
+    return 0
+
+
+def go_to(ws):
+    """The workspace to work on: ws, gone to, or the one in view."""
+    if ws is not None:
+        focus_workspace(ws)
+        time.sleep(0.15)
+    return hypr_json("activeworkspace")["id"]
+
+
+def saved_specs(tree, fill):
+    """What was saved, with the videos that can be found now; None if that leaves nothing to open."""
+    specs, missing = fill_specs(tree, fill), 0
+    for leaf in leaves(tree):
+        n = leaf["slot"]
+        if specs[n]["kind"] != "files":
+            continue
+        files, miss = resolve_files(leaf) if str(n) not in fill else (specs[n]["files"], 0)
+        missing += miss
+        specs[n] = {"slot": n, "kind": "files", "files": files} if files else {"slot": n, "kind": "empty"}
+    if missing and all(spec["kind"] == "empty" for spec in specs.values()):
+        notify("None of the saved videos were found. Is their drive connected?", urgent=True)
+        return None
+    if missing:
+        notify("1 saved video not found: its slot stays empty" if missing == 1
+               else f"{missing} saved videos not found: those slots stay empty")
+    return specs
+
+
+def open_layout(ws_id, name, tree, specs, lock):
+    """Open a layout on the workspace in view. False if there was nothing to open, or its film wasn't chosen: nothing
+    has changed then."""
+    unstage(ws_id)
+    desk = Desk(ws_id, all_clients(), name, len(leaves(tree)))
+    slots = resolve(desk, specs)
+    for n, slot in slots.items():
+        if specs[n]["kind"] == "film" and slot.does in ("starts", "asks"):
+            there = slot.files and all("://" in f or os.path.exists(f) for f in slot.files)
+            files = slot.files if there else pick(False, None, load_state())
+            if not files:
+                return False
+            slots[n] = Slot("starts", files=files, start=film_cmd(files))
+            save_state({**load_state(), "last_film": files})
+    if all(slot.does == "missing" for slot in slots.values()):
+        if all(slot.name == "mpv" for slot in slots.values()):
+            notify("hyprlayout needs mpv for its empty slots: install mpv", urgent=True)
+            return False
+        notify(f"Nothing to open in {name}: its apps aren't installed or its windows aren't open", urgent=True)
+        return False
+    Builder(ws_id, tree, slots, name, lock).build(free_workspace(ws_id) if desk.others() else None)
+    for n, slot in slots.items():
+        if slot.files and slot.window and sorted(tile_files(slot.window["pid"]) or []) != sorted(slot.files):
+            play_in(ws_id, n, {"addr": slot.window["address"], "pid": slot.window["pid"], "total": desk.total}, slot.files)
+    focus_first(ws_id)
+    return True
+
+
+# ---------------------------------------------------------------- what the chooser reads
+
+def find_layout(ref):
+    """(name, tree) of ready:NAME or saved:NAME."""
+    where, _, name = ref.partition(":")
+    data = READY.get(name) if where == "ready" else load_layout(name) if where == "saved" else None
+    if not data:
+        raise RuntimeError(f"No layout {ref}")
+    return data["name"] if where == "ready" else name, data["tree"]
+
+
+def told(ref, ws_id, clients, to, fill):
+    """A layout as the chooser shows it. `slots` has each one's place in the whole layout (`box`, as parts of the
+    screen) and the one it gets with the slots left out gone (`place`), and what opening it does there (see Slot).
+    `others`: the windows that leave, and the number of the workspace they go to."""
+    name, tree = find_layout(ref)
+    specs = fill_specs(tree, fill)
+    desk = Desk(ws_id, clients, name, len(specs))
+    slots = resolve(desk, specs)
+    opens = prune(tree, [n for n, slot in slots.items() if slot.does != "missing"])
+    whole, places, others = boxes(tree), boxes(opens) if opens else {}, desk.others() if opens else []
+
+    def one(n):
+        spec, slot = specs[n], slots[n]
+        c, role = slot.window, spec.get("monitor") or spec.get("app")
+        files = slot.files or []
+        app, icon = (slot.name, slot.icon) if slot.name or not c else window_app(c)[1:]
+        return {"slot": n, "kind": spec["kind"], "role": role if role in {**ROLES, **MONITORS} else "", "name": app, "icon": icon,
+                "title": c["title"] if c else os.path.splitext(os.path.basename(files[0]))[0] if files else "",
+                "files": len(files), "does": slot.does, "why": slot.why,
+                "from": number(c["workspace"]["id"]) if slot.does == "moves" else None, "box": whole[n], "place": places.get(n)}
+    return {"id": ref, "name": name, "can_open": bool(opens), "slots": [one(n) for n in sorted(slots)],
+            "others": {"windows": len(others), "to": number(to)} if others else None}
+
+
+def cmd_layouts(ref, fill):
+    ws_id = hypr_json("activeworkspace")["id"]
+    clients = all_clients()
+    mon = next(m for m in hypr_json("monitors") if m["activeWorkspace"]["id"] == ws_id)
+    turned = mon["transform"] % 2
+    to = free_workspace(ws_id)
+    refs = [ref] if ref else [*(f"ready:{n}" for n in READY), *(f"saved:{n}" for n in saved_names())]
+    here = [c for c in units(clients) if c["workspace"].get("id") == ws_id and not c["floating"]]
+    windows = []
+    for c in Desk(ws_id, clients, None, 0).windows:
+        app, name, icon = window_app(c)
+        windows.append({"window": c["address"], "app": app, "name": name, "icon": icon, "title": c["title"],
+                        "workspace": number(c["workspace"]["id"]), "here": c["workspace"]["id"] == ws_id})
+    print(json.dumps({"workspace": number(ws_id), "screen": [mon["width"], mon["height"]][::-1 if turned else 1], "tiled": len(here),
+                      "empty_slots": len(find_slots(here)), "layouts": [told(r, ws_id, clients, to, fill) for r in refs],
+                      "windows": windows}, ensure_ascii=False))
+    return 0
+
+
+def cmd_open(ref, fill, ws):
+    where, _, name = ref.partition(":")
+    if where == "saved":
+        return cmd_load(name, ws, "saved", fill)
+    name, tree = find_layout(ref)
+    ws_id = go_to(ws)
+    lock = take_lock(0)
+    if not lock:
+        notify(busy_message(), urgent=True)
+        return 1
+    open_layout(ws_id, name, tree, fill_specs(tree, fill), lock)
+    lock.close()
+    return 0
+
+
+def cmd_keep(ref, name, fill):
+    """Save a layout, with what was chosen for its slots, as one of the user's own."""
+    name = file_name(name)
+    if not name:
+        raise RuntimeError("A layout needs a name")
+    _, tree = find_layout(ref)
+    specs = fill_specs(tree, fill)
+    ws_id = hypr_json("activeworkspace")["id"]
+    mon = next(m for m in hypr_json("monitors") if m["activeWorkspace"]["id"] == ws_id)
+    open_now = {c["address"]: c for c in all_clients()}
+
+    def kept(node):
+        if "split" in node:
+            return {**node, "a": kept(node["a"]), "b": kept(node["b"])}
+        n = node["slot"]
+        spec = specs[n] if str(n) in fill else node
+        if spec.get("kind") == "window":
+            c = open_now.get(spec["window"])
+            if not c:
+                raise RuntimeError("That window has closed")
+            app = window_app(c)[0]  # the app again, as the window won't be there
+            cmd, cwd = proc_info(c["pid"])
+            spec = {"kind": "app", "app": app} if app else {"class": c["class"], "title": c["title"], "cmd": cmd, "cwd": cwd}
+        x, y, w, h = place[n]
+        return {**spec, "slot": n, "x": round(x * mon["width"]), "y": round(y * mon["height"]),
+                "w": round(w * mon["width"]), "h": round(h * mon["height"])}
+    place = boxes(tree)
+    write_layout(name, ws_id, mon, kept(tree))
+    notify(f"Saved '{name}'")
     return 0
 
 
@@ -1001,6 +1646,11 @@ def cmd_resume():
 
 # ---------------------------------------------------------------- misc
 
+def file_name(said):
+    """A layout's name as its file can have it."""
+    return said.strip().replace("/", "-").lstrip(".")
+
+
 def saved_names():
     return sorted(p.stem for p in LAYOUT_DIR.glob("*.json")
                   if not p.name.startswith(".")) if LAYOUT_DIR.exists() else []
@@ -1031,7 +1681,7 @@ def cmd_menu():
         notify(f"Deleted layout {name}")
         return cmd_menu()
     if name and action == "Rename":
-        new = (ask_text(f"Rename {name} to › ", "Rename", "edit") or "").strip().replace("/", "-").lstrip(".")
+        new = file_name(ask_text(f"Rename {name} to › ", "Rename", "edit") or "")
         if new and new != name:
             if (LAYOUT_DIR / f"{new}.json").exists():
                 notify(f"There is a layout called {new} already", urgent=True)
@@ -1043,8 +1693,7 @@ def cmd_menu():
     if choice == RESUME:
         return cmd_resume()
     if choice == save_entry:
-        name = ask_text("Layout name › ", "Save", "save")
-        name = (name or "").strip().replace("/", "-").lstrip(".")
+        name = file_name(ask_text("Layout name › ", "Save", "save") or "")
         return cmd_save(name, None) if name else 0
     return cmd_load(name, None, "ask") if name else 0
 
@@ -1057,15 +1706,17 @@ def main():
     g = p.add_mutually_exclusive_group()
     g.add_argument("--saved", action="store_const", const="saved", dest="mode")
     g.add_argument("--empty", action="store_const", const="empty", dest="mode")
+    p = sub.add_parser("layouts"); p.add_argument("id", nargs="?"); p.add_argument("--fill", type=json.loads, default={})
+    p = sub.add_parser("open"); p.add_argument("id"); p.add_argument("-w", "--workspace", type=int)
+    p.add_argument("--fill", type=json.loads, default={})
+    p = sub.add_parser("keep"); p.add_argument("id"); p.add_argument("name")
+    p.add_argument("--fill", type=json.loads, default={})
     p = sub.add_parser("fill"); p.add_argument("--pid", type=int)
     sub.add_parser("resume")
     sub.add_parser("list")
     p = sub.add_parser("show"); p.add_argument("name")
     p = sub.add_parser("delete"); p.add_argument("name")
     a = ap.parse_args()
-    if a.cmd in (None, "load") and not shutil.which("mpv"):
-        notify("hyprlayout needs mpv for its empty slots: install mpv", urgent=True)
-        return 1
     try:
         if a.cmd is None:
             return cmd_menu()
@@ -1073,6 +1724,12 @@ def main():
             return cmd_save(a.name, a.workspace)
         if a.cmd == "load":
             return cmd_load(a.name, a.workspace, a.mode or "ask")
+        if a.cmd == "layouts":
+            return cmd_layouts(a.id, a.fill)
+        if a.cmd == "open":
+            return cmd_open(a.id, a.fill, a.workspace)
+        if a.cmd == "keep":
+            return cmd_keep(a.id, a.name, a.fill)
         if a.cmd == "fill":
             return cmd_fill(a.pid)
         if a.cmd == "resume":
@@ -1083,7 +1740,7 @@ def main():
             d = json.loads((LAYOUT_DIR / f"{a.name}.json").read_text())
             for leaf in leaves(d["tree"]):
                 print(f"{leaf['slot']:>3}  {leaf['w']}x{leaf['h']}+{leaf['x']}+{leaf['y']}  "
-                      f"{describe(leaf) or '(empty)'}")
+                      f"{describe(leaf) or leaf.get('kind') or '(empty)'}")
         elif a.cmd == "delete":
             (LAYOUT_DIR / f"{a.name}.json").unlink()
         return 0

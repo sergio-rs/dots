@@ -284,6 +284,12 @@ Singleton {
                 }
             }
 
+            property JsonObject layouts: JsonObject {
+                // What the Monitor layout's server slot runs in a terminal ("ssh home status"); empty, there is no such
+                // slot. Read straight off this file by hypr/hyprland/scripts/hyprlayout.py
+                property string serverCommand: ""
+            }
+
             property JsonObject lock: JsonObject {
                 // The lock says today's next event under the clock. Its title too, to anyone in front of the screen: off,
                 // only that there is one and when

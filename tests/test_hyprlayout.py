@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check that hyprlayout.py recovers a dwindle split tree from window rectangles, finds a
-layout's empty slots again from their windows, plans which files go in which slot, and that a tile
+layout's empty slots again from their windows, plans which files go in which slot, tells the chooser what opening each
+layout would do, and that a tile
 (a headless mpv with hyprlayout-tile.lua) switches between empty slot and player.
 
 Lays windows out the way dwindle does (each split cuts its box at ratio/2, inner gaps between the
@@ -8,8 +9,10 @@ halves), hands the rectangles to build_tree, then lays the recovered tree out ag
 and compares. No Hyprland or Quickshell is started.
 Run with: python3 -m unittest discover -s tests -p 'test_hyprlayout.py' -v
 """
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -433,7 +436,7 @@ class LoadWithoutHyprland(unittest.TestCase):
                 self.pid = 1000 + len(test.started)
                 test.started.append((argv, env))
                 if env and 'HYPRLAYOUT_SLOT_TITLE' in env:
-                    test.windows.append({'address': f'0x{self.pid}', 'pid': self.pid, 'floating': False,
+                    test.windows.append({'address': f'0x{self.pid}', 'pid': self.pid, 'floating': False, 'mapped': True,
                                          'class': hyprlayout.SLOT_CLASS, 'at': [0, 0], 'workspace': {'id': 1},
                                          'title': env['HYPRLAYOUT_SLOT_TITLE']})
 
@@ -446,14 +449,17 @@ class LoadWithoutHyprland(unittest.TestCase):
         stubs = {
             'LAYOUT_DIR': d, 'LOCK_FILE': d / '.lock', 'STATE_FILE': d / '.state.json', 'SOCK_DIR': d,
             'hypr_json': lambda *a: {'float': 1.0} if a[0] == 'getoption' else {'id': 1},
-            'clients_on': lambda ws: list(self.windows),
-            'wait_new_window': lambda ws, known, timeout=0, pid=None, stop=None: next(
+            'all_clients': lambda: list(self.windows), 'clients_on': lambda ws: list(self.windows), 'lua': lambda code: None,
+            'wait_new_window': lambda ws, known, timeout=0, pid=None, stop=None, tiled=False: next(
                 (c for c in self.windows if c['address'] not in known and (pid is None or c['pid'] == pid)), None),
             'focus_window': lambda addr: None, 'layoutmsg': lambda msg: None,
             'spawn': lambda cmd, cwd=None, env=None: Proc(cmd, env),
             'notify': lambda msg, urgent=False: self.notes.append(msg),
             'drives': lambda: {},
         }
+        which = unittest.mock.patch.object(hyprlayout.shutil, 'which', lambda name: f'/usr/bin/{name}')
+        which.start()
+        self.addCleanup(which.stop)
         self.saved = {k: getattr(hyprlayout, k) for k in stubs}
         for k, v in stubs.items():
             setattr(hyprlayout, k, v)
@@ -511,7 +517,190 @@ class LoadWithoutHyprland(unittest.TestCase):
         self.assertEqual(self.notes, [])
 
 
-@unittest.skipUnless(shutil.which('mpv') and shutil.which('ffmpeg'), 'needs mpv and ffmpeg')
+class WhatOpeningDoes(unittest.TestCase):
+    """What the chooser is told of each layout (`hyprlayout.py layouts`), for the windows and apps there are. Hyprland
+    is a stand-in that answers with them; the apps are empty programs with .desktop files."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name)
+        (self.home / 'bin').mkdir()
+        (self.home / 'share/applications').mkdir(parents=True)
+        self.windows, self.variables = [], {'codeEditor': 'pen', 'browser': 'web --new', 'terminal': 'kitty -1'}
+        for program, entry in {'pen': 'Name=Pen\nStartupWMClass=org.pen.Pen\nIcon=pen-icon', 'web': 'Name=Web\nIcon=web-icon',
+                               'kitty': 'Name=kitty\nIcon=kitty', 'mpv': 'Name=mpv\nCategories=AudioVideo;Video;Player;',
+                               'btop': 'Name=btop\nIcon=btop\nTerminal=true', 'cava': None}.items():
+            self.install(program, entry)
+        # Two ways in to one app, one of them not for the menus
+        (self.home / 'share/applications/web-little.desktop').write_text('[Desktop Entry]\nName=Little Web\nExec=web\nNoDisplay=true\n')
+        for patch in (
+                unittest.mock.patch.dict(os.environ, PATH=str(self.home / 'bin'), XDG_DATA_HOME=str(self.home / 'share'),
+                                         XDG_DATA_DIRS=str(self.home / 'none'), XDG_CONFIG_HOME=str(self.home), XDG_RUNTIME_DIR=str(self.home)),
+                unittest.mock.patch.multiple(hyprlayout, hypr_json=self.hyprland, lua=self.lua, SOCK_DIR=self.home / 'run',
+                                             LAYOUT_DIR=self.home / 'layouts', STATE_FILE=self.home / 'layouts/.state.json')):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.addCleanup(self.forget)
+        self.forget()
+
+    @staticmethod
+    def forget():
+        for kept in (hyprlayout.desktop_entries, hyprlayout.entry_of_class, hyprlayout.app_variables, hyprlayout.default_app):
+            kept.cache_clear()
+
+    def install(self, program, entry=None):
+        path = self.home / 'bin' / program
+        path.write_text('')
+        path.chmod(0o755)
+        if entry:
+            (self.home / f'share/applications/{program}.desktop').write_text(f'[Desktop Entry]\nExec={program} %U\n{entry}\n[Desktop Action x]\nName=Other\n')
+
+    def remove(self, *programs):
+        for program in programs:
+            (self.home / 'bin' / program).unlink()
+
+    def hyprland(self, *asked):
+        return {'clients': self.windows, 'activeworkspace': {'id': 2}, 'workspaces': [{'id': 1}, {'id': 2}, {'id': 3}],
+                'monitors': [{'name': 'A', 'width': 1920, 'height': 1080, 'transform': 0, 'activeWorkspace': {'id': 2}}]}[asked[0]]
+
+    def lua(self, code):
+        """Hyprland, as its config has the apps' variables."""
+        path = code.split('io.open("')[1].split('"')[0]
+        names = [part.split(' or ')[0] for part in code.split('tostring(')[1:]]
+        Path(path).write_text(''.join(self.variables.get(name, '') + '\0' for name in names))
+
+    def window(self, cls, workspace=2, **more):
+        """A window used after the ones before it."""
+        for c in self.windows:
+            c['focusHistoryID'] += 1
+        self.windows.append({'address': f'0x{len(self.windows) + 1}', 'class': cls, 'title': f'a {cls}', 'pid': 0, 'mapped': True, 'floating': False,
+                             'workspace': {'id': workspace, 'name': str(workspace)}, 'grouped': [], 'focusHistoryID': 0, **more})
+
+    def told(self, ref, **fill):
+        self.forget()
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            hyprlayout.cmd_layouts(ref, {n.strip('_'): spec for n, spec in fill.items()})
+        return json.loads(said.getvalue())['layouts'][0]
+
+    def does(self, ref, **fill):
+        return [slot['does'] for slot in self.told(ref, **fill)['slots']]
+
+    def test_with_nothing_open_everything_starts(self):
+        work = self.told('ready:work')
+        self.assertEqual([(s['role'], s['name'], s['icon'], s['does']) for s in work['slots']],
+                         [('editor', 'Pen', 'pen-icon', 'starts'), ('browser', 'Web', 'web-icon', 'starts'), ('terminal', 'kitty', 'kitty', 'starts')])
+        self.assertEqual((work['can_open'], work['others']), (True, None))
+
+    def test_open_windows_stay_or_move_and_the_others_leave_together(self):
+        self.window('org.pen.Pen', workspace=5)
+        self.window('web')
+        self.window('chat')
+        self.window('notes', floating=True)
+        work = self.told('ready:work')
+        self.assertEqual([(s['does'], s['from'], s['title']) for s in work['slots']],
+                         [('moves', 5, 'a org.pen.Pen'), ('stays', None, 'a web'), ('starts', None, '')])
+        self.assertEqual(work['others'], {'windows': 2, 'to': 4})  # 3 is there already
+
+    def test_a_floating_window_alone_makes_nobody_leave(self):
+        self.window('notes', floating=True)
+        self.assertIsNone(self.told('ready:work')['others'])
+
+    def test_of_several_it_takes_the_tiled_one_then_the_one_here_then_the_last_used(self):
+        self.window('web', title='here, older')
+        self.window('web', title='here')
+        self.window('web', title='elsewhere', workspace=1)
+        self.window('web', title='floating', floating=True)
+        self.assertEqual(self.told('ready:work')['slots'][1]['title'], 'here')
+
+    def test_a_scratchpads_window_and_a_pinned_one_are_left_alone(self):
+        self.window('web', workspace=-98)
+        self.windows[0]['workspace']['name'] = 'special:special'
+        self.window('web', pinned=True, floating=True)
+        self.assertEqual(self.does('ready:work'), ['starts'] * 3)
+
+    def test_an_app_that_isnt_installed_leaves_its_place_to_the_rest(self):
+        self.remove('web')
+        work = self.told('ready:work')
+        self.assertEqual([(s['does'], s['why'], s['place']) for s in work['slots']],
+                         [('starts', '', [0, 0, .6, 1]), ('missing', 'not_installed', None), ('starts', '', [.6, 0, .4, 1])])
+        self.assertEqual(work['slots'][1]['box'], [.6, 0, .4, .5])
+
+    def test_with_none_installed_it_cannot_open(self):
+        self.remove('pen', 'web', 'kitty')
+        self.assertFalse(self.told('ready:work')['can_open'])
+
+    def test_an_editor_inside_the_terminal_is_told_from_the_terminal(self):
+        self.install('nvim')
+        self.variables['codeEditor'] = f"{SCRIPT.with_name('launch_first_available.sh')} 'pencil' 'command -v nvim && kitty -1 nvim'"
+        self.window('kitty')
+        with unittest.mock.patch.dict(os.environ, PATH=f"{self.home / 'bin'}:/usr/bin:/bin"):
+            work = self.told('ready:work')
+        self.assertEqual([(s['name'], s['does']) for s in work['slots']], [('nvim', 'starts'), ('Web', 'starts'), ('kitty', 'stays')])
+
+    def test_halves_are_the_last_two_used(self):
+        for cls in ('one', 'two', 'three'):
+            self.window(cls)
+        halves = self.told('ready:halves')
+        self.assertEqual([s['title'] for s in halves['slots']], ['a three', 'a two'])
+        self.assertEqual(halves['others'], {'windows': 1, 'to': 4})
+        self.windows = self.windows[:1]
+        self.assertEqual(self.does('ready:halves'), ['stays', 'missing'])
+
+    def test_a_group_counts_as_one_window(self):
+        for cls in ('one', 'two', 'three'):
+            self.window(cls)
+        self.windows[1]['grouped'] = self.windows[2]['grouped'] = ['0x2', '0x3']
+        self.assertEqual([s['title'] for s in self.told('ready:halves')['slots']], ['a three', 'a one'])
+
+    def test_film_is_the_one_open_then_the_last_then_asked_for(self):
+        self.assertEqual(self.does('ready:film'), ['asks', 'starts'])
+        (self.home / 'layouts').mkdir()
+        (self.home / 'layouts/.state.json').write_text(json.dumps({'last_film': ['/films/A film.mkv']}))
+        film = self.told('ready:film')['slots'][0]
+        self.assertEqual((film['does'], film['title']), ('starts', 'A film'))
+        self.window('mpv', workspace=1)
+        self.assertEqual(self.does('ready:film'), ['moves', 'starts'])
+
+    def test_monitor_leaves_the_server_out_until_there_is_a_command(self):
+        self.assertEqual([(s['role'], s['does'], s['why']) for s in self.told('ready:monitor')['slots']],
+                         [('pc', 'starts', ''), ('server', 'missing', 'no_command'), ('sound', 'starts', '')])
+        (self.home / 'illogical-impulse').mkdir()
+        (self.home / 'illogical-impulse/fork.json').write_text(json.dumps({'layouts': {'serverCommand': 'my-status'}}))
+        self.window('hyprlayout-server')
+        self.assertEqual(self.does('ready:monitor'), ['starts', 'stays', 'starts'])
+        self.remove('cava')
+        self.assertEqual(self.does('ready:monitor'), ['starts', 'stays', 'missing'])
+
+    def test_other_contents_for_a_slot(self):
+        self.window('chat', workspace=1)
+        slots = self.told('ready:work', _1={'kind': 'window', 'window': '0x1'}, _2={'kind': 'app', 'app': 'btop'})['slots']
+        self.assertEqual([(s['name'], s['does']) for s in slots], [('chat', 'moves'), ('btop', 'starts'), ('kitty', 'starts')])
+        with self.assertRaises(RuntimeError):
+            self.told('ready:work', _7={'kind': 'recent'})
+
+    def test_a_layout_saved_before_kinds(self):
+        (self.home / 'layouts').mkdir()
+        tree = split('v', 1.0, {'slot': 1, 'class': 'mpv', 'cmd': ['mpv', '--', '/v/a.mp4', '/v/b.mp4'], 'cwd': None},
+                     split('h', 1.0, {'slot': 2, 'class': 'web', 'title': 'second', 'cmd': ['web'], 'cwd': '/'}, leaf(3)))
+        (self.home / 'layouts/wall.json').write_text(json.dumps({'name': 'wall', 'saved': 'x', 'slots': 3, 'tree': tree}))
+        self.window('web', title='second')
+        self.window('web', title='first')
+        self.assertEqual([(s['kind'], s['does'], s['title'], s['files']) for s in self.told('saved:wall')['slots']],
+                         [('files', 'starts', 'a', 2), ('saved', 'stays', 'second', 0), ('empty', 'starts', '', 0)])
+
+    def test_every_layout_is_listed(self):
+        (self.home / 'layouts').mkdir()
+        (self.home / 'layouts/mine.json').write_text(json.dumps({'name': 'mine', 'slots': 1, 'tree': leaf(1)}))
+        self.window('chat')
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            hyprlayout.cmd_layouts(None, {})
+        told = json.loads(said.getvalue())
+        self.assertEqual([l['id'] for l in told['layouts']], ['ready:work', 'ready:film', 'ready:halves', 'ready:monitor', 'saved:mine'])
+        self.assertEqual((told['workspace'], told['screen'], told['tiled']), (2, [1920, 1080], 1))
+        self.assertEqual([(w['window'], w['title'], w['here']) for w in told['windows']], [('0x1', 'a chat', True)])
+
+
 class Number(unittest.TestCase):
     """The messages say a workspace's number as its screen's bar does."""
 
@@ -531,6 +720,7 @@ class Number(unittest.TestCase):
         self.assertEqual(self.number(11, None), 11)
 
 
+@unittest.skipUnless(shutil.which('mpv') and shutil.which('ffmpeg'), 'needs mpv and ffmpeg')
 class Tile(unittest.TestCase):
     """A tile without a window: same argv, but --vo=null and an mpv.conf of its own."""
 
