@@ -16,9 +16,12 @@ from test_launcher_rows_qml import LauncherHarness
 
 SCRIPT = SOURCE.parents[1] / 'hypr/hyprland/scripts/hyprlayout.py'
 WRAPPER = f'''#!/usr/bin/env python3
-import json, os, sys
-with open(os.environ["FAKES"] + "/asked", "a") as asked:
+import json, os, sys, time
+with open(os.environ["FAKES"] + "/asked", "a+") as asked:
     asked.write(json.dumps(sys.argv[1:]) + "\\n")
+    asked.seek(0)
+    times = sum(json.loads(line)[0] == sys.argv[1] for line in asked)
+time.sleep(dict(json.loads(os.environ["SLOW"])).get(f"{{sys.argv[1]}} {{times}}", 0))
 if sys.argv[1] not in ("open", "load", "fill", "resume"):
     os.execv(sys.executable, [sys.executable, "{SCRIPT}", *sys.argv[1:]])
 '''
@@ -154,7 +157,11 @@ ShellRoot {
             if (harnessRoot.waits === 100)
                 console.log("TEST in vain: " + harnessRoot.at);
             harnessRoot.waits = 0;
-            (Array.isArray(now) ? now[1] : now)();
+            try {
+                (Array.isArray(now) ? now[1] : now)();
+            } catch (e) { // What it was to act on isn't there
+                console.log("TEST in vain: " + harnessRoot.at + ", " + e);
+            }
             harnessRoot.at += 1;
             step.interval = 350; // Past the typing's debounce
             if (harnessRoot.at < harnessRoot.script.length)
@@ -189,6 +196,7 @@ class LayoutsHarness(LauncherHarness):
     WINDOWS = ()
     LAYOUTS = {}
     SERVER = ''
+    SLOW = {}  # 'layouts 2': the seconds the script takes the second time it is asked that
     STEPS = '[]'
     WIDTH, HEIGHT = 1280, 720
     SCREEN = (1920, 1080)
@@ -224,14 +232,14 @@ class LayoutsHarness(LauncherHarness):
         (self.fakes / 'env').symlink_to('/usr/bin/env')
         self.qs = self.fakes / 'qs'
         self.qs.symlink_to(os.path.realpath(shutil.which('qs')))
-        patch = mock.patch.dict(os.environ, FAKES=str(self.fakes), PATH=str(self.fakes), XDG_DATA_HOME=str(self.home / 'share'), XDG_DATA_DIRS=self.DATA)
+        patch = mock.patch.dict(os.environ, FAKES=str(self.fakes), SLOW=json.dumps(self.SLOW), PATH=str(self.fakes), XDG_DATA_HOME=str(self.home / 'share'), XDG_DATA_DIRS=self.DATA)
         patch.start()
         self.addCleanup(patch.stop)
     DATA = '/nonexistent'
 
     def seen(self):
         values = self.run_harness()
-        self.assertNotIn('in vain', values, 'a step waited ten seconds for nothing')
+        self.assertNotIn('in vain', values, 'a step waited ten seconds for nothing, or had nothing to act on')
         asked = self.fakes / 'asked'
         self.asked = [json.loads(line) for line in asked.read_text().splitlines()] if asked.exists() else []
         self.did = [words for words in self.asked if words[0] != 'layouts']
@@ -449,6 +457,151 @@ class ManyTest(LayoutsHarness):
         # Nothing of the layouts is left in the launcher
         self.assertEqual((seen['launcher']['text'], seen['launcher']['tiles'], seen['launcher']['main']), ('pen', [], None))
         self.assertIn('pen (Web search)', seen['launcher']['rows'])
+
+
+THREE = (window(1, 'web', 'Docs', box=[10, 40, 1140, 1030], pid=os.getpid()), window(2, 'pen', 'plan.md', box=[1160, 40, 750, 1030], pid=os.getpid()))
+
+
+class LateAfterAWriteTest(LayoutsHarness):
+    """The list comes late after a layout is deleted or saved, when another one is chosen, asked about or being named."""
+    WINDOWS = THREE
+    LAYOUTS = {name: saved(name, ['web']) for name in ('ash', 'birch', 'cedar', 'dogwood', 'elm')}
+    SLOW = {f'layouts {n}': 1.5 for n in (2, 3, 4, 5)}
+    STEPS = '''[
+    () => harnessRoot.start(),
+    [() => harnessRoot.told, () => { harnessRoot.click(harnessRoot.tile("ash")); harnessRoot.press(Qt.Key_Delete, Qt.ShiftModifier); harnessRoot.press(Qt.Key_Return); }],
+    () => {},
+    () => { harnessRoot.click(harnessRoot.tile("cedar")); harnessRoot.press(Qt.Key_Delete, Qt.ShiftModifier); harnessRoot.log("asked"); keys.wait(1800); },
+    () => { harnessRoot.log("question"); harnessRoot.press(Qt.Key_Return); },
+    () => {},
+    () => { harnessRoot.click(harnessRoot.tile("elm")); keys.wait(1800); },
+    () => { harnessRoot.log("other"); harnessRoot.press(Qt.Key_End); harnessRoot.press(Qt.Key_Return); harnessRoot.type("fir"); harnessRoot.press(Qt.Key_Return); },
+    () => {},
+    () => { harnessRoot.press(Qt.Key_Escape); harnessRoot.click(harnessRoot.tile("elm")); harnessRoot.press(Qt.Key_F2); harnessRoot.type("oak"); keys.wait(1800); },
+    () => { harnessRoot.log("naming"); harnessRoot.press(Qt.Key_Return); },
+    () => {},
+    () => { harnessRoot.press(Qt.Key_Escape); harnessRoot.click(harnessRoot.tile("dogwood")); keys.wait(1800); },
+    () => { harnessRoot.log("last"); harnessRoot.press(Qt.Key_Return, Qt.ShiftModifier); },
+    () => {},
+]'''
+
+    def test_what_is_asked_is_of_the_layout_it_was_asked_about(self):
+        seen = self.seen()
+        for step in ('asked', 'question'):
+            self.assertEqual((seen[step]['chosen'], seen[step]['line'], seen[step]['main']), ('cedar', 'Delete cedar? Your windows stay as they are.', ['Delete', True]))
+        self.assertEqual(seen['other']['chosen'], 'elm')
+        self.assertEqual((seen['naming']['page'], seen['naming']['text']), ('name', 'oak'))
+        self.assertEqual((seen['last']['page'], seen['last']['chosen']), ('choose', 'dogwood'))
+        self.assertEqual(self.did, [['delete', '--', 'ash'], ['delete', '--', 'cedar'], ['save', '--', 'fir'], ['rename', '--', 'elm', 'oak'], ['load', '--', 'dogwood']])
+        self.assertEqual(self.saved_layouts(), ['birch', 'dogwood', 'fir', 'oak'])
+
+
+class LateAfterClosingTest(LayoutsHarness):
+    """The chooser is closed before the script has answered, and the launcher is in use."""
+    WINDOWS = THREE
+    LAYOUTS = {'ash': saved('ash', ['web']), 'birch': saved('birch', ['web'])}
+    SLOW = {'layouts 2': 1.5, 'layouts 4': 1.5, 'save 2': 1.5}
+    STEPS = '''[
+    () => harnessRoot.start(),
+    [() => harnessRoot.told, () => { harnessRoot.press(Qt.Key_End); harnessRoot.press(Qt.Key_Return); harnessRoot.type("fir"); harnessRoot.press(Qt.Key_Return); }],
+    () => {},
+    () => { harnessRoot.leave(); GlobalStates.overviewOpen = true; searchWidget.focusSearchInput(); harnessRoot.type("pen"); keys.wait(1800); },
+    () => { harnessRoot.log("launcher"); harnessRoot.leave(); harnessRoot.start(); },
+    [() => harnessRoot.told, () => { harnessRoot.press(Qt.Key_End); harnessRoot.press(Qt.Key_Return); harnessRoot.type("oak"); harnessRoot.press(Qt.Key_Return); }],
+    () => { harnessRoot.leave(); harnessRoot.start(); harnessRoot.press(Qt.Key_Right); harnessRoot.type("bir"); keys.wait(3800); },
+    () => { harnessRoot.log("again"); ShellPicker.open(JSON.stringify({id: "1", mode: "list", items: [{label: "Files"}, {label: "Folder"}], prompt: "Fill it"})); },
+    () => harnessRoot.log("script's question"),
+]'''
+
+    def test_nothing_acts_once_it_is_closed(self):
+        seen = self.seen()
+        self.assertEqual((seen['launcher']['text'], seen['launcher']['main']), ('pen', None))
+        self.assertIn('pen (Web search)', seen['launcher']['rows'])
+        # Closed and opened again: the save of the last time is another opening's
+        self.assertEqual((seen['again']['page'], seen['again']['text'], seen['again']['chosen']), ('choose', 'bir', 'birch'))
+        self.assertEqual(self.saved_layouts(), ['ash', 'birch', 'fir', 'oak'])
+        # A script asks something in the launcher while the layouts are open
+        asked = seen["script's question"]
+        self.assertEqual((asked['rows'], asked['main'], asked['hint'], asked['text']), (['Files', 'Folder'], None, 'Fill it', ''))
+
+
+class LateSlotsTest(LayoutsHarness):
+    WINDOWS = SlotsTest.WINDOWS
+    SLOW = {'layouts 2': 1.5}
+    STEPS = '''[
+    () => harnessRoot.start(),
+    [() => harnessRoot.told, () => { harnessRoot.press(Qt.Key_E, Qt.ControlModifier); harnessRoot.type("w"); }],
+    () => harnessRoot.press(Qt.Key_Return),
+    () => { harnessRoot.press(Qt.Key_Escape); harnessRoot.press(Qt.Key_Right); harnessRoot.press(Qt.Key_E, Qt.ControlModifier); keys.wait(1800); },
+    () => { harnessRoot.log("film"); harnessRoot.press(Qt.Key_Return); },
+    () => {},
+]'''
+
+    def test_the_slots_are_those_of_the_layout_in_view(self):
+        seen = self.seen()
+        self.assertEqual([name for name, _ in seen['film']['slots']], ['Film', 'Browser'])
+        self.assertTrue(seen['film']['hint'].startswith('Film:'))
+        self.assertEqual(self.did, [['open', '--', 'ready:film']])
+
+
+class LateFirstAnswerTest(LayoutsHarness):
+    LAYOUTS = {'reading': saved('reading', ['web'], ['pen'])}
+    SLOW = {'layouts 1': 1.5}
+    STEPS = '''[
+    () => { harnessRoot.start(); harnessRoot.type("reading"); },
+    () => { harnessRoot.log("before"); harnessRoot.press(Qt.Key_Down); harnessRoot.press(Qt.Key_Up); harnessRoot.press(Qt.Key_Return); },
+    [() => harnessRoot.told, () => { harnessRoot.log("came"); harnessRoot.press(Qt.Key_Return); }],
+    () => {},
+]'''
+
+    def test_the_first_match_is_chosen_as_it_arrives(self):
+        seen = self.seen()
+        self.assertEqual((seen['before']['tiles'], seen['before']['chosen'], seen['before']['open']), ([], None, True))
+        self.assertEqual((seen['came']['chosen'], seen['came']['main']), ('reading', ['Open', True]))
+        self.assertEqual(self.did, [['open', '--', 'saved:reading']])
+
+
+class NoScriptTest(LayoutsHarness):
+    """The script fails, isn't there, or can't even be started."""
+    STEPS = '''[
+    () => harnessRoot.start(),
+    [() => WindowLayouts.line !== "", () => { harnessRoot.log("failed"); harnessRoot.press(Qt.Key_Return); harnessRoot.press(Qt.Key_End); }],
+    () => harnessRoot.log("save"),
+]'''
+
+    def says_so(self):
+        seen = self.seen()
+        self.assertEqual((seen['failed']['line'], seen['failed']['main']), ("The layouts couldn't be read, so none can be opened now.", ['Open', False]))
+        self.assertEqual((seen['save']['open'], seen['save']['main']), (True, ['Save', False]))
+        self.assertEqual(self.did, [])
+
+    def test_it_fails(self):
+        (self.home / 'config/hypr/hyprland/scripts/hyprlayout.py').write_text('raise SystemExit(1)')
+        self.says_so()
+
+    def test_it_is_missing(self):
+        (self.home / 'config/hypr/hyprland/scripts/hyprlayout.py').unlink()
+        self.says_so()
+
+    def test_it_cant_start(self):
+        (self.fakes / 'python3').unlink()
+        self.says_so()
+
+
+class NoPlayerTest(LayoutsHarness):
+    HAS = ('web', 'pen', 'kitty')
+    LAYOUTS = {'clips': saved('clips', ['mpv', '--', '/etc/hostname', '/etc/hosts'], None), 'mixed': saved('mixed', ['web'], None)}
+    STEPS = '''[
+    () => harnessRoot.start(),
+    [() => harnessRoot.told, () => { harnessRoot.click(harnessRoot.tile("clips")); harnessRoot.log("clips"); harnessRoot.press(Qt.Key_Return); harnessRoot.press(Qt.Key_Right); harnessRoot.log("mixed"); }],
+]'''
+
+    def test_videos_without_mpv(self):
+        seen = self.seen()
+        self.assertEqual(dict(seen['clips']['tiles'])['clips'], '2 videos')
+        self.assertEqual((seen['clips']['line'], seen['clips']['main'], seen['clips']['open']), ("mpv isn't installed.", ['Open', False], True))
+        self.assertEqual((seen['mixed']['line'], seen['mixed']['main']), ("Web will open. mpv isn't installed.", ['Open', True]))
+        self.assertEqual(self.did, [])
 
 
 if __name__ == '__main__':

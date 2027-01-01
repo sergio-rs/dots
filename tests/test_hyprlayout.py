@@ -779,7 +779,7 @@ class WhatOpeningDoes(unittest.TestCase):
     def run_script(self, *args):
         with contextlib.redirect_stdout(io.StringIO()) as said, unittest.mock.patch('sys.argv', ['hyprlayout.py', *args]):
             hyprlayout.main()
-        return json.loads(said.getvalue())
+        return json.loads(said.getvalue() or 'null')
 
     def test_saving_the_workspace_keeps_its_tiled_windows_and_no_name_twice(self):
         self.assertEqual(self.run_script('save', 'day')['why'], 'no_windows')
@@ -808,6 +808,19 @@ class WhatOpeningDoes(unittest.TestCase):
         self.assertTrue(self.run_script('rename', 'one', 'one')['kept'])
         self.assertEqual(self.run_script('rename', 'one', 'a/b'), {'kept': True, 'id': 'saved:a-b', 'name': 'a-b'})
         self.assertEqual((hyprlayout.saved_names(), hyprlayout.load_layout('a-b')['name']), (['a-b', 'two'], 'a-b'))
+
+    def test_only_the_name_of_a_saved_layout_is_taken_for_one(self):
+        self.keep('ready:work', 'one', {})
+        outside = self.home / 'mine.json'
+        outside.write_text((self.home / 'layouts/one.json').read_text())
+        (self.home / 'layouts/.state.json').write_text('{}')
+        self.enterContext(unittest.mock.patch.object(hyprlayout, 'notify'))
+        for name in ('../mine', str(self.home / 'mine'), '.state', 'sub/../one', 'two', ''):
+            for command in (['rename', name, 'taken'], ['delete', name], ['show', name], ['load', name, '--saved'], ['open', f'saved:{name}'],
+                            ['layouts', f'saved:{name}'], ['keep', f'saved:{name}', 'taken']):
+                with self.subTest(command=command):
+                    self.assertEqual(self.run_script(*command), None)
+        self.assertEqual((hyprlayout.saved_names(), outside.exists()), (['one'], True))
 
     def test_a_film_to_choose_is_asked_for_with_another_open(self):
         self.window('mpv', title='Night Train')

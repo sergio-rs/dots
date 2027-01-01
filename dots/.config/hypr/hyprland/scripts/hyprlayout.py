@@ -293,13 +293,14 @@ def write_file(name, data, replace):
 
 def rename_layout(name, new):
     """None once it has the new name, or why it hasn't (see outcome())."""
+    file = saved_file(name)
     if not new:
         return "no_name"
     if new != name:
-        data = json.loads((LAYOUT_DIR / f"{name}.json").read_text())
+        data = json.loads(file.read_text())
         if not write_file(new, {**data, "name": new}, False):
             return "exists"
-        (LAYOUT_DIR / f"{name}.json").unlink()
+        file.unlink()
     return None
 
 
@@ -861,7 +862,7 @@ def a_tile(desk, spec):
         return tile_slot(c) == (spec["slot"], desk.total, desk.name) and (files or parse_slot_title(c["title"]))
     slot = desk.take(same)
     if not slot and not shutil.which("mpv"):
-        return Slot("missing", "not_installed", name="mpv")
+        return Slot("missing", "not_installed", name="mpv", files=files)
     slot = slot or Slot("starts", tile=True)
     slot.files, slot.why = files, "not_found" if spec.get("lost") else ""
     return slot
@@ -1169,8 +1170,8 @@ def save_state(state):
 
 def load_layout(name):
     try:
-        return json.loads((LAYOUT_DIR / f"{name}.json").read_text()) if name else None
-    except (OSError, ValueError):
+        return json.loads(saved_file(name).read_text()) if name else None
+    except (OSError, ValueError, RuntimeError):
         return None
 
 
@@ -1900,6 +1901,13 @@ def saved_names():
                   if not p.name.startswith(".")) if LAYOUT_DIR.exists() else []
 
 
+def saved_file(name):
+    """The file of a saved layout, by the name it is listed with: anything else, such as a path, is refused."""
+    if name not in saved_names():
+        raise RuntimeError(f"No saved layout '{name}'")
+    return LAYOUT_DIR / f"{name}.json"
+
+
 def cmd_menu():
     if hypr_json("activewindow").get("class") == SLOT_CLASS:
         return cmd_fill()
@@ -1992,12 +2000,12 @@ def main():
         if a.cmd == "list":
             print("\n".join(saved_names()))
         elif a.cmd == "show":
-            d = json.loads((LAYOUT_DIR / f"{a.name}.json").read_text())
+            d = json.loads(saved_file(a.name).read_text())
             for leaf in leaves(d["tree"]):
                 print(f"{leaf['slot']:>3}  {leaf['w']}x{leaf['h']}+{leaf['x']}+{leaf['y']}  "
                       f"{describe(leaf) or leaf.get('kind') or '(empty)'}")
         elif a.cmd == "delete":
-            (LAYOUT_DIR / f"{a.name}.json").unlink()
+            saved_file(a.name).unlink()
         return 0
     except RuntimeError as e:
         notify(str(e), urgent=True)

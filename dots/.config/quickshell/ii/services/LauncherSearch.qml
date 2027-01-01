@@ -45,6 +45,13 @@ Singleton {
                 root.layouts = false;
         }
     }
+    Connections {
+        target: ShellPicker
+        function onInSearchChanged() {
+            if (ShellPicker.inSearch)
+                root.layouts = false; // A script's question is in the launcher now
+        }
+    }
     function stepClipboardKind(by) { // To the next kind, and round
         const at = root.clipboardKinds.findIndex(kind => kind.key === root.clipboardKind);
         root.clipboardKind = root.clipboardKinds[(at + by + root.clipboardKinds.length) % root.clipboardKinds.length].key;

@@ -80,7 +80,7 @@ Item {
     }
 
     function accept() { // Enter
-        if (WindowLayouts.asking === "delete")
+        if (WindowLayouts.asking)
             WindowLayouts.remove();
         else if (root.page === "name")
             WindowLayouts.keep();
@@ -96,7 +96,7 @@ Item {
         case "otherwise": return WindowLayouts.openOtherwise();
         case "rename":
         case "keep": return WindowLayouts.name(what);
-        case "delete": WindowLayouts.note = ""; WindowLayouts.asking = "delete"; return;
+        case "delete": return WindowLayouts.askToRemove();
         case "back": WindowLayouts.back(); return;
         }
     }
@@ -261,7 +261,7 @@ Item {
     // ------------------------------------------------------------ the foot
 
     readonly property var actions: {
-        if (WindowLayouts.asking === "delete")
+        if (WindowLayouts.asking)
             return [{"act": "back", "label": Translation.tr("Cancel"), "variant": "outlined"}];
         const rename = {"act": "rename", "symbol": "edit", "tip": Translation.tr("Rename (F2)")};
         if (root.page === "slots")
@@ -274,8 +274,8 @@ Item {
     }
     // The one Enter does
     readonly property var main: {
-        if (WindowLayouts.asking === "delete")
-            return {"label": Translation.tr("Delete"), "symbol": "delete", "on": true, "red": true};
+        if (WindowLayouts.asking)
+            return {"label": Translation.tr("Delete"), "symbol": "delete", "on": !WindowLayouts.busy, "red": true};
         if (root.page === "name") {
             const typed = LauncherSearch.query.trim() !== "" && !WindowLayouts.busy;
             return WindowLayouts.naming === "rename" ? {"label": Translation.tr("Rename"), "symbol": "keyboard_return", "on": typed && WindowLayouts.taken === ""}
@@ -283,10 +283,10 @@ Item {
                 : {"label": Translation.tr("Save"), "symbol": "keyboard_return", "on": typed};
         }
         if (root.choosing && WindowLayouts.chosen === "save")
-            return {"label": Translation.tr("Save"), "symbol": "keyboard_return", "on": WindowLayouts.tiledWindows.length > 0};
+            return {"label": Translation.tr("Save"), "symbol": "keyboard_return", "on": WindowLayouts.tiledWindows.length > 0 && !WindowLayouts.failed};
         if (root.choosing && WindowLayouts.chosen === "fill")
-            return {"label": Translation.tr("Fill"), "symbol": "keyboard_return", "on": true};
-        return {"label": Translation.tr("Open"), "symbol": "keyboard_return", "on": WindowLayouts.layout?.can_open ?? false};
+            return {"label": Translation.tr("Fill"), "symbol": "keyboard_return", "on": !WindowLayouts.failed};
+        return {"label": Translation.tr("Open"), "symbol": "keyboard_return", "on": !WindowLayouts.failed && (WindowLayouts.layout?.can_open ?? false)};
     }
 
     readonly property bool acts: !root.choosing || root.at >= 0

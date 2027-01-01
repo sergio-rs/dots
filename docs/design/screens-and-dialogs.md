@@ -191,7 +191,7 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   will happen, in words and not in numbers of slots, and the one `filled` button, Enter's; what else the selected one can do is `icon`
   buttons beside it with their key in the tip. The line is empty until this opening's answer is in, as the windows moved
   since the last one. An app that isn't installed is named there and its slot says so; the button is off only when
-  nothing would open.**
+  nothing would open, or when the layouts couldn't be read, which the line says.**
   Why: a layout was a name in a list, so which one it was and what it would do to the windows was known only after
   opening it. *checked: tests/test_launcher_layouts_qml.py (the tiles, the line, a missing app, none of one's own, Spanish whole in its tiles,
   one size through every step); the look by eye*
@@ -200,10 +200,14 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   the page that changes what goes in each slot, where Enter still opens, Space or typing picks for the slot, and Ctrl+S saves it
   as one's own. F2 renames, Shift+Delete deletes, Shift+Enter opens it asking what fills it. Escape goes back one page
   and closes from the first. A name that is taken turns the button to Replace (`destructive`), and another letter turns it back; renaming never
-  replaces. Deleting asks in the same panel. Nothing the keys bring has motion.**
+  replaces. Deleting asks in the same panel. A question, a name and a slot belong to the layout they were asked about: an
+  answer that lands after another was chosen, or the chooser closed, changes the list and nothing else. Nothing the keys
+  bring has motion.**
   Why: the second page is for the few times it is wanted, so the first never needs it. Replacing and deleting are the only
-  things here that lose something, and both ask where the eyes already are. *checked:
-  tests/test_launcher_layouts_qml.py (the keys, the clicks, each page, saving, replacing, renaming, deleting),
+  things here that lose something, and both ask where the eyes already are; a late answer once moved the question to the
+  next layout, which Enter would have deleted. *checked:
+  tests/test_launcher_layouts_qml.py (the keys, the clicks, each page, saving, replacing, renaming, deleting, and each of them
+  with a script that answers late, fails or is missing),
   tests/test_hyprlayout.py and tests/test_hyprlayout_nested_hyprland.py (the script, real windows)*
 - **The settings app (Super+I) and the welcome window are M3 windows on the tokens: the window
   `Tokens.color.background`, its pane `surfaceContainerLow` at `Tokens.shape.large`, every button a `PopupButton`

@@ -14,6 +14,9 @@ import Quickshell.Io
  *
  * The last answer is kept, so the chooser opens with it; another is asked for at each opening, and the line about what
  * would happen waits for that one (`fresh`), as the windows have moved since.
+ *
+ * An answer can land late. What it says there is, is always taken; what it would do to the page is only done if nothing
+ * was chosen, asked, left or closed since (`turn`), and what it says of changed slots only if they are still those.
  */
 Singleton {
     id: root
@@ -21,6 +24,7 @@ Singleton {
     readonly property list<string> script: ["python3", `${FileUtils.trimFileProtocol(Directories.config)}/hypr/hyprland/scripts/hyprlayout.py`]
     property var answer: null // What `hyprlayout.py layouts` said last
     property bool fresh: false // It is of this opening
+    property bool failed: false // The script gave none
     property string page: "choose" // or "slots", "pick" (what goes in a slot) and "name"
     property string chosen: "ready:work" // A layout's id, "save" or "fill"
     property bool tall: false // Three rows of tiles instead of two: said as it opens, so the card keeps its size
@@ -28,9 +32,11 @@ Singleton {
     property var fill: ({})
     property var edited: null
     property int slot: 1
-    property string naming: "" // What the name is for: "save", "keep" or "rename"
+    // What is asked, and the id of the layout it is asked about: "delete" in the foot, or what the name is for, "save", "keep" or "rename"
+    property var task: null
+    readonly property string naming: root.page === "name" ? root.task?.what ?? "" : ""
+    readonly property bool asking: root.task?.what === "delete"
     property string taken: "" // The name there is a layout of already
-    property string asking: "" // "delete", while the foot asks
     property string note: "" // What was done, or why it wasn't
 
     readonly property var readyNames: ({"ready:work": Translation.tr("Work"), "ready:film": Translation.tr("Film"), "ready:halves": Translation.tr("Halves"), "ready:monitor": Translation.tr("Monitor")})
@@ -38,65 +44,110 @@ Singleton {
     readonly property var layouts: root.answer?.layouts ?? Object.keys(root.readyNames).map(id => ({"id": id, "name": "", "can_open": true, "slots": [], "others": null}))
     readonly property var layout: (root.page === "choose" ? null : root.edited) ?? root.layouts.find(layout => layout.id === root.chosen) ?? null
     readonly property bool own: root.chosen.startsWith("saved:")
-    readonly property string savedName: root.chosen.slice("saved:".length)
     readonly property real ratio: root.answer ? root.answer.screen[0] / root.answer.screen[1] : 16 / 9
     readonly property var tiledWindows: (root.answer?.windows ?? []).filter(window => window.box) // What saving the workspace keeps
     readonly property int emptySlots: root.answer?.empty_slots ?? 0
     readonly property var tiles: root.tilesFor(LauncherSearch.query)
 
+    function savedName(id) {
+        return id.slice("saved:".length);
+    }
     function nameOf(layout) {
         return root.readyNames[layout?.id] ?? layout?.name ?? "";
     }
 
     // ------------------------------------------------------------ asking and doing
 
-    function ask() {
-        if (Fixture.active) {
-            root.fresh = true;
-            return;
-        }
-        reader.again = reader.running; // What it is saying can be from before
-        if (!reader.again)
-            reader.running = true;
+    property int turn: 0 // Goes on with each thing chosen, asked, left or closed
+    function move() {
+        root.turn += 1;
+        root.landing = "";
     }
-    property string landing: "" // The layout to choose once the next answer has it
-    Process {
-        id: reader
-        property bool again: false
-        command: [...root.script, "layouts"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    root.answer = JSON.parse(text);
-                    root.fresh = true;
-                } catch (e) {} // The script has told the user
-            }
+    // The script, asked one thing at a time: asked another meanwhile, it is asked only the last, and what it was saying is dropped
+    component Call: Process {
+        id: call
+        property var next: null
+        property var about: null // What it was asked about, for the answer to say
+        property int code: -1
+        property string said: ""
+        signal answered(var reply, var about) // null if it didn't work and said nothing
+        function ask(args, about) {
+            call.next = {"args": args, "about": about};
+            if (!call.running)
+                call.go();
         }
-        onExited: {
-            if (reader.again)
-                return root.ask();
-            if (root.landing === "")
+        function go() {
+            if (!call.next || call.running)
                 return;
-            root.show("choose");
-            root.chosen = root.tiles.some(tile => tile.id === root.landing) ? root.landing : root.tiles[0].id;
-            root.landing = "";
+            const now = call.next;
+            call.next = null;
+            call.about = now.about;
+            call.code = -1; // As it stays if it can't even start
+            call.said = "";
+            call.command = [...root.script, ...now.args];
+            call.running = true;
         }
+        stdout: StdioCollector {
+            onStreamFinished: call.said = text
+        }
+        onExited: code => call.code = code
+        onRunningChanged: {
+            if (call.running)
+                return;
+            if (call.next)
+                return Qt.callLater(call.go);
+            let reply = call.code === 0 ? {"kept": true} : null; // `delete` has nothing to say
+            try {
+                reply = JSON.parse(call.said);
+            } catch (e) {}
+            call.answered(reply, call.about);
+        }
+    }
+
+    function ask() {
+        if (Fixture.active)
+            root.fresh = true;
+        else
+            reader.ask(["layouts"], null);
+    }
+    property string landing: "" // The layout to choose once the next answer has it, unless another is chosen before
+    Call {
+        id: reader
+        onAnswered: reply => {
+            root.fresh = !!reply?.layouts;
+            root.failed = !root.fresh;
+            if (root.fresh)
+                root.answer = reply;
+            root.settle();
+        }
+    }
+    // The page with the layouts there are now: the one to land on, and no question or page about one that has gone
+    function settle() {
+        if (!LauncherSearch.layouts)
+            return;
+        if (root.landing !== "") {
+            const at = root.landing;
+            root.show("choose");
+            root.chosen = at;
+        }
+        const there = id => !id.startsWith("saved:") || root.layouts.some(layout => layout.id === id);
+        if (root.page !== "choose" && !there(root.chosen))
+            root.show("choose");
+        if (root.page === "choose" && !root.tiles.some(tile => tile.id === root.chosen))
+            root.choose(root.tiles[0]?.id ?? "", root.note);
     }
     function tell() {
-        if (Fixture.active)
-            return;
-        teller.running = false;
-        teller.command = [...root.script, "layouts", "--fill", JSON.stringify(root.fill), "--", root.chosen];
-        teller.running = true;
+        if (!Fixture.active)
+            teller.ask(["layouts", "--fill", JSON.stringify(root.fill), "--", root.chosen], root.fill);
     }
-    Process {
+    Call {
         id: teller
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    root.edited = JSON.parse(text).layouts[0];
-                } catch (e) {}
-            }
+        onAnswered: (reply, fill) => {
+            if (fill !== root.fill)
+                return; // Of slots that have changed since, or of another layout's
+            root.failed = !reply?.layouts;
+            if (!root.failed)
+                root.edited = reply.layouts[0];
         }
     }
     function run(args) { // What works on the windows, with the launcher out of its way
@@ -106,109 +157,108 @@ Singleton {
     }
     readonly property bool busy: writer.running || root.landing !== ""
     function write(args) {
-        if (root.busy || Fixture.active)
-            return;
-        writer.said = "";
-        writer.typed = LauncherSearch.query;
-        writer.command = [...root.script, ...args];
-        writer.running = true;
+        if (!root.busy && !Fixture.active)
+            writer.ask(args, {"turn": root.turn, "task": root.task, "typed": LauncherSearch.query});
     }
-    Process {
+    Call {
         id: writer
-        property string said: ""
-        property string typed: "" // What the field had then
-        stdout: StdioCollector {
-            onStreamFinished: writer.said = text
-        }
-        onExited: code => {
-            let reply = {"kept": code === 0, "why": ""}; // `delete` has nothing to say
-            try {
-                reply = JSON.parse(writer.said);
-            } catch (e) {}
-            root.done(reply);
-        }
+        onAnswered: (reply, about) => root.done(reply ?? {"kept": false, "why": ""}, about)
     }
-    function done(reply) {
-        if (root.page === "choose") { // Deleted
-            const at = root.tiles.findIndex(tile => tile.id === root.chosen);
-            root.note = reply.kept ? Translation.tr("%1 is deleted").arg(root.savedName) : Translation.tr("It couldn't be deleted");
-            root.asking = "";
-            root.landing = reply.kept ? root.tiles[at + 1]?.id ?? "save" : root.chosen;
+    function done(reply, about) {
+        const here = about.turn === root.turn; // Nothing was done since it was asked
+        if (about.task.what === "delete" && reply.kept) {
+            const id = about.task.id, at = root.tiles.findIndex(tile => tile.id === id);
+            const next = root.tiles[at + 1]?.id ?? "save";
+            root.answer = Object.assign({}, root.answer, {"layouts": root.layouts.filter(layout => layout.id !== id)}); // At once, so it can't be chosen
+            if (root.chosen === id && root.page === "choose")
+                root.choose(next, here ? Translation.tr("%1 is deleted").arg(root.savedName(id)) : "");
+            root.settle();
+            return root.ask();
+        }
+        if (!here)
+            return reply.kept ? root.ask() : undefined;
+        if (about.task.what === "delete") {
+            root.choose(about.task.id, Translation.tr("It couldn't be deleted"));
             return root.ask();
         }
         if (reply.kept) {
-            root.note = root.naming === "rename" ? Translation.tr("It is called %1 now").arg(reply.name) : Translation.tr("Saved as %1").arg(reply.name);
+            root.note = about.task.what === "rename" ? Translation.tr("It is called %1 now").arg(reply.name) : Translation.tr("Saved as %1").arg(reply.name);
             root.landing = reply.id;
             return root.ask();
         }
-        if (LauncherSearch.query !== writer.typed)
+        if (LauncherSearch.query !== about.typed)
             return; // Another name by now, not asked about yet
         root.taken = reply.why === "exists" ? reply.name : "";
         root.note = reply.why === "exists" ? Translation.tr("There is a layout called %1 already").arg(reply.name)
             : reply.why === "window_closed" ? Translation.tr("A window you chose was closed. Choose again what goes there.")
             : reply.why === "no_windows" ? Translation.tr("There are no tiled windows here to save")
-            : reply.why === "no_name" ? Translation.tr("That name can't be used") : Translation.tr("It couldn't be saved");
+            : reply.why === "no_name" ? Translation.tr("That name can't be used")
+            : about.task.what === "rename" ? Translation.tr("It couldn't be renamed") : Translation.tr("It couldn't be saved");
     }
 
     // ------------------------------------------------------------ the pages
 
     function start() {
+        root.move();
         root.page = "choose";
         root.fresh = false;
+        root.failed = false;
         root.fill = {};
         root.edited = null;
-        root.asking = "";
+        root.task = null;
         root.note = "";
         root.taken = "";
-        root.landing = "";
         root.chosen = root.layouts[0].id;
         root.ask();
         root.tall = root.layouts.length + 1 + (root.emptySlots > 0 ? 1 : 0) > 8; // Four to a row, the ready ones the first
     }
     Component.onCompleted: if (LauncherSearch.layouts) // It is what made it
         root.start()
+    property bool showing: false // The field's text is the page's own, not typed
     Connections {
         target: LauncherSearch
         function onLayoutsChanged() {
             if (LauncherSearch.layouts)
                 root.start();
+            else
+                root.move(); // Nothing it was asked acts once it is closed
         }
         function onQueryChanged() {
-            if (!LauncherSearch.layouts)
+            if (!LauncherSearch.layouts || root.showing)
                 return;
-            if (root.page === "slots" && LauncherSearch.query !== "")
+            if (root.page === "slots" && LauncherSearch.query !== "") {
+                root.move();
                 root.page = "pick"; // With what was typed
-            if (root.page === "choose" && root.landing === "") {
-                root.asking = "";
-                root.note = "";
-                root.chosen = root.tilesFor(LauncherSearch.query)[0]?.id ?? "";
+            } else if (root.page === "choose") {
+                root.choose(root.tilesFor(LauncherSearch.query)[0]?.id ?? "");
             } else if (root.page === "name") {
                 root.note = "";
                 root.taken = "";
             }
         }
     }
-    function show(page, text) {
+    function show(page, text, task) {
+        root.move();
+        root.showing = true;
         root.page = page;
+        root.task = task ?? null;
         LauncherSearch.setText(text ?? "");
+        root.showing = false;
     }
-    function choose(id) {
-        root.asking = "";
-        root.note = "";
+    function choose(id, note) {
+        root.move();
+        root.task = null;
+        root.note = note ?? "";
         root.chosen = id;
     }
     function back() { // One page, or the question in the foot; false from the first
-        if (root.asking !== "")
-            root.asking = "";
+        if (root.asking)
+            root.choose(root.chosen);
         else if (root.page === "pick")
             root.show("slots");
-        else if (root.page === "name" && root.naming === "keep")
-            root.show("slots");
         else if (root.page !== "choose") {
-            const at = root.chosen;
             root.note = "";
-            root.show("choose");
-            root.chosen = at;
+            root.show(root.naming === "keep" ? "slots" : "choose");
         } else
             return false;
         return true;
@@ -232,10 +282,9 @@ Singleton {
         root.tell();
     }
     function name(what) {
-        root.naming = what;
         root.taken = "";
         root.note = "";
-        root.show("name", what === "rename" ? root.savedName : "");
+        root.show("name", what === "rename" ? root.savedName(root.chosen) : "", {"what": what, "id": root.chosen});
     }
     function keep() {
         const name = LauncherSearch.query.trim();
@@ -243,13 +292,15 @@ Singleton {
             return;
         const replace = root.taken !== "" ? ["--replace"] : [];
         if (root.naming === "rename")
-            root.write(["rename", "--", root.savedName, name]);
+            root.write(["rename", "--", root.savedName(root.task.id), name]);
         else if (root.naming === "keep")
-            root.write(["keep", ...replace, "--fill", JSON.stringify(root.fill), "--", root.chosen, name]);
+            root.write(["keep", ...replace, "--fill", JSON.stringify(root.fill), "--", root.task.id, name]);
         else
             root.write(["save", ...replace, "--", name]);
     }
     function open() {
+        if (root.failed)
+            return;
         if (root.chosen === "save") {
             if (root.tiledWindows.length > 0)
                 root.name("save");
@@ -261,13 +312,17 @@ Singleton {
         }
     }
     function openOtherwise() { // The script's own questions: what was saved, files, a folder, slot by slot or empty
-        root.run(["load", "--", root.savedName]);
+        root.run(["load", "--", root.savedName(root.chosen)]);
     }
     function fillFocused() {
         root.run(["fill"]);
     }
+    function askToRemove() {
+        root.choose(root.chosen);
+        root.task = {"what": "delete", "id": root.chosen};
+    }
     function remove() {
-        root.write(["delete", "--", root.savedName]);
+        root.write(["delete", "--", root.savedName(root.task.id)]);
     }
 
     // ------------------------------------------------------------ what it says
@@ -370,7 +425,7 @@ Singleton {
         const videos = root.videosIn(slots.filter(slot => slot.kind === "files"));
         const empty = slots.filter(slot => slot.kind === "empty").length;
         const apps = slots.filter(slot => !["files", "empty"].includes(slot.kind));
-        const names = apps.map(slot => slot.why === "not_installed" && slot.name || root.spoken(slot));
+        const names = apps.map(slot => root.spoken(slot));
         if (videos > 0)
             names.push(root.videos(videos));
         if (empty > 0)
@@ -386,12 +441,14 @@ Singleton {
         const that = (does, why) => slots.filter(slot => slot.does === does && (why === undefined || slot.why === why));
         const lost = slots.filter(slot => slot.why === "not_found" && slot.does === "starts").length;
         const unopened = that("missing", "no_window");
+        const uninstalled = that("missing", "not_installed"); // By its name, once: mpv is every video's
+        const absent = [...new Set(uninstalled.map(slot => slot.name || root.spoken(slot)))];
         return [
             root.sentence(that("stays"), Translation.tr("%1 stays here."), Translation.tr("%1 stay here.")),
             root.sentence(that("moves"), Translation.tr("%1 will move here."), Translation.tr("%1 will move here.", "several")),
             root.sentence(that("starts"), Translation.tr("%1 will open."), Translation.tr("%1 will open.", "several")),
             that("asks").length > 0 ? Translation.tr("You'll choose a film first.") : "",
-            root.sentence(that("missing", "not_installed"), Translation.tr("%1 isn't installed."), Translation.tr("%1 aren't installed.")),
+            absent.length === 0 ? "" : (absent.length > 1 ? Translation.tr("%1 aren't installed.") : Translation.tr("%1 isn't installed.")).arg(root.listed(absent, absent[0] === uninstalled[0].name)),
             that("missing", "no_command").length > 0 ? Translation.tr("The server's slot needs a command, in Settings, Services.") : "",
             unopened.length === 0 ? "" : unopened.length === slots.length ? Translation.tr("No window is open.") : unopened.some(slot => slot.kind === "recent") ? Translation.tr("No other window is open.") : Translation.tr("A window chosen for it was closed."),
             that("missing", "not_found").length > 0 ? Translation.tr("Its videos weren't found. Is their drive connected?") : "",
@@ -401,12 +458,14 @@ Singleton {
         ].filter(part => part).join(" ");
     }
     readonly property string line: { // The foot's
-        if (root.asking === "delete")
-            return Translation.tr("Delete %1? Your windows stay as they are.").arg(root.savedName);
+        if (root.asking)
+            return Translation.tr("Delete %1? Your windows stay as they are.").arg(root.savedName(root.task.id));
         if (root.note !== "")
             return root.note;
         if (root.page === "name")
             return root.naming === "rename" ? "" : Translation.tr("It will be with your layouts, to open it again with Super+O.");
+        if (root.failed)
+            return Translation.tr("The layouts couldn't be read, so none can be opened now.");
         if (!root.fresh)
             return "";
         if (root.chosen === "save")
