@@ -82,17 +82,29 @@ FILM_TIMEOUT = 60.0  # longer than jellyfin_player.py tries for, so it has said 
 LOOK_LEVELS, LOOK_ENTRIES, LOOK_SECONDS = 6, 50_000, 10.0  # how far a search for videos goes in each folder
 LOOK_SHOWN = 8  # the videos of a folder a search gives: as many as Jellyfin's gives
 DISK_TIMEOUT = 5.0  # for a program that asks the disks, which can wait for a broken one for good
+ANSWER_TIMEOUT = 4.0  # for Hyprland, and for what says the default apps. Under hyprctl's own 5, which ends in an error for no person
 
 
 # ---------------------------------------------------------------- hyprland
 
+class Unanswered(RuntimeError):
+    pass
+
+
+def hyprctl(*args, **more):
+    try:
+        return subprocess.run(["hyprctl", *args], capture_output=True, text=True, timeout=ANSWER_TIMEOUT, **more).stdout
+    except subprocess.TimeoutExpired:
+        raise Unanswered("Hyprland didn't answer, so this stopped where it was. Try again: a layout opened again "
+                         "keeps the windows already in place") from None
+
+
 def hypr_json(*args):
-    return json.loads(subprocess.run(["hyprctl", "-j", *args], capture_output=True,
-                                     text=True, check=True).stdout)
+    return json.loads(hyprctl("-j", *args, check=True))
 
 
 def lua(code):
-    out = subprocess.run(["hyprctl", "eval", code], capture_output=True, text=True).stdout.strip()
+    out = hyprctl("eval", code).strip()
     if out != "ok":
         raise RuntimeError(f"hyprctl eval failed: {out}\n  code: {code}")
 
@@ -658,9 +670,14 @@ def app_variables():
 
 
 def which_app(value):
-    """What a default app's variable would start: a .desktop file or a command; None if nothing it names is installed."""
+    """What a default app's variable would start: a .desktop file or a command; None if nothing it names is installed, or
+    if that can't be told. `timeout` ends what the scripts started too, which would hold the answer's pipe open."""
     if "launch_first_available.sh" in value or "launch_default.sh" in value:
-        said = subprocess.run(["sh", "-c", value], env={**os.environ, "LAUNCH_SAY": "1"}, capture_output=True, text=True)
+        said = subprocess.run(["timeout", "-k", "1", str(ANSWER_TIMEOUT), "sh", "-c", value], env={**os.environ, "LAUNCH_SAY": "1"},
+                              capture_output=True, text=True)
+        if said.returncode in (124, 137):  # it ran out, and had to be killed
+            notify("Couldn't find out a default app, as the system didn't answer. Its slot is left out")
+            return None
         return said.stdout.strip() or None
     for command in value.split("||"):
         run = next((w for w in words(command) if "=" not in w), "")
@@ -1370,6 +1387,7 @@ def shell_ask(request, target="picker"):
     except OSError:
         return False, None
     except subprocess.TimeoutExpired:
+        notify("The shell didn't answer. Try again in a moment", urgent=True)
         return True, None  # it may show yet: no fuzzel beside it
     if r.returncode != 0 or r.stdout.strip() != "ok":
         return False, None
