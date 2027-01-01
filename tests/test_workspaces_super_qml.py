@@ -79,7 +79,6 @@ ShellRoot {
 
 HYPRLAND_DATA = ('pragma Singleton\nimport QtQuick\nimport Quickshell\nSingleton {\n'
                  '    property var windowList: []\n    property var monitors: []\n'
-                 '    function biggestWindowForWorkspace(id) { return windowList.find(window => window.workspace.id === id) ?? null; }\n'
                  '    function workspaceGroup(monitor, id, size) { return { first: 1, last: size, offset: 0 }; }\n}\n')
 
 

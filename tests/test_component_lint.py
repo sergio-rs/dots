@@ -66,6 +66,7 @@ UNKEYED = {
     ('modules/ii/bar/ResourcesPopup.qml', 'ResourceApps.status === "loading" ? root.appRows : 0'): COUNT,
     ('modules/ii/bar/SysTrayMenu.qml', 'menuOpener.children'): "Quickshell's own model of an app's menu",
     ('modules/ii/bar/Workspaces.qml', 'wsModel.shownCount'): COUNT,
+    ('modules/ii/bar/Workspaces.qml', 'root.maxIcons'): COUNT,
     ('modules/ii/bar/bitwarden/BitwardenChoice.qml', 'root.options'): FIXED,
     ('modules/ii/bar/bitwarden/BitwardenDetail.qml', 'field.hint.length > 0 ? field.hint.split("+") : []'): "a shortcut's keys, " + FIXED,
     ('modules/ii/bar/bitwarden/BitwardenDetail.qml', 'root.shownFields'): LATER + ' (pairs with no id; shown only while revealed)',
