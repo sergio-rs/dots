@@ -233,7 +233,8 @@ STEPS = '''
             root.log.renamed = [names("key file")[0]];
             const was = [GoogleCloud.keyReady, GoogleCloud.keyError];
             [GoogleCloud.keyReady, GoogleCloud.keyError] = [true, false];
-            root.log.renamed.push(names("key file")[0], names("setup steps")[0]);
+            root.log.renamed.push(names("key file")[0], names("setup steps")[0], names("copy path")[0]);
+            root.log.renamed.push(...search.item.options.map(option => option.name).filter(name => name.startsWith("Copied") || name === "Copy"));
             [GoogleCloud.keyReady, GoogleCloud.keyError] = was;
             searchField.text = "  ";
             root.log.spaces = page.visible;
@@ -478,7 +479,7 @@ class SettingsSearchTest(SearchHarness):
         self.assertEqual(self.values['screen'][1], ['Display size', 'Interface'])
 
     def test_a_name_that_changes_is_the_one_the_page_has_now(self):
-        self.assertEqual(self.values['renamed'], ['Select key file...', 'Change key file...', 'Setup steps'])
+        self.assertEqual(self.values['renamed'], ['Select key file...', 'Change key file...', 'Setup steps', 'Copy path', 'Copy'])
 
     def test_spaces_are_no_search(self):
         self.assertTrue(self.values['spaces'])

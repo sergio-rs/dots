@@ -151,7 +151,7 @@ ContentPage {
             property bool justCopied: false
             Layout.fillWidth: false
             symbol: justCopied ? "check" : "content_copy"
-            label: justCopied ? Translation.tr("Path copied") : Translation.tr("Copy path")
+            label: !justCopied ? Translation.tr("Copy path") : Translation.tr("Path copied") // At rest first, as the search says it
             onClicked: {
                 copyPathButton.justCopied = true
                 Quickshell.clipboardText = FileUtils.trimFileProtocol(`${Directories.config}/illogical-impulse/config.json`);

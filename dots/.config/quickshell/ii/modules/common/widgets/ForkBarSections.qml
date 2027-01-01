@@ -251,7 +251,7 @@ ContentSection {
                         id: copyEmailButton
                         property bool copied: false
                         symbol: copied ? "check" : "content_copy"
-                        label: copied ? Translation.tr("Copied") : Translation.tr("Copy")
+                        label: !copied ? Translation.tr("Copy") : Translation.tr("Copied") // At rest first, as the search says it
                         onClicked: {
                             Quickshell.clipboardText = googleCalendarSetup.helperEmail;
                             copied = true;
