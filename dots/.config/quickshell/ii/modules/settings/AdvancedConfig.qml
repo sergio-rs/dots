@@ -8,6 +8,7 @@ ContentPage {
 
     ContentSection {
         title: Translation.tr("Color generation")
+        keywords: Translation.tr("theme, palette")
 
         ConfigSwitch {
             buttonIcon: "hardware"

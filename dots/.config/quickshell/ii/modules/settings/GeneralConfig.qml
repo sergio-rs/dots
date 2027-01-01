@@ -14,6 +14,7 @@ ContentPage {
 
         ContentSubsection {
             title: Translation.tr("Reduce motion")
+            keywords: Translation.tr("animations, effects")
             tooltip: Translation.tr("Things appear and go at once, and pulsing marks hold still.\n\"System\" follows your desktop's own preference, the one GTK apps use.")
 
             ConfigSelectionArray {
@@ -46,10 +47,12 @@ ContentPage {
 
     ContentSection {
         title: Translation.tr("Audio")
+        keywords: Translation.tr("sound")
 
         ConfigSwitch {
             buttonIcon: "hearing"
             text: Translation.tr("Earbang protection")
+            keywords: Translation.tr("loud, hearing")
             checked: Config.options.audio.protection.enable
             onCheckedChanged: {
                 Config.options.audio.protection.enable = checked;
@@ -119,6 +122,7 @@ ContentPage {
             ConfigSwitch {
                 buttonIcon: "pause"
                 text: Translation.tr("Automatic suspend")
+                keywords: Translation.tr("sleep, hibernate")
                 checked: Config.options.battery.automaticSuspend
                 onCheckedChanged: {
                     Config.options.battery.automaticSuspend = checked;
@@ -130,6 +134,7 @@ ContentPage {
             ConfigSpinBox {
                 enabled: Config.options.battery.automaticSuspend
                 text: Translation.tr("at")
+                said: Translation.tr("Battery left when it suspends (%)")
                 value: Config.options.battery.suspend
                 from: 0
                 to: 100
@@ -161,6 +166,7 @@ ContentPage {
 
         ContentSubsection {
             title: Translation.tr("Interface Language")
+            keywords: Translation.tr("translation, Spanish, English")
             tooltip: Translation.tr("Select the language for the user interface.\n\"Auto\" will use your system's locale.")
 
             StyledComboBox {
@@ -220,6 +226,7 @@ ContentPage {
 
     ContentSection {
         title: Translation.tr("Time")
+        keywords: Translation.tr("clock, hour")
 
         ConfigSwitch {
             buttonIcon: "pace"

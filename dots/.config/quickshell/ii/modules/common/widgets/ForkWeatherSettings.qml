@@ -10,6 +10,7 @@ import qs.modules.common.widgets
 // switch, then the fork's settings.
 ContentSubpage {
     title: Translation.tr("Weather")
+    keywords: Translation.tr("forecast, temperature, rain")
     summary: Translation.tr("The city, the units and how often it updates")
 
     ConfigSwitch {

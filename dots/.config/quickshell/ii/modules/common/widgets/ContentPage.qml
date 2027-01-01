@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.widgets
 import qs.modules.ii.bar
 
@@ -11,7 +12,7 @@ import qs.modules.ii.bar
 // under it. Back, Escape or Alt+Left returns; from the keys, at once.
 Item {
     id: root
-    property real baseWidth: 600
+    property real baseWidth: Appearance.sizes.settingsColumnWidth
     property bool forceWidth: false
     property real bottomContentPadding: Appearance.sizes.settingsPageBottomPadding
     default property alias contentData: contentColumn.data
@@ -52,9 +53,32 @@ Item {
         if (root.openSubpage?.visible)
             root.openSubpage.forceActiveFocus();
     }
+    // To one of its options, at once, as the search leads there: `item`, in `subpage` or on the page itself, in view and
+    // pointed out, with the keys on it. `group` is the titled part it is in, for while the page hides the option
+    property Item pointed: null // The group with the mark: one option at a time
+    function lead(subpage, item, group, fromKeys) {
+        if (subpage)
+            root.open(subpage, true);
+        else if (root.current === 1)
+            root.showList(true);
+        const target = item.visible ? item : group;
+        root.pointed?.unpoint();
+        root.pointed = null;
+        Qt.callLater(() => { // Once the page is laid out
+            const controls = target.activeFocusOnTab ? [target] : KeyNav.focusables(target);
+            if (target.enabled && controls.length > 0)
+                KeyNav.focus(controls.find(control => control.toggled || control.selected) ?? controls[0], !fromKeys);
+            KeyNav.reveal(target);
+            for (let at = target.parent; at && target === item; at = at.parent)
+                if (at.settingsRows === true) {
+                    root.pointed = at;
+                    return at.pointOut(target);
+                }
+        });
+    }
     Shortcut {
         sequences: ["Escape", "Alt+Left"]
-        enabled: root.current === 1
+        enabled: root.current === 1 && root.visible // Not behind the search
         onActivated: root.back(true)
     }
 

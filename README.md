@@ -189,7 +189,7 @@ Interface → Lock screen → "Show the next event's title" (`lock.eventTitle` i
 
 ## Your own changes
 
-- **How it looks and behaves:** the Settings app, <kbd>Super</kbd>+<kbd>I</kbd>.
+- **How it looks and behaves:** the Settings app, <kbd>Super</kbd>+<kbd>I</kbd>. Type what you want to change to find it.
 - **Hyprland:** put yours in `~/.config/hypr/local/` (make the folder first: `mkdir -p ~/.config/hypr/local`), in a file
   named after what it changes: `keybinds.lua`, `rules.lua`, `general.lua`, `execs.lua`, `env.lua`, or `variables.lua`
   for your terminal, browser and editor. It is loaded last, so it wins, and updates never touch it. The settings

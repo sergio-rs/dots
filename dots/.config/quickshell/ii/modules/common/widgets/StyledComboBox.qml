@@ -11,6 +11,7 @@ ComboBox {
     id: root
 
     property string buttonIcon: ""
+    property string keywords // Other words the search finds it by (modules/settings/options.js)
     property string label // What it chooses, for a screen reader: beside it, its title says so
     Accessible.name: StringUtils.spoken([root.label, root.displayText])
     property real buttonRadius: height / 2

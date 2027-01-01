@@ -13,6 +13,7 @@ ContentPage {
     ContentSection {
         ContentSubpage {
             title: Translation.tr("Keyboard shortcuts")
+            keywords: Translation.tr("keys, hotkeys, cheat sheet")
             summary: Translation.tr("How their list writes the keys, and its text size")
 
             ContentSubsection {
@@ -118,6 +119,7 @@ ContentPage {
         }
         ContentSubpage {
             title: Translation.tr("Dock")
+            keywords: Translation.tr("taskbar")
             summary: Translation.tr("Show it, hide it until you point at it, its icons")
 
             ConfigSwitch {
@@ -159,6 +161,7 @@ ContentPage {
         }
         ContentSubpage {
             title: Translation.tr("Lock screen")
+            keywords: Translation.tr("password, login")
             summary: Translation.tr("When it locks, its security and its look")
 
             ConfigSwitch {
@@ -261,6 +264,7 @@ ContentPage {
         }
         ContentSubpage {
             title: Translation.tr("Notifications")
+            keywords: Translation.tr("alerts, messages")
             summary: Translation.tr("How long they stay and on which monitor")
 
             ConfigSpinBox {
@@ -302,6 +306,7 @@ ContentPage {
         }
         ContentSubpage {
             title: Translation.tr("Overlay")
+            keywords: Translation.tr("games")
             summary: Translation.tr("Widgets over your windows, and a crosshair for games")
 
             ContentSubsection {
@@ -354,6 +359,7 @@ ContentPage {
         }
         ContentSubpage {
             title: Translation.tr("Region selector (screen snipping/Google Lens)")
+            keywords: Translation.tr("screenshot, capture")
             summary: Translation.tr("What it offers to pick on the screen, and its lines")
 
             ContentSubsection {
@@ -447,6 +453,7 @@ ContentPage {
         }
         ContentSubpage {
             title: Translation.tr("Sidebars")
+            keywords: Translation.tr("panel, quick settings")
             summary: Translation.tr("Quick toggles, sliders, and opening them from a corner")
 
             ConfigSwitch {
@@ -564,6 +571,7 @@ ContentPage {
                     ConfigSpinBox {
                         icon: "arrow_cool_down"
                         text: Translation.tr("with vertical offset")
+                        said: Translation.tr("Vertical offset of the absolute corner")
                         value: Config.options.sidebar.cornerOpen.clicklessCornerVerticalOffset
                         from: 0
                         to: 20
@@ -640,6 +648,7 @@ ContentPage {
         }
         ContentSubpage {
             title: Translation.tr("On-screen display")
+            keywords: Translation.tr("OSD, volume, brightness")
             summary: Translation.tr("How long volume and brightness show as you change them")
 
             ConfigSpinBox {
@@ -656,6 +665,7 @@ ContentPage {
         }
         ContentSubpage {
             title: Translation.tr("Overview")
+            keywords: Translation.tr("windows, launcher")
             summary: Translation.tr("The workspaces under the launcher: size, rows, columns")
 
             ConfigSwitch {
@@ -752,6 +762,7 @@ ContentPage {
         }
         ContentSubpage {
             title: Translation.tr("Wallpaper selector")
+            keywords: Translation.tr("background, picture")
             summary: Translation.tr("Pick with the shell's own window or the system's")
 
             ConfigSwitch {
@@ -765,6 +776,7 @@ ContentPage {
         }
         ContentSubpage {
             title: Translation.tr("Fonts")
+            keywords: Translation.tr("typeface, letters")
             summary: Translation.tr("For text, numbers, titles, code and reading")
 
             ContentSubsection {
@@ -773,6 +785,7 @@ ContentPage {
 
                 MaterialTextArea {
                     Layout.fillWidth: true
+                    Accessible.name: Translation.tr("Main font")
                     placeholderText: Translation.tr("Font family name (e.g., Google Sans Flex)")
                     text: Config.options.appearance.fonts.main
                     wrapMode: TextEdit.NoWrap
@@ -788,6 +801,7 @@ ContentPage {
 
                 MaterialTextArea {
                     Layout.fillWidth: true
+                    Accessible.name: Translation.tr("Numbers font")
                     placeholderText: Translation.tr("Font family name")
                     text: Config.options.appearance.fonts.numbers
                     wrapMode: TextEdit.NoWrap
@@ -803,6 +817,7 @@ ContentPage {
 
                 MaterialTextArea {
                     Layout.fillWidth: true
+                    Accessible.name: Translation.tr("Title font")
                     placeholderText: Translation.tr("Font family name")
                     text: Config.options.appearance.fonts.title
                     wrapMode: TextEdit.NoWrap
@@ -818,6 +833,7 @@ ContentPage {
 
                 MaterialTextArea {
                     Layout.fillWidth: true
+                    Accessible.name: Translation.tr("Monospace font")
                     placeholderText: Translation.tr("Font family name (e.g., JetBrains Mono NF)")
                     text: Config.options.appearance.fonts.monospace
                     wrapMode: TextEdit.NoWrap
@@ -833,6 +849,7 @@ ContentPage {
 
                 MaterialTextArea {
                     Layout.fillWidth: true
+                    Accessible.name: Translation.tr("Nerd font icons")
                     placeholderText: Translation.tr("Font family name (e.g., JetBrains Mono NF)")
                     text: Config.options.appearance.fonts.iconNerd
                     wrapMode: TextEdit.NoWrap
@@ -848,6 +865,7 @@ ContentPage {
 
                 MaterialTextArea {
                     Layout.fillWidth: true
+                    Accessible.name: Translation.tr("Reading font")
                     placeholderText: Translation.tr("Font family name (e.g., Readex Pro)")
                     text: Config.options.appearance.fonts.reading
                     wrapMode: TextEdit.NoWrap
@@ -863,6 +881,7 @@ ContentPage {
 
                 MaterialTextArea {
                     Layout.fillWidth: true
+                    Accessible.name: Translation.tr("Expressive font")
                     placeholderText: Translation.tr("Font family name (e.g., Space Grotesk)")
                     text: Config.options.appearance.fonts.expressive
                     wrapMode: TextEdit.NoWrap

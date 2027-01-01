@@ -11,6 +11,7 @@ import qs.modules.common.widgets
 ContentSection {
     id: root
     title: Translation.tr("Display size")
+    keywords: Translation.tr("scale, zoom, resolution, larger text")
 
     readonly property var screen: DisplaySize.screen
     readonly property bool answers: DisplaySize.loaded && !["absent", "old"].includes(DisplaySize.problem)
@@ -45,7 +46,7 @@ ContentSection {
     }
 
     ColumnLayout {
-        visible: root.screen !== null
+        visible: DisplaySize.screen !== null
         Layout.fillWidth: true
         spacing: Appearance.sizes.iconTextSpacing
 
@@ -81,7 +82,7 @@ ContentSection {
             // Texts, so that a new answer that says the same makes no new buttons
             readonly property string sizes: root.screen?.offered.filter(size => size !== root.screen.own || size === root.screen.chosen).join(" ") ?? ""
             readonly property string configured: root.screen?.own ? Translation.tr("As configured (%1)").arg(root.sizeText(root.screen.own)) : Translation.tr("As configured")
-            visible: !root.screen?.fixed
+            visible: !DisplaySize.screen?.fixed
             wraps: true
             currentValue: root.screen?.chosen ?? 0
             options: [{ displayName: choice.configured, value: 0 }, ...choice.sizes.split(" ").filter(size => size !== "").map(size => ({

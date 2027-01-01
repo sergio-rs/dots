@@ -11,6 +11,7 @@ Singleton {
     property string keyProjectId: keyContent?.project_id ?? ""
     property bool keyError: false
     property bool keyReady: false
+    readonly property bool connected: root.keyReady && !root.keyError
     property string token: ""
     property date tokenExpiry
     property bool tokenError: false

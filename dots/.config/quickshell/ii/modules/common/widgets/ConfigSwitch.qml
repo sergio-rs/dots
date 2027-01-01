@@ -7,6 +7,7 @@ import QtQuick.Controls
 RippleButton {
     id: root
     property string buttonIcon
+    property string keywords // Other words the search finds it by (modules/settings/options.js)
     property alias iconSize: iconWidget.iconSize
     property real iconSlotWidth: -1
     property bool elideLabel: false

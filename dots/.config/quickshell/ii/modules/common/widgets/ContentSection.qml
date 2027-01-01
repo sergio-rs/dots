@@ -8,6 +8,7 @@ import qs.modules.common.widgets
 ColumnLayout {
     id: root
     property string title
+    property string keywords // Other words the search finds it by (modules/settings/options.js)
     default property alias contentData: rows.rows
 
     Layout.fillWidth: true

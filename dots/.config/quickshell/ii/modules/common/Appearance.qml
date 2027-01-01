@@ -670,6 +670,7 @@ Singleton {
         property real sliderHandleGap: 4
         property real sliderStopGap: 2
         // A settings page (ContentPage): its margin, between its sections, and the room under its last one
+        property real settingsColumnWidth: 600 // A settings page's rows, and its search over them
         property real settingsPageMargin: 20
         property real settingsSectionSpacing: 24 // A Pixel settings page's, from a group to the next one's header (pixel-reference.md)
         property real settingsPageBottomPadding: 100

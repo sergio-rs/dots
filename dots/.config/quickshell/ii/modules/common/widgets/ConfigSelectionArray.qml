@@ -24,6 +24,7 @@ Item {
         },
     ]
     property var currentValue: null
+    property string keywords // Other words the search finds it by (modules/settings/options.js)
     property var swatches: null // Colour styles: each value's colours, or {} until they are known
     property string about: "" // What it chooses, said after each choice where another choice beside it has the same
     property bool wraps: false // A list built from data, which can grow: it keeps the wrapping row

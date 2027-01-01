@@ -315,7 +315,7 @@ Shell: `ii/lock/LockSurface.qml`, `ii/lock/LockGlance.qml`, `ii/background/widge
 
 ### Overview and launcher
 
-Shell: `ii/overview/SearchBar.qml`, `ii/overview/SearchItem.qml`.
+Shell: `ii/overview/SearchBar.qml`, `common/widgets/SearchItem.qml`.
 
 
 - There is no app grid while nothing is typed (the workspaces show); the Pixel's drawer is a 5-column grid with

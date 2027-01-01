@@ -9,6 +9,7 @@ import qs.modules.common.widgets
 ColumnLayout {
     id: root
     property string title: ""
+    property string keywords // Other words the search finds it by (modules/settings/options.js)
     property string tooltip: ""
     default property alias contentData: rows.rows
     readonly property bool settingsOwnGroup: !!root.parent?.settingsGroupRows

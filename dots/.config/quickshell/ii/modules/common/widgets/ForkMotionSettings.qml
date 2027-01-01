@@ -7,6 +7,7 @@ import qs.modules.common.widgets
 // end-4's Quick page (modules/settings/QuickConfig.qml).
 ContentSubsection {
     title: Translation.tr("Window motion")
+    keywords: Translation.tr("animations, speed")
     tooltip: Translation.tr("How windows, workspaces and the shell's panels come, go and move")
 
     ConfigSelectionArray {

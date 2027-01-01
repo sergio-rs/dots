@@ -563,7 +563,7 @@ SETTINGS = with_reader(SETTINGS[:SETTINGS.rindex('}')] + '''
 class SettingsNamesTest(NamesHarness, ShellHarnessTest):
     """Every page of the settings app, and each page a row of theirs opens."""
     SHELL = SETTINGS
-    KEPT_SERVICES = ShellHarnessTest.KEPT_SERVICES + ('SystemInfo.qml',)
+    KEPT_SERVICES = ShellHarnessTest.KEPT_SERVICES + ('SystemInfo.qml', 'GoogleCloud.qml')
     LANGUAGE = 'en_US'
 
     def assert_no_qml_errors(self, output):  # The pages run on stand-ins for the services (test_settings_pages_qml)

@@ -263,6 +263,23 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   keys, the layouts), tests/test_hypr_keyboard_layout.py (the layout Hyprland starts with, and that each one offered types
   a password), tests/test_color_style_qml.py,
   tests/test_token_lint.py; the look and the motion by eye*
+- **The settings app opens with the cursor in its search field (`MediaSearchField`), over the page's column and as wide.
+  The results take the page's place as in the sidebar's searches (there at once, fading in), in one list, the best first: the launcher's rows (`SearchItem`), each with
+  the option's name, the match underlined, over its page and group, and its own icon or else the page's. Every typed word
+  has to be in the option's name, its keywords, its group or what it explains, in the shell's language or in English, in
+  any case and with or without accents. Enter opens the page at the option, at once, with the keys on it, and tints its part of
+  the row (`SettingsGroup.pointOut`: `primary` at the drag state layer) for 2 s, which then fades on `Tokens.motion.exit`. Escape clears the
+  field and the page is as it was; a letter typed on a button or a switch goes to it, but one on a list
+  or in a field stays there; Ctrl+F comes back to the field from anywhere, with the words that last led somewhere
+  selected. An option the page hides is no result; one that is off says "Not available now" and still leads to its page,
+  as what turns it on is beside it. A row says its other words in `keywords`, never what its name already says.**
+  Why: there are about 200 options on eight pages, and one such as the server's command for Super+O could only be found
+  by opening them. Android's Settings works the same way: it reads its pages' own files, rows carry `keywords`, a
+  result says where it is and its row is highlighted on arrival. The options are read from the pages' QML as the first
+  letter is typed (`modules/settings/options.js`), so the window opens without them and no list has to be kept. The tint
+  isn't the selected fill, which would hide the choice selected in that row. *checked: tests/test_settings_search_qml.py
+  (every control of every page is led to by an option, and each leads to it; the words, the keys, hidden, off and nothing
+  found, in English and Spanish); the look, the scroll and the mark's fade by eye*
 - **The built-in screen's size (Settings, Interface, "Display size") is tried before it's kept: M3's basic dialog over the
   whole window asks "Keep this size?" with the seconds left, the focus on Go back, and Escape, the scrim and the end of
   the time all go back. Keep is off until the screen is seen to have the size. The first choice is "As configured", which

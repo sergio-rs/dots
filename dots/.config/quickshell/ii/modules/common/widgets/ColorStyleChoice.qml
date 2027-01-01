@@ -11,6 +11,7 @@ import qs.modules.common.functions
 ContentSubsection {
     id: root
     title: Translation.tr("Color style")
+    keywords: Translation.tr("palette, accent, theme")
     tooltip: Translation.tr("How the shell's colors are made from the wallpaper. Auto picks one to suit it")
 
     readonly property string wallpaper: {

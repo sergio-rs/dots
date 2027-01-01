@@ -6,7 +6,7 @@ import qs.modules.ii.bar
 import QtQuick
 import QtQuick.Layouts
 
-// The Reading and Watching cards' and the left sidebar's search: end-4's toolbar text field, flat, a search glyph in it.
+// The Reading and Watching cards', the left sidebar's and Settings' search: end-4's toolbar text field, flat, a search glyph in it.
 // With text in it, a ghost button on its right clears it, and so does Escape unless its page took the key first.
 Toolbar {
     id: root
@@ -18,6 +18,9 @@ Toolbar {
     signal keyPressed(var event) // A key before the field has it (Return is accepted): set event.accepted to keep it
     function focusField() {
         field.forceActiveFocus();
+    }
+    function selectAll() {
+        field.selectAll();
     }
 
     Layout.fillWidth: true

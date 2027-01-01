@@ -15,6 +15,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.ii.bar
+import qs.modules.ii.bar.library
 import qs.modules.common.functions as CF
 
 ApplicationWindow {
@@ -26,51 +27,97 @@ ApplicationWindow {
     property var pages: [
         {
             name: Translation.tr("Quick"),
+            english: "Quick",
             icon: "instant_mix",
             component: "modules/settings/QuickConfig.qml"
         },
         {
             name: Translation.tr("General"),
+            english: "General",
             icon: "browse",
             component: "modules/settings/GeneralConfig.qml"
         },
         {
             name: Translation.tr("Bar"),
+            english: "Bar",
             icon: "toast",
             iconRotation: 180,
+            searchIcon: "toolbar", // A result shows no turned icon
             component: "modules/settings/BarConfig.qml"
         },
         {
             name: Translation.tr("Background"),
+            english: "Background",
             icon: "texture",
             component: "modules/settings/BackgroundConfig.qml"
         },
         {
             name: Translation.tr("Interface"),
+            english: "Interface",
             icon: "bottom_app_bar",
             component: "modules/settings/InterfaceConfig.qml"
         },
         {
             name: Translation.tr("Services"),
+            english: "Services",
             icon: "settings",
             component: "modules/settings/ServicesConfig.qml"
         },
         {
             name: Translation.tr("Advanced"),
+            english: "Advanced",
             icon: "construction",
             component: "modules/settings/AdvancedConfig.qml"
         },
         {
             name: Translation.tr("About"),
+            english: "About",
             icon: "info",
             component: "modules/settings/About.qml"
         }
     ]
     property int currentPage: 0
+    readonly property string query: searchField.text.trim()
+    onQueryChanged: {
+        if (root.query === "")
+            return;
+        search.active = true;
+        root.leading = null;
+    }
+    readonly property bool searching: root.query !== ""
+    // What typing changes is there at once and fades in (motion.md); what a key opens, at once (showPage)
+    onSearchingChanged: root.searching ? resultsIn.restart() : pageSwitch.cut()
+    function takesLetters(item) { // Typed there, a letter is its own: a list goes to its entry, a number takes none
+        return item instanceof ComboBox || item instanceof TextInput || item instanceof TextEdit;
+    }
+    property string lastQuery: "" // What led to an option, which Ctrl+F brings back
     property bool pageFromKeys: false
     function showPage(index, fromKeys) {
         root.pageFromKeys = fromKeys;
         root.currentPage = index;
+        root.leading = null;
+        searchField.text = "";
+        if (fromKeys)
+            pageSwitch.change(true);
+    }
+    property var leading: null // The result on its way, until its page is made
+    // The option a result is, on its page. From the keys it is there at once; a click's fades in
+    function showOption(option, fromKeys) {
+        root.lastQuery = root.query;
+        root.showPage(option.page, fromKeys);
+        root.leading = { option, fromKeys };
+        root.arrive();
+    }
+    function arrive() {
+        if (!root.leading || !pageLoader.item)
+            return;
+        const { option, fromKeys } = root.leading;
+        root.leading = null;
+        const found = option.type === "" ? null : search.item.find(pageLoader.item, option);
+        if (found && option.type === "ContentSubpage")
+            pageLoader.item.open(found.item, true);
+        else if (found)
+            pageLoader.item.lead(found.subpage, found.item, found.group, fromKeys);
     }
 
     visible: true
@@ -89,6 +136,15 @@ ApplicationWindow {
     height: Math.min(750, Screen.height - Appearance.sizes.barReservedHeight - 2 * Appearance.sizes.hyprlandGapsOut) // Whole on a laptop's screen, clear of the bar
     color: Tokens.color.background
 
+    Shortcut {
+        sequence: "Ctrl+F"
+        onActivated: {
+            if (root.query === "")
+                searchField.text = root.lastQuery;
+            searchField.focusField();
+            searchField.selectAll();
+        }
+    }
     PageTrail {
         id: settingsTrail
         where: root.currentPage
@@ -121,6 +177,10 @@ ApplicationWindow {
                     root.showPage((root.currentPage - 1 + root.pages.length) % root.pages.length, true);
                     event.accepted = true;
                 }
+            } else if (!root.takesLetters(root.activeFocusItem) && !(event.modifiers & (Qt.AltModifier | Qt.MetaModifier)) && event.text.trim().length === 1 && event.text > " " && event.text !== "\x7f") {
+                searchField.focusField(); // A letter typed anywhere but in a field is a search
+                searchField.text += event.text;
+                event.accepted = true;
             }
         }
 
@@ -180,9 +240,7 @@ ApplicationWindow {
                     spacing: Tokens.space.groupGap
                     expanded: root.width > 900
                     
-                    NavigationRailExpandButton {
-                        focus: root.visible
-                    }
+                    NavigationRailExpandButton {}
 
                     FloatingActionButton {
                         id: fab
@@ -246,12 +304,58 @@ ApplicationWindow {
                 radius: Tokens.shape.large
                 readonly property PageTrail pageTrail: settingsTrail
 
+                MediaSearchField {
+                    id: searchField
+                    objectName: "settingsSearch"
+                    anchors {
+                        top: parent.top
+                        topMargin: Tokens.space.groupGap
+                        horizontalCenter: parent.horizontalCenter
+                    }
+                    width: Math.min(Appearance.sizes.settingsColumnWidth, parent.width - 2 * Tokens.space.groupGap)
+                    placeholderText: Translation.tr("Search settings")
+                    onAccepted: if (root.query !== "") search.item.accept()
+                    onKeyPressed: event => event.accepted = root.query !== "" && search.item.take(event)
+                    Component.onCompleted: searchField.focusField()
+                }
+
+                Loader { // Made as the first letter is typed, so the window opens without it
+                    id: search
+                    active: false
+                    visible: root.searching
+                    anchors.fill: pageLoader
+                    source: "modules/settings/SettingsSearch.qml"
+                    FadeIn {
+                        id: resultsIn
+                        target: search
+                    }
+                }
+                Binding {
+                    target: search.item
+                    property: "pages"
+                    value: root.pages
+                }
+                Binding {
+                    target: search.item
+                    property: "query"
+                    value: root.query
+                }
+                Connections {
+                    target: search.item
+                    function onChosen(option, fromKeys) {
+                        root.showOption(option, fromKeys);
+                    }
+                }
+
                 Loader {
                     id: pageLoader
                     anchors.fill: parent
+                    anchors.topMargin: searchField.y + searchField.height
+                    visible: !root.searching
                     opacity: 1.0
 
                     active: Config.ready
+                    onLoaded: root.arrive()
                     Component.onCompleted: {
                         source = root.pages[0].component
                     }

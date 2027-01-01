@@ -39,6 +39,16 @@ connected, but not in network folders. With Jellyfin set up, in Settings, its fi
 episode. A layout you save keeps its film: if the file is gone its place opens empty, and if Jellyfin can't play it a
 notification says why.
 
+## In Settings, on Super+I
+
+| Keys | What they do |
+|---|---|
+| Type a word | Find an option by its name or what it does |
+| Up, Down, <kbd>Enter</kbd> | Choose a result, go to it |
+| <kbd>Esc</kbd> | Clear the search |
+| <kbd>Ctrl</kbd>+<kbd>F</kbd> | Back to the search, with your last words |
+| <kbd>Ctrl</kbd>+<kbd>Page Up</kbd>, <kbd>Ctrl</kbd>+<kbd>Page Down</kbd> | The page before, the next one |
+
 ## Things that have no shortcut
 
 Nothing else opens these. Copy the lines you want.
