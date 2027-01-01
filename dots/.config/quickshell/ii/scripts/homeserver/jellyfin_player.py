@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Plays a film, a series or an episode of Jellyfin in a window of its own, with jellyfin-mpv-shim (mpv).
 
-    jellyfin_player.py <Jellyfin URL> <item id>
+    jellyfin_player.py <Jellyfin URL> <item id> [--unless-playing]
 
 Prints one JSON object once Jellyfin says it's playing, {"state": "ok"}, or why it isn't, with an "error" that is safe
 to show: homeserver.py's states, "not_installed" (no player on this machine), "no_login" (Jellyfin's Quick Connect is
-off, so the player can't log in) or "failed" (the player stopped or never played it). It starts where it was left, and
-a series at its next episode.
+off, so the player can't log in), "gone" (Jellyfin has no such item) or "failed" (the player stopped or never played
+it), and then it exits with 1. It starts where it was left, and a series at its next episode. With --unless-playing it
+leaves the player alone if that plays the item, or an episode of the series, already. What it had the player play is
+kept beside the player's login in "playing", {"item", "title", "series"}, an episode as its series: a layout of windows
+(hyprlayout.py) saves that of the player's window.
 
 The player is a Jellyfin client like the web one: Jellyfin tells it what to play, and it alone reports the progress and
 the watched marks. It starts with the first thing played and leaves IDLE seconds after the last one ends (starting takes
@@ -101,17 +104,28 @@ def session(server):
     return next((found for found in server.get(f'/Sessions?deviceId={device()}') if found.get('SupportsRemoteControl')), None)
 
 
-def play(base, item_id):
+def keep(folder, item):
+    (folder / 'playing').write_text(json.dumps({'item': item.get('SeriesId') or item['Id'], 'title': item.get('SeriesName') or item['Name'],
+                                                'series': item['Type'] != 'Movie'}))
+
+
+def play(base, item_id, unless_playing=False):
     if not shutil.which(PLAYER):
         raise Failure('not_installed', f'{PLAYER} is not installed')
     server = library.Jellyfin(base)
-    item = server.get(f'/Items/{urllib.parse.quote(item_id)}?userId={server.user}')
+    try:
+        item = server.get(f'/Items/{urllib.parse.quote(item_id)}?userId={server.user}')
+    except Failure as failure:
+        raise Failure('gone', "it isn't in Jellyfin any more") if failure.code == 404 else failure
+    folder = Path(os.environ['XDG_RUNTIME_DIR']) / PLAYER
+    folder.mkdir(mode=0o700, exist_ok=True)
+    now = (session(server) or {}).get('NowPlayingItem') or {} if unless_playing else {}
+    if item['Id'] in (now.get('Id'), now.get('SeriesId')):
+        return keep(folder, item)
     if item['Type'] == 'Series':  # The episode its page in the shell calls next
         item = server.get(f'/Items/{library.item(base, item["Id"])["item"]["itemId"]}?userId={server.user}')
         if item['Type'] == 'Series':
             raise Failure('failed', 'it has no episodes')
-    folder = Path(os.environ['XDG_RUNTIME_DIR']) / PLAYER
-    folder.mkdir(mode=0o700, exist_ok=True)
 
     left = (item.get('UserData') or {}).get('PlaybackPositionTicks') or 0
     player, sent, until = None, False, time.monotonic() + WAIT
@@ -127,7 +141,7 @@ def play(base, item_id):
             server.send('POST', f'/Sessions/{found["Id"]}/Playing?playCommand=PlayNow&itemIds={item["Id"]}&startPositionTicks={left}')
             sent, until = True, time.monotonic() + WAIT
         elif found and (found.get('NowPlayingItem') or {}).get('Id') == item['Id']:
-            return
+            return keep(folder, item)
         if time.monotonic() > until:
             # Gone, so the next Play starts another: it leaves by itself only after it has played something
             os.kill(int((folder / 'running').read_text()), signal.SIGTERM)
@@ -136,10 +150,11 @@ def play(base, item_id):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4) or sys.argv[3:] not in ([], ['--unless-playing']):
         sys.exit(__doc__)
     try:
-        play(*sys.argv[1:])
+        play(sys.argv[1], sys.argv[2], len(sys.argv) == 4)
         print(json.dumps({'state': 'ok', 'error': ''}))
     except Failure as failure:
         print(json.dumps({'state': failure.state, 'error': failure.error}))
+        sys.exit(1)

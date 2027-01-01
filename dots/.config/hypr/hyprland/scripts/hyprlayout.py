@@ -22,6 +22,8 @@ those need mpv.
         --replace                   in place of the one of that name, which it otherwise leaves and refuses
         --fill JSON                 of these three: other contents for some slots, by number,
                                     {"2": {"kind": "app", "app": "org.kde.kate"}} (see KINDS)
+  hyprlayout.py videos              the videos on this PC to choose a film from, as a line of JSON for each folder
+                                    looked in, as each is done (see video_folders())
   hyprlayout.py save NAME [-w WS]   save the tiled windows of WS (default: active workspace), and say so as JSON
         --replace                   in place of the one of that name, which it otherwise leaves and refuses
   hyprlayout.py rename NAME NEW     give it another name, and say so as JSON
@@ -36,11 +38,13 @@ those need mpv.
   hyprlayout.py list | show NAME | delete NAME
 """
 import argparse
+import collections
 import fcntl
 import functools
 import itertools
 import json
 import os
+import queue
 import random
 import re
 import shlex
@@ -50,6 +54,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -63,6 +68,7 @@ TILE_SCRIPT = Path(os.path.abspath(__file__)).with_name("hyprlayout-tile.lua")
 VIDEO_EXT = {".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".wmv", ".flv", ".mpg", ".mpeg",
              ".ts", ".m2ts", ".ogv", ".3gp", ".gif"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp"}  # mpv shows these too
+FILM_EXT = VIDEO_EXT - {".gif", ".ts"}  # in a search by name: a drive with code on it has thousands of .ts
 SLOT_CLASS = "hyprlayout-slot"
 SLOT_TITLE = re.compile(r"Slot (\d+)/(\d+)(?: · (.*))?$")
 SLOT_BG = "#1e1e2e"
@@ -70,6 +76,9 @@ STAGE = "special:hyprlayout"  # where windows wait, unseen, within one arrange()
 WINDOW_TIMEOUT = 20.0
 TOL = 3  # px slack when looking for a straight cut between windows
 QS = ["qs", "-c", os.environ.get("qsConfig", "ii")]
+JELLYFIN = "jellyfin-mpv-shim"  # its player: the program, and the end of its window's class
+FILM_TIMEOUT = 60.0  # longer than jellyfin_player.py tries for, so it has said why by then
+LOOK_LEVELS, LOOK_ENTRIES, LOOK_SECONDS = 6, 50_000, 10.0  # how far a search for videos goes in each folder
 
 
 # ---------------------------------------------------------------- hyprland
@@ -166,10 +175,10 @@ def free_workspace(ws_id):
                 max(taken.union(last for _, last in screens)) + 1)
 
 
-def notify(msg, urgent=False):
+def notify(msg, urgent=False, title="Layout"):
     print(msg, file=sys.stderr)
     subprocess.run(["notify-send", "-a", "hyprlayout", *(["-u", "critical"] if urgent else []),
-                    "Layout", msg], check=False)
+                    title, msg], check=False)
 
 
 # ---------------------------------------------------------------- save
@@ -222,6 +231,8 @@ def leaves(node):
 def as_saved(c):
     """What a layout's file keeps of a window, to have it again."""
     cls, (cmd, cwd) = c["class"], proc_info(c["pid"])
+    if is_jellyfin(c):  # its command says nothing of what it plays
+        return {"kind": "film", "class": cls, **jellyfin_plays(c)}
     if cls == SLOT_CLASS:
         # an empty slot saves as empty, a tile as the files it plays
         files = None if parse_slot_title(c["title"]) else tile_files(c["pid"])
@@ -230,7 +241,11 @@ def as_saved(c):
     monitor = next((m for m, (name, _) in MONITORS.items() if name == cls), None)
     if monitor:  # its terminal may share a process with others, so cmd isn't its own
         leaf.update(kind="monitor", monitor=monitor)
-    # the drive each file is on, so loading finds it if the drive mounts elsewhere
+    return with_drives(leaf)
+
+
+def with_drives(leaf):
+    """With the drive each of its files is on, so loading finds it if the drive mounts elsewhere."""
     drives_used = {d[1]: d[0] for d in map(drive_of, leaf_files(leaf)) if d}
     return {**leaf, "drives": drives_used} if drives_used else leaf
 
@@ -306,9 +321,9 @@ def rename_layout(name, new):
 
 # ---------------------------------------------------------------- load
 
-def spawn(cmd, cwd=None, env=None):
+def spawn(cmd, cwd=None, env=None, stdout=subprocess.DEVNULL):
     return subprocess.Popen(cmd, cwd=cwd if cwd and os.path.isdir(cwd) else None, env=env,
-                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stdin=subprocess.DEVNULL, stdout=stdout,
                             stderr=subprocess.DEVNULL, start_new_session=True)
 
 
@@ -539,6 +554,7 @@ class App:
     start: list
     argv: list = field(default_factory=list)  # the program itself, where `start` goes through a shell
     proof: str = "either"
+    plays: bool = False  # `start` is jellyfin_player.py, which says how it went; `name` is then the film's
 
 
 @functools.lru_cache(maxsize=None)
@@ -692,13 +708,59 @@ def plays_films(c):
     return c["class"] == "mpv" or "Video" in kinds and "Player" in kinds
 
 
-def server_command():
-    """The command of the user's own that says how their server is (the shell's settings: layouts.serverCommand)."""
+def shell_setting(*keys):
+    """One of the shell's settings (fork.json), or "" while it has never been set."""
     path = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "illogical-impulse/fork.json"
     try:
-        return str(json.loads(path.read_text())["layouts"]["serverCommand"]).strip()
+        return str(functools.reduce(lambda settings, key: settings[key], keys, json.loads(path.read_text()))).strip()
     except (OSError, ValueError, KeyError, TypeError):
         return ""
+
+
+def server_command():
+    """The command of the user's own that says how their server is."""
+    return shell_setting("layouts", "serverCommand")
+
+
+def is_jellyfin(c):
+    return any(cls.endswith(JELLYFIN) for cls in classes_of(c))
+
+
+def play_command(film, *more):
+    """The shell's own way to play something of Jellyfin's. The address is read each time: a layout's file never has it."""
+    script = Path(os.path.abspath(__file__)).parents[3] / "quickshell" / QS[-1] / "scripts/homeserver/jellyfin_player.py"
+    return [sys.executable, str(script), shell_setting("bar", "jellyfin", "url"), film["item"], *more]
+
+
+def shows(c, film):
+    """Whether Jellyfin's window has this film or series, by its title: "Name (1977) - ..." or "Name - s1e02 - ..."."""
+    return c["title"].startswith((f"{film['title']} (", f"{film['title']} - "))
+
+
+def jellyfin_plays(c):
+    """What jellyfin_player.py had Jellyfin's window play, for a layout to keep, or {} if it has something else by now."""
+    try:
+        film = json.loads(Path(os.environ["XDG_RUNTIME_DIR"], JELLYFIN, "playing").read_text())
+    except (KeyError, OSError, ValueError):
+        return {}
+    return film if shows(c, film) else {}
+
+
+def unplayed(title, said):
+    """Tell the user why jellyfin_player.py didn't play something, by its answer. False if it did."""
+    try:
+        answer = json.loads(said)
+    except ValueError:
+        answer = {"state": "failed", "error": "jellyfin_player.py gave no answer"}
+    if answer["state"] == "ok":
+        return False
+    notify(answer["error"], urgent=True, title=f"Couldn't play {title}")
+    return True
+
+
+def play_there(film):
+    """Jellyfin's window, which is open, plays this film unless it does already."""
+    unplayed(film["title"], subprocess.run(play_command(film, "--unless-playing"), capture_output=True, text=True).stdout)
 
 
 def process(pid):
@@ -726,7 +788,7 @@ class Start:
         self.app, self.ran = app, set()  # ran: the programs seen in it, for a wrapper that hands over to one
         mark = uuid.uuid4().hex
         self.mark = f"HYPRLAYOUT_STARTED={mark}".encode()  # what it starts inherits it, also out of its session
-        self.p = spawn(app.start, cwd, {**os.environ, "HYPRLAYOUT_STARTED": mark})
+        self.p = spawn(app.start, cwd, {**os.environ, "HYPRLAYOUT_STARTED": mark}, **({"stdout": subprocess.PIPE} if app.plays else {}))
         self.since = (process(self.p.pid) or (0, 0, 0))[2]
 
     def running(self):
@@ -749,6 +811,8 @@ class Start:
     def is_it(self, c):
         """Whether a new window is the one started. An app that runs already may open it instead of the process started,
         which then ends."""
+        if self.app.plays:
+            return is_jellyfin(c)
         of_app = bool(self.app.classes & classes_of(c))
         if self.app.proof == "class":
             return of_app
@@ -763,8 +827,13 @@ class Start:
     def window(self, ws_id, known, floats=False):
         """Its window on ws_id, or None: it failed, it took too long or the user left. Any other that opens is left alone,
         and so is one that floats (a splash, a question) unless `floats`."""
-        return wait_new_window(ws_id, known, fits=lambda c: (floats or not c["floating"]) and self.is_it(c),
+        return wait_new_window(ws_id, known, FILM_TIMEOUT if self.app.plays else WINDOW_TIMEOUT,
+                               fits=lambda c: (floats or not c["floating"]) and self.is_it(c),
                                stop=lambda: self.failed() or left(ws_id))
+
+    def said_why(self):
+        """Whether the user has been told why no window came, which only Jellyfin's player says."""
+        return self.app.plays and self.p.poll() is not None and unplayed(self.app.name, self.p.stdout.read())
 
 
 # ---------------------------------------------------------------- what goes in each slot
@@ -796,7 +865,9 @@ class Slot:
       starts   nothing open fits, so it starts
       asks     a film has to be chosen first
       missing  nothing to put there: the slot is left out. `why`: not_installed, no_command, no_window, not_found
-               (its videos, which can also be the `why` of a tile that starts empty)"""
+               (its videos, which can also be the `why` of a tile that starts empty), and Jellyfin's (see in_jellyfin()):
+               no_jellyfin, one_player, set_aside
+    Jellyfin's window stays or moves with `changes` as its `why` if it has something else to play there."""
     does: str
     why: str = ""
     name: str = ""
@@ -805,6 +876,7 @@ class Slot:
     app: App = None
     cwd: str = None
     files: list = None
+    film: dict = None  # what Jellyfin's player has to play in it: its `item`, `title` and whether it is a `series`
     tile: bool = False  # starts as a tile, with its files or empty
 
 
@@ -813,6 +885,8 @@ class Desk:
 
     def __init__(self, ws_id, clients, name, total):
         self.ws_id, self.name, self.total, self.taken = ws_id, name, total, set()
+        self.jellyfin = [c for c in clients if is_jellyfin(c)]  # its player's window, wherever it is
+        self.jellyfin_starts = False  # for one of the slots
         self.titles = set()  # (class, title) of the layout's saved windows, each for its own slot
         # Not one in a scratchpad or pinned over every workspace: it was put there to be out of the tiling
         self.windows = sorted((c for c in clients if not c.get("pinned")
@@ -910,16 +984,45 @@ def a_monitor(desk, spec):
 
 
 def a_film(desk, spec):
-    """The film chosen; without one, a film that is open, or the last one this opened, where it was left."""
+    """The film chosen, a file's or Jellyfin's; without one, a film that is open, or the last one this opened, where it was left."""
+    if spec.get("item"):
+        return in_jellyfin(desk, spec)
     chosen = spec.get("files")
     slot = None if spec.get("choose") else desk.take(lambda c: plays_films(c) and (not chosen or chosen[0] in (proc_info(c["pid"])[0] or [])))
     if slot:
         slot.name, slot.icon = window_app(slot.window)[1:]
         return slot
+    last = None if chosen or spec.get("choose") else load_state().get("last_film")
+    if isinstance(last, dict):
+        slot, last = in_jellyfin(desk, last), None
+        if slot.does != "missing":
+            return slot
     if not shutil.which("mpv"):
         return Slot("missing", "not_installed", name="mpv")
-    files = [f for f in chosen or load_state().get("last_film") or [] if there(f)]
-    return film_slot(files) if files and not spec.get("choose") else Slot("asks")
+    files = resolve_files({"files": chosen or last or [], "drives": spec.get("drives")})[0]
+    return film_slot(files) if files else Slot("asks")
+
+
+def in_jellyfin(desk, film):
+    """A film or series in Jellyfin's player. That has one window for the user, whatever it plays, so one slot can have it:
+    it goes there as it is, if it is open, and then plays what the slot has."""
+    film = {key: film[key] for key in ("item", "title", "series") if film.get(key)}
+    if not shell_setting("bar", "jellyfin", "url"):
+        return Slot("missing", "no_jellyfin", film=film)
+    if not shutil.which(JELLYFIN):
+        return Slot("missing", "not_installed", name=JELLYFIN, film=film)
+    if desk.jellyfin_starts or any(c["address"] in desk.taken for c in desk.jellyfin):
+        return Slot("missing", "one_player", film=film)
+    slot = desk.take(is_jellyfin)
+    if not slot and desk.jellyfin:
+        return Slot("missing", "set_aside", film=film)
+    if slot:
+        slot.why = "" if shows(slot.window, film) else "changes"
+    else:
+        slot = Slot("starts", app=App(film["title"], "", frozenset(), play_command(film), plays=True))
+        desk.jellyfin_starts = True
+    slot.name, slot.film = "Jellyfin", film
+    return slot
 
 
 def film_slot(files):
@@ -934,8 +1037,8 @@ def choose_film(slot):
         if not files:
             return None
         slot = film_slot(files)
-    if slot.files:
-        save_state({**load_state(), "last_film": slot.files})
+    if slot.files or slot.film:
+        save_state({**load_state(), "last_film": slot.files or slot.film})
     return slot
 
 
@@ -958,7 +1061,8 @@ KINDS = {
     "lost": a_lost_video,       # videos that can't be found, where that leaves the whole layout with nothing
     "saved": a_saved_window,    # class, title, cmd, cwd
     "monitor": a_monitor,       # monitor: one of MONITORS
-    "film": a_film,             # files: the film's, or none for the last one; choose: true to ask for it each time
+    "film": a_film,             # files: the film's; or item, title and series (true for one): Jellyfin's; none of them for the
+                                # last one; choose: true to ask for it each time
     "app": an_app,              # app: one of ROLES, or a .desktop id
     "recent": a_recent_window,
 }
@@ -989,7 +1093,11 @@ def resolve(desk, specs):
     """slot number -> its Slot."""
     kinds = list(KINDS)
     desk.titles = {(spec["class"], spec.get("title")) for spec in specs.values() if spec["kind"] == "saved"}
-    return {n: KINDS[spec["kind"]](desk, spec) for n, spec in sorted(specs.items(), key=lambda s: (kinds.index(s[1]["kind"]), s[0]))}
+
+    def order(numbered):
+        n, spec = numbered
+        return kinds.index(spec["kind"]), spec["kind"] == "film" and not (spec.get("files") or spec.get("item")), n
+    return {n: KINDS[spec["kind"]](desk, spec) for n, spec in sorted(specs.items(), key=order)}
 
 
 # ---------------------------------------------------------------- putting windows in place
@@ -1107,10 +1215,13 @@ class Builder:
             if not c:
                 p.kill()
         else:
-            c = Start(slot.app, slot.cwd).window(self.ws_id, known)
+            start = Start(slot.app, slot.cwd)
+            c = start.window(self.ws_id, known)
         if not c and left(self.ws_id):
             raise RuntimeError(f"Left workspace {number(self.ws_id)} while layout '{self.name}' was "
                                f"building: stopped at slot {n} of {self.total}")
+        if not c and (slot.tile or not start.said_why()):
+            notify(f"{slot.name or f'Slot {n}'} opened no window, so its place is left out")
         # another window that opened meanwhile has taken the place this one was to open in
         return c, any(o["address"] not in known and not o["floating"] and o["address"] != (c or {}).get("address")
                       for o in clients_on(self.ws_id))
@@ -1133,7 +1244,6 @@ class Builder:
                 preselected = True
             c, pushed = self.open(n)
             if not c:
-                notify(f"{self.slots[n].name or f'Slot {n}'} opened no window, so its place is left out")
                 continue
             self.at[n], preselected = c["address"], False
             if c.get("grouped"):  # beside a group of tabs, Hyprland opens it as one more
@@ -1449,6 +1559,87 @@ def find_moved(path, saved_drives):
     return None
 
 
+@functools.lru_cache(maxsize=None)
+def mounts():
+    """Mount point -> its kind of file system, as the kernel has them: no disk is asked."""
+    lines = (line.split() for line in Path("/proc/self/mountinfo").read_text().splitlines())
+    return {re.sub(r"\\(\d{3})", lambda m: chr(int(m[1], 8)), at[4]): at[at.index("-") + 1] for at in lines}
+
+
+def slow_or_private(folder):
+    """Whether a folder is over the network, where a look inside can hang, or in an opened vault, whose names aren't for
+    a list on the screen. The home folder can itself be one, and then it's no reason."""
+    def mount(path):
+        return max((m for m in mounts() if f"{path}/".startswith(m.rstrip("/") + "/")), key=len, default="/")
+    at, kind = mount(folder), mounts().get(mount(folder), "")
+    if kind == "autofs":  # not opened yet: fstab has what it will be
+        source = next((f.get("source") or "" for f in fstab() if f["target"] == at), "")
+        return not source.startswith(("UUID=", "LABEL=", "PARTUUID=", "PARTLABEL=", "/dev/"))
+    return at != mount(Path.home()) and kind.startswith(("fuse.", "nfs", "cifs", "smb", "9p", "ceph"))
+
+
+def video_folders():
+    """Where a film is looked for, with nothing to set up: the user's Videos, the folder one was last picked in, and the
+    drives the file picker has on its side, if they are connected."""
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    dirs = config / "user-dirs.dirs"
+    videos = re.search(r'^XDG_VIDEOS_DIR="(.+)"', dirs.read_text() if dirs.is_file() else "", re.M)
+    return list(dict.fromkeys(folder.rstrip("/") or "/" for folder in (
+        videos[1].replace("$HOME", str(Path.home())) if videos else str(Path.home() / "Videos"), load_state().get("last_dir"),
+        *(m for points in drives().values() for m in points if m.startswith(("/srv", "/mnt", "/media", "/run/media"))))
+        if folder and not f"{folder}/".startswith(tuple(unplugged()))))
+
+
+def look_for_videos(folder, found, until):
+    """Add to `found` the videos in a folder, the nearest to it first, as far as LOOK_* let it go. Only names are read, and
+    another drive inside it is that drive's own. The home folder, or one with it inside, is looked at no further in. What is
+    slow or private is left to the file picker, even if a film was picked there."""
+    if slow_or_private(os.path.realpath(folder)):
+        return
+    levels = 0 if f"{Path.home()}/".startswith(folder.rstrip("/") + "/") else LOOK_LEVELS
+    todo, seen = collections.deque([(folder, 0)]), 0
+    while todo:
+        at, level = todo.popleft()
+        try:
+            with os.scandir(at) as entries:
+                for entry in entries:
+                    seen += 1
+                    if seen > LOOK_ENTRIES or time.monotonic() > until:
+                        return
+                    if entry.name.startswith((".", "$")):
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        if level < levels and entry.path not in mounts():
+                            todo.append((entry.path, level + 1))
+                    elif os.path.splitext(entry.name)[1].lower() in FILM_EXT:
+                        found.append(entry.path)
+        except OSError:
+            continue
+
+
+def cmd_videos():
+    """Each folder on a thread of its own, so one on a disk that has to wake holds no other; what a disk that took too long
+    had given by then counts too."""
+    until, done, told = time.monotonic() + LOOK_SECONDS, queue.Queue(), set()
+    left_to_say = {folder: [] for folder in video_folders()}
+
+    def look(folder, found):
+        look_for_videos(folder, found, until)
+        done.put(folder)
+    for folder, found in left_to_say.items():
+        threading.Thread(target=look, args=(folder, found), daemon=True).start()
+    while left_to_say:
+        try:
+            folder = done.get(timeout=max(0, until + 0.5 - time.monotonic()))
+        except queue.Empty:
+            folder = next(iter(left_to_say))
+        if folder in left_to_say:
+            videos = sorted({*left_to_say.pop(folder)} - told, key=lambda path: natural_key(os.path.basename(path)))
+            told.update(videos)
+            print(json.dumps({"folder": folder, "videos": videos}), flush=True)  # escaped, as a name can be no text at all
+    return 0
+
+
 def resolve_files(leaf):
     """A saved leaf's files that can be found now, and how many can't."""
     found, missing = [], 0
@@ -1467,6 +1658,8 @@ def describe(leaf):
     if not files and kind == "app":
         app = default_app(leaf["app"]) if leaf["app"] in ROLES else installed_app(leaf["app"])
         return app.name if app else leaf["app"]
+    if kind == "film" and leaf.get("item"):
+        return leaf["title"]
     if not files and kind in ("monitor", "film", "recent"):
         return MONITORS[leaf["monitor"]][1] or server_command() or None if kind == "monitor" else READY_NAMES[kind]
     if not cmd and not files:
@@ -1514,6 +1707,8 @@ def fill_slot(ws_id, slot, s, run, cwd=None, launcher=False):
         if left(ws_id):
             notify(f"Slot {slot}: left workspace {number(ws_id)} before its window opened. "
                    "Click the slot to try again")
+        elif start and start.said_why():
+            pass
         elif proc:
             notify(f"Slot {slot}: no window after {WINDOW_TIMEOUT:.0f}s, stopped it. "
                    "Click the slot to try again")
@@ -1547,6 +1742,9 @@ def put_saved(ws_id, slot, s, leaf):
     got = choose_film(resolve(desk, {slot: spec})[slot])
     if not got:
         return False
+    if got.does == "missing" and got.film and got.why != "not_installed":
+        notify(f"Slot {slot}: Jellyfin isn't set up, or its player is in another slot or out of the tiling", urgent=True)
+        return False
     if got.does == "missing":
         notify(f"Slot {slot}: its app isn't installed or its window isn't open", urgent=True)
         return False
@@ -1556,6 +1754,8 @@ def put_saved(ws_id, slot, s, leaf):
         *Builder.lift(got.window), f'hl.dsp.focus({{ window = "address:{s["addr"]}" }})',
         f'hl.dsp.window.move({{ window = "address:{got.window["address"]}", workspace = "{ws_id}", follow = false }})')))
     close_slot(s)
+    if got.film:
+        play_there(got.film)
     return True
 
 
@@ -1700,10 +1900,10 @@ def found_specs(tree, fill):
     specs, missing = fill_specs(tree, fill), 0
     for leaf in leaves(tree):
         n = leaf["slot"]
-        if specs[n]["kind"] == "files":
-            files, miss = resolve_files({"files": specs[n]["files"], "drives": leaf.get("drives")})
+        if specs[n].get("files"):
+            files, miss = resolve_files({"files": specs[n]["files"], "drives": specs[n].get("drives") or leaf.get("drives")})
             missing += miss
-            specs[n] = {"slot": n, "kind": "files", "files": files} if files else {"slot": n, "kind": "empty", "lost": True}
+            specs[n] = {**specs[n], "files": files} if files else {"slot": n, "kind": "empty", "lost": True}
     if missing and all(spec["kind"] == "empty" for spec in specs.values()):
         specs = {n: {"slot": n, "kind": "lost"} for n in specs}
     return specs, missing
@@ -1728,7 +1928,7 @@ def open_layout(ws_id, name, tree, specs, lock):
     desk = Desk(ws_id, all_clients(), name, len(leaves(tree)))
     slots = resolve(desk, specs)
     for n, slot in slots.items():
-        if specs[n]["kind"] == "film" and not slot.window and slot.does != "missing":
+        if specs[n]["kind"] == "film" and (slot.film or not slot.window) and slot.does != "missing":
             slots[n] = choose_film(slot)
             if not slots[n]:
                 return False
@@ -1742,6 +1942,8 @@ def open_layout(ws_id, name, tree, specs, lock):
     for n, slot in slots.items():
         if slot.files and slot.window and sorted(tile_files(slot.window["pid"]) or []) != sorted(slot.files):
             play_in(ws_id, n, {"addr": slot.window["address"], "pid": slot.window["pid"], "total": desk.total}, slot.files)
+        if slot.film and slot.window:
+            play_there(slot.film)
     focus_first(ws_id)
     return True
 
@@ -1774,7 +1976,8 @@ def told(ref, ws_id, clients, to, fill):
         files = slot.files or []
         app, icon = (slot.name, slot.icon) if slot.name or not c else window_app(c)[1:]
         return {"slot": n, "kind": spec["kind"], "role": role if role in {**ROLES, **MONITORS} else "", "name": app, "icon": icon,
-                "title": c["title"] if c else os.path.splitext(os.path.basename(files[0]))[0] if files else "",
+                "series": bool(slot.film and slot.film.get("series")),
+                "title": slot.film["title"] if slot.film else c["title"] if c else os.path.splitext(os.path.basename(files[0]))[0] if files else "",
                 "files": len(files), "does": slot.does, "why": slot.why,
                 "from": number(c["workspace"]["id"]) if slot.does == "moves" else None, "box": whole[n], "place": places.get(n)}
     return {"id": ref, "name": name, "can_open": bool(opens), "slots": [one(n) for n in sorted(slots)],
@@ -1842,10 +2045,10 @@ def cmd_keep(ref, name, fill, replace=False):
         spec = specs[n] if str(n) in fill else node
         if spec.get("kind") == "window":  # it won't be there: the app again, or what the terminal runs
             c = open_now[spec["window"]]
-            app = None if is_terminal(c) else window_app(c)[0]
+            app = None if is_terminal(c) or is_jellyfin(c) else window_app(c)[0]
             spec = {"kind": "app", "app": app} if app else as_saved(c)
         x, y, w, h = place[n]
-        return {**spec, "slot": n, "x": round(x * mon["width"]), "y": round(y * mon["height"]),
+        return {**(with_drives(spec) if spec.get("kind") == "film" else spec), "slot": n, "x": round(x * mon["width"]), "y": round(y * mon["height"]),
                 "w": round(w * mon["width"]), "h": round(h * mon["height"])}
     return outcome(name, None if write_layout(name, ws_id, mon, kept(tree), replace) else "exists")
 
@@ -1970,6 +2173,7 @@ def main():
     p = sub.add_parser("keep"); p.add_argument("id"); p.add_argument("name")
     p.add_argument("--fill", type=json.loads, default={})
     p.add_argument("--replace", action="store_true")
+    sub.add_parser("videos")
     p = sub.add_parser("fill"); p.add_argument("--pid", type=int)
     sub.add_parser("resume")
     sub.add_parser("list")
@@ -1989,6 +2193,8 @@ def main():
             return cmd_load(a.name, a.workspace, a.mode or "ask")
         if a.cmd == "layouts":
             return cmd_layouts(a.id, a.fill)
+        if a.cmd == "videos":
+            return cmd_videos()
         if a.cmd == "open":
             return cmd_open(a.id, a.fill, a.workspace)
         if a.cmd == "keep":
