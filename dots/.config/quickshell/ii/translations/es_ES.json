@@ -1594,6 +1594,7 @@
   "Slot %1/%2": "Hueco %1/%2",
   "Slot %1/%2 app": "App del hueco %1/%2",
   "Slot %1/%2 command": "Comando del hueco %1/%2",
+  "Slot %1: %2 opened elsewhere, leaving the slot as is": "Hueco %1: %2 se ha abierto en otro sitio; el hueco se queda como está",
   "Slot %1: %2 opened floating, leaving the slot as is": "Hueco %1: %2 se ha abierto flotante; el hueco se queda como está",
   "Slot %1: its app isn't installed or its window isn't open": "Hueco %1: su app no está instalada o su ventana no está abierta",
   "Slot %1: left workspace %2 before its window opened. Click the slot to try again": "Hueco %1: has salido del espacio de trabajo %2 antes de que se abriera su ventana. Haz clic en el hueco para reintentar",

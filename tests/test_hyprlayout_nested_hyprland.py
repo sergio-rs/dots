@@ -383,6 +383,13 @@ class SavedTest(Nested):
     (Path.home() / "answers").write_text("Ask slot by slot\\nSaved: Editor\\nFill the rest with saved\\n")
     at["ran"] += [layout("load", "whole")]
     at["slot by slot"] = seen()
+    close()
+    # An app that a rule floats takes no slot, and goes on running
+    (Path.home() / ".config/hyprlayout/mixer.json").write_text(json.dumps({"name": "mixer", "saved": "x", "slots": 1, "tree": {
+        "slot": 1, "class": "pavucontrol", "title": "Mixer", "cmd": ["kitty", "--class", "pavucontrol", "--title", "Mixer", "sleep", "1000"]}}))
+    (Path.home() / "answers").write_text("Ask slot by slot\\nSaved: \\n")
+    layout("load", "mixer")
+    at["floated"] = sorted([c["class"], c["floating"]] for c in h.ask("clients"))
     return at
 '''
 
@@ -400,6 +407,11 @@ class SavedTest(Nested):
     @each_screen
     def test_a_kept_layout_can_be_filled_slot_by_slot(self, seen):
         self.assertPlaces(seen['slot by slot'], WORK)
+
+    @each_screen
+    def test_an_app_that_floats_leaves_the_slot_and_is_left_open(self, seen):
+        self.assertEqual(seen['floated'], [['hyprlayout-slot', False], ['pavucontrol', True]])
+        self.assertEqual(seen['said'].split('Layout ')[1:], ['Slot 1: pavucontrol opened floating, leaving the slot as is\n'])
 
     @each_screen
     def test_a_layout_kept_with_other_contents_opens_with_them(self, seen):

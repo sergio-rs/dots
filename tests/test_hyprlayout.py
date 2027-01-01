@@ -9,6 +9,7 @@ halves), hands the rectangles to build_tree, then lays the recovered tree out ag
 and compares. No Hyprland or Quickshell is started.
 Run with: python3 -m unittest discover -s tests -p 'test_hyprlayout.py' -v
 """
+import atexit
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -27,7 +28,11 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'dots/.config/hypr/hyprland/scrip
 loader = importlib.machinery.SourceFileLoader('hyprlayout', str(SCRIPT))
 spec = importlib.util.spec_from_loader('hyprlayout', loader)
 hyprlayout = importlib.util.module_from_spec(spec)
-loader.exec_module(hyprlayout)
+# Its folders are in one of the test's own, whatever a test leaves as it is: never the user's layouts, lock or sockets
+own = tempfile.TemporaryDirectory(prefix='hyprlayout-')
+atexit.register(own.cleanup)
+with unittest.mock.patch.dict(os.environ, XDG_CONFIG_HOME=own.name, XDG_RUNTIME_DIR=own.name):
+    loader.exec_module(hyprlayout)
 
 GAP = 4  # gaps_in on each side of a split
 
@@ -539,7 +544,8 @@ class WhatOpeningDoes(unittest.TestCase):
                 unittest.mock.patch.dict(os.environ, PATH=str(self.home / 'bin'), XDG_DATA_HOME=str(self.home / 'share'),
                                          XDG_DATA_DIRS=str(self.home / 'none'), XDG_CONFIG_HOME=str(self.home), XDG_RUNTIME_DIR=str(self.home)),
                 unittest.mock.patch.multiple(hyprlayout, proc_info=lambda pid: (self.commands.get(pid), '/'), hypr_json=self.hyprland, lua=self.lua, SOCK_DIR=self.home / 'run',
-                                             LAYOUT_DIR=self.home / 'layouts', STATE_FILE=self.home / 'layouts/.state.json')):
+                                             LAYOUT_DIR=self.home / 'layouts', STATE_FILE=self.home / 'layouts/.state.json',
+                                             LOCK_FILE=self.home / 'layouts/.lock')):
             patch.start()
             self.addCleanup(patch.stop)
         self.addCleanup(self.forget)
@@ -710,6 +716,13 @@ class WhatOpeningDoes(unittest.TestCase):
         self.commands[7] = ['kitty', 'btop']
         self.assertEqual([s['title'] for s in self.told('saved:two')['slots']], ['~/work', 'Shell'])
 
+    def test_a_window_of_the_same_title_that_runs_another_command_isnt_it(self):
+        self.saved('logs', {'class': 'kitty', 'title': 'Logs', 'cmd': ['kitty', '--title', 'Logs', 'tail', '-f', 'a.log']})
+        self.window('kitty', title='Logs', pid=7)
+        self.assertEqual(self.does('saved:logs'), ['stays'], "its command can't be read, so its title says")
+        self.commands[7] = ['kitty', '--title', 'Logs', 'tail', '-f', 'b.log']
+        self.assertEqual(self.does('saved:logs'), ['starts'])
+
     def test_a_single_instance_terminals_command_says_nothing_of_a_window(self):
         runs = ['kitty', '-1', 'btop']
         self.saved('logs', {'class': 'kitty', 'title': 'Logs', 'cmd': runs})
@@ -784,6 +797,31 @@ class WhatOpeningDoes(unittest.TestCase):
         self.keep('ready:halves', 'mine', {'1': {'kind': 'window', 'window': '0x1'}, '2': {'kind': 'window', 'window': '0x2'}})
         logs, web = hyprlayout.leaves(hyprlayout.load_layout('mine')['tree'])
         self.assertEqual((logs['cmd'], web['kind'], web['app']), (['kitty', 'btop'], 'app', 'web'))
+
+    def test_an_app_that_opened_isnt_ended_when_the_wait_for_it_is_over(self):
+        app, ended, said = hyprlayout.App('Mixer', '', frozenset(['mixer']), [shutil.which('sleep', path=os.defpath), '30']), [], []
+        slot = {'addr': '0x1', 'pid': 1, 'total': 2, 'name': 'x'}
+
+        def shown(*args, **more):  # its window comes up somewhere else, so the wait ends without it
+            self.window('mixer', workspace=5, pid=app_pid[-1])
+        for window, ends in ((shown, False), (lambda *args, **more: None, True)):
+            app_pid, real = [], hyprlayout.spawn
+            with unittest.mock.patch.multiple(hyprlayout, focus_window=lambda a: None, wait_new_window=window, notify=said.append,
+                                              spawn=lambda *a: app_pid.append((p := real(*a)).pid) or p), \
+                    unittest.mock.patch('os.killpg', lambda pid, sig: ended.append(pid)):
+                self.windows.clear()
+                self.assertFalse(hyprlayout.fill_slot(2, 1, slot, app))
+            os.kill(app_pid[0], 9)
+            self.assertEqual(ended, app_pid if ends else [], said)
+        self.assertEqual(said[0], 'Slot 1: mixer opened elsewhere, leaving the slot as is')
+
+    def test_an_app_that_still_runs_hasnt_failed(self):
+        start = hyprlayout.Start(hyprlayout.App('Mixer', '', frozenset(['mixer']), [shutil.which('sleep', path=os.defpath), '30']))
+        with unittest.mock.patch.object(hyprlayout, 'process', lambda pid: None):  # as /proc has it for a moment while it starts
+            self.assertFalse(start.failed())
+        start.p.kill()
+        start.p.wait()
+        self.assertTrue(start.failed())
 
     def test_a_slot_is_closed_once_its_window_is_gone(self):
         # The next window can be given its address, and would pass for one that was there already

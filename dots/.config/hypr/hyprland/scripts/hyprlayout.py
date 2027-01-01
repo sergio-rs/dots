@@ -695,8 +695,7 @@ class Start:
     def running(self):
         """The processes that came of it and still run, and their parents: a terminal that runs already is the parent of
         the command handed to it."""
-        self.p.poll()
-        found = set()
+        found = {self.p.pid} if self.p.poll() is None else set()  # asked, as /proc has moments without its session
         for pid in filter(str.isdigit, os.listdir("/proc")):
             parent, session, began = process(pid) or (0, None, -1)
             if began < self.since:
@@ -713,8 +712,6 @@ class Start:
     def is_it(self, c):
         """Whether a new window is the one started. An app that runs already may open it instead of the process started,
         which then ends."""
-        if c["floating"]:  # a splash, a question
-            return False
         of_app = bool(self.app.classes & classes_of(c))
         if self.app.proof == "class":
             return of_app
@@ -726,9 +723,11 @@ class Start:
     def failed(self):
         return not self.running() and self.p.returncode != 0
 
-    def window(self, ws_id, known):
-        """Its window on ws_id, or None: it failed, it took too long or the user left. Any other that opens is left alone."""
-        return wait_new_window(ws_id, known, fits=self.is_it, stop=lambda: self.failed() or left(ws_id))
+    def window(self, ws_id, known, floats=False):
+        """Its window on ws_id, or None: it failed, it took too long or the user left. Any other that opens is left alone,
+        and so is one that floats (a splash, a question) unless `floats`."""
+        return wait_new_window(ws_id, known, fits=lambda c: (floats or not c["floating"]) and self.is_it(c),
+                               stop=lambda: self.failed() or left(ws_id))
 
 
 # ---------------------------------------------------------------- what goes in each slot
@@ -837,19 +836,24 @@ def a_lost_video(desk, spec):
 
 
 def a_saved_window(desk, spec):
-    """A window as it was saved, or its command again. An open one is it by its title or its command: another of the same
-    app would leave that command out."""
+    """A window as it was saved, or its command again. An open one is it by its command, or by its title where its command
+    can't be told: another of the same app, whatever its title, would leave that command out."""
     name, title, icon = window_app(spec)
     cls = spec["class"].lower()
-    # a single-instance terminal's command is that of its first window
-    own = not {"-1", "--single-instance"} & set(spec["cmd"])
+
+    def own(cmd):  # a single-instance terminal's command is that of its first window
+        return cmd and not {"-1", "--single-instance"} & set(cmd)
 
     def titled(c):
         return c["title"] == spec.get("title")
 
     def fits(c):
-        return cls in classes_of(c) and (titled(c) or own and (c["class"], c["title"]) not in desk.titles
-                                         and proc_info(c["pid"])[0] == spec["cmd"])
+        if cls not in classes_of(c):
+            return False
+        cmd = proc_info(c["pid"])[0]
+        if own(cmd) and own(spec["cmd"]):
+            return cmd == spec["cmd"] and (titled(c) or (c["class"], c["title"]) not in desk.titles)
+        return titled(c)
     slot = desk.app(App(title, icon, frozenset([cls]), spec["cmd"], proof="process"), fits, lambda c: not titled(c))
     slot.cwd = spec.get("cwd")
     if slot.does == "starts" and not shutil.which(spec["cmd"][0]):
@@ -1458,8 +1462,12 @@ def fill_slot(ws_id, slot, s, run, cwd=None, launcher=False):
         proc = start.p
     else:
         proc = spawn(run, cwd)
-    c = start.window(ws_id, known) if start else wait_new_window(ws_id, known, stop=lambda: left(ws_id))
+    c = start.window(ws_id, known, floats=True) if start else wait_new_window(ws_id, known, stop=lambda: left(ws_id))
     if not c:
+        shown = proc and next((c for c in all_clients() if (process(c["pid"]) or (0, 0))[1] == proc.pid), None)
+        if shown:  # not where it was waited for, or not known for it: it's open, so it isn't ended
+            notify(f"Slot {slot}: {shown['class']} opened elsewhere, leaving the slot as is")
+            return False
         if proc:
             # a window that shows up later would split the slot instead of taking it
             try:
