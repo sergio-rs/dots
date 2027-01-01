@@ -15,7 +15,7 @@ ContentSubpage {
 
     ConfigSwitch {
         buttonIcon: "check"
-        text: Translation.tr("Enable")
+        text: Translation.tr("Show the weather in the bar")
         checked: Config.options.bar.weather.enable
         onCheckedChanged: {
             Config.options.bar.weather.enable = checked;

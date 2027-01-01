@@ -228,6 +228,7 @@ STEPS = '''
             root.log.off.push(look("volume limit")[0]);
             root.log.screen = [DisplaySize.screen !== null, look("display size")[0]];
         },
+        () => root.log.vague = search.item.options.filter(option => ["Enable", "at", "with vertical offset"].includes(option.name)).map(option => option.groups.map(group => group.names[0]?.text).join(" › ")),
         () => root.log.broken = [].concat(...search.item.options.map(option => option.shown.concat(option.enabled, option.groupShown ?? []))).filter(condition => typeof search.item.conditions.get(condition)() !== "boolean"),
         () => { // The name the page has now, where it has two; spaces alone are no search
             root.log.renamed = [names("key file")[0]];
@@ -465,7 +466,7 @@ class SettingsSearchTest(SearchHarness):
         self.assertEqual(found['no case or accents'], 'Transparency')
         self.assertEqual(found['words in any order'], ['Extra wallpaper zoom (%)'])
         self.assertIn('Workspaces', found['the synonym of its group'])
-        self.assertEqual(found["the server's command"], [["Command for the server's slot in Monitor, such as: ssh home status", 'Services › Window layouts']])
+        self.assertEqual(found["the server's command"], [["Server command in Monitor (e.g. ssh home status)", 'Services › Window layouts']])
 
     def test_nothing_found_says_so_and_enter_does_nothing(self):
         self.assertEqual(self.values['nothing'], [0, True, ['No setting found', 'Try another word. Some settings are only in the config file'], 'qqq'])
@@ -499,6 +500,9 @@ class SettingsSearchTest(SearchHarness):
 
     def test_every_condition_can_be_asked_without_its_page(self):
         self.assertEqual(self.values['broken'], [], 'write it on a service or the settings, with no id of the page')
+
+    def test_no_option_needs_its_group_to_say_what_it_turns_on(self):
+        self.assertEqual(self.values['vague'], [], 'a result is read by its name: "Show the dock", not "Enable"')
 
     def test_every_control_is_found(self):
         self.assertEqual(self.values['missed'], {page: [] for page in self.values['missed']},
@@ -555,7 +559,7 @@ class SettingsSearchInSpanishTest(SearchHarness):
             'another word for it': ['Dock', 'Interfaz'],
             'another word, in English': ['Dock', 'Interfaz'],
             'its group in English': 'Activar el desenfoque',
-            'both languages': ['Comando para el hueco del servidor en Monitor, como: ssh casa estado', 'Servicios › Distribuciones de ventanas'],
+            'both languages': ['Comando del servidor en Monitor (p. ej. ssh casa estado)', 'Servicios › Distribuciones de ventanas'],
         })
 
     def test_it_speaks_spanish(self):

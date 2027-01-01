@@ -124,7 +124,7 @@ ContentPage {
 
             ConfigSwitch {
                 buttonIcon: "check"
-                text: Translation.tr("Enable")
+                text: Translation.tr("Show the dock")
                 checked: Config.options.dock.enable
                 onCheckedChanged: {
                     Config.options.dock.enable = checked;
@@ -489,8 +489,7 @@ ContentPage {
 
                 ConfigSwitch {
                     buttonIcon: "check"
-                    text: Translation.tr("Enable")
-                    about: Translation.tr("Sliders")
+                    text: Translation.tr("Show the sliders")
                     checked: Config.options.sidebar.quickSliders.enable
                     onCheckedChanged: {
                         Config.options.sidebar.quickSliders.enable = checked;
@@ -529,14 +528,13 @@ ContentPage {
             }
 
             ContentSubsection {
-                title: Translation.tr("Corner open")
+                title: Translation.tr("Screen corners")
                 tooltip: Translation.tr("Allows you to open sidebars by clicking or hovering screen corners regardless of bar position")
                 ConfigRow {
                     uniform: true
                     ConfigSwitch {
                         buttonIcon: "check"
-                        text: Translation.tr("Enable")
-                        about: Translation.tr("Corner open")
+                        text: Translation.tr("Open from the corners")
                         checked: Config.options.sidebar.cornerOpen.enable
                         onCheckedChanged: {
                             Config.options.sidebar.cornerOpen.enable = checked;
@@ -570,7 +568,7 @@ ContentPage {
                     }
                     ConfigSpinBox {
                         icon: "arrow_cool_down"
-                        text: Translation.tr("with vertical offset")
+                        text: Translation.tr("Vertical offset")
                         said: Translation.tr("Vertical offset of the absolute corner")
                         value: Config.options.sidebar.cornerOpen.clicklessCornerVerticalOffset
                         from: 0
@@ -670,7 +668,7 @@ ContentPage {
 
             ConfigSwitch {
                 buttonIcon: "check"
-                text: Translation.tr("Enable")
+                text: Translation.tr("Use the overview")
                 checked: Config.options.overview.enable
                 onCheckedChanged: {
                     Config.options.overview.enable = checked;

@@ -237,7 +237,7 @@ ContentPage {
 
         MaterialTextArea { // hyprlayout.py runs it in a terminal; empty, Monitor has no server's slot
             Layout.fillWidth: true
-            placeholderText: Translation.tr("Command for the server's slot in Monitor, such as: ssh home status")
+            placeholderText: Translation.tr("Server command in Monitor (e.g. ssh home status)")
             text: ForkConfig.options.layouts.serverCommand
             wrapMode: TextEdit.Wrap
             onTextChanged: {

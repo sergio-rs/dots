@@ -133,7 +133,7 @@ ContentPage {
             }
             ConfigSpinBox {
                 enabled: Config.options.battery.automaticSuspend
-                text: Translation.tr("at")
+                text: Translation.tr("Suspend at (%)")
                 said: Translation.tr("Battery left when it suspends (%)")
                 value: Config.options.battery.suspend
                 from: 0
