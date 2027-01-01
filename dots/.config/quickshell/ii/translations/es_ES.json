@@ -1650,7 +1650,7 @@
   "Search shows and films": "Buscar series y películas",
   "Search songs, albums, artists": "Busca canciones, álbumes, artistas",
   "Search the folders inside this one too (Ctrl+F)": "Buscar también en las carpetas que contiene (Ctrl+F)",
-  "Search the vault and copy logins from the bar (the bw CLI, logged in with 'bw login')": "Buscar en la caja fuerte y copiar accesos desde la barra (con bw, tras iniciar sesión con «bw login»)",
+  "Search the vault and copy logins (needs 'bw login' first)": "Buscar en la caja fuerte y copiar accesos (antes, «bw login»)",
   "Search the web": "Buscar en la web",
   "Search wallpapers": "Buscar fondos de pantalla",
   "Search with Google Lens": "Buscar con Google Lens",

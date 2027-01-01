@@ -183,7 +183,7 @@ ContentSection {
                 PopupButton {
                     visible: GoogleCloud.connected
                     symbol: googleCalendarSetup.showSteps ? "expand_less" : "help"
-                    label: googleCalendarSetup.showSteps ? Translation.tr("Hide setup steps") : Translation.tr("Setup steps")
+                    label: !googleCalendarSetup.showSteps ? Translation.tr("Setup steps") : Translation.tr("Hide setup steps") // At rest first, as the search says it
                     onClicked: googleCalendarSetup.showSteps = !googleCalendarSetup.showSteps
                 }
             }
@@ -341,7 +341,7 @@ ContentSection {
         summary: Translation.tr("Your passwords from the bar, and when the vault locks")
         ConfigSwitch {
             buttonIcon: "check"
-            text: Translation.tr("Search the vault and copy logins from the bar (the bw CLI, logged in with 'bw login')")
+            text: Translation.tr("Search the vault and copy logins (needs 'bw login' first)")
             checked: ForkConfig.options.bar.bitwarden.enable
             onCheckedChanged: {
                 ForkConfig.options.bar.bitwarden.enable = checked;

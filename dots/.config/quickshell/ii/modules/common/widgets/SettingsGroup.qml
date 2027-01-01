@@ -41,6 +41,10 @@ Item {
         mark.bottomRightRadius = corner(right === root.width, bottom === segment.y + segment.height, segment.bottomRadius);
         pointing.restart();
     }
+    function unpoint() {
+        pointing.stop();
+        mark.opacity = 0;
+    }
 
     Layout.fillWidth: true
     implicitWidth: rowColumn.implicitWidth + 2 * root.sidePadding
@@ -117,9 +121,9 @@ Item {
                 target: mark
                 property: "opacity"
                 to: 0
-                duration: Tokens.motion.standard.slowEffects.duration
-                easing.type: Tokens.motion.standard.slowEffects.type
-                easing.bezierCurve: Tokens.motion.standard.slowEffects.bezierCurve
+                duration: Tokens.motion.exit.duration
+                easing.type: Tokens.motion.exit.type
+                easing.bezierCurve: Tokens.motion.exit.bezierCurve
             }
         }
     }

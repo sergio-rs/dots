@@ -68,6 +68,17 @@ function closing(text, i) {
     }
     return i;
 }
+// What is between two places without its comments
+function code(text, i, end) {
+    let kept = text.slice(i, end);
+    if (/\/[\/*]/.test(kept))
+        for (kept = ""; i < end;) {
+            const next = past(text, i);
+            if (text[i] !== "/" || !"/*".includes(text[i + 1])) kept += text.slice(i, next);
+            i = next;
+        }
+    return kept.trim();
+}
 // Where the expression that starts at `i` ends: its line's end, unless an operator carries it on
 function expressionEnd(text, i) {
     while (i < text.length) {
@@ -104,12 +115,14 @@ function object(text, type, i) {
         }
         const name = head[1];
         i += head[0].length;
-        if (head[2]) { // A binding, to an object of its own (not one of the page's rows) or to an expression
+        if (head[2]) { // A binding, to an object (a row of the page's if it is what a Repeater or a Loader makes) or to an expression
             i += at(space, text, i)[0].length;
             const value = at(/[A-Z][\w.]*\s*(?=\{)/y, text, i);
             const end = value ? closing(text, i + value[0].length) : expressionEnd(text, i);
             if (!value)
-                found.own[name] = text.slice(i, end).replace(/\s*\/\/[^"'`\n]*$/, "").trim();
+                found.own[name] = code(text, i, end);
+            else if (name === "delegate" || name === "sourceComponent")
+                found.inside.push(object(text, value[0].trim(), i + value[0].length));
             i = end;
             continue;
         }
@@ -141,9 +154,10 @@ function texts(expression) {
 }
 
 // Every option of the page `file`, in the page's order. `read` gives the text of a file of the shell's.
-// Each is { type, property, names, offers, icon, says, keywords, groups, shown, enabled }: `names`, what its name can be, the
-// one at rest last; `says`, the texts that explain it; `groups`, the titled ones it is in, from the page down, each
+// Each is { type, property, names, label, offers, icon, says, keywords, groups, shown, enabled }: `names`, what its name can be, and
+// `label`, the expression that says which when they are several; `says`, the texts that explain it; `groups`, the titled ones it is in, from the page down, each
 // { type, names, keywords }; `shown` and `enabled`, the conditions the page shows it and lets it be used under.
+// Controls whose name comes from data have one option for all in their group, by its title, with their type in `each`.
 function read(file, readFile) {
     const found = [];
     const walk = (node, within) => {
@@ -153,7 +167,7 @@ function read(file, readFile) {
         }
         const here = {
             groups: within.groups,
-            shown: node.own.visible ? within.shown.concat(node.own.visible) : within.shown,
+            shown: within.shown.concat(node.own.visible ?? [], node.type === "Loader" ? node.own.active ?? [] : []),
             enabled: node.own.enabled ? within.enabled.concat(node.own.enabled) : within.enabled
         };
         const keywords = texts(node.own.keywords);
@@ -166,11 +180,20 @@ function read(file, readFile) {
             const own = texts(node.own[controls[type]]);
             const titled = type === "ConfigSelectionArray" && (group?.type === "ContentSubsection" || offers.length === 0);
             const tips = node.inside.filter(child => child.type === "StyledToolTip").map(child => texts(child.own.text));
+            const names = named.length > 0 ? named : titled ? group.names : own;
+            if (names.length + offers.length === 0) {
+                // On a subpage with no titled part it has no option, as the subpage is one: the test says so
+                if (group && group.type !== "ContentSubpage" && !found.some(option => option.each === type && option.own === group.names))
+                    found.push({ type: group.type, property: "title", own: group.names, names: group.names, label: "", titled: false, offers, icon: "", says: group.says,
+                        keywords: group.keywords, groups: within.groups.slice(0, -1), shown: within.groupShown, enabled: [], groupShown: within.groupShown, each: type });
+                return;
+            }
             found.push({
                 type,
                 property: controls[type],
                 own,
-                names: named.length > 0 ? named : titled ? group.names : own,
+                names,
+                label: names.length > 1 && !titled ? node.own["Accessible.name"] ?? node.own.said ?? node.own[controls[type]] : "",
                 titled, // By its group's title: while the page hides the option, that is still there
                 offers,
                 icon: (/^"([a-z0-9_]+)"$/.exec(node.own.buttonIcon ?? node.own.icon ?? node.own.symbol ?? "") ?? [])[1] ?? "",

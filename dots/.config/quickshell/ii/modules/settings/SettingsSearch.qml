@@ -36,18 +36,26 @@ Item {
     readonly property var read: root.pages.map(page => Options.read(page.component, root.readFile))
     // The pages and their options as the shell's language has them, each text's words in it and in English
     readonly property var options: [].concat(...root.pages.map((page, index) => [
-        root.described(page, index, { type: "", names: [], offers: [], says: [], keywords: [], groups: [], shown: [], enabled: [], icon: "" }),
+        root.described(page, index, { type: "", names: [], label: "", offers: [], says: [], keywords: [], groups: [], shown: [], enabled: [], icon: "" }),
         ...root.read[index].map(option => root.described(page, index, option))
     ]))
     function said(text) {
         return Translation.tr(text.text, text.sense);
     }
+    // The one of its names the page has now; none if only the page can tell, by an id of its own
+    function nameNow(option) {
+        try {
+            return root.conditions.get(option.label)?.();
+        } catch (error) {
+            return undefined;
+        }
+    }
     function described(page, index, option) {
         const own = option.type === "";
         const said = texts => texts.map(root.said);
         const both = texts => root.words(texts.map(text => text.text).concat(said(texts)).join(" "));
-        const titles = option.groups.map(group => said(group.names).pop());
-        const name = own ? page.name : said(option.names).pop() ?? said(option.offers).join(" · ");
+        const titles = option.groups.map(group => said(group.names)[0]);
+        const name = own ? page.name : root.nameNow(option) ?? said(option.names)[0] ?? said(option.offers).join(" · ");
         const pageWords = root.words(`${page.name} ${page.english}`);
         return Object.assign({}, option, {
             page: index,
@@ -64,10 +72,10 @@ Item {
         });
     }
 
-    // The conditions the pages write (`visible`, `enabled`), each as a function: a page that isn't made can't be asked.
+    // The conditions the pages write (`visible`, `enabled`, which of two names), each as a function: a page that isn't made can't be asked.
     // They are in the words of the services and the settings, as an id of the page means nothing here
     readonly property var conditions: {
-        const all = [...new Set([].concat(...[].concat(...root.read).map(option => option.shown.concat(option.groupShown, option.enabled))))];
+        const all = [...new Set([].concat(...[].concat(...root.read).map(option => option.shown.concat(option.groupShown, option.enabled, option.label || []))))];
         const made = Qt.createQmlObject(`import QtQuick
 import qs.services
 import qs.modules.common

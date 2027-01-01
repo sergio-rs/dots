@@ -77,21 +77,44 @@ ApplicationWindow {
         }
     ]
     property int currentPage: 0
-    readonly property string query: searchField.text
-    onQueryChanged: if (root.query !== "") search.active = true
+    readonly property string query: searchField.text.trim()
+    onQueryChanged: {
+        if (root.query === "")
+            return;
+        search.active = true;
+        root.leading = null;
+    }
+    readonly property bool searching: root.query !== ""
+    // What typing changes is there at once and fades in (motion.md); what a key opens, at once (showPage)
+    onSearchingChanged: root.searching ? resultsIn.restart() : pageSwitch.cut()
+    function takesLetters(item) { // Typed there, a letter is its own: a list goes to its entry, a number takes none
+        return item instanceof ComboBox || item instanceof TextInput || item instanceof TextEdit;
+    }
     property string lastQuery: "" // What led to an option, which Ctrl+F brings back
     property bool pageFromKeys: false
     function showPage(index, fromKeys) {
         root.pageFromKeys = fromKeys;
         root.currentPage = index;
+        root.leading = null;
         searchField.text = "";
+        if (fromKeys)
+            pageSwitch.change(true);
     }
-    // The option a result is, on its page. The search gives the page back as it took its place: at once
+    property var leading: null // The result on its way, until its page is made
+    // The option a result is, on its page. From the keys it is there at once; a click's fades in
     function showOption(option, fromKeys) {
         root.lastQuery = root.query;
-        root.showPage(option.page, true);
+        root.showPage(option.page, fromKeys);
+        root.leading = { option, fromKeys };
+        root.arrive();
+    }
+    function arrive() {
+        if (!root.leading || !pageLoader.item)
+            return;
+        const { option, fromKeys } = root.leading;
+        root.leading = null;
         const found = option.type === "" ? null : search.item.find(pageLoader.item, option);
-        if (option.type === "ContentSubpage")
+        if (found && option.type === "ContentSubpage")
             pageLoader.item.open(found.item, true);
         else if (found)
             pageLoader.item.lead(found.subpage, found.item, found.group, fromKeys);
@@ -154,7 +177,7 @@ ApplicationWindow {
                     root.showPage((root.currentPage - 1 + root.pages.length) % root.pages.length, true);
                     event.accepted = true;
                 }
-            } else if (!(event.modifiers & (Qt.AltModifier | Qt.MetaModifier)) && event.text.trim().length === 1 && event.text > " " && event.text !== "\x7f") {
+            } else if (!root.takesLetters(root.activeFocusItem) && !(event.modifiers & (Qt.AltModifier | Qt.MetaModifier)) && event.text.trim().length === 1 && event.text > " " && event.text !== "\x7f") {
                 searchField.focusField(); // A letter typed anywhere but in a field is a search
                 searchField.text += event.text;
                 event.accepted = true;
@@ -299,9 +322,13 @@ ApplicationWindow {
                 Loader { // Made as the first letter is typed, so the window opens without it
                     id: search
                     active: false
-                    visible: root.query !== ""
+                    visible: root.searching
                     anchors.fill: pageLoader
                     source: "modules/settings/SettingsSearch.qml"
+                    FadeIn {
+                        id: resultsIn
+                        target: search
+                    }
                 }
                 Binding {
                     target: search.item
@@ -324,10 +351,11 @@ ApplicationWindow {
                     id: pageLoader
                     anchors.fill: parent
                     anchors.topMargin: searchField.y + searchField.height
-                    visible: root.query === ""
+                    visible: !root.searching
                     opacity: 1.0
 
                     active: Config.ready
+                    onLoaded: root.arrive()
                     Component.onCompleted: {
                         source = root.pages[0].component
                     }

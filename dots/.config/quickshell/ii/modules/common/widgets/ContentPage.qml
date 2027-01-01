@@ -55,20 +55,25 @@ Item {
     }
     // To one of its options, at once, as the search leads there: `item`, in `subpage` or on the page itself, in view and
     // pointed out, with the keys on it. `group` is the titled part it is in, for while the page hides the option
+    property Item pointed: null // The group with the mark: one option at a time
     function lead(subpage, item, group, fromKeys) {
         if (subpage)
             root.open(subpage, true);
         else if (root.current === 1)
             root.showList(true);
         const target = item.visible ? item : group;
+        root.pointed?.unpoint();
+        root.pointed = null;
         Qt.callLater(() => { // Once the page is laid out
             const controls = target.activeFocusOnTab ? [target] : KeyNav.focusables(target);
             if (target.enabled && controls.length > 0)
                 KeyNav.focus(controls.find(control => control.toggled || control.selected) ?? controls[0], !fromKeys);
             KeyNav.reveal(target);
             for (let at = target.parent; at && target === item; at = at.parent)
-                if (at.settingsRows === true)
+                if (at.settingsRows === true) {
+                    root.pointed = at;
                     return at.pointOut(target);
+                }
         });
     }
     Shortcut {

@@ -69,27 +69,37 @@ TOOLS = '''
     }
 '''
 
-STEPS = '''
-    // --- Every option, on its page
-
+# The controls of a page that no result leads to
+MISSED = '''
     readonly property var controlTypes: [T.AbstractButton, T.Slider, T.ComboBox, T.SpinBox, TextInput, TextEdit]
     // What a page has to use that isn't an option: its own way back, an (i) that explains, and what a search field, a
     // question or a control's own list holds
     function isPart(item) {
         return item.objectName === "back" || item instanceof T.Popup || within(item, named(page, "displaySizeQuestion"));
     }
-    // The controls of the page that no option leads to. A subpage's row leads to the row, not to all it has inside
+    // `led` has each option that is on the page, with its item there. A subpage's row leads to the row and to nothing
+    // inside it, and a group's one option for what data names only to the controls of that type
     function missed(led) {
         return under(page, item => controlTypes.some(type => item instanceof type) && !isPart(item)).filter(control => {
+            const passed = [];
             for (let at = control; at && at !== page; at = at.parent) {
-                if (led.includes(at))
-                    return false;
-                if (at instanceof ContentSubpage)
+                if (at instanceof ContentSubpage && at !== control)
                     return true;
+                passed.push(at);
+                if (led.some(([option, item]) => item === at && (!option.each || passed.some(item => item instanceof search.item.types[option.each]))))
+                    return false;
             }
             return true;
         }).map(control => `${String(control).split(/_QML|\\\\(/)[0]} "${control.Accessible.name || control.text || ""}"`);
     }
+    function onPage(index) { // Its options, each with its item
+        return search.item.options.filter(option => option.page === index && option.type !== "").map(option => [option, search.item.find(page, option)?.item]);
+    }
+'''
+
+STEPS = '''
+    // --- Every option, on its page
+
     property int pageAt: 0
     property var left: []
     property var led: []
@@ -105,13 +115,9 @@ STEPS = '''
         const shown = option => search.item.holds(option.shown) || option.titled && search.item.holds(option.groupShown);
         root.log.lost[path] = here.filter((option, index) => !found[index]).map(option => `${option.where} › ${option.name}`);
         root.log.same[path] = here.filter((option, index) => found[index] && items.indexOf(found[index].item) !== items.lastIndexOf(found[index].item)).map(option => `${option.where} › ${option.name}`);
-        root.log.missed[path] = missed(items);
+        root.log.missed[path] = missed(onPage(root.pageAt));
+        root.log.fromData.push(...here.filter(option => option.each).map(option => `${option.where} › ${option.name}: ${option.each}`));
         root.log.unnamed[path] = here.filter(option => !search.item.search(search.item.words(option.name)).includes(option) && shown(option)).map(option => `${option.where} › ${option.name}`);
-        if (root.pageAt === 0) { // The check itself: a control of a kind it doesn't read, as a new one could be
-            const added = Qt.createQmlObject("import QtQuick; import qs.modules.common.widgets; StyledSlider { Accessible.name: 'New here' }", items[0].parent, "added");
-            root.log.added = missed(items);
-            added.destroy();
-        }
         root.left = here.filter((option, index) => found[index] && shown(option));
         root.log.counts[path] = root.left.length;
     }
@@ -146,7 +152,11 @@ STEPS = '''
     }
 
     readonly property var steps: [
-        () => typeKeys("volume"),
+        () => {
+            typeKeys("v");
+            root.log.fades = [search.opacity < 1, page.visible];
+            typeKeys("olume");
+        },
         () => root.log.typed = [searchField.text, rows().length > 0, page.visible],
         () => {
             root.log.first = [current()];
@@ -167,6 +177,7 @@ STEPS = '''
         () => { // Enter, to an option on a page of its own
             typeKeys("calendar server");
             pointer.keyClick(Qt.Key_Return);
+            root.log.fades.push(pageLoader.visible && pageLoader.opacity);
         },
         () => root.log.entered = [at(), searchField.text, root.activeFocusItem.Accessible.name, marks().length],
         () => { // Ctrl+F brings the words back, whole selected: the next letter starts again
@@ -217,9 +228,47 @@ STEPS = '''
             root.log.off.push(look("volume limit")[0]);
             root.log.screen = [DisplaySize.screen !== null, look("display size")[0]];
         },
-        () => root.log.broken = [...search.item.conditions].filter(([condition, holds]) => typeof holds() !== "boolean").map(([condition]) => condition),
+        () => root.log.broken = [].concat(...search.item.options.map(option => option.shown.concat(option.enabled, option.groupShown ?? []))).filter(condition => typeof search.item.conditions.get(condition)() !== "boolean"),
+        () => { // The name the page has now, where it has two; spaces alone are no search
+            root.log.renamed = [names("key file")[0]];
+            const was = [GoogleCloud.keyReady, GoogleCloud.keyError];
+            [GoogleCloud.keyReady, GoogleCloud.keyError] = [true, false];
+            root.log.renamed.push(names("key file")[0], names("setup steps")[0]);
+            [GoogleCloud.keyReady, GoogleCloud.keyError] = was;
+            searchField.text = "  ";
+            root.log.spaces = page.visible;
+            searchField.text = "";
+        },
+        () => root.showOption(option("Interface Language") ?? option("Language"), true),
+        () => { // A letter is a list's own while the keys are on it, open or not, and a number's
+            const list = root.activeFocusItem;
+            root.log.list = [list instanceof T.ComboBox];
+            typeKeys("q");
+            root.log.list.push(searchField.text, root.activeFocusItem === list);
+            list.popup.open();
+            typeKeys("q");
+            root.log.list.push(list.popup.visible, searchField.text);
+            list.popup.close();
+        },
+        () => { // Enter before the page is made: it goes there once it is
+            pageLoader.active = false;
+            typeKeys("corner style");
+            pointer.keyClick(Qt.Key_Return);
+            root.log.early = [pageLoader.item === null];
+            pageLoader.active = true;
+        },
+        () => root.log.early.push(at(), within(root.activeFocusItem, pageLoader), marks().length),
+        () => { // And one while the rail fades to that page
+            root.showPage(0, true);
+            root.showPage(2, false);
+            root.showOption(option("Corner style"), true);
+        },
+        () => root.log.midway = [at(), marks().length],
+        () => root.showOption(option("Layers"), true),
+        () => root.showOption(option("Show aim lines"), true), // Another group of the same page, the first still marked
+        () => root.log.twice = marks().map(mark => within(root.activeFocusItem, mark.parent)),
         () => {
-            Object.assign(root.log, { lost: {}, same: {}, missed: {}, unnamed: {}, counts: {}, wrong: [] });
+            Object.assign(root.log, { lost: {}, same: {}, missed: {}, unnamed: {}, fromData: [], counts: {}, wrong: [] });
             nextPage();
         }
     ]
@@ -235,6 +284,72 @@ STEPS = '''
         root.pageRead = false;
         root.pageAt++;
         return root.pageAt < root.pages.length && nextPage();
+    }
+'''
+
+# A page in every shape a control can have: made by a Repeater or a Loader, with a comment beside it, named by data
+SHAPES_PAGE = '''import QtQuick
+import QtQuick.Layouts
+import qs.services
+import qs.modules.common
+import qs.modules.common.widgets
+
+ContentPage {
+    ContentSection {
+        title: Translation.tr("Shapes")
+        ContentSubpage {
+            title: Translation.tr("Inner")
+            ConfigSwitch {
+                text: Translation.tr("Plain") // Not Translation.tr("Nowhere"), and it's {
+                enabled: Config.ready // it's `odd`
+            }
+            ColumnLayout {
+                Repeater {
+                    model: 1
+                    delegate: ConfigSwitch { text: Translation.tr("Repeated") }
+                }
+                Loader { sourceComponent: ConfigSwitch { text: Translation.tr("Loaded") } }
+                Loader {
+                    active: !Config.ready
+                    sourceComponent: ConfigSwitch { text: Translation.tr("Not loaded") }
+                }
+                Component { id: part; ConfigSwitch { text: Translation.tr("Component") } }
+                Loader { sourceComponent: part }
+            }
+            ContentSubsection {
+                title: Translation.tr("Named by data")
+                Repeater {
+                    model: ["One", "Two"]
+                    delegate: ConfigSwitch { required property string modelData; text: modelData }
+                }
+                StyledSlider { Accessible.name: "A slider beside them" }
+            }
+            StyledSlider { Accessible.name: "A slider" }
+            ConfigSwitch { text: Translation.tr(`A template`) }
+        }
+    }
+}
+'''
+SHAPES = '''
+    readonly property var leads: ["Plain", "Repeated", "Loaded", "Component", "Named by data"]
+    property var arrived: ({})
+    readonly property var steps: [
+        () => typeKeys("shapes inner"),
+        () => {
+            root.log.rows = rows();
+            root.log.notLoaded = names("not loaded");
+            root.log.nowhere = names("nowhere");
+            root.showPage(6, true);
+        },
+        () => root.log.missed = missed(onPage(6)),
+        ...[].concat(...leads.map(name => [
+            () => root.showOption(option(name), true),
+            () => root.arrived[name] = [at()[1], root.activeFocusItem.text, marks().length]
+        ])),
+        () => root.log.arrived = root.arrived
+    ]
+    function goOn() {
+        return false;
     }
 '''
 
@@ -295,7 +410,7 @@ RUN = '''
 
 
 def shell(steps):
-    return f'{HEAD}import QtTest\nimport QtQuick.Templates as T\nimport qs.services\n{BODY}{TOOLS}{steps}{RUN}'
+    return f'{HEAD}import QtTest\nimport QtQuick.Templates as T\nimport qs.services\n{BODY}{TOOLS}{MISSED}{steps}{RUN}'
 
 
 CONFIG = {'updates': {'enableCheck': False}, 'library': {'read': False}}
@@ -362,13 +477,34 @@ class SettingsSearchTest(SearchHarness):
         self.assertEqual(self.values['screen'][0], False, 'a PC without a screen of its own')
         self.assertEqual(self.values['screen'][1], ['Display size', 'Interface'])
 
+    def test_a_name_that_changes_is_the_one_the_page_has_now(self):
+        self.assertEqual(self.values['renamed'], ['Select key file...', 'Change key file...', 'Setup steps'])
+
+    def test_spaces_are_no_search(self):
+        self.assertTrue(self.values['spaces'])
+
+    def test_a_letter_typed_on_a_list_stays_there(self):
+        self.assertEqual(self.values['list'], [True, '', True, True, ''])
+
+    def test_enter_before_the_page_is_made_goes_there_once_it_is(self):
+        self.assertEqual(self.values['early'], [True, ['Bar', 'Positioning'], True, 1])
+        self.assertEqual(self.values['midway'], [['Bar', 'Positioning'], 1], 'the rail was fading to it')
+
+    def test_one_option_is_marked_at_a_time(self):
+        self.assertEqual(self.values['twice'], [True])
+
+    def test_typing_fades_the_results_in_and_enter_waits_on_no_fade(self):
+        self.assertEqual(self.values['fades'], [True, False, 1])
+
     def test_every_condition_can_be_asked_without_its_page(self):
         self.assertEqual(self.values['broken'], [], 'write it on a service or the settings, with no id of the page')
 
     def test_every_control_is_found(self):
         self.assertEqual(self.values['missed'], {page: [] for page in self.values['missed']},
                          'no result leads to these: use a row of modules/settings/options.js (`controls`), with its name in a tr()')
-        self.assertEqual(len(self.values['added']), 1, 'and a new one that is in none is caught')
+
+    def test_what_data_leadshas_one_result_for_its_group(self):
+        self.assertEqual(self.values['fromData'], [], 'write each name in a tr(), or list its group here if the names do come from data')
 
     def test_every_option_is_on_its_page_once(self):
         nothing = {page: [] for page in self.values['missed']}
@@ -380,6 +516,29 @@ class SettingsSearchTest(SearchHarness):
         self.assertEqual(len(self.values['counts']), 8)
         self.assertGreater(sum(self.values['counts'].values()), 180)
         self.assertEqual(self.values['wrong'], [])
+
+
+class SettingsSearchShapesTest(SearchHarness):
+    """What the reader takes from a page and what the check says of the rest, on a page written for it."""
+    LANGUAGE = 'en_US'
+    SHELL = shell(SHAPES)
+
+    def make_home(self):
+        super().make_home()
+        (self.config / 'modules/settings/AdvancedConfig.qml').write_text(SHAPES_PAGE)
+
+    def test_a_control_is_read_wherever_it_is_made(self):
+        where = 'Advanced › Shapes › Inner'
+        self.assertEqual(self.values['rows'], [['Inner', 'Advanced › Shapes'], *([name, where] for name in ('Plain', 'Repeated', 'Loaded', 'Component', 'Named by data'))])
+        self.assertEqual(self.values['notLoaded'], [], 'its Loader is off')
+        self.assertEqual(self.values['nowhere'], [], 'a comment is no text')
+
+    def test_each_leads_to_its_control(self):
+        self.assertEqual(self.values['arrived'], {name: ['Inner', 'One' if name == 'Named by data' else name, 1]
+                                                  for name in ('Plain', 'Repeated', 'Loaded', 'Component', 'Named by data')})
+
+    def test_the_check_names_what_no_result_leads_to_though_its_page_has_one(self):
+        self.assertEqual(sorted({name.split(' ', 1)[1] for name in self.values['missed']} - {'""'}), ['"A slider beside them"', '"A slider"', '"A template"'])
 
 
 class SettingsSearchInSpanishTest(SearchHarness):

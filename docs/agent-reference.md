@@ -218,7 +218,8 @@ Where the fork's code still sits apart from his:
 - Settings' search reads the options from the pages' files (`modules/settings/options.js`), so a new row is found with
   nothing else to write, in the shapes it reads: a row of its `controls` (`ConfigSwitch`, `ConfigSpinBox`,
   `MaterialTextArea`...) with its name in a `Translation.tr()`, in a page or in a file called `Fork…`, `…Settings` or
-  `…Choice`. `visible` and `enabled` are asked with no page open, so write them on a service or the settings, never on an
+  `…Choice`, and in a Repeater's `delegate` or a Loader's `sourceComponent`. Controls named by data share one result, by
+  the title of their `ContentSubsection`. `visible` and `enabled` are asked with no page open, so write them on a service or the settings, never on an
   id. Give a row `keywords` if people call it something else, and an `Accessible.name` if its text says too little alone.
   `python3 tests/run.py settings_search` opens every page and names the controls that no option leads to.
 - Bar popups: `PopupFrame` (end-4's `StyledPopup` is gone). The to-do: `Vikunja` and
