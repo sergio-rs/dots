@@ -49,7 +49,7 @@ M3's chip, a `RippleButton` of one of `ButtonVariants.chips`' kinds, always in a
 `chipSize` (its paddings and gaps `Tokens.space.chip`) and `selected`, the count in `Tokens.color.subtext`. **States:** off and on (`toggled`), hover, pressed
 (`down`), disabled (0.4 opacity) and focused; a row is one Tab stop. **Motion:** the border fades on
 `Tokens.motion.exit`, a filter's check room opens on `standard.fastSpatial` as it fades on `fastEffects`, the fill
-PillState's. The chip rule in buttons-and-controls.md and the overflow rule in buttons-and-controls.md say the rest. **Use it** for a
+PillState's; none of it with `instant`, for a chip that the keys pick (the clipboard's filters). The chip rule in buttons-and-controls.md and the overflow rule in buttons-and-controls.md say the rest. **Use it** for a
 choice of what shows or a light action on one; **not** for Edit or Delete (`PopupButton`).
 
 ## `PopupRow`

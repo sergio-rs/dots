@@ -135,18 +135,55 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   tests/test_launcher_late_answers_qml.py (stand-ins for the library and qalc that answer late: the rows, the
   selection and the Math row through each answer, past the rows shown while typing, and qalc asked only for an
   expression the Math row shows)*
-- **An entry of the clipboard (Super+V) does what Enter does in Raycast: Enter or a click pastes it into the window the
-  launcher was opened over, and the row's label says Paste, or Copy when there is no window or a panel of the shell had the keyboard. Shift+Enter only copies it, and Ctrl+P pins
-  it or unpins it; the row's buttons do the same (`content_copy`, `keep` or `keep_off`, `delete`), Copy and Pin with their key in the tip. The
-  pinned entries come first, under a heading of their own, in the order they were pinned, and an entry shows once however
-  often it is copied. It opens with the latest copy selected (its pin, if it is pinned), the pins above it, and a search selects its first match. The one pinned stays selected where it went. Wiping the history leaves them, and its row says so. A paste that fails leaves it copied and says so in a notification.**
+- **The clipboard (Super+V, or its prefix typed in the launcher) is a list with the selected entry whole beside it. Only
+  there is the search's card wider (`Appearance.sizes.clipboardWidth` by `clipboardHeight` under the field, or what the
+  screen leaves), and it is one size whatever it holds. The list, `clipboardListShare` of it, is rows of one line: a 40
+  leading slot (an image's thumbnail, a link's favicon, `draft` or `file_copy` for files, `notes` for text, in the
+  symbol's circle), what it is in words (a file by its name, several by how many, a link with no https://, an image by
+  its size) and, on a pinned one, a quiet `keep`. A row has no buttons. The preview is a `surfaceContainerHigh` panel: a
+  `surfaceContainer` well with the image whole, the text as it was copied (`monospace` if half its lines read as code or a
+  command; its first 20,000 characters), the link's whole address, or the file's name with its picture if it is one, or why there is nothing to show;
+  then two facts, no more than are known (cliphist keeps no times); then what can be done, once: the `filled` button for
+  Enter, and Copy, Pin and Delete as `icon` buttons with their key in the tip. What is known from the row shows at
+  once, and the rest comes into room kept for it, so nothing moves. An answer for an entry no longer selected is
+  dropped. Nothing the keys bring has motion; a chip under the pointer keeps its own.**
+  Why: every row had the same three buttons, louder than what was copied and cutting it short; an image was drawn in
+  its row under its own name, a file was a `file://` address, and text had no leading slot, so names didn't line up.
+  Whether an entry is the right one is answered by seeing it whole, which Raycast does this way too. *checked:
+  tests/test_launcher_clipboard_preview_qml.py (each kind's row, preview and facts, a huge text, a late answer, one that
+  can't be read, an empty history), tests/test_clipboard.py (what the script says an entry holds); the look by eye*
+- **The clipboard's keys. Enter pastes the selected entry into the window the launcher was opened over, and the filled
+  button says Paste, or Copy when there is no window or a panel of the shell had the keyboard. A click selects an entry,
+  and a click on the selected one pastes it; the field keeps the keys through both, as through any click in the launcher. Shift+Enter only copies, Ctrl+P pins or unpins, and Shift+Delete deletes, and
+  the next entry takes the selection. The chips over the list (All, Text, Links, Images, Files) narrow it together with
+  the search: Ctrl+Tab and Ctrl+Shift+Tab, or Ctrl+Page Down and Ctrl+Page Up, go along them as along the settings'
+  pages, and each opening starts on All. Ctrl+Down and Ctrl+Up scroll the preview. The field shows its hint, "Search what you
+  copied", and not the prefix; Backspace with nothing before the caret leaves for the launcher's search. The pinned
+  entries come first, under a heading of their own, in the order they were pinned, and an entry shows once however
+  often it is copied. It opens with the latest copy selected (its pin, if it is pinned), the pins above it, and so does a
+  filter with the latest of its kind; a search selects its first match. The one pinned stays selected where it went.
+  Wiping the history leaves the pins, and its row says so. A paste that fails leaves it copied and says so in a
+  notification.**
   Why: Enter only copied, so each entry took a second shortcut in the window it was for, and what is pasted every week
-  was lost among 750 others. The latest copy is what is wanted most, so pins never put it further away. The paste key is Hyprland's own `send_shortcut`, addressed to that window, so it can't
-  land in another; wtype names its keys wrong (its Ctrl+Shift+V ran the shortcut on Ctrl+Shift+Escape). *checked:
-  tests/test_launcher_clipboard_qml.py (the keys, the click, the headings, the search, a wipe and a restart, and
-  how many results and rows an opening makes),
-  tests/test_clipboard.py (the script), tests/test_clipboard_nested_hyprland.py (a real window, a terminal and a
-  panel of the shell under the launcher); the look by eye*
+  was lost among 750 others. The latest copy is what is wanted most, so pins never put it further away. The first click
+  selects because that is what shows an entry whole, and its buttons are there. The filters' keys
+  are the ones left free: Tab and the arrows go through the list, and Ctrl+P pins. The paste key is Hyprland's own
+  `send_shortcut`, addressed to that window, so it can't land in another; wtype names its keys wrong (its Ctrl+Shift+V ran
+  the shortcut on Ctrl+Shift+Escape). *checked: tests/test_launcher_clipboard_qml.py (the keys, the clicks, the headings,
+  the search, a wipe and a restart, and how many results and rows an opening makes),
+  tests/test_launcher_clipboard_preview_qml.py (the filters, the field, Shift+Delete, the scroll), tests/test_clipboard.py
+  (the script), tests/test_clipboard_nested_hyprland.py (a real window, a terminal and a panel of the shell under the
+  launcher)*
+- **What was copied can be a secret. It goes in no log, no argument and no request: an entry is named to its scripts by
+  its ID alone. What is made of it to be drawn (an image decoded, a link to a copied picture's file, as Qt logs the address
+  of a picture it can't draw) is in a folder only its user can enter, each with a name of its own, and goes as
+  it stops showing. The preview forgets its entry as the launcher closes or the clipboard is left. A link's favicon is
+  asked for by the site's name, and only by one that reads as public: no password before it, no address of numbers, no
+  name without a dot and none of a private network (`.local`, `.lan`, `.internal`, `.home.arpa`, `.ts.net` and their like). The
+  preview of a link asks for nothing more.**
+  Why: cliphist leaves out only what a password manager marks, a home server's name is nobody else's business, and the
+  decoded images were once in a folder every user of the computer could read. *checked: tests/test_clipboard.py,
+  tests/test_launcher_clipboard_preview_qml.py (the sites asked for, the log, the folder and what is left in it)*
 - **The settings app (Super+I) and the welcome window are M3 windows on the tokens: the window
   `Tokens.color.background`, its pane `surfaceContainerLow` at `Tokens.shape.large`, every button a `PopupButton`
   (tonal, the close button `icon`), every choice a `ConfigSelectionArray` (Quick's Light and Dark too; the welcome

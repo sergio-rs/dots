@@ -10,14 +10,15 @@ import Quickshell.Io
 import Quickshell.Wayland
 
 // The clipboard's history (cliphist's) and what is pinned in it, read and changed by scripts/clipboard/clipboard.py. An
-// entry is a line, its ID, a tab and a preview; a pin's ID is its content's SHA-256.
+// entry is a line, its ID, a tab and a preview; a pin's ID is its content's SHA-256. What one holds can be a secret: it
+// goes in no log, argument or request.
 Singleton {
     id: root
     property bool sloppySearch: Config.options?.search.sloppy ?? false
     property real scoreThreshold: 0.2
     // All at once, so what shows never has an entry twice, or not at all, between two of them
     // `pins` in the order pinned
-    property var found: ({"entries": [], "pins": [], "held": {}})
+    property var found: ({"entries": [], "pins": [], "held": {}, "files": {}})
     readonly property list<string> entries: root.found.entries // The history, newest first
     // What the launcher's results read, made in one go: from a property each they would be made again as each one changed,
     // the first time with some of them still the old ones
@@ -27,14 +28,18 @@ Singleton {
         const numbers = {}; // A pin's number in the history, by its ID
         for (const number in found.held)
             numbers[found.held[number]] = number;
-        const newest = root.idOf(found.entries[0] ?? "");
-        const latest = found.held[newest] ?? newest;
+        const rows = {}, about = {};
+        for (const entry of shown) {
+            rows[root.idOf(entry)] = entry;
+            about[entry] = root.describe(entry, found.files?.[root.idOf(entry)]);
+        }
         return {
-            "latest": shown.find(entry => root.idOf(entry) === latest), // The row with the newest copy, a pin's if it is pinned
+            "newest": found.entries.map(entry => rows[found.held[root.idOf(entry)] ?? root.idOf(entry)]), // Each copy's row, a pin's if it is pinned
             "shown": shown, // The pins, then the rest of the history
+            "about": about,
             "pinned": new Set(found.pins),
             "numbers": numbers,
-            "prepared": shown.map(entry => ({ "name": Fuzzy.prepare(StringUtils.cleanCliphistEntry(entry)), "entry": entry }))
+            "prepared": shown.map(entry => ({ "name": Fuzzy.prepare(about[entry].words), "entry": entry }))
         };
     }
     // The window the launcher was opened over, which a paste goes to: "" for none, or if a panel of the shell had the keyboard
@@ -45,9 +50,47 @@ Singleton {
     readonly property string terminals: DesktopEntries.applications.values.filter(app => app.categories.includes("TerminalEmulator"))
         .map(app => [app.id, app.startupClass, FileUtils.fileNameForPath(app.command[0] ?? "")]).join(",")
 
+    // What an entry is, from its line and, for files copied, what the script says of them: its `kind` (text, link, image
+    // or file), what its row says, its symbol, the words a search finds it by, and a picture's size
+    function describe(entry, files) {
+        const line = StringUtils.cleanCliphistEntry(entry);
+        if (files)
+            return {"kind": "file", "symbol": files.count > 1 ? "file_copy" : "draft", "words": files.names.join(" "),
+                "label": files.count > 1 ? Translation.tr("%1 files").arg(files.count) : files.names[0]};
+        const picture = /^\[\[ ?.*binary data \S+ \S+ (\S+) (\d+)x(\d+) ?\]\]$/.exec(line);
+        if (picture) {
+            const size = `${picture[2]} × ${picture[3]}`;
+            return {"kind": "image", "symbol": "image", "words": line, "label": `${Translation.tr("Image")} · ${size}`,
+                "format": picture[1].toUpperCase(), "size": size, "width": Number(picture[2]), "height": Number(picture[3])};
+        }
+        if (/^https?:\/\/\S+$/.test(line))
+            return {"kind": "link", "symbol": "link", "words": line, "label": line.replace(/^https:\/\//, ""), "site": root.publicSite(line)};
+        return {"kind": "text", "symbol": "notes", "words": line, "label": line};
+    }
+
+    // The site whose icon a link's row asks Google for: "" but for a name that reads as a public one, so no password
+    // before it, no address of numbers and no name of a private network goes there
+    function publicSite(address: string): string {
+        const site = /^https?:\/\/((?:[\w-]+\.)+[a-z][\w-]*)(?::\d+)?(?:[\/?#]|$)/i.exec(address)?.[1] ?? "";
+        return /\.(local|localhost|localdomain|internal|intranet|lan|home|corp|home\.arpa|ts\.net)$/i.test(site) ? "" : site;
+    }
+
+    function about(entry: string): var {
+        return root.view.about[entry];
+    }
+
+    function isKind(entry, kind) { // "" for any
+        return kind === "" || root.about(entry).kind === kind;
+    }
+
+    // The row with the newest copy of a kind
+    function latest(kind: string): var {
+        return root.view.newest.find(entry => root.isKind(entry, kind));
+    }
+
     // The pins first, each part by how well it matches
-    function fuzzyQuery(search: string): var {
-        const matches = root.matching(search);
+    function fuzzyQuery(search: string, kind: string): var {
+        const matches = root.matching(search).filter(entry => root.isKind(entry, kind));
         return [...matches.filter(root.isPinned), ...matches.filter(entry => !root.isPinned(entry))];
     }
 
@@ -58,7 +101,7 @@ Singleton {
         if (root.sloppySearch) {
             const results = root.view.shown.slice(0, 100).map(str => ({
                 entry: str,
-                score: Levendist.computeTextMatchScore(StringUtils.cleanCliphistEntry(str).toLowerCase(), search.toLowerCase())
+                score: Levendist.computeTextMatchScore(root.about(str).words.toLowerCase(), search.toLowerCase())
             })).filter(item => item.score > root.scoreThreshold)
                 .sort((a, b) => b.score - a.score)
             return results
@@ -78,7 +121,7 @@ Singleton {
     }
 
     function entryIsImage(entry) {
-        return !!(/^\w+\t\[\[.*binary data.*\d+x\d+.*\]\]$/.test(entry))
+        return root.about(entry)?.kind === "image" || root.describe(entry).kind === "image";
     }
 
     function isPinned(entry: string): bool {
@@ -100,6 +143,32 @@ Singleton {
             return;
         readProc.again = readProc.running; // One under way may have read before the change that asks for this
         readProc.running = true;
+    }
+
+    // A name of its own for a file of what was copied, in a folder only its user can enter: whoever asks for it removes it
+    property int files: 0
+    function newFile(): string {
+        root.files += 1;
+        return `${Directories.cliphistDecode}/${Quickshell.processId}-${root.files}`;
+    }
+
+    // What the entry the launcher shows whole holds, as the script's `show` answers: null until it has, and with "",
+    // which forgets the last one. Only the answer for the one asked last lands
+    property var content: null
+    function show(entry: string) {
+        root.content = null;
+        showProc.running = false; // A huge one on its way is let go
+        showProc.asked += 1;
+        if (showProc.link !== "")
+            Quickshell.execDetached(["rm", "-f", showProc.link]);
+        showProc.link = root.about(entry)?.kind === "file" ? root.newFile() : "";
+        showProc.entry = entry && !root.entryIsImage(entry) ? root.idOf(entry) : ""; // A picture is drawn from its file (CliphistImage)
+        if (showProc.entry === "")
+            return;
+        if (Fixture.active)
+            root.content = Fixture.copied[showProc.entry] ?? {"text": root.about(entry).words, "characters": root.about(entry).words.length, "lines": 1};
+        else
+            showProc.running = true;
     }
 
     function call(...words) {
@@ -193,6 +262,23 @@ Singleton {
                 root.found = JSON.parse(readProc.last = readOut.text);
             if (readProc.again)
                 root.refresh();
+        }
+    }
+
+    Script {
+        id: showProc
+        property string entry: ""
+        property string link: "" // Where a copied picture's file is linked, for the preview to draw it
+        property int asked: 0
+        property int answers: 0 // The one it runs for
+        words: ["show", showProc.entry, showProc.link]
+        stdout: StdioCollector {
+            id: showOut
+        }
+        onStarted: showProc.answers = showProc.asked
+        onExited: exitCode => {
+            if (showProc.answers === showProc.asked) // Else it was let go, its answer cut off anywhere
+                root.content = exitCode === 0 ? JSON.parse(showOut.text) : {"unread": true};
         }
     }
 

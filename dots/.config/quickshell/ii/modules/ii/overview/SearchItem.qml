@@ -13,6 +13,7 @@ import Quickshell.Hyprland
 
 RippleButton {
     id: root
+    focusPolicy: Qt.NoFocus // The search field keeps the keys
     property LauncherSearchResult entry
     property string query
     property bool entryShown: entry?.shown ?? true
@@ -36,24 +37,23 @@ RippleButton {
     // in the circle a symbol row has, not the theme's missing-image glyph
     readonly property bool iconFound: Quickshell.iconPath(root.iconName, true).length > 0
     property string materialSymbol: entry.iconType === LauncherSearchResult.IconType.Material ? entry?.iconName ?? "" : "apps"
-    property string cliphistRawString: entry?.rawValue ?? ""
-    
+
     visible: root.entryShown
     required property real horizontalMargin // The row's container in from the list's sides
     property bool current: false // The one Enter opens
-    readonly property bool selected: root.hovered || root.current
+    readonly property bool previewed: root.entry?.previewed ?? false
+    readonly property bool selected: root.current || root.hovered && !root.previewed // Beside a preview, the one it shows
+    signal chosen // A click on one that is previewed: a second one opens it
     // The Pixel's search results: each row a container of a group (a segmented PopupRow's), its ends round
     property bool first: true
     property bool last: true
-    readonly property bool hasActions: (root.entry?.actions ?? []).length > 0
+    readonly property bool hasActions: !root.previewed && (root.entry?.actions ?? []).length > 0 // The preview has them
     readonly property bool twoLines: root.subtitle !== ""
     // Its kind under its name, unless its group's heading says it, or it is an app
     readonly property string subtitle: !(root.entry?.isApp ?? false) && root.itemType !== (root.entry?.section ?? "") ? root.itemType : ""
 
-    // M3's list item at the desktop's compact density: 48 for one line, 64 for two, more for a clipboard image, kept
-    // as far in as the leading slot is in a one-line row
-    implicitHeight: Math.max(root.twoLines ? Appearance.sizes.listRowTwoLineHeight : Appearance.sizes.listRowHeight,
-        rowLayout.implicitHeight + Appearance.sizes.listRowHeight - Appearance.sizes.launcherLeadingSize)
+    // M3's list item at the desktop's compact density: 48 for one line, 64 for two
+    implicitHeight: root.twoLines ? Appearance.sizes.listRowTwoLineHeight : Appearance.sizes.listRowHeight
     implicitWidth: rowLayout.implicitWidth + root.horizontalMargin * 2 + Appearance.sizes.groupRowSidePadding * 2
     property color colForeground: selected ? Tokens.color.onSecondaryContainer : Tokens.color.onSurface
 
@@ -91,16 +91,6 @@ RippleButton {
     }
     property string displayContent: highlightContent(root.itemName, root.query)
 
-    property list<string> urls: {
-        if (!root.itemName) return [];
-        // Regular expression to match URLs
-        const urlRegex = /https?:\/\/[^\s<>"{}|\\^`[\]]+/gi;
-        const matches = root.itemName?.match(urlRegex)
-            ?.filter(url => !url.includes("…")) // Elided = invalid
-        return matches ? matches : [];
-    }
-
-
     // A group's ends round, the corners between its rows small (PopupRow's); the selected one keeps them, in the
     // selected fill
     readonly property real topRadius: root.first ? Tokens.shape.largeIncreased : Tokens.shape.extraSmall
@@ -121,6 +111,8 @@ RippleButton {
     }
 
     onClicked: {
+        if (root.previewed && !root.current)
+            return root.chosen();
         GlobalStates.overviewOpen = false
         root.itemExecute()
     }
@@ -152,6 +144,10 @@ RippleButton {
                     return bigTextComponent
                 case LauncherSearchResult.IconType.System:
                     return root.iconFound ? iconImageComponent : materialSymbolComponent
+                case LauncherSearchResult.IconType.Site:
+                    return siteComponent
+                case LauncherSearchResult.IconType.Copied:
+                    return copiedComponent
                 case LauncherSearchResult.IconType.None:
                     return null
                 default:
@@ -172,15 +168,46 @@ RippleButton {
 
         Component {
             id: materialSymbolComponent
-            Rectangle { // The Pixel's symbol in a circle
-                radius: Tokens.shape.full
-                color: root.selected ? Tokens.color.surfaceContainerLowest : Tokens.color.surfaceContainer
-                MaterialSymbol {
+            SymbolCircle {
+                symbol: root.materialSymbol
+            }
+        }
+
+        component SymbolCircle: Rectangle { // The Pixel's symbol in a circle
+            property alias symbol: glyph.text
+            property alias symbolShown: glyph.visible
+            radius: Tokens.shape.full
+            color: root.selected ? Tokens.color.surfaceContainerLowest : Tokens.color.surfaceContainer
+            MaterialSymbol {
+                id: glyph
+                anchors.centerIn: parent
+                iconSize: Appearance.font.pixelSize.hugeass
+                color: root.selected ? Tokens.color.onSurface : Tokens.color.onSurfaceVariant
+            }
+        }
+
+        Component { // A link's site, by its icon once there is one
+            id: siteComponent
+            SymbolCircle {
+                symbol: "link"
+                symbolShown: site.status !== Image.Ready
+                Favicon {
+                    id: site
                     anchors.centerIn: parent
-                    text: root.materialSymbol
-                    iconSize: Appearance.font.pixelSize.hugeass
-                    color: root.selected ? Tokens.color.onSurface : Tokens.color.onSurfaceVariant
+                    size: Appearance.sizes.rowIconSlot
+                    url: root.iconName
                 }
+            }
+        }
+
+        Component {
+            id: copiedComponent
+            CliphistImage {
+                entry: root.iconName
+                crop: true
+                maxWidth: Appearance.sizes.launcherLeadingSize
+                maxHeight: Appearance.sizes.launcherLeadingSize
+                radius: Tokens.shape.small
             }
         }
 
@@ -201,44 +228,16 @@ RippleButton {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
             spacing: 0
-            RowLayout {
-                id: nameRow
-                Loader { // Checkmark for copied clipboard entry
-                    visible: itemName == Quickshell.clipboardText && root.cliphistRawString
-                    active: itemName == Quickshell.clipboardText && root.cliphistRawString
-                    sourceComponent: Rectangle {
-                        implicitWidth: activeText.implicitHeight
-                        implicitHeight: activeText.implicitHeight
-                        radius: Tokens.shape.full
-                        color: Tokens.color.primary
-                        MaterialSymbol {
-                            id: activeText
-                            anchors.centerIn: parent
-                            text: "check"
-                            font.pixelSize: Appearance.font.pixelSize.normal
-                            color: Tokens.color.onPrimary
-                        }
-                    }
-                }
-                Repeater { // Favicons for links
-                    model: root.query == root.itemName ? [] : root.urls
-                    Favicon {
-                        required property var modelData
-                        size: nameRow.height // Not `parent`: the Repeater takes it away before the icon goes
-                        url: modelData
-                    }
-                }
-                StyledText { // Item name/content
-                    Layout.fillWidth: true
-                    id: nameText
-                    textFormat: Text.StyledText // RichText also works, but StyledText ensures elide work
-                    font.pixelSize: Appearance.font.pixelSize.normal
-                    font.family: Appearance.font.family[root.fontType]
-                    color: root.colForeground
-                    horizontalAlignment: Text.AlignLeft
-                    elide: Text.ElideRight
-                    text: root.selected ? StringUtils.escapeHtml(root.itemName) : root.displayContent
-                }
+            StyledText { // Item name/content
+                Layout.fillWidth: true
+                id: nameText
+                textFormat: Text.StyledText // RichText also works, but StyledText ensures elide work
+                font.pixelSize: Appearance.font.pixelSize.normal
+                font.family: Appearance.font.family[root.fontType]
+                color: root.colForeground
+                horizontalAlignment: Text.AlignLeft
+                elide: Text.ElideRight
+                text: root.selected ? StringUtils.escapeHtml(root.itemName) : root.displayContent
             }
             StyledText { // Its second line, the Pixel's 14 px summary
                 Layout.fillWidth: true
@@ -248,26 +247,24 @@ RippleButton {
                 elide: Text.ElideRight
                 text: root.subtitle
             }
-            Loader { // Clipboard image preview
-                active: root.cliphistRawString && Cliphist.entryIsImage(root.cliphistRawString)
-                sourceComponent: CliphistImage {
-                    Layout.fillWidth: true
-                    entry: root.cliphistRawString
-                    maxWidth: contentColumn.width
-                    maxHeight: 140
-                }
-            }
         }
 
         // Action text
         StyledText {
             Layout.fillWidth: false
-            visible: root.selected
+            visible: root.selected && !root.previewed
             id: clickAction
             font.pixelSize: Appearance.font.pixelSize.summary
             color: Tokens.color.onSecondaryContainer
             horizontalAlignment: Text.AlignRight
             text: root.itemClickActionName
+        }
+
+        MaterialSymbol {
+            visible: text !== ""
+            text: root.entry?.mark ?? ""
+            iconSize: Appearance.font.pixelSize.larger
+            color: root.selected ? Tokens.color.onSecondaryContainer : Tokens.color.subtext
         }
 
         RowLayout {

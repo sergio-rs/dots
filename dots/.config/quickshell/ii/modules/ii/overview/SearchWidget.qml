@@ -80,7 +80,38 @@ Item { // Wrapper
         const next = root.cellsOf(appResults.currentIndex + by);
         root.select(appResults.currentIndex + by, by > 0 ? 0 : next - 1 - (next - 1) % appResults.columns);
     }
+    // The clipboard's own keys, which work with no entry to show too: Ctrl+Tab and Ctrl+Page Down go to the next kind
+    // and with Shift, or Page Up, back, as Settings' pages; Ctrl+Down and Up scroll the preview
+    function clipboardKey(event) {
+        if (searchBar.leavesClipboard(event)) {
+            LauncherSearch.query = searchBar.searchInput.text;
+            return true;
+        }
+        if (!(event.modifiers & Qt.ControlModifier))
+            return false;
+        switch (event.key) {
+        case Qt.Key_Tab:
+        case Qt.Key_PageDown: LauncherSearch.stepClipboardKind(1); return true;
+        case Qt.Key_Backtab:
+        case Qt.Key_PageUp: LauncherSearch.stepClipboardKind(-1); return true;
+        case Qt.Key_Down: preview.item?.scroll(1); return true;
+        case Qt.Key_Up: preview.item?.scroll(-1); return true;
+        }
+        return false;
+    }
+    // What a key or the preview's button does to the selected result; false if it has no such action
+    function act(does) {
+        const done = appResults.currentItem?.target.act(does) ?? false;
+        if (done && does === "copy") // Enter's twin: it's for the window under the launcher too
+            GlobalStates.overviewOpen = false;
+        return done;
+    }
+
     function navigate(event) {
+        if (LauncherSearch.clipboard && root.clipboardKey(event)) {
+            event.accepted = true;
+            return;
+        }
         if (appResults.count === 0)
             return;
         const inGrid = !!resultModel.values[appResults.currentIndex]?.apps;
@@ -117,18 +148,18 @@ Item { // Wrapper
             break;
         }
         case Qt.Key_Delete:
-            if (event.modifiers !== Qt.ShiftModifier || !root.browsing || inGrid)
+            // Shift+Delete cuts what is selected in the field, until the keys are in the results
+            if (event.modifiers !== Qt.ShiftModifier || inGrid || !root.browsing && !(LauncherSearch.clipboard && searchBar.searchInput.selectedText === ""))
                 return;
-            appResults.currentItem?.target.act("remove");
+            root.act("remove");
             break;
         case Qt.Key_Return:
         case Qt.Key_Enter: // Copies without pasting; a result with nothing to copy opens, as with Enter alone
-            if (!(event.modifiers & Qt.ShiftModifier) || inGrid || !appResults.currentItem?.target.act("copy"))
+            if (!(event.modifiers & Qt.ShiftModifier) || inGrid || !root.act("copy"))
                 return;
-            GlobalStates.overviewOpen = false;
             break;
         case Qt.Key_P:
-            if (event.modifiers !== Qt.ControlModifier || inGrid || !appResults.currentItem?.target.act("pin"))
+            if (event.modifiers !== Qt.ControlModifier || inGrid || !root.act("pin"))
                 return;
             break;
         default:
@@ -155,16 +186,23 @@ Item { // Wrapper
     }
 
     // The results shown, and the query they answer. An answer that lands for the same query (the library's, qalc's)
-    // keeps the selected result selected, wherever it moved; a new query, or a result gone, selects the first
-    property string shownQuery: ""
+    // keeps the selected result selected, wherever it moved; a new query, or a result gone, selects the first. One gone
+    // from the clipboard was deleted there, so the one that took its place is next. The clipboard's filter is part of what is asked
+    function question() { // Read, not bound: the results can come before a binding follows the query
+        return `${LauncherSearch.clipboardKind}\n${LauncherSearch.query}`;
+    }
+    property string shownQuestion: ""
     function show(results) {
-        const kept = LauncherSearch.query === root.shownQuery ? resultModel.values[appResults.currentIndex]?.key : undefined;
+        const place = appResults.currentIndex;
+        const kept = root.question() === root.shownQuestion ? resultModel.values[appResults.currentIndex]?.key : undefined;
         const shown = root.blocks(results);
         resultModel.values = shown;
         resultModel.values = [...shown]; // A keyed row that moved keeps its old result: in place now, it takes the new
-        root.shownQuery = LauncherSearch.query;
+        root.shownQuestion = root.question();
         const at = kept === undefined ? -1 : resultModel.values.findIndex(entry => entry.key === kept);
-        if (at < 0)
+        if (at < 0 && kept !== undefined && LauncherSearch.clipboard)
+            root.select(Math.min(place, appResults.count - 1), 0);
+        else if (at < 0)
             root.focusFirstItem();
         else
             root.select(at, Math.min(root.cell, root.cellsOf(at) - 1));
@@ -175,13 +213,14 @@ Item { // Wrapper
     }
 
     function cancelSearch() {
+        if (LauncherSearch.clipboard)
+            searchBar.setText(""); // What was searched there is no search of the launcher's
         searchBar.searchInput.selectAll();
         LauncherSearch.query = "";
     }
 
     function setSearchingText(text) {
-        searchBar.searchInput.text = text;
-        LauncherSearch.query = text;
+        searchBar.setText(text);
     }
 
     Keys.onPressed: event => {
@@ -284,13 +323,53 @@ Item { // Wrapper
                 }
             }
 
+            RowLayout { // What narrows the clipboard, over its list; typing goes on in the field
+                visible: LauncherSearch.clipboard
+                Layout.leftMargin: appResults.inset + Appearance.sizes.groupRowSidePadding
+                Layout.rightMargin: appResults.inset + Appearance.sizes.groupRowSidePadding
+                Layout.topMargin: appResults.topMargin
+                spacing: Appearance.sizes.sectionTitleGap
+                PopupChipRow {
+                    id: kindRow
+                    Connections {
+                        target: LauncherSearch
+                        function onClipboardKindChanged() {
+                            kindRow.reveal(kindChips.itemAt(LauncherSearch.clipboardKinds.findIndex(kind => kind.key === LauncherSearch.clipboardKind)));
+                        }
+                    }
+                    Repeater {
+                        id: kindChips
+                        model: LauncherSearch.clipboardKinds.length
+                        PopupChip {
+                            required property int index
+                            readonly property var kind: LauncherSearch.clipboardKinds[index]
+                            label: kind.label
+                            toggled: LauncherSearch.clipboardKind === kind.key
+                            instant: !hovered && !down
+                            focusPolicy: Qt.NoFocus
+                            onClicked: LauncherSearch.clipboardKind = kind.key
+                        }
+                    }
+                }
+                StyledText { // The key that goes along them, which nothing else says
+                    text: "Ctrl+Tab"
+                    font.pixelSize: Appearance.font.pixelSize.smallie
+                    color: Tokens.color.subtext
+                }
+            }
+
             ListView { // App results
                 id: appResults
                 visible: root.showResults
                 Layout.fillWidth: true
-                // Never past the screen under the bar: it scrolls
-                readonly property real roomLeft: root.Window.height > 0 ? root.Window.height - Appearance.sizes.elevationMargin * 2 - searchBar.height - searchBar.verticalPadding * 2 : Infinity
-                implicitHeight: Math.min(600, roomLeft, appResults.contentHeight + topMargin + bottomMargin)
+                // Never past the screen under the bar: it scrolls. The clipboard's card has one size, whatever it holds,
+                // so nothing moves as a search, a filter or the selection changes what it shows
+                readonly property real roomLeft: root.Window.height > 0 ? root.Window.height - Appearance.sizes.elevationMargin * 2 - y : Infinity
+                readonly property real clipboardWidth: Math.min(Appearance.sizes.clipboardWidth, root.Window.width > 0 ? root.Window.width - Appearance.sizes.elevationMargin * 2 : Infinity)
+                implicitWidth: LauncherSearch.clipboard ? Math.round(clipboardWidth * Appearance.sizes.clipboardListShare) : 0
+                Layout.rightMargin: LauncherSearch.clipboard ? clipboardWidth - implicitWidth : 0 // The preview's
+                implicitHeight: LauncherSearch.clipboard ? Math.min(Appearance.sizes.clipboardHeight, roomLeft)
+                    : Math.min(600, roomLeft, appResults.contentHeight + topMargin + bottomMargin)
                 clip: true
                 layer.enabled: true
                 layer.effect: EdgeFade { // Fades toward an edge with more results past it
@@ -323,7 +402,7 @@ Item { // Wrapper
                     target: LauncherSearch
                     function onResultsChanged() {
                         // An answer for the query shown comes whole, so the rows past the limit stay
-                        if (LauncherSearch.query === root.shownQuery)
+                        if (root.question() === root.shownQuestion)
                             return root.show(LauncherSearch.results);
                         // Around the one selected: every row here is made, in view or not, and the pins can be many
                         const first = root.firstOf(LauncherSearch.results);
@@ -403,11 +482,43 @@ Item { // Wrapper
                                 current: resultDelegate.ListView.isCurrentItem
                                 first: resultDelegate.startsGroup
                                 last: root.groupOf(resultModel.values[resultDelegate.index + 1]) !== resultDelegate.group
+                                onChosen: root.select(resultDelegate.index, 0)
                                 query: StringUtils.cleanOnePrefix(root.searchingText, [Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.emojis, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch])
                             }
                         }
                     }
                 }
+            }
+        }
+
+        Loader {
+            id: preview
+            active: LauncherSearch.clipboard
+            visible: appResults.count > 0
+            anchors {
+                fill: columnLayout
+                leftMargin: appResults.width
+                topMargin: appResults.y + Appearance.sizes.sectionTitleGap
+                rightMargin: appResults.inset
+                bottomMargin: appResults.inset
+            }
+            sourceComponent: ClipboardPreview {
+                result: GlobalStates.overviewOpen ? resultModel.values[appResults.currentIndex] ?? null : null // Closed, it lets go of what it showed
+                onOpened: root.openSelected()
+                onActed: does => root.act(does)
+            }
+        }
+        Item { // No entry to show
+            visible: LauncherSearch.clipboard && appResults.count === 0
+            anchors.fill: columnLayout
+            anchors.topMargin: appResults.y
+            PagePlaceholder {
+                instant: true
+                readonly property var kind: LauncherSearch.clipboardKinds.find(kind => kind.key === LauncherSearch.clipboardKind)
+                readonly property bool searched: LauncherSearch.query.slice(LauncherSearch.clipboardPrefix.length).trim() !== ""
+                icon: searched ? "search_off" : kind.symbol
+                title: searched ? Translation.tr("Nothing matches") : kind.none
+                description: ""
             }
         }
     }
