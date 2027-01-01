@@ -39,6 +39,7 @@ those need mpv.
 """
 import argparse
 import collections
+import contextlib
 import fcntl
 import functools
 import itertools
@@ -82,7 +83,9 @@ FILM_TIMEOUT = 60.0  # longer than jellyfin_player.py tries for, so it has said 
 LOOK_LEVELS, LOOK_ENTRIES, LOOK_SECONDS = 6, 50_000, 10.0  # how far a search for videos goes in each folder
 LOOK_SHOWN = 8  # the videos of a folder a search gives: as many as Jellyfin's gives
 DISK_TIMEOUT = 5.0  # for a program that asks the disks, which can wait for a broken one for good
-ANSWER_TIMEOUT = 4.0  # for Hyprland, and for what says the default apps. Under hyprctl's own 5, which ends in an error for no person
+ANSWER_TIMEOUT = 4.0  # for Hyprland. Under hyprctl's own 5, which ends in an error for no person
+DEFAULT_APP_TIMEOUT = 8.0  # for what says a default app: a slow system takes over 4
+SHELL_TIMEOUT = 15.0  # for the shell to say anything at all
 
 
 # ---------------------------------------------------------------- hyprland
@@ -673,7 +676,7 @@ def which_app(value):
     """What a default app's variable would start: a .desktop file or a command; None if nothing it names is installed, or
     if that can't be told. `timeout` ends what the scripts started too, which would hold the answer's pipe open."""
     if "launch_first_available.sh" in value or "launch_default.sh" in value:
-        said = subprocess.run(["timeout", "-k", "1", str(ANSWER_TIMEOUT), "sh", "-c", value], env={**os.environ, "LAUNCH_SAY": "1"},
+        said = subprocess.run(["timeout", "-k", "1", str(DEFAULT_APP_TIMEOUT), "sh", "-c", value], env={**os.environ, "LAUNCH_SAY": "1"},
                               capture_output=True, text=True)
         if said.returncode in (124, 137):  # it ran out, and had to be killed
             notify("Couldn't find out a default app, as the system didn't answer. Its slot is left out")
@@ -1289,33 +1292,42 @@ class Builder:
         """Arrange what is open, then start the rest one by one, each straight in its place."""
         self.arrange(leaving)
         preselected = False
-        for n in [first(self.tree), *(new for _, new, _ in splits(self.tree))]:
-            if n in self.at:
-                continue
-            if self.lock:
-                set_busy(self.lock, f"Still building layout '{self.name}' on workspace {number(self.ws_id)} "
-                                    f"({len(self.at)} of {self.total} tiles up). Wait for it to finish.")
-            place = beside(self.tree, self.at, n)
-            if place:
-                one, way, node, exact = place
-                focus_window(self.at[one])
-                layoutmsg(f"preselect {way}")
-                preselected = True
-            c, pushed = self.open(n)
-            if not c:
-                continue
-            self.at[n], preselected = c["address"], False
-            if c.get("grouped"):  # beside a group of tabs, Hyprland opens it as one more
-                dispatch(f'hl.dsp.window.move({{ window = "address:{c["address"]}", out_of_group = true }})')
-                exact = False
-            if place and exact and not pushed:
-                focus_window(self.at[one])
-                for said in self.ratio(node):
-                    layoutmsg(said)
-            elif place:
-                self.arrange()
-        if preselected:
-            layoutmsg("preselect none")  # or the next window the user opens goes there
+        try:
+            for n in [first(self.tree), *(new for _, new, _ in splits(self.tree))]:
+                if n in self.at:
+                    continue
+                if self.lock:
+                    set_busy(self.lock, f"Still building layout '{self.name}' on workspace {number(self.ws_id)} "
+                                        f"({len(self.at)} of {self.total} tiles up). Wait for it to finish.")
+                place = beside(self.tree, self.at, n)
+                if place:
+                    one, way, node, exact = place
+                    focus_window(self.at[one])
+                    preselected = True  # before it: one that got no answer may still be done
+                    layoutmsg(f"preselect {way}")
+                c, pushed = self.open(n)
+                if not c:
+                    continue
+                self.at[n], preselected = c["address"], False
+                if c.get("grouped"):  # beside a group of tabs, Hyprland opens it as one more
+                    dispatch(f'hl.dsp.window.move({{ window = "address:{c["address"]}", out_of_group = true }})')
+                    exact = False
+                if place and exact and not pushed:
+                    focus_window(self.at[one])
+                    for said in self.ratio(node):
+                        layoutmsg(said)
+                elif place:
+                    self.arrange()
+        finally:
+            if preselected:  # or the next window the user opens goes there
+                with contextlib.suppress(Exception):  # what stopped the build is what to tell
+                    self.cancel_preselect()
+
+    def cancel_preselect(self):
+        """Hyprland takes it for the workspace in view alone: from another, in one go there and back."""
+        here, none = hypr_json("activeworkspace")["id"], self.message("preselect none")
+        there, back = (f'hl.dsp.focus({{ workspace = "{ws}" }})' for ws in (self.ws_id, here))
+        lua(" ".join(f"hl.dispatch({step})" for step in ([none] if here == self.ws_id else [there, none, back])))
 
 
 def unstage(ws_id):
@@ -1370,6 +1382,11 @@ def fuzzel_text_config():
     return path
 
 
+def shell_unanswered():
+    notify("The shell didn't answer. Try again in a moment", urgent=True)
+    return True, None  # it may show yet: no fuzzel beside it
+
+
 def shell_ask(request, target="picker"):
     """Ask in the shell's search (services/ShellPicker.qml) rather than fuzzel. Returns
     (asked, choice): asked is False when the shell isn't there to ask, and choice is None
@@ -1383,26 +1400,27 @@ def shell_ask(request, target="picker"):
     request = {**request, "id": rid, "reply": str(reply)}
     try:
         r = subprocess.run([*QS, "ipc", "call", target, "open", json.dumps(request)],
-                           capture_output=True, text=True, timeout=15)
+                           capture_output=True, text=True, timeout=SHELL_TIMEOUT)
     except OSError:
         return False, None
     except subprocess.TimeoutExpired:
-        notify("The shell didn't answer. Try again in a moment", urgent=True)
-        return True, None  # it may show yet: no fuzzel beside it
+        return shell_unanswered()
     if r.returncode != 0 or r.stdout.strip() != "ok":
         return False, None
-    checked = time.monotonic()
+    answered = time.monotonic()  # a shell that says it's still open waits for the person as long as they like
     while not reply.exists():
         time.sleep(0.05)
-        if time.monotonic() - checked < 2:
+        if time.monotonic() - answered < 2:
             continue
-        checked = time.monotonic()
         try:  # a shell that restarted meanwhile has no request, and won't answer
             p = subprocess.run([*QS, "ipc", "call", target, "pending"],
                                capture_output=True, text=True, timeout=5)
         except (OSError, subprocess.TimeoutExpired):
+            if time.monotonic() - answered > SHELL_TIMEOUT:
+                return shell_unanswered()
             continue  # busy, not gone
         if p.returncode == 0 and p.stdout.strip() == rid:
+            answered = time.monotonic()
             continue
         # gone, or answered a moment ago: its reply is written just after
         deadline = time.monotonic() + 1

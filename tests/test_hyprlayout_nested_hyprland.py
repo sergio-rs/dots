@@ -446,6 +446,29 @@ class ArrivalsTest(Nested):
         self.assertAlmostEqual(h, bh + th, delta=.03)
 
 
+class LeftTest(Nested):
+    """A layout left for another workspace while an app that opens no window is waited for, in the lower half."""
+    STEPS = '''
+    (Path.home() / ".config/hyprlayout/two.json").write_text(json.dumps({"name": "two", "saved": "x", "slots": 2, "tree": {"split": "h", "ratio": 1.0,
+        "a": {"slot": 1, "class": "demo-editor", "title": "Editor", "cmd": ["demo-editor"], "cwd": "/"},
+        "b": {"slot": 2, "class": "never", "title": "", "cmd": ["sleep", "1000"], "cwd": "/"}}}))
+    other = {"FHD": 12, "QHD": 22}[NAME]
+    later(0, "sh", "-c", "until hyprctl clients | grep -q 'class: demo-editor'; do sleep 0.1; done; sleep 1.5; hyprctl eval 'hl.dispatch(hl.dsp.focus({ workspace = %d }))'" % other)
+    at = {"ran": layout("load", "two", "--saved")[0], "stays there": screen()["activeWorkspace"]["id"] == other}
+    go(1)
+    window("next")
+    at["next"] = seen()
+    return at
+'''
+
+    @each_screen
+    def test_the_next_window_opens_where_any_other_would(self, seen):
+        self.assertEqual(seen['ran'], 1)
+        self.assertIn('Left workspace', seen['said'])
+        self.assertTrue(seen['stays there'])
+        self.assertPlaces(seen['next'], {'demo-editor': (0, 0, .5, 1), 'next': (.5, 0, .5, 1)})
+
+
 class CommandsTest(Nested):
     """Saved windows of one app that run different commands."""
     STEPS = '''
