@@ -2,7 +2,7 @@
 """The apps on each of the bar's workspaces, in isolated, offscreen Quickshell (tests/shell_harness.py): up to three
 icons and the count of the rest, one for all of an app's windows, in the order they opened whatever their place on the
 screen or in Hyprland's list; and what goes by a slot's place now that slots have widths of their own: a click, the
-hover, the active pill, the joined one of those in use and Super's numbers. The apps are desktop entries of the test's
+hover, the active pill, the pill of each in use and Super's numbers. The apps are desktop entries of the test's
 own, the windows and the monitor the harness's, and what the widget asks of Hyprland is written down.
 Run with: python3 tests/run.py workspaces_apps
 """
@@ -73,7 +73,7 @@ ShellRoot {
             dots: typed("Circle").filter(item => harness.shows(item)).map(box),
             active: typed("StyledRectangle").filter(item => harness.shows(item) && Qt.colorEqual(item.color, Tokens.color.primary)).map(box),
             lit: typed("StateOverlay").map(box),
-            used: typed("Pill").filter(item => item.width > 0).map(box),
+            used: all.filter(item => item.objectName === "usedPill" && harness.shows(item)).map(box),
             width: bar.width, name: bar.Accessible.name };
     }
     function press(x) { // What a click there asks of Hyprland
@@ -247,14 +247,13 @@ class WorkspacesAppsTest(ShellHarnessTest):
         (lit,), icons = self.seen['hovered']['lit'], [icon['box'] for icon in self.seen['hovered']['icons']]
         self.assertEqual([icon for icon in icons if inside(icon, lit)], icons[1:3])
 
-    def test_those_in_use_share_one_pill(self):
+    def test_each_in_use_has_a_pill_of_its_own_round_its_icons(self):
         rest = self.seen['rest']
-        used = sorted(rest['used'])
-        self.assertEqual(len(used), 3)
-        for before, after in zip(used, used[1:]):
-            self.assertGreaterEqual(before[1], after[0], used)
+        used, icons = sorted(rest['used']), [icon['box'] for icon in rest['icons']]
+        self.assertEqual([[icon for icon in icons if inside(icon, pill)] for pill in used], [icons[:1], icons[1:3], icons[3:]])
         self.assertTrue(inside(rest['counts'][0]['box'], used[-1]))
-        self.assertLess(used[-1][1], rest['dots'][0][0])
+        for before, after in zip(used, used[1:]):
+            self.assertGreater(after[0] - before[1], 2, used)  # More than two icons of one workspace are apart
 
     def test_the_active_pill_leaves_a_slot_that_goes_with_it_from_where_it_was(self):
         on_last, leaving, left = (self.seen[state] for state in ('onLast', 'leaving', 'left'))

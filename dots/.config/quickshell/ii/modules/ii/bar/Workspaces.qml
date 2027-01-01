@@ -150,63 +150,26 @@ ButtonMouseArea {
         }
 
         /////////////////// Occupied indicators ///////////////////
-        StyledRectangle {
-            id: occupiedIndicatorsBg
-            anchors.fill: parent
-            contentLayer: StyledRectangle.ContentLayer.Group
-            color: ColorUtils.transparentize(Tokens.color.secondaryContainer, 0.4)
-            visible: false
-        }
-
         WorkspaceLayout {
-            id: occupiedIndicators
-            anchors.centerIn: parent
-
-            layer.enabled: true
-            opacity: 0 // Not `visible: false`: a hidden item's layer isn't redrawn, so a slot that filled kept no pill
+            z: 1
 
             Repeater {
                 model: wsModel.shownCount
                 delegate: WorkspaceItem {
                     id: wsBg
-                    property bool currentOccupied: wsModel.occupied[index] ?? false
-                    property bool previousOccupied: wsModel.occupied[index - 1] ?? false
-                    property bool nextOccupied: wsModel.occupied[index + 1] ?? false
-
-                    // The idea: over-stretch to occupied sides, animate this for a smooth transition.
-                    //           masking already prevents weird overlaps
-                    Pill {
-                        // Shares, not lengths: a slot that widens takes its pill with it at once, as it does its icons
-                        property real grown: wsBg.currentOccupied ? 1 : 0
-                        property real before: wsBg.currentOccupied && wsBg.previousOccupied ? 0.5 : 0
-                        property real after: wsBg.currentOccupied && wsBg.nextOccupied ? 0.5 : 0
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: wsBg.implicitWidth * (1 - grown) / 2 - root.workspaceButtonWidth * before
-                        implicitWidth: wsBg.implicitWidth * grown + root.workspaceButtonWidth * (before + after)
-                        implicitHeight: root.workspaceButtonWidth * grown
-
-                        Behavior on grown {
-                            animation: Tokens.motion.moveSmall.numberAnimation.createObject(this)
-                        }
-                        Behavior on before {
-                            animation: Tokens.motion.moveSmall.numberAnimation.createObject(this)
-                        }
-                        Behavior on after {
-                            animation: Tokens.motion.moveSmall.numberAnimation.createObject(this)
+                    Pill { // The active pill's shape, so that one fills it, and the insets of two side by side are the gap between them
+                        objectName: "usedPill"
+                        anchors.centerIn: parent
+                        implicitWidth: wsBg.implicitWidth - root.activeWorkspaceMargin * 2
+                        implicitHeight: root.activeWorkspaceSize
+                        color: ColorUtils.transparentize(Tokens.color.secondaryContainer, 0.4)
+                        opacity: wsModel.occupied[wsBg.index] ? 1 : 0 // Comes and goes with its icon
+                        Behavior on opacity {
+                            animation: Tokens.motion.standard.fastEffects.numberAnimation.createObject(this)
                         }
                     }
                 }
             }
-        }
-
-        MaskMultiEffect {
-            id: occupiedIndicatorsMultiEffect
-            z: 1
-            anchors.centerIn: parent
-            implicitWidth: occupiedIndicators.implicitWidth
-            implicitHeight: occupiedIndicators.implicitHeight
-            source: occupiedIndicatorsBg
-            maskSource: occupiedIndicators
         }
 
         /////////////////// Active indicator ///////////////////
