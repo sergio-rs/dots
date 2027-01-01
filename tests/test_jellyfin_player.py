@@ -14,76 +14,13 @@ import sys
 import tempfile
 import time
 import unittest
-import urllib.parse
 from pathlib import Path
 
 from bar_fakes import JsonServer, install_secret_tool
+from fake_jellyfin import EMPTY, EPISODE, FILM, KEY, PLAYER, SHOW, TOKEN, Jellyfin
 from shell_harness import SOURCE
 
 SCRIPT = SOURCE / 'scripts/homeserver/jellyfin_player.py'
-KEY, TOKEN = 'jellyfin-test-key', 'player-test-token'
-FILM, EPISODE, SHOW, EMPTY = 'film', 'ep2', 'show', 'empty'
-ITEMS = {FILM: {'Id': FILM, 'Type': 'Movie', 'Name': 'Night Train', 'UserData': {'PlaybackPositionTicks': 420}},
-         EPISODE: {'Id': EPISODE, 'Type': 'Episode', 'Name': 'Two', 'SeriesId': SHOW, 'SeasonId': 's1', 'UserData': {'PlaybackPositionTicks': 0}},
-         SHOW: {'Id': SHOW, 'Type': 'Series', 'Name': 'Show'}, EMPTY: {'Id': EMPTY, 'Type': 'Series', 'Name': 'Empty'}}
-
-PLAYER = '''#!{python}
-import json, os, sys, time, urllib.request
-folder = sys.argv[sys.argv.index('--config') + 1]
-open('{home}/started', 'a').write(str(os.getpid()) + '\\n')
-if '{breaks}' == 'stops':
-    sys.exit(1)
-if '{breaks}' == 'hangs':
-    time.sleep(60)
-login, settings = json.load(open(folder + '/cred.json'))[0], json.load(open(folder + '/conf.json'))
-urllib.request.urlopen(urllib.request.Request(login['address'] + '/hello?token=' + login['AccessToken'] + '&device=' + settings['client_uuid'], method='POST'))
-time.sleep(60)
-'''
-
-
-class Jellyfin:
-    def __init__(self):
-        self.quick_connect, self.refuse, self.plays = True, False, True
-        self.approved, self.session, self.commands = None, None, []
-        self.on_play = None  # Once, in place of playing
-
-    def __call__(self, method, path, headers, body):
-        url = urllib.parse.urlsplit(path)
-        query = dict(urllib.parse.parse_qsl(url.query))
-        login = headers.get('Authorization', '')
-        if url.path == '/QuickConnect/Initiate':
-            return 200, {'Code': '123456', 'Secret': 'quick'}
-        if url.path == '/Users/AuthenticateWithQuickConnect':
-            if self.approved != ('123456', 'admin') or json.loads(body) != {'Secret': 'quick'}:
-                return 401, None
-            return 200, {'AccessToken': TOKEN, 'ServerId': 'server-1', 'User': {'Id': 'admin', 'Name': 'User'}}
-        if url.path == '/hello':
-            self.session = {'Id': 'session', 'DeviceId': query['device'], 'SupportsRemoteControl': query['token'] == TOKEN}
-            return 200, None
-        if self.refuse or f'Token="{KEY}"' not in login:
-            return 401, None
-        if url.path == '/Users':
-            return 200, [{'Id': 'admin', 'Policy': {'IsAdministrator': True}}]
-        if url.path == '/QuickConnect/Enabled':
-            return 200, self.quick_connect
-        if url.path == '/QuickConnect/Authorize':
-            self.approved = (query['code'], query['userId'])
-            return 200, True
-        if url.path == '/Sessions':
-            return 200, [self.session] if self.session and query['deviceId'] == self.session['DeviceId'] else []
-        if url.path == '/Sessions/session/Playing':
-            self.commands.append((query['playCommand'], query['itemIds'], query['startPositionTicks']))
-            leaving, self.on_play = self.on_play, None
-            if leaving:
-                leaving()
-            elif self.plays:
-                self.session = {**self.session, 'NowPlayingItem': {'Id': query['itemIds']}}
-            return 204, None
-        if url.path == '/Shows/NextUp':
-            return 200, {'Items': [ITEMS[EPISODE]] if query['seriesId'] == SHOW else []}
-        if url.path.startswith('/Shows/'):
-            return 200, {'Items': []}
-        return (200, ITEMS[url.path.split('/')[2]]) if url.path.split('/')[2] in ITEMS else (404, None)
 
 
 class JellyfinPlayerTest(unittest.TestCase):
@@ -120,10 +57,10 @@ class JellyfinPlayerTest(unittest.TestCase):
                 pass
         self.fake.session = None
 
-    def play(self, item, url=None, wait=None):
+    def play(self, item, url=None, wait=None, more=()):
         env = {**os.environ, 'HOME': str(self.home), 'PATH': self.path, 'XDG_RUNTIME_DIR': str(self.runtime),
                'XDG_STATE_HOME': str(self.home / 'state'), 'XDG_CACHE_HOME': str(self.home / 'cache'), 'NO_PROXY': '*'}
-        command = [sys.executable, str(SCRIPT), url or self.url, item]
+        command = [sys.executable, str(SCRIPT), url or self.url, item, *more]
         if wait is not None:  # The same, giving up sooner
             command[1:2] = ['-c', f'import runpy, sys; sys.argv = sys.argv[1:]; sys.path.insert(0, {str(SCRIPT.parent)!r}); import jellyfin_player as p\n'
                             f'p.WAIT = {wait}\ntry:\n    p.play(*sys.argv[1:])\nexcept p.Failure as f:\n    print(p.json.dumps(dict(state=f.state, error=f.error)))', 'x']
@@ -132,6 +69,8 @@ class JellyfinPlayerTest(unittest.TestCase):
         for secret in (KEY, TOKEN):
             self.assertNotIn(secret, run.stdout)
         answer = json.loads(run.stdout)
+        if wait is None:
+            self.assertEqual(run.returncode, 0 if answer['state'] == 'ok' else 1)
         return answer['state'], answer['error']
 
     def test_it_logs_in_starts_the_player_and_plays_from_where_it_was_left(self):
@@ -145,6 +84,27 @@ class JellyfinPlayerTest(unittest.TestCase):
         self.assertEqual(self.play(SHOW), ('ok', ''))
         self.assertEqual(self.fake.commands, [('PlayNow', EPISODE, '0')])
         self.assertEqual(self.play(EMPTY), ('failed', 'it has no episodes'))
+
+    def test_what_it_plays_is_left_alone_when_asked_so(self):
+        again = {'more': ['--unless-playing']}
+        for item in (FILM, FILM, SHOW, SHOW, EPISODE, FILM):
+            self.assertEqual(self.play(item, **again), ('ok', ''))
+        self.assertEqual([item for _, item, _ in self.fake.commands], [FILM, EPISODE, FILM], 'a series is playing with any of its episodes')
+        self.assertEqual(self.play(FILM), ('ok', ''))
+        self.assertEqual(len(self.fake.commands), 4, 'Play itself always does')
+
+    def test_what_it_plays_is_noted_for_a_layout_to_keep(self):
+        noted = self.runtime / 'jellyfin-mpv-shim/playing'
+        self.play(FILM)
+        self.assertEqual(json.loads(noted.read_text()), {'item': FILM, 'title': 'Night Train', 'series': False})
+        self.play(EPISODE)  # The series, so another day it goes on with the next
+        self.assertEqual(json.loads(noted.read_text()), {'item': SHOW, 'title': 'Nightly Show', 'series': True})
+        self.play('removed')
+        self.assertEqual(json.loads(noted.read_text())['item'], SHOW)
+
+    def test_an_item_that_is_gone(self):
+        self.assertEqual(self.play('removed'), ('gone', "it isn't in Jellyfin any more"))
+        self.assertEqual(self.started(), [])
 
     def test_a_player_that_left_starts_again(self):
         self.play(FILM)

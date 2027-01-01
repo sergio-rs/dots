@@ -9,8 +9,11 @@ import functools
 import json
 import shutil
 import unittest
+from pathlib import Path
 
 import nested_hyprland
+from bar_fakes import FAKE_SECRET_TOOL
+from fake_jellyfin import KEY, WINDOWED
 
 APPS = {'demo-editor': 'Editor', 'demo-browser': 'Browser'}
 STAND_IN = '#!/bin/sh\nexec kitty --class {0} --title "{1}" sleep 1000\n'
@@ -115,6 +118,7 @@ def kept(windows):
 
 class Nested(unittest.TestCase):
     STEPS = ''
+    FILES = FILES
 
     @classmethod
     def setUpClass(cls):
@@ -125,7 +129,7 @@ class Nested(unittest.TestCase):
 
     @classmethod
     def run_once(cls):
-        cls.seen = nested_hyprland.run(f'SCREENS = {SCREENS!r}\n{START}\ndef steps():\n{cls.STEPS}\nanswer(on_each_screen(steps))', files=FILES)
+        cls.seen = nested_hyprland.run(f'SCREENS = {SCREENS!r}\n{START}\ndef steps():\n{cls.STEPS}\nanswer(on_each_screen(steps))', files=cls.FILES)
 
     def assertPlaces(self, windows, places, delta=0.016):
         """Each window in its part of the screen, but for the gaps around it, and no other window there."""
@@ -244,6 +248,101 @@ class OthersTest(Nested):
     @each_screen
     def test_monitor_without_a_server_command_leaves_its_place_out(self, seen):
         self.assertPlaces(seen['no server'], {'btop': (0, 0, 1, .6), 'cava': (0, .6, 1, .4)})
+
+
+SHELL = '.config/quickshell/ii'
+
+
+class JellyfinTest(Nested):
+    """Jellyfin's films, from a server of the test's own and played by a stand-in for its player: one window for all it
+    plays, a second and a half late."""
+    FILES = {**FILES, 'bin/jellyfin-mpv-shim': WINDOWED, 'bin/secret-tool': FAKE_SECRET_TOOL.replace('{folder}', '$HOME/secrets'), 'secrets/jellyfin': KEY,
+             **{f'fakes/{name}.py': Path(__file__).with_name(f'{name}.py').read_text() for name in ('bar_fakes', 'fake_jellyfin')},
+             **{f'{SHELL}/scripts/{name}.py': (nested_hyprland.ROOT / f'dots/{SHELL}/scripts/{name}.py').read_text()
+                for name in ('homeserver/homeserver', 'homeserver/library', 'homeserver/jellyfin_player', 'music/dj')},
+             f'dots/{SHELL}/services/ResourceUsage.qml': (nested_hyprland.ROOT / f'dots/{SHELL}/services/ResourceUsage.qml').read_text()}  # bar_fakes reads it
+    STEPS = '''
+    import sys
+    sys.path.insert(0, str(Path.home() / "fakes"))
+    from bar_fakes import JsonServer
+    from fake_jellyfin import Jellyfin
+    fake = Jellyfin()
+    server = JsonServer(fake)
+    (Path.home() / ".config/illogical-impulse/fork.json").write_text(json.dumps({"bar": {"jellyfin": {"url": server.url}}}))
+    def film(item, title, **more):
+        return {"kind": "film", "item": item, "title": title, **more}
+    at = {"ran": [layout("open", "ready:film", "--fill", json.dumps({"1": film("film", "Night Train")}))]}
+    at["opened"] = seen()
+    at["ran"].append(layout("open", "ready:film"))  # The last film, which is there
+    at["again"], at["told once"] = seen(), len(fake.commands)
+    window("notes")
+    at["to save"] = seen()
+    at["ran"].append(layout("save", "day", "--replace"))
+    go(2)
+    window("chat")
+    at["ran"].append(layout("open", "ready:film", "--fill", json.dumps({"1": film("show", "Nightly Show", series=True)})))
+    at["another"], at["played"] = seen(), [item for _, item, _ in fake.commands]
+    at["last"] = json.loads((Path.home() / ".config/hyprlayout/.state.json").read_text())["last_film"]
+    close()
+    go(3)
+    at["ran"].append(layout("open", "ready:film"))  # Closed, and the player still there: the last one again
+    at["reopened"] = seen()
+    close()
+    go(4)
+    at["ran"].append(layout("open", "saved:day"))
+    at["saved"] = seen()
+    close()
+    subprocess.run(["pkill", "-f", "jellyfin-mpv-shim --config"])
+    fake.session = None
+    at["said before"] = said.read_text()
+    go(5)
+    said.write_text("")
+    layout("open", "ready:film", "--fill", json.dumps({"1": film("removed", "Lost Ferry")}))
+    at["gone"], at["gone said"] = seen(), said.read_text()
+    at["last then"] = json.loads((Path.home() / ".config/hyprlayout/.state.json").read_text())["last_film"]
+    server.close()
+    go(6)
+    said.write_text("")
+    layout("open", "ready:film", "--fill", json.dumps({"1": film("film", "Night Train")}))
+    at["down"], at["down said"] = seen(), said.read_text()
+    return at
+'''
+    PLAYER = 'com.github.iwalton3.jellyfin-mpv-shim'
+    FILM = {PLAYER: (0, 0, .75, 1), 'demo-browser': (.75, 0, .25, 1)}
+
+    @each_screen
+    def test_the_players_window_takes_its_place_though_it_comes_late(self, seen):
+        self.assertEqual([code for code, _ in seen['ran']], [0] * 6, seen['ran'])
+        self.assertPlaces(seen['opened'], self.FILM)
+        self.assertEqual(seen['opened'][self.PLAYER]['title'], 'Night Train (1977) - Jellyfin MPV Shim')
+
+    @each_screen
+    def test_opened_again_it_goes_on_with_what_it_plays(self, seen):
+        self.assertEqual((kept(seen['again']), seen['told once']), (kept(seen['opened']), 1))
+
+    @each_screen
+    def test_its_one_window_moves_and_plays_the_other_film(self, seen):
+        self.assertPlaces(seen['another'], self.FILM)
+        self.assertEqual(seen['another'][self.PLAYER]['address'], seen['opened'][self.PLAYER]['address'])
+        self.assertEqual(seen['another'][self.PLAYER]['title'], 'Nightly Show - s1e02 - Two - Jellyfin MPV Shim')
+        self.assertEqual((seen['played'], seen['last']), (['film', 'ep2'], {'item': 'show', 'title': 'Nightly Show', 'series': True}))
+
+    @each_screen
+    def test_closed_or_saved_it_opens_another_day(self, seen):
+        self.assertPlaces(seen['reopened'], self.FILM)
+        self.assertEqual(seen['reopened'][self.PLAYER]['title'], 'Nightly Show - s1e02 - Two - Jellyfin MPV Shim')
+        self.assertPlaces(seen['saved'], {name: w['box'] for name, w in seen['to save'].items()})
+        self.assertEqual(seen['saved'][self.PLAYER]['title'], 'Night Train (1977) - Jellyfin MPV Shim')
+        self.assertEqual(seen['said before'], '')
+
+    @each_screen
+    def test_what_is_gone_or_down_leaves_its_place_out_and_says_why(self, seen):
+        for step in ('gone', 'down'):
+            self.assertPlaces(seen[step], {'demo-browser': (0, 0, 1, 1)})
+        self.assertIn("Couldn't play Lost Ferry it isn't in Jellyfin any more", seen['gone said'])
+        self.assertRegex(seen['down said'], "Couldn't play Night Train no answer from 127.0.0.1")
+        self.assertEqual(seen['last then'], [], 'the bare layout asks, rather than fail each time')
+        self.assertNotIn(KEY, seen['gone said'] + seen['down said'])
 
 
 class OddWindowsTest(Nested):

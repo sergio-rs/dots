@@ -8,9 +8,12 @@ Run with: python3 tests/run.py launcher_layouts
 import json
 import os
 import shutil
+import time
 import unittest
 from unittest import mock
 
+from bar_fakes import JsonServer, install_secret_tool
+from fake_jellyfin import KEY, Jellyfin
 from shell_harness import SOURCE
 from test_launcher_rows_qml import LauncherHarness
 
@@ -100,7 +103,7 @@ ShellRoot {
     function log(name) {
         const main = harnessRoot.named("layoutMain");
         const chosen = harnessRoot.found(item => item.hasOwnProperty("tile") && item.current)[0];
-        const rows = harnessRoot.found(item => item.hasOwnProperty("startsGroup") && item.index >= 0);
+        const rows = harnessRoot.found(item => item.hasOwnProperty("startsGroup") && item.index >= 0).sort((a, b) => a.index - b.index);
         console.log("TEST " + name + ": " + JSON.stringify({
             open: GlobalStates.overviewOpen, page: WindowLayouts.page,
             tiles: harnessRoot.found(item => item.hasOwnProperty("tile")).map(item => [item.tile.name, item.tile.about]),
@@ -200,6 +203,7 @@ class LayoutsHarness(LauncherHarness):
     WINDOWS = ()
     LAYOUTS = {}
     SERVER = ''
+    MORE_CONFIG = {}
     SLOW = {}  # 'layouts 2': the seconds the script takes the second time it is asked that, or below none, before it fails
     STEPS = '[]'
     WIDTH, HEIGHT = 1280, 720
@@ -210,7 +214,7 @@ class LayoutsHarness(LauncherHarness):
         return HARNESS.replace('SCRIPT', self.STEPS).replace('WIDTH', str(self.WIDTH)).replace('HEIGHT', str(self.HEIGHT))
 
     def setUp(self):
-        self.CONFIG = {'layouts': {'serverCommand': self.SERVER}}
+        self.CONFIG = {'layouts': {'serverCommand': self.SERVER}, **self.MORE_CONFIG}
         self.SCREEN_WIDTH, self.SCREEN_HEIGHT = self.WIDTH, self.HEIGHT
         super().setUp()
         (self.config / 'services/WindowLayouts.qml').write_text((SOURCE / 'services/WindowLayouts.qml').read_text())
@@ -246,7 +250,7 @@ class LayoutsHarness(LauncherHarness):
         self.assertNotIn('in vain', values, 'a step waited ten seconds for nothing, or had nothing to act on')
         asked = self.fakes / 'asked'
         self.asked = [json.loads(line) for line in asked.read_text().splitlines()] if asked.exists() else []
-        self.did = [words for words in self.asked if words[0] != 'layouts']
+        self.did = [words for words in self.asked if words[0] not in ('layouts', 'videos')]
         notified = self.fakes / 'notified'
         self.notified = notified.read_text().splitlines() if notified.exists() else []
         return {name: json.loads(value) for name, value in values.items() if value.startswith('{')}
@@ -354,6 +358,162 @@ class SlotsTest(LayoutsHarness):
         self.assertEqual((seen['left']['page'], seen['left']['chosen']), ('choose', 'Work'))
         # Left without opening, what was changed is gone
         self.assertEqual(self.did, [['open', '--fill', '{"3":{"kind":"window","window":"0x1"}}', '--', 'ready:work'], ['open', '--', 'ready:work']])
+
+
+class FilmsHarness(LayoutsHarness):
+    """A film looked for by its name in a slot, in this PC's folders and in Jellyfin: the real library.py asks a server of
+    the test's own, and the real hyprlayout.py looks in the Videos of a home of its own."""
+    HAS = (*APPS, 'jellyfin-mpv-shim')
+    VIDEOS = ('Night.Ferry_(1999).mkv', 'A Long Night.mp4', 'Señal.mkv', 'night notes.txt', 'Shows/Night Shift/01 Nightfall.mkv')
+    JELLYFIN = True  # It is set up
+    ANSWERS = ()  # How long Jellyfin takes for each search, in order, or None to fail; the rest at once
+
+    def setUp(self):
+        self.fake, self.searches, answers = Jellyfin(), [], list(self.ANSWERS)
+
+        def answer(method, path, headers, body):
+            if path.startswith('/Items?'):
+                self.searches.append(path)
+                wait = answers.pop(0) if answers else 0
+                if wait is None:
+                    return 500, None
+                time.sleep(wait)
+            return self.fake(method, path, headers, body)
+        server = JsonServer(answer)
+        self.addCleanup(server.close)
+        self.url = server.url
+        self.MORE_CONFIG = {'bar': {'jellyfin': {'url': server.url if self.JELLYFIN else ''}}}
+        with mock.patch.dict(APPS, {'jellyfin-mpv-shim': None}):
+            super().setUp()
+        (self.config / 'scripts/homeserver/library.py').write_text((SOURCE / 'scripts/homeserver/library.py').read_text())
+        install_secret_tool(self.fakes, self.home / 'secrets')
+        (self.home / 'secrets/jellyfin').write_text(KEY)
+        (self.fakes / 'cat').symlink_to('/usr/bin/cat')
+        for name in self.VIDEOS:
+            (self.home / 'Videos' / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.home / 'Videos' / name).touch()
+
+    def rows(self, step):
+        """From the first film found on."""
+        rows = step['rows']
+        return rows[next((n for n, row in enumerate(rows) if row.startswith(('[Videos on', '[Jellyfin]'))), len(rows)):]
+
+
+class FilmsTest(FilmsHarness):
+    STEPS = '''[
+    () => harnessRoot.start(),
+    [() => harnessRoot.told, () => { harnessRoot.press(Qt.Key_Right); harnessRoot.press(Qt.Key_E, Qt.ControlModifier); harnessRoot.type("night"); }],
+    [() => WindowLayouts.found.length === 2, () => {}],
+    () => { harnessRoot.log("night"); harnessRoot.type(" fer"); },
+    () => { harnessRoot.log("local"); harnessRoot.press(Qt.Key_Return); },
+    [() => WindowLayouts.edited, () => { harnessRoot.log("put"); harnessRoot.press(Qt.Key_S, Qt.ControlModifier); harnessRoot.type("mine"); harnessRoot.press(Qt.Key_Return); }],
+    [() => harnessRoot.told && WindowLayouts.page === "choose", () => { harnessRoot.log("kept"); harnessRoot.press(Qt.Key_E, Qt.ControlModifier); harnessRoot.type("nightly"); }],
+    [() => WindowLayouts.found.some(answer => answer.items?.length === 1), () => { harnessRoot.log("series"); harnessRoot.press(Qt.Key_Return); }],
+    [() => WindowLayouts.edited, () => { harnessRoot.log("series put"); harnessRoot.press(Qt.Key_Right); harnessRoot.type("train"); }],
+    [() => WindowLayouts.found.some(answer => answer.words === "train"), () => harnessRoot.press(Qt.Key_Return)],
+    [() => WindowLayouts.edited?.slots[1].kind === "film", () => { harnessRoot.log("two"); harnessRoot.press(Qt.Key_Return); }],
+    () => harnessRoot.log("opened"),
+]'''
+
+    def test_a_film_is_found_by_its_name_put_in_the_slot_kept_and_opened(self):
+        seen = self.seen()
+        here, there = ['Night.Ferry_(1999) (Videos)', 'A Long Night (Videos)', '01 Nightfall (Night Shift)'], ['Night Train (Film · 1977)', 'Nightly Show (Series · 2020)']
+        found = self.rows(seen['night'])
+        self.assertEqual(sorted(row.split('] ')[-1] for row in found), sorted(here + there))
+        self.assertEqual([row.split('] ')[0] for row in found if row.startswith('[')], ['[Videos on this PC', '[Jellyfin'] if found[0].startswith('[V') else ['[Jellyfin', '[Videos on this PC'])
+        self.assertEqual((self.rows(seen['local'])[0], seen['local']['row']), ('[Videos on this PC] Night.Ferry_(1999) (Videos)', 'Night.Ferry_(1999)'))
+        self.assertEqual(seen['put']['slots'][0], ['Film', 'Night.Ferry_(1999) · Will open'])
+        self.assertEqual(seen['put']['line'], '“Night.Ferry_(1999)” and your browser will open.')
+        self.assertEqual(seen['kept']['chosen'], 'mine')
+        self.assertEqual(seen['series']['row'], 'Nightly Show')
+        self.assertEqual(seen['series put']['slots'][0], ['Series', 'Nightly Show · Will open'])
+        self.assertEqual(seen['series put']['line'], '“Nightly Show” and your browser will open.')
+        self.assertEqual(seen['two']['slots'][1], ['Film', 'Night Train · Jellyfin is in another slot'])
+        self.assertEqual(seen['two']['line'], "“Nightly Show” will open. “Night Train” is left out: Jellyfin's player shows one thing at a time.")
+        video = str(self.home / 'Videos/Night.Ferry_(1999).mkv')
+        keep, opened = self.did
+        self.assertEqual(json.loads(keep[2]), {'1': {'kind': 'film', 'files': [video]}})
+        self.assertEqual(json.loads(opened[2]), {'1': {'kind': 'film', 'item': 'show', 'title': 'Nightly Show', 'series': True},
+                                                '2': {'kind': 'film', 'item': 'film', 'title': 'Night Train', 'series': False}})
+        self.assertEqual(self.asked.count(['videos']), 1, 'once in an opening')
+        self.assertFalse([path for path in self.fake.commands], 'nothing plays while choosing')
+        said = json.dumps([self.asked, seen]) + (self.home / 'config/hyprlayout/mine.json').read_text()
+        for private in (KEY, self.url):
+            self.assertNotIn(private, said)
+
+
+class LateFilmsTest(FilmsHarness):
+    """Both sources answer late: what is there stays, and so does the row selected."""
+    ANSWERS = (2, 0, None)
+    SLOW = {'videos 1': 3}
+    WINDOWS = (window(1, 'pen', 'night plan', box=[10, 40, 1140, 1030]), window(2, 'chat', 'night chat', box=[1160, 40, 750, 1030]))
+    STEPS = '''[
+    () => harnessRoot.start(),
+    [() => harnessRoot.told, () => { harnessRoot.press(Qt.Key_E, Qt.ControlModifier); harnessRoot.type("night"); harnessRoot.log("typed"); harnessRoot.press(Qt.Key_Down); }],
+    [() => WindowLayouts.found.length === 1, () => harnessRoot.press(Qt.Key_End)],
+    () => harnessRoot.log("jellyfin"),
+    [() => WindowLayouts.found.length === 2, () => {}],
+    () => { harnessRoot.log("both"); harnessRoot.type("l"); harnessRoot.type("y"); },
+    () => { harnessRoot.log("nightly"); harnessRoot.press(Qt.Key_Backspace); },
+    [() => WindowLayouts.found.some(answer => answer.failed), () => {}],
+    () => { harnessRoot.log("failed"); harnessRoot.press(Qt.Key_Down); harnessRoot.press(Qt.Key_End); harnessRoot.press(Qt.Key_Return); },
+    [() => WindowLayouts.found.some(answer => answer.items?.length), () => {}],
+    () => { harnessRoot.log("again"); harnessRoot.leave(); harnessRoot.log("closed"); },
+]'''
+
+    def test_what_comes_late_moves_nothing_and_a_failed_search_can_be_tried_again(self):
+        seen = self.seen()
+        open_now = ['[Open windows] night plan (Pen)', 'night chat (Chat)']
+        self.assertEqual((seen['typed']['rows'], seen['typed']['row']), (open_now, 'night plan'), 'at once')
+        self.assertEqual(seen['jellyfin']['rows'], [*open_now, '[Jellyfin] Night Train (Film · 1977)', 'Nightly Show (Series · 2020)'])
+        self.assertEqual(seen['both']['rows'][:4], seen['jellyfin']['rows'], "what comes late goes under what is there")
+        self.assertEqual(len(seen['both']['rows']), 7)
+        self.assertEqual((seen['jellyfin']['row'], seen['both']['row']), ('Nightly Show', 'Nightly Show'))
+        self.assertEqual(self.rows(seen['failed'])[-1], "[Jellyfin] Jellyfin couldn't be searched")
+        self.assertEqual(self.rows(seen['again'])[-1], '[Jellyfin] Nightly Show (Series · 2020)', 'Enter on it asks again, and leaves the page')
+        self.assertEqual(seen['again']['page'], 'pick')
+
+
+class DroppedFilmsTest(FilmsHarness):
+    """An answer for other words, or for a chooser closed since, is nobody's."""
+    ANSWERS = (1.5,)
+    SLOW = {'videos 1': 2}
+    STEPS = '''[
+    () => harnessRoot.start(),
+    [() => harnessRoot.told, () => { harnessRoot.press(Qt.Key_E, Qt.ControlModifier); harnessRoot.type("night"); }],
+    () => harnessRoot.type("fall"),
+    () => { keys.wait(1800); harnessRoot.log("nightfall"); harnessRoot.leave(); GlobalStates.overviewOpen = true; searchWidget.focusSearchInput(); },
+    () => { keys.wait(1500); console.log("TEST held: " + JSON.stringify({found: WindowLayouts.found.length})); harnessRoot.leave(); harnessRoot.start(); },
+    [() => harnessRoot.told, () => { harnessRoot.press(Qt.Key_E, Qt.ControlModifier); harnessRoot.type("nightfall"); }],
+    [() => WindowLayouts.found.some(answer => answer.videos), () => {}],
+    () => harnessRoot.log("another day"),
+]'''
+
+    def test_an_answer_for_other_words_or_a_closed_chooser_is_dropped(self):
+        seen = self.seen()
+        self.assertFalse([row for row in seen['nightfall']['rows'] if 'Night Train' in row], "what 'night' found isn't shown for 'nightfall'")
+        self.assertEqual(seen['held']['found'], 0)
+        self.assertEqual(self.rows(seen['another day']), ['[Videos on this PC] 01 Nightfall (Night Shift)'])
+
+
+class NoJellyfinTest(FilmsHarness):
+    """Jellyfin isn't set up: nobody is asked and nothing is said of it. A name is found without its accents or dots."""
+    JELLYFIN = False
+    STEPS = '''[
+    () => harnessRoot.start(),
+    [() => harnessRoot.told, () => { harnessRoot.press(Qt.Key_E, Qt.ControlModifier); harnessRoot.type("n"); }],
+    () => { harnessRoot.log("one letter"); harnessRoot.press(Qt.Key_Backspace); harnessRoot.type("senal"); },
+    [() => WindowLayouts.found.length > 0, () => {}],
+    () => { harnessRoot.log("senal"); harnessRoot.press(Qt.Key_Escape); harnessRoot.type("1999 ferry night"); },
+    () => harnessRoot.log("in any order"),
+]'''
+
+    def test_without_jellyfin_only_this_pc_is_searched(self):
+        seen = self.seen()
+        self.assertEqual(self.rows(seen['one letter']), [])
+        self.assertEqual(self.rows(seen['senal']), ['[Videos on this PC] Señal (Videos)'])
+        self.assertEqual(self.rows(seen['in any order']), ['[Videos on this PC] Night.Ferry_(1999) (Videos)'])
+        self.assertEqual(self.searches, [])
 
 
 class PickingByKeysTest(LayoutsHarness):

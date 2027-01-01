@@ -175,10 +175,10 @@ def free_workspace(ws_id):
                 max(taken.union(last for _, last in screens)) + 1)
 
 
-def notify(msg, urgent=False, title="Layout"):
+def notify(msg, urgent=False, title=None):
     print(msg, file=sys.stderr)
     subprocess.run(["notify-send", "-a", "hyprlayout", *(["-u", "critical"] if urgent else []),
-                    title, msg], check=False)
+                    title if title else "Layout", msg], check=False)
 
 
 # ---------------------------------------------------------------- save
@@ -554,7 +554,7 @@ class App:
     start: list
     argv: list = field(default_factory=list)  # the program itself, where `start` goes through a shell
     proof: str = "either"
-    plays: bool = False  # `start` is jellyfin_player.py, which says how it went; `name` is then the film's
+    film: dict = None  # what it is started to play, where `start` is jellyfin_player.py, which says how it went
 
 
 @functools.lru_cache(maxsize=None)
@@ -746,21 +746,25 @@ def jellyfin_plays(c):
     return film if shows(c, film) else {}
 
 
-def unplayed(title, said):
-    """Tell the user why jellyfin_player.py didn't play something, by its answer. False if it did."""
+def unplayed(film, said):
+    """Tell the user why jellyfin_player.py didn't play a film, by its answer. False if it did. One that is no longer there
+    isn't the last film either, or that would fail each time."""
     try:
         answer = json.loads(said)
     except ValueError:
         answer = {"state": "failed", "error": "jellyfin_player.py gave no answer"}
     if answer["state"] == "ok":
         return False
-    notify(answer["error"], urgent=True, title=f"Couldn't play {title}")
+    state = load_state()
+    if answer["state"] == "gone" and state.get("last_film") == film:
+        save_state({**state, "last_film": []})
+    notify(answer["error"], urgent=True, title=f"Couldn't play {film['title']}")
     return True
 
 
 def play_there(film):
     """Jellyfin's window, which is open, plays this film unless it does already."""
-    unplayed(film["title"], subprocess.run(play_command(film, "--unless-playing"), capture_output=True, text=True).stdout)
+    unplayed(film, subprocess.run(play_command(film, "--unless-playing"), capture_output=True, text=True).stdout)
 
 
 def process(pid):
@@ -788,7 +792,7 @@ class Start:
         self.app, self.ran = app, set()  # ran: the programs seen in it, for a wrapper that hands over to one
         mark = uuid.uuid4().hex
         self.mark = f"HYPRLAYOUT_STARTED={mark}".encode()  # what it starts inherits it, also out of its session
-        self.p = spawn(app.start, cwd, {**os.environ, "HYPRLAYOUT_STARTED": mark}, **({"stdout": subprocess.PIPE} if app.plays else {}))
+        self.p = spawn(app.start, cwd, {**os.environ, "HYPRLAYOUT_STARTED": mark}, **({"stdout": subprocess.PIPE} if app.film else {}))
         self.since = (process(self.p.pid) or (0, 0, 0))[2]
 
     def running(self):
@@ -811,7 +815,7 @@ class Start:
     def is_it(self, c):
         """Whether a new window is the one started. An app that runs already may open it instead of the process started,
         which then ends."""
-        if self.app.plays:
+        if self.app.film:
             return is_jellyfin(c)
         of_app = bool(self.app.classes & classes_of(c))
         if self.app.proof == "class":
@@ -827,13 +831,13 @@ class Start:
     def window(self, ws_id, known, floats=False):
         """Its window on ws_id, or None: it failed, it took too long or the user left. Any other that opens is left alone,
         and so is one that floats (a splash, a question) unless `floats`."""
-        return wait_new_window(ws_id, known, FILM_TIMEOUT if self.app.plays else WINDOW_TIMEOUT,
+        return wait_new_window(ws_id, known, FILM_TIMEOUT if self.app.film else WINDOW_TIMEOUT,
                                fits=lambda c: (floats or not c["floating"]) and self.is_it(c),
                                stop=lambda: self.failed() or left(ws_id))
 
     def said_why(self):
         """Whether the user has been told why no window came, which only Jellyfin's player says."""
-        return self.app.plays and self.p.poll() is not None and unplayed(self.app.name, self.p.stdout.read())
+        return self.app.film and self.p.poll() is not None and unplayed(self.app.film, self.p.stdout.read())
 
 
 # ---------------------------------------------------------------- what goes in each slot
@@ -1019,7 +1023,7 @@ def in_jellyfin(desk, film):
     if slot:
         slot.why = "" if shows(slot.window, film) else "changes"
     else:
-        slot = Slot("starts", app=App(film["title"], "", frozenset(), play_command(film), plays=True))
+        slot = Slot("starts", app=App("Jellyfin", "", frozenset(), play_command(film), film=film))
         desk.jellyfin_starts = True
     slot.name, slot.film = "Jellyfin", film
     return slot
