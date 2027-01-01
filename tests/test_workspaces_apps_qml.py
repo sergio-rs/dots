@@ -120,10 +120,22 @@ ShellRoot {
         () => {
             seen.unknown = harness.state();
             Config.options.bar.workspaces.showAppIcons = false;
+            seen.turnedOff = harness.state(); // That very moment
         },
         () => {
             seen.off = harness.state();
             seen.clicks.off = seen.off.dots.map(each => harness.press((each[0] + each[1]) / 2));
+            Config.options.bar.workspaces.showAppIcons = true;
+            harness.windows([["zzone", 1, 1, 0, 900], ["zztwo", 2, 2, 0, 900]]);
+            bar.monitor = harness.showing(4);
+        },
+        () => {
+            seen.onLast = harness.state();
+            bar.monitor = harness.showing(3); // The fourth, empty and past the first three, goes with this
+            seen.leaving = harness.state();
+        },
+        () => {
+            seen.left = harness.state();
             console.log("TEST seen: " + JSON.stringify(seen));
             console.log("TEST load ok: true");
             Qt.quit();
@@ -244,6 +256,12 @@ class WorkspacesAppsTest(ShellHarnessTest):
         self.assertTrue(inside(rest['counts'][0]['box'], used[-1]))
         self.assertLess(used[-1][1], rest['dots'][0][0])
 
+    def test_the_active_pill_leaves_a_slot_that_goes_with_it_from_where_it_was(self):
+        on_last, leaving, left = (self.seen[state] for state in ('onLast', 'leaving', 'left'))
+        self.assertLess(left['width'], on_last['width'], 'the fourth slot went')
+        self.assertEqual([leaving['active'], leaving['lit']], [on_last['active'], on_last['lit']])
+        self.assertLess(left['active'][0][1], on_last['active'][0][0])
+
     def test_with_super_held_each_slot_keeps_its_width_and_shows_its_number(self):
         held, third = self.seen['held'], self.seen['third']
         self.assertEqual([number['text'] for number in held['numbers']], ['1', '2', '3', '4'])
@@ -253,7 +271,9 @@ class WorkspacesAppsTest(ShellHarnessTest):
         self.assertAlmostEqual(sum(number) / 2, sum(pill) / 2, delta=1)
 
     def test_with_the_icons_off_every_slot_is_a_dot_of_one_width(self):
-        off = self.seen['off']
+        off, turned = self.seen['off'], self.seen['turnedOff']
+        # A first icon fades over its own dot; the others would fade over the next slot's
+        self.assertEqual([self.apps('turnedOff'), len(turned['symbols']), turned['counts']], [['one'], 2, []])
         self.assertEqual([off['icons'], off['symbols'], off['counts']], [[], [], []])
         self.assertEqual(self.seen['clicks']['off'], [[GO % n] for n in (1, 2, 3, 4)], off)
         starts = [dot[0] for dot in off['dots']]

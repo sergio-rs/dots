@@ -43,11 +43,12 @@ ButtonMouseArea {
     }
     // Where each slot starts, and where the last one ends
     readonly property list<real> slotEdges: wsModel.apps.reduce((edges, apps) => [...edges, edges[edges.length - 1] + root.slotWidth(apps)], [0])
-    function edgeAt(position) { // Between two slots as a pill goes from one to the other
+    function edgeAt(position) { // Between two slots as a pill goes from one to the other, or from one that has just gone past the last
         const last = root.slotEdges.length - 1;
-        const from = root.slotEdges[Math.min(last, Math.floor(position))];
-        const to = root.slotEdges[Math.min(last, Math.ceil(position))];
-        return from + (to - from) * (position % 1);
+        if (position > last)
+            return root.slotEdges[last] + (position - last) * root.workspaceButtonWidth;
+        const from = root.slotEdges[Math.floor(position)];
+        return from + (root.slotEdges[Math.ceil(position)] - from) * (position % 1);
     }
     CounterText { // The room a count takes
         id: countSize
@@ -405,12 +406,13 @@ ButtonMouseArea {
         implicitHeight: Appearance.sizes.barHeight
     }
 
-    // An icon's place in its slot. The first one's icon fades as its app goes, to the dot; another's place goes with it
+    // An icon's place in its slot. The first one's icon fades to the dot as its app goes, or the setting; another's place
+    // goes at once, as the next slot is there by then
     component IconPlace: Item {
         required property int index
         required property var apps
         readonly property var app: apps?.[index]
-        visible: index === 0 || app !== undefined
+        visible: index === 0 || (root.showAppIcons && app !== undefined)
         anchors.verticalCenter: parent.verticalCenter
         x: root.iconInset + index * root.iconStep
         implicitWidth: root.workspaceIconSize
