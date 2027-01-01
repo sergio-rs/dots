@@ -46,7 +46,7 @@ Singleton {
 
     // The bash, Lua and Python scripts notify in English, under these names. The shell's own notifications ("Shell") come
     // translated, with the user's file names in them, and an app's words are never touched
-    readonly property list<string> scripts: ["Recorder", "Wallpaper switcher", "Hyprland", "hyprlayout"]
+    readonly property list<string> scripts: ["Recorder", "Screenshot", "Wallpaper switcher", "Hyprland", "hyprlayout"]
     function worded(appName, text) {
         return root.scripts.includes(appName) ? Translation.said(text) : text ?? "";
     }

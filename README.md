@@ -121,8 +121,8 @@ Keep the folder you cloned: `dots` runs from it. To have an AI agent install it 
 | <kbd>Super</kbd>+<kbd>L</kbd>, <kbd>I</kbd> | Lock, settings |
 
 [docs/shortcuts.md](docs/shortcuts.md) says how to add your own, and has the lines for what has no shortcut until you give it one, such as
-the scratchpad. If you update and already have your own on Super+S, T, R, G, P or Space, or on Super+Shift+P, Q, F, W or B, both
-now run: put an `hl.unbind` before yours, as in `hl.unbind("SUPER + S")`.
+the scratchpad. If you update and already have your own on Super+S, T, R, G, P, Tab or Space, or on Super+Shift+S, R, P, Q, F or B,
+both now run: put an `hl.unbind` before yours, as in `hl.unbind("SUPER + S")`.
 
 ## Modules
 

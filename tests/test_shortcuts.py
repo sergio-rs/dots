@@ -137,6 +137,12 @@ class BindsTest(unittest.TestCase):
                 self.assertTrue(any('TEST_ALIVE' in action for action, _ in does[frozenset({'SUPER'}), key]))
         self.assertEqual(does[frozenset(), 'print'], does[frozenset({'SUPER', 'SHIFT'}), 's'])
 
+    def test_w_and_e_ask_for_the_systems_default_and_alt_f4_closes(self):
+        does = {(mods, key): action for mods, key, _, _, action, _ in load()}
+        for key, default in {'w': 'x-scheme-handler/https WebBrowser', 'e': 'inode/directory FileManager'}.items():
+            self.assertIn(f'launch_default.sh {default} ', does[frozenset({'SUPER'}), key])
+        self.assertEqual(does[frozenset({'ALT'}), 'f4'], does[frozenset({'SUPER'}), 'q'])
+
     def test_the_readmes_shortcuts_are_bound(self):
         table = (HYPR.parents[2] / 'README.md').read_text().split('## Shortcuts')[1].split('```')[0]
         rows = re.findall(r'^\| (<kbd>.*?) \| (.*) \|$', table, re.M)
