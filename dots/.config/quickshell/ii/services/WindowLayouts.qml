@@ -42,7 +42,7 @@ Singleton {
     readonly property var readyNames: ({"ready:work": Translation.tr("Work"), "ready:film": Translation.tr("Film"), "ready:halves": Translation.tr("Halves"), "ready:monitor": Translation.tr("Monitor")})
     readonly property var readyAbout: ({"ready:work": Translation.tr("Editor and 2 more"), "ready:film": Translation.tr("Film and browser"), "ready:halves": Translation.tr("Your last two"), "ready:monitor": Translation.tr("PC, server, sound")})
     readonly property var layouts: root.answer?.layouts ?? Object.keys(root.readyNames).map(id => ({"id": id, "name": "", "can_open": true, "slots": [], "others": null}))
-    readonly property var layout: (root.page === "choose" ? null : root.edited) ?? root.layouts.find(layout => layout.id === root.chosen) ?? null
+    readonly property var layout: root.edited ?? root.layouts.find(layout => layout.id === root.chosen) ?? null
     readonly property bool own: root.chosen.startsWith("saved:")
     readonly property real ratio: root.answer ? root.answer.screen[0] / root.answer.screen[1] : 16 / 9
     readonly property var tiledWindows: (root.answer?.windows ?? []).filter(window => window.box) // What saving the workspace keeps
@@ -63,9 +63,10 @@ Singleton {
         root.turn += 1;
         root.landing = "";
     }
-    // The script, asked one thing at a time: asked another meanwhile, it is asked only the last, and what it was saying is dropped
+    // The script, asked one thing at a time: asked another meanwhile, it is stopped and asked only the last
     component Call: Process {
         id: call
+        property bool reads: true // So it can be stopped half way: it can hang, and what it was saying is from before
         property var next: null
         property var about: null // What it was asked about, for the answer to say
         property int code: -1
@@ -75,6 +76,8 @@ Singleton {
             call.next = {"args": args, "about": about};
             if (!call.running)
                 call.go();
+            else if (call.reads)
+                call.running = false;
         }
         function go() {
             if (!call.next || call.running)
@@ -162,6 +165,7 @@ Singleton {
     }
     Call {
         id: writer
+        reads: false
         onAnswered: (reply, about) => root.done(reply ?? {"kept": false, "why": ""}, about)
     }
     function done(reply, about) {
@@ -175,8 +179,15 @@ Singleton {
             root.settle();
             return root.ask();
         }
-        if (!here)
-            return reply.kept ? root.ask() : undefined;
+        if (!here && reply.kept)
+            return root.ask();
+        const why = reply.why === "exists" ? Translation.tr("There is a layout called %1 already").arg(reply.name)
+            : reply.why === "window_closed" ? Translation.tr("A window you chose was closed. Choose again what goes there.")
+            : reply.why === "no_windows" ? Translation.tr("There are no tiled windows here to save")
+            : reply.why === "no_name" ? Translation.tr("That name can't be used") : "";
+        if (!here) // The line is another thing's by now, or not in view
+            return Quickshell.execDetached(["notify-send", "-a", "Shell", "--", about.task.what === "delete" ? Translation.tr("%1 wasn't deleted").arg(root.savedName(about.task.id))
+                : about.task.what === "rename" ? Translation.tr("%1 wasn't renamed").arg(root.savedName(about.task.id)) : Translation.tr("%1 wasn't saved").arg(about.typed.trim()), why]);
         if (about.task.what === "delete") {
             root.choose(about.task.id, Translation.tr("It couldn't be deleted"));
             return root.ask();
@@ -189,11 +200,7 @@ Singleton {
         if (LauncherSearch.query !== about.typed)
             return; // Another name by now, not asked about yet
         root.taken = reply.why === "exists" ? reply.name : "";
-        root.note = reply.why === "exists" ? Translation.tr("There is a layout called %1 already").arg(reply.name)
-            : reply.why === "window_closed" ? Translation.tr("A window you chose was closed. Choose again what goes there.")
-            : reply.why === "no_windows" ? Translation.tr("There are no tiled windows here to save")
-            : reply.why === "no_name" ? Translation.tr("That name can't be used")
-            : about.task.what === "rename" ? Translation.tr("It couldn't be renamed") : Translation.tr("It couldn't be saved");
+        root.note = why || (about.task.what === "rename" ? Translation.tr("It couldn't be renamed") : Translation.tr("It couldn't be saved"));
     }
 
     // ------------------------------------------------------------ the pages
@@ -203,8 +210,7 @@ Singleton {
         root.page = "choose";
         root.fresh = false;
         root.failed = false;
-        root.fill = {};
-        root.edited = null;
+        root.forget();
         root.task = null;
         root.note = "";
         root.taken = "";
@@ -237,8 +243,14 @@ Singleton {
             }
         }
     }
+    function forget() { // What was changed in a layout's slots, which is of that one alone; an answer about it is then for none
+        root.fill = {};
+        root.edited = null;
+    }
     function show(page, text, task) {
         root.move();
+        if (page === "choose")
+            root.forget();
         root.showing = true;
         root.page = page;
         root.task = task ?? null;
@@ -264,8 +276,6 @@ Singleton {
         return true;
     }
     function change() {
-        root.fill = {};
-        root.edited = null;
         root.slot = root.layout.slots[0].slot;
         root.note = "";
         root.show("slots");

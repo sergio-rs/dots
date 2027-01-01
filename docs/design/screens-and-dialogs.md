@@ -220,8 +220,8 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   as one's own. F2 renames, Shift+Delete deletes, Shift+Enter opens it asking what fills it. Escape goes back one page
   and closes from the first. A name that is taken turns the button to Replace (`destructive`), and another letter turns it back; renaming never
   replaces. Deleting asks in the same panel. A question, a name and a slot belong to the layout they were asked about: an
-  answer that lands after another was chosen, or the chooser closed, changes the list and nothing else. Nothing the keys
-  bring has motion.**
+  answer that lands after another was chosen, or the chooser closed, changes the list and nothing else, and a save, a
+  rename or a delete that failed by then is told in a notification. Nothing the keys bring has motion.**
   Why: the second page is for the few times it is wanted, so the first never needs it. Replacing and deleting are the only
   things here that lose something, and both ask where the eyes already are; a late answer once moved the question to the
   next layout, which Enter would have deleted. *checked:
