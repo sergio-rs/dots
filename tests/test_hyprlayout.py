@@ -18,6 +18,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -830,7 +831,7 @@ class WhatOpeningDoes(unittest.TestCase):
         self.assertEqual(self.does('ready:film', _1={'kind': 'film', 'choose': True}), ['asks', 'starts'])
 
     JELLYFIN = 'com.github.iwalton3.jellyfin-mpv-shim'
-    TRAIN = {'kind': 'film', 'item': 'film', 'title': 'Night Train'}
+    TRAIN = {'kind': 'film', 'item': 'film', 'title': 'Night Train', 'year': 1977}
     SHOW = {'kind': 'film', 'item': 'show', 'title': 'Nightly Show', 'series': True}
 
     def set_up_jellyfin(self):
@@ -856,6 +857,8 @@ class WhatOpeningDoes(unittest.TestCase):
         self.assertEqual(self.about('ready:film', _1=self.SHOW)[0], ('Jellyfin', 'Nightly Show', 'moves', 'changes'))
         self.windows[0]['title'] = 'Nightly Show - s1e02 - Night Train - Jellyfin MPV Shim'
         self.assertEqual(self.about('ready:film', _1=self.TRAIN)[0][3], 'changes')
+        self.assertEqual(self.about('ready:film', _1=self.SHOW)[0][3], 'changes', "another series can have its name, and the title has no year")
+        self.told_to_play(item='show', title='Nightly Show', series=True)
         self.assertEqual(self.about('ready:film', _1=self.SHOW)[0][3], '')
 
     def told_to_play(self, **film):
@@ -871,13 +874,16 @@ class WhatOpeningDoes(unittest.TestCase):
         self.told_to_play(item='remake', title='Night Train', year=1977)
         self.assertEqual(whys(), ['changes', ''])
         self.windows[0]['title'] = 'Night Train (2009) - Jellyfin MPV Shim'  # The other, played from elsewhere: no id is known
-        self.assertEqual(whys(), ['', ''])
+        self.assertEqual(whys(), ['changes', 'changes'])
         self.assertEqual(hyprlayout.jellyfin_plays(self.windows[0]), {}, 'nor is the one before kept for it')
+        for year, why in ((2009, ''), (None, 'changes')):  # Without its year it can't be told which it is
+            self.assertEqual(self.about('ready:film', _1={**self.TRAIN, 'year': year})[0][3], why)
 
     def test_a_film_isnt_the_series_of_its_name(self):
         self.set_up_jellyfin()
         self.window(self.JELLYFIN, title='Night Train - s1e02 - Two - Jellyfin MPV Shim')
-        whys = lambda: [self.about('ready:film', _1={**self.TRAIN, 'series': series})[0][3] for series in (False, True)]
+        self.told_to_play(item='show', title='Night Train', series=True)
+        whys = lambda: [self.about('ready:film', _1=film)[0][3] for film in (self.TRAIN, {**self.SHOW, 'title': 'Night Train'})]
         self.assertEqual(whys(), ['changes', ''])
         self.windows[0]['title'] = 'Night Train (1977) - Jellyfin MPV Shim'
         self.assertEqual(whys(), ['', 'changes'])
@@ -1008,6 +1014,7 @@ class WhatOpeningDoes(unittest.TestCase):
     def test_the_disks_are_asked_apart_from_the_folders_known_and_for_so_long(self):
         self.files('known/one.mkv', 'drive/two.mkv')
         lsblk = self.home / 'bin/lsblk'
+        (self.home / 'bin/timeout').symlink_to('/usr/bin/timeout')
         hyprlayout.drives.cache_clear()
         self.addCleanup(hyprlayout.drives.cache_clear)
         for wait, most in ((0.5, 2), (60, 2.5)):  # It answers late, or never
@@ -1030,8 +1037,32 @@ class WhatOpeningDoes(unittest.TestCase):
                 self.assertFalse(stuck())
             self.assertLess(time.monotonic() - began, 2)
 
+    def test_a_question_to_the_disks_ends_though_the_chooser_was_closed(self):
+        asked = self.home / 'asked'
+        (self.home / 'bin/timeout').symlink_to('/usr/bin/timeout')
+        for program in ('lsblk', 'findmnt'):  # Neither ends when it is told to
+            (self.home / 'bin' / program).write_text(f'#!{sys.executable}\nimport os, signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nopen({str(asked)!r}, "a").write(f"{{os.getpid()}}\\n")\ntime.sleep(30)\n')
+            (self.home / 'bin' / program).chmod(0o755)
+        search = subprocess.Popen([sys.executable, '-c', f'import sys; sys.path.insert(0, {str(SCRIPT.parent)!r}); import hyprlayout; hyprlayout.DISK_TIMEOUT = 1; hyprlayout.cmd_videos()'],
+                                  env={**os.environ, 'HOME': str(self.home), 'PYTHONDONTWRITEBYTECODE': '1'}, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        until = time.monotonic() + 10
+        while not asked.exists() or not asked.read_text().endswith('\n'):
+            self.assertLess(time.monotonic(), until, 'the disks were not asked')
+            time.sleep(0.02)
+        search.terminate()
+        search.communicate()
+        runs = lambda: [int(pid) for pid in asked.read_text().split() if hyprlayout.process(int(pid))]
+        until = time.monotonic() + 8
+        while runs() and time.monotonic() < until:
+            time.sleep(0.05)
+        left = runs()
+        for pid in left:
+            os.kill(pid, signal.SIGKILL)
+        self.assertEqual(left, [])
+
     def test_a_video_is_found_while_the_disks_dont_answer(self):
         self.files('Videos/one.mkv')
+        (self.home / 'bin/timeout').symlink_to('/usr/bin/timeout')
         (self.home / 'bin/lsblk').write_text(f'#!{sys.executable}\nimport time\ntime.sleep(20)\n')
         (self.home / 'bin/lsblk').chmod(0o755)
         search = subprocess.Popen([sys.executable, SCRIPT, 'videos'], env={**os.environ, 'HOME': str(self.home)}, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE)

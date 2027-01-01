@@ -735,12 +735,18 @@ def play_command(film, *more):
     return [sys.executable, str(script), shell_setting("bar", "jellyfin", "url"), film["item"], *more]
 
 
+def kept_of(film):
+    """What a layout keeps of a film or series of Jellyfin's. The year is a film's, for its window says it."""
+    return {key: film[key] for key in ("item", "title", "series", "year") if film.get(key)}
+
+
 def titled(c, film):
-    """Whether Jellyfin's window says it has this film or series: "Name (1977) - ..." or "Name - s1e02 - ..."."""
+    """Whether Jellyfin's window says it has this film or series: "Name (1977) - ...", or "Name - ..." if Jellyfin has no year
+    for it, or "Name - s1e02 - ..."."""
     episode = re.match(rf"{re.escape(film['title'])} - s\d+e\d+ - ", c["title"])
     if film.get("series") or episode:
         return bool(film.get("series") and episode)
-    return c["title"].startswith((f"{film['title']} ({film['year']})",) if film.get("year") else (f"{film['title']} (", f"{film['title']} - "))
+    return c["title"].startswith(f"{film['title']} ({film['year']})" if film.get("year") else f"{film['title']} - ")
 
 
 def jellyfin_plays(c):
@@ -749,14 +755,14 @@ def jellyfin_plays(c):
         film = json.loads(Path(os.environ["XDG_RUNTIME_DIR"], JELLYFIN, "playing").read_text())
     except (KeyError, OSError, ValueError):
         return {}
-    return {key: film[key] for key in ("item", "title", "series")} if titled(c, film) else {}
+    return kept_of(film) if titled(c, film) else {}
 
 
 def shows(c, film):
-    """Whether Jellyfin's window has this film or series. Two can have one title, so that tells only if nobody knows which
-    it was told to play."""
+    """Whether Jellyfin's window is known to have this film or series. Two can have one title, so if the shell didn't have it
+    play what it has, only a title with the film's year tells."""
     known = jellyfin_plays(c)
-    return known["item"] == film["item"] if known else titled(c, film)
+    return known["item"] == film["item"] if known else bool(film.get("year")) and titled(c, film)
 
 
 def unplayed(film, said):
@@ -1042,7 +1048,7 @@ def a_film(desk, spec):
 def in_jellyfin(desk, film):
     """A film or series in Jellyfin's player. That has one window for the user, whatever it plays, so one slot can have it:
     it goes there as it is, if it is open, and then plays what the slot has."""
-    film = {key: film[key] for key in ("item", "title", "series") if film.get(key)}
+    film = kept_of(film)
     if not shell_setting("bar", "jellyfin", "url"):
         return Slot("missing", "no_jellyfin", film=film)
     if not shutil.which(JELLYFIN):
@@ -1507,18 +1513,16 @@ def leaf_files(leaf):
 
 
 def ask_disks(*args):
-    """What a program says of the disks, in JSON, or {}. One that is stuck on a disk can't always be ended, so it isn't waited for."""
+    """What a program says of the disks, in JSON, or {}. `timeout` ends it, also once this script is gone. One that is stuck on
+    a disk can't always be ended, so it isn't waited for."""
     try:
-        p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        p = subprocess.Popen(["timeout", "-k", "1", str(DISK_TIMEOUT), *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     except OSError:
         return {}
     try:
         return json.loads(p.communicate(timeout=DISK_TIMEOUT)[0])
-    except subprocess.TimeoutExpired:
-        p.kill()
-    except ValueError:
-        pass
-    return {}
+    except (subprocess.TimeoutExpired, ValueError):
+        return {}
 
 
 @functools.lru_cache(maxsize=None)

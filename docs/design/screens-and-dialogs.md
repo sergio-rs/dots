@@ -229,20 +229,21 @@ Dialogs, the session screen, the region selector, the dock, the overview, the la
   with a script that answers late, fails or is missing),
   tests/test_hyprlayout.py and tests/test_hyprlayout_nested_hyprland.py (the script, real windows)*
 - **A film for a slot is found by its name, in the same list as the apps and windows and always after them, under "Videos
-  on this PC" and "Jellyfin". Apps and windows show at once. Films are added below as each folder and the server answer, so no row that is
-  there moves, and an answer for other words, or after the chooser closed, is dropped. Until the answer for the words typed
-  is in, what was found before shows only where those words name it, so Enter never puts an older find. The script looks through the folders once in an
+  on this PC" and "Jellyfin". Apps and windows show at once. Films are added below as each folder and the server answer: those on show stay, in their
+  order, and only the new ones go in, under all of them, even if that repeats a heading. So no answer changes what
+  Enter picks. An answer for other words, or after the chooser closed, is dropped. Until the answer for the words typed is in, what was found before shows only where those words name it, so Enter never puts an older find. The script looks through the folders once in an
   opening, by name only, each apart from the others and up to a limit of depth, files and seconds, and searches them itself, so a
   key costs the same with ten videos or fifty thousand. Those on the network and opened
-  vaults are left out. If Jellyfin fails its heading stays, with a row to try again. Its player has one window, so a second
-  slot with something of Jellyfin's is left out, and the line says why. What is kept of it in a layout is its id and title, never the server's
+  vaults are left out. If Jellyfin fails, the last row says so and tries again. Its player has one window, so a second
+  slot with something of Jellyfin's is left out, and the line says why. What is kept of it in a layout is its id, title and year, never the server's
   address or a key. Its player serves the last thing asked of it, here or in the Watch tab: an earlier request gives up and leaves
-  it alone. An open player is the film chosen only if it plays it now, by its id in Jellyfin or by the file it has open, not by its title or playlist.**
+  it alone. An open player is the film chosen only if it plays it now, by its id in Jellyfin or by the file it has open, not by its playlist, nor by its title
+  unless that has the film's year. If it can't be told, the line says it will be replaced.**
   Why: a disk may sleep and a server may be off, and neither may hold the typing or change what Enter would choose. A
   network folder that is gone can hang whoever looks in it, and a vault's names are as private as what is in it. *checked:
-  tests/test_launcher_layouts_qml.py (both sources, a late, a failed, an old and a dropped answer, no Jellyfin),
+  tests/test_launcher_layouts_qml.py (both sources, a late, a failed, one with too many films, an old and a dropped answer, no Jellyfin),
   tests/test_hyprlayout.py (the folders and their limits, the search, two films of one title, a playlist, what is saved),
-  tests/test_jellyfin_player.py (requests that overtake each other),
+  tests/test_jellyfin_player.py (requests that overtake each other, one cut short),
   tests/test_hyprlayout_nested_hyprland.py (the player's window in its slot, with a stand-in server and player)*
 - **The settings app (Super+I) and the welcome window are M3 windows on the tokens: the window
   `Tokens.color.background`, its pane `surfaceContainerLow` at `Tokens.shape.large`, every button a `PopupButton`

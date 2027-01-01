@@ -238,7 +238,7 @@ Singleton {
                 root.move();
                 root.page = "pick"; // With what was typed
             } else if (root.page === "pick") {
-                root.found = [...root.found.filter(answer => answer.videos), ...root.found.filter(answer => !answer.videos)];
+                root.found = [...root.found.filter(had => had.folder), ...root.found.filter(had => !had.folder)];
             } else if (root.page === "choose") {
                 root.choose(root.tilesFor(LauncherSearch.query)[0]?.id ?? "");
             } else if (root.page === "name") {
@@ -508,11 +508,24 @@ Singleton {
 
     // ------------------------------------------------------------ the films there are
 
-    // What has been found while choosing for a slot, each for its words: {folder, words, videos} for each folder of this PC,
-    // and Jellyfin's {words, items, failed}, in the order they came, so what comes late goes under what is there. Typing puts
-    // Jellyfin's last, where its next answer goes too. The script looks for the videos once in each opening and then searches
-    // them, as they can be thousands; it leaves as the chooser closes
+    // What has been found while choosing for a slot, in the order it came: {folder, words, films, failed}, of a folder of this
+    // PC or, without one, of Jellyfin. Typing puts Jellyfin's last. The script looks for the videos once in each opening and
+    // then searches them, as they can be thousands; it leaves as the chooser closes
     property var found: []
+    readonly property int most: 8 // From each, as they give
+    function called(had, words) { // Of what was found for other words, until the answer for these, only what they name
+        const typed = root.plain(words).split(" ");
+        return had.words === words.trim() ? had.films : had.films.filter(film => typed.every(word => root.plain(film.name).includes(word)));
+    }
+    // `found` with one more answer. Its films that are on show stay where they are and the others go under all there is, so
+    // what comes late moves no film and takes none away, and Enter picks the one it was going to
+    function landed(found, folder, words, films, failed) {
+        const typed = LauncherSearch.query.trim();
+        const kept = found.map(had => had.folder === folder ? {"folder": folder, "words": typed, "films": root.called(had, typed), "failed": false} : had).filter(had => had.folder !== folder || had.films.length > 0);
+        const shown = [].concat(...kept.filter(had => had.folder === folder).map(had => had.films));
+        const more = films.filter(film => !shown.some(had => had.key === film.key)).slice(0, Math.max(0, root.most - shown.length));
+        return more.length === 0 && shown.length > 0 && !failed ? kept : [...kept, {"folder": folder, "words": words, "films": more, "failed": failed}];
+    }
     property bool looked: false
     function findVideos() {
         if (root.looked)
@@ -547,30 +560,29 @@ Singleton {
                 }
                 if (!root.looked || answer.words !== LauncherSearch.query.trim())
                     return; // Closed since, or other words typed
-                const folders = answer.folders.map(folder => ({"words": answer.words, "folder": folder.folder, "videos": folder.videos}));
-                root.found = [...root.found.map(had => folders.find(folder => folder.folder === had.folder) ?? had),
-                    ...folders.filter(folder => !root.found.some(had => had.folder === folder.folder))];
+                root.found = answer.folders.reduce((found, folder) => root.landed(found, folder.folder, answer.words, folder.videos.map(video => ({
+                    "key": `video:${video.path}`, "name": video.name, "type": video.folder, "section": Translation.tr("Videos on this PC"), "symbol": "movie", "spec": {"kind": "film", "files": [video.path]}})), false), root.found);
             }
         }
     }
     Connections {
         target: LauncherSearch
         function onLibraryAnswerChanged() {
-            if (LauncherSearch.layouts)
-                root.found = [...root.found.filter(answer => answer.videos), LauncherSearch.libraryAnswer];
+            const answer = LauncherSearch.libraryAnswer;
+            if (!LauncherSearch.layouts)
+                return;
+            if (answer.words === "") // No answer: what is typed no longer asks Jellyfin
+                root.found = root.found.filter(had => had.folder);
+            else
+                root.found = root.landed(root.found, undefined, answer.words, answer.items.map(item => ({
+                    "key": `jellyfin:${item.itemId}`, "name": item.title, "type": [LauncherSearch.libraryKinds[item.kind], item.subtitle].filter(part => part).join(" · "), "section": "Jellyfin",
+                    "symbol": LauncherSearch.libraryIcons[item.kind], "spec": {"kind": "film", "item": item.itemId, "title": item.title, "series": item.kind === "series", "year": item.kind === "series" ? undefined : Number(item.subtitle)}})), answer.failed);
         }
     }
     function filmsFor(words) {
-        const typed = root.plain(words).split(" ");
-        // Of what was found for other words, until the answer for these, only what they name
-        const called = (answer, films) => answer.words === words.trim() ? films : films.filter(film => typed.every(word => root.plain(film.name ?? film.title).includes(word)));
-        const rows = answer => answer.videos ? called(answer, answer.videos).map(video => ({
-                "key": `video:${video.path}`, "name": video.name, "type": video.folder, "section": Translation.tr("Videos on this PC"), "symbol": "movie", "spec": {"kind": "film", "files": [video.path]}}))
-            : answer.failed ? [{"key": "jellyfin", "name": Translation.tr("Jellyfin couldn't be searched"), "type": "", "section": "Jellyfin", "symbol": "cloud_off", "act": () => LauncherSearch.searchLibrary()}]
-            : called(answer, answer.items).map(item => ({
-                "key": `jellyfin:${item.itemId}`, "name": item.title, "type": [LauncherSearch.libraryKinds[item.kind], item.subtitle].filter(part => part).join(" · "), "section": "Jellyfin",
-                "symbol": LauncherSearch.libraryIcons[item.kind], "spec": {"kind": "film", "item": item.itemId, "title": item.title, "series": item.kind === "series"}}));
-        return [].concat(...root.found.map(rows));
+        const films = [].concat(...root.found.map(had => root.called(had, words)));
+        return !root.found.some(had => had.failed) ? films : [...films,
+            {"key": "jellyfin", "name": Translation.tr("Jellyfin couldn't be searched"), "type": "", "section": "Jellyfin", "symbol": "cloud_off", "act": () => LauncherSearch.searchLibrary()}];
     }
 
     // ------------------------------------------------------------ what can go in a slot

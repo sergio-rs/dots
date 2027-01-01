@@ -112,10 +112,12 @@ def note(folder, item, plays):
         'year': item.get('ProductionYear') if item['Type'] == 'Movie' else None, 'plays': plays}))
 
 
-def waited_for(folder):
-    """Whether the player was told to play something that it doesn't yet, so what it has now is about to go."""
+def waited_for(folder, now):
+    """Whether the player was told to play something other than what it has (`now`), which is then about to go. What it was told
+    can have come with nobody left to note it."""
     try:
-        return not json.loads((folder / 'playing').read_text())['plays']
+        told = json.loads((folder / 'playing').read_text())
+        return not told['plays'] and told['item'] not in (now.get('Id'), now.get('SeriesId'))
     except (OSError, ValueError, KeyError):
         return False
 
@@ -153,8 +155,8 @@ def play(base, item_id, unless_playing=False):
     folder = Path(os.environ['XDG_RUNTIME_DIR']) / PLAYER
     folder.mkdir(mode=0o700, exist_ok=True)
     with turn(folder, made):
-        now = (session(server) or {}).get('NowPlayingItem') or {} if unless_playing and not waited_for(folder) else {}
-        if asked in (now.get('Id'), now.get('SeriesId')):
+        now = (session(server) or {}).get('NowPlayingItem') or {} if unless_playing else {}
+        if asked in (now.get('Id'), now.get('SeriesId')) and not waited_for(folder, now):
             return note(folder, item, True)
 
     left = (item.get('UserData') or {}).get('PlaybackPositionTicks') or 0

@@ -233,6 +233,17 @@ class JellyfinPlayerTest(unittest.TestCase):
         self.assertEqual(self.answer(other)[0], 'overtaken')
         self.assertEqual([item for _, item, _ in self.fake.commands], [FILM, EPISODE, FILM], 'or the other would play')
 
+    def test_what_came_with_nobody_left_to_note_it_is_left_alone(self):
+        for count, (asked, item) in enumerate(((FILM, FILM), (SHOW, EPISODE)), 1):
+            self.fake.plays = False
+            first = self.ask(asked)
+            self.wait_for(lambda: len(self.fake.commands) == count and json.loads((self.runtime / 'jellyfin-mpv-shim/playing').read_text())['item'] == asked)
+            first.kill()
+            first.communicate()
+            self.fake.session = {**self.fake.session, 'NowPlayingItem': self.fake.items[item]}
+            self.assertEqual(self.play(asked, more=['--unless-playing']), ('ok', ''))
+            self.assertEqual(len(self.fake.commands), count, 'it would start again')
+
     def test_a_player_told_by_jellyfins_own_page_isnt_stopped(self):
         self.fake.plays = False
         first = self.ask(FILM, wait=1)
