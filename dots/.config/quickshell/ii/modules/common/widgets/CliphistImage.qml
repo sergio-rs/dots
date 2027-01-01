@@ -33,7 +33,8 @@ Item {
     implicitHeight: root.crop ? root.maxHeight : root.imageHeight * root.scale
 
     function load() {
-        if (root.key === root.shownKey)
+        const unpinned = root.source !== "" && root.decoded === "" && !Cliphist.isPinned(root.entry); // Its file went with the pin
+        if (root.key === root.shownKey && !unpinned)
             return;
         root.forget();
         root.shownKey = root.key;
@@ -57,7 +58,7 @@ Item {
         root.decoded = "";
     }
     Component.onCompleted: root.load()
-    onKeyChanged: Qt.callLater(root.load) // As it is pinned or unpinned its entry and the pins change one after the other
+    onEntryChanged: Qt.callLater(root.load) // As it is pinned or unpinned its entry and the pins change one after the other
     Component.onDestruction: root.forget()
 
     Process {

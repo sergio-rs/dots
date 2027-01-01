@@ -229,6 +229,16 @@ printf %s "$number" | {shutil.which('cliphist')} decode
         self.assertTrue(said['pinned']['picture'])
         self.assertEqual((self.told('mode'), self.told('left')), (['700'], []))
 
+    def test_an_image_still_shows_once_it_is_unpinned(self):
+        self.store('a text', picture(1))
+        drawn = '() => harnessRoot.named("previewPicture")[0]?.status === Image.Ready'
+        said = self.looks(f'[{drawn}, () => harnessRoot.press(Qt.Key_P, Qt.ControlModifier)]',
+                          '[() => harnessRoot.pinned(1), () => harnessRoot.press(Qt.Key_Down)]', '() => harnessRoot.press(Qt.Key_Up)',  # From the pin's own file now
+                          f'[{drawn}, () => {{ harnessRoot.look("pinned"); harnessRoot.press(Qt.Key_P, Qt.ControlModifier); }}]',
+                          '[() => harnessRoot.pinned(0), () => {}]', '() => harnessRoot.look("unpinned")', '() => {}')
+        self.assertEqual([(said[name]['current'], said[name]['picture'], said[name]['problem']) for name in ('pinned', 'unpinned')],
+                         [('Image · 20 × 10', True, None)] * 2)
+
     def test_an_image_still_on_its_way_is_let_go_with_its_entry(self):
         self.store('a text', picture(1))
         self.fake('cliphist', f'''#!/bin/bash

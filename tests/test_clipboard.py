@@ -188,6 +188,10 @@ class ShowTest(ClipboardTest):
         self.assertEqual(self.link.read_bytes(), picture(1))
         self.assertEqual(stat.S_IMODE(self.link.parent.stat().st_mode), 0o700, 'made, as it was not there')
         self.assertEqual(self.shows(None)['files'], ['a photo'], 'still named with the link taken')
+        self.link.unlink()
+        self.link.parent.chmod(0o755)
+        self.assertEqual(self.shows(None)['picture'], str(self.link))
+        self.assertEqual(stat.S_IMODE(self.link.parent.stat().st_mode), 0o700, 'closed, as an older version left it open')
 
     def test_several_files_are_named_and_counted_past_what_the_preview_holds(self):
         paths = [f'/srv/shared folder/photo number {number}.jpg' for number in range(60)]

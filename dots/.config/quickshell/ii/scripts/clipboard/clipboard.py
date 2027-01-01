@@ -236,6 +236,7 @@ def show(pins, entry, link):
     if link and len(paths) == 1 and os.path.isfile(paths[0]) and is_picture(paths[0]):
         try:
             Path(link).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            Path(link).parent.chmod(0o700)  # One left by an older version was open to all
             os.symlink(paths[0], link)
             picture = link
         except OSError:  # Shown by its name alone
