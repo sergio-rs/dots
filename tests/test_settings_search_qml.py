@@ -228,7 +228,7 @@ STEPS = '''
             root.log.off.push(look("volume limit")[0]);
             root.log.screen = [DisplaySize.screen !== null, look("display size")[0]];
         },
-        () => root.log.vague = search.item.options.filter(option => ["Enable", "at"].includes(option.name)).map(option => option.groups.map(group => group.names[0]?.text).join(" › ")),
+        () => root.log.vague = search.item.options.filter(option => ["Enable", "at", "with vertical offset"].includes(option.name)).map(option => option.groups.map(group => group.names[0]?.text).join(" › ")),
         () => root.log.broken = [].concat(...search.item.options.map(option => option.shown.concat(option.enabled, option.groupShown ?? []))).filter(condition => typeof search.item.conditions.get(condition)() !== "boolean"),
         () => { // The name the page has now, where it has two; spaces alone are no search
             root.log.renamed = [names("key file")[0]];
@@ -555,7 +555,7 @@ class SettingsSearchInSpanishTest(SearchHarness):
         self.assertEqual(found, {
             'spanish': ['Transparencia', 'Básico › Fondo de pantalla y colores'],
             'english': ['Transparencia', 'Básico › Fondo de pantalla y colores'],
-            'without its accent': ['Suspensión automática', 'General › Batería'],
+            'without its accent': ['Batería que queda al suspender (%)', 'General › Batería'],
             'another word for it': ['Dock', 'Interfaz'],
             'another word, in English': ['Dock', 'Interfaz'],
             'its group in English': 'Activar el desenfoque',
