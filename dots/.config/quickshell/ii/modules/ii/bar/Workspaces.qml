@@ -30,6 +30,10 @@ ButtonMouseArea {
     property real activeWorkspaceSize: workspaceButtonWidth - activeWorkspaceMargin * 2
     property real workspaceIconSize: NumberUtils.roundToEven(workspaceButtonWidth * 0.69)
 
+    // A workspace in use, not the one on show. Light mode's containers are all too near the bar's own colour to show on it
+    readonly property color usedFill: Tokens.dark ? Tokens.color.secondaryContainer : Tokens.color.secondaryFixedDim
+    readonly property color usedInk: Tokens.dark ? Tokens.color.onSecondaryContainer : Tokens.color.onSecondaryFixed
+
     // A slot is as wide as its workspace's icons need, a button's with one or none: the first maxIcons, then how many more
     readonly property int maxIcons: 3
     readonly property bool showAppIcons: Config.options?.bar.workspaces.showAppIcons ?? true
@@ -160,9 +164,9 @@ ButtonMouseArea {
                     Pill { // The active pill's shape, so that one fills it, and the insets of two side by side are the gap between them
                         objectName: "usedPill"
                         anchors.centerIn: parent
-                        implicitWidth: wsBg.implicitWidth - root.activeWorkspaceMargin * 2
+                        implicitWidth: Math.max(0, wsBg.implicitWidth - root.activeWorkspaceMargin * 2) // A folded slot has none
                         implicitHeight: root.activeWorkspaceSize
-                        color: ColorUtils.transparentize(Tokens.color.secondaryContainer, 0.4)
+                        color: root.usedFill
                         opacity: wsModel.occupied[wsBg.index] ? 1 : 0 // Comes and goes with its icon
                         Behavior on opacity {
                             animation: Tokens.motion.standard.fastEffects.numberAnimation.createObject(this)
@@ -213,7 +217,7 @@ ButtonMouseArea {
             z: 5
             anchors.fill: numbersGrid
             colorizationColor: Tokens.color.onPrimary
-            sourceColor: Tokens.color.onSecondaryContainer
+            sourceColor: root.usedInk
 
             source: activeIndicator
             maskEnabled: true
@@ -385,7 +389,7 @@ ButtonMouseArea {
     component NumberWorkspaceItem: WorkspaceItem {
         id: wsNum
         readonly property bool hasIcons: root.showAppIcons && (apps?.length ?? 0) > 0
-        property color contentColor: wsModel.occupied[wsNum.index] ? Tokens.color.onSecondaryContainer : Tokens.stateLayer(Tokens.color.onSurface, Tokens.state.disabledContent)
+        property color contentColor: wsModel.occupied[wsNum.index] ? root.usedInk : Tokens.stateLayer(Tokens.color.onSurface, Tokens.state.disabledContent)
         readonly property bool showingNumbers: root.superPressAndHeld || (Config.options?.bar.workspaces.alwaysShowNumbers && !hasIcons)
 
         FadeLoader {

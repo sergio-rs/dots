@@ -94,7 +94,8 @@ Its pills, their groups and the island. The cards they open are in [cards.md](ca
   and an empty one's dot keep the button's width (`workspaceButtonSize`). Icons of one workspace are 2 apart
   (`connectedGap`). Each workspace in use has a pill of its own round its icons, the active one's shape
   (`workspaceActiveInset` in from its slot), so two side by side are 4 apart and the active one's fill takes its place;
-  it fades in and out with its icon. The pills, the hover and a click all go by the slots' own edges
+  it fades in and out with its icon. Its fill is `secondaryContainer` in dark mode and `secondaryFixedDim` in light,
+  each with its `on` colour. The pills, the hover and a click all go by the slots' own edges
   (`Workspaces.qml`, `slotEdges`), never by a number times a width. With Super held each slot keeps
   its width and shows its one number; with the icons off (Settings → Bar) every slot is a button's. A slot that widens
   moves those after it at once, as one that comes does, while the group's length eases. The workspaces take their room
@@ -102,7 +103,9 @@ Its pills, their groups and the island. The cards they open are in [cards.md](ca
   The accessible name of the workspaces says every app of the one on show, those counted too.**
   Why: with only the largest window's icon, the rest of a workspace's apps were nowhere on the bar, and you had to go
   there to find one. Neighbours in use shared one joined pill, end-4's, which with several icons each read as one row
-  of apps, with no telling where one workspace ended; 2 apart (`connectedGap`) was lost at real size in light mode. Not left to right: a maximised window moves to the screen's left edge, and a floated one in
+  of apps, with no telling where one workspace ended; 2 apart (`connectedGap`) was lost at real size in light mode. There
+  `secondaryContainer` is 1.2:1 on the bar's group with most wallpapers, so two neighbours ran together;
+  `secondaryFixedDim` is 1.5:1 or more with any, and the active pill still stands out from it. Not left to right: a maximised window moves to the screen's left edge, and a floated one in
   Hyprland's list, so the icons would swap places with no app opened or closed. Three, as more would make a busy workspace wider than what it says is worth:
   three of them at their widest leave the island on a 1920 px bar's centre, at its own widest too.
   *checked: tests/test_workspaces_apps_qml.py (which icons and their order, the count, a click, the hover and the pills

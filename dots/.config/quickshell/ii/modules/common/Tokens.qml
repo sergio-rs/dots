@@ -38,6 +38,7 @@ Singleton {
                 return pressed.every(under => marks.every(mark => ColorUtils.contrast(mark, under) >= 3));
             });
         }
+        readonly property color secondaryFixedDim: Appearance.m3colors.m3secondaryFixedDim // Tone 80 in both modes: a fill that shows on a light bar
         readonly property color tertiary: Appearance.m3colors.m3tertiary
         readonly property color tertiaryContainer: Appearance.m3colors.m3tertiaryContainer
         readonly property color error: Appearance.m3colors.m3error

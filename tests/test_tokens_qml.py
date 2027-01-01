@@ -118,12 +118,12 @@ class TokensTest(ShellHarnessTest):
         roles = set(self.colour)
         # M3 paints onSurfaceVariant on surface and its containers; its surfaceVariant is retired.
         orphans = [name for name in roles if name.startswith(('on', 'inverseOn')) and name != 'onSurfaceVariant'
-                   and painted_on(name) not in roles]
+                   and not {painted_on(name), painted_on(name) + 'Dim'} & roles]  # M3's fixed fill and its dim one share an `on` colour
         self.assertEqual(orphans, [])
         # The container levels share surface's onSurface and onSurfaceVariant.
         self.assertTrue({'onSurface', 'onSurfaceVariant'} <= roles)
         bare = [name for name in roles if not name.startswith(('on', 'inverseOn')) and name not in UNPAIRED
-                and not name.startswith('surfaceContainer') and on_pair(name) not in roles]
+                and not name.startswith('surfaceContainer') and on_pair(name.removesuffix('Dim')) not in roles]
         self.assertEqual(bare, [])
 
     # Each role is the scheme's colour of its name, and follows it when the wallpaper changes the scheme. A role

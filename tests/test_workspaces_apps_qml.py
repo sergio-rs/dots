@@ -74,6 +74,7 @@ ShellRoot {
             active: typed("StyledRectangle").filter(item => harness.shows(item) && Qt.colorEqual(item.color, Tokens.color.primary)).map(box),
             lit: typed("StateOverlay").map(box),
             used: all.filter(item => item.objectName === "usedPill" && harness.shows(item)).map(box),
+            narrowest: Math.min(...all.filter(item => item.objectName === "usedPill").map(item => item.width)),
             width: bar.width, name: bar.Accessible.name };
     }
     function press(x) { // What a click there asks of Hyprland
@@ -254,6 +255,9 @@ class WorkspacesAppsTest(ShellHarnessTest):
         self.assertTrue(inside(rest['counts'][0]['box'], used[-1]))
         for before, after in zip(used, used[1:]):
             self.assertGreater(after[0] - before[1], 2, used)  # More than two icons of one workspace are apart
+
+    def test_a_folded_slots_pill_has_no_width(self):
+        self.assertEqual(self.seen['left']['narrowest'], 0)
 
     def test_the_active_pill_leaves_a_slot_that_goes_with_it_from_where_it_was(self):
         on_last, leaving, left = (self.seen[state] for state in ('onLast', 'leaving', 'left'))
