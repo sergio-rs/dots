@@ -30,8 +30,8 @@ ColumnLayout {
         font.pixelSize: Appearance.font.pixelSize.small
     }
     Repeater {
-        model: ScriptModel {
-            values: root.checks.slice(0, root.shown)
+        model: KeyedRows {
+            rows: root.checks.slice(0, root.shown)
             objectProp: "id"
         }
         delegate: CheckDetails {

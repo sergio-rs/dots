@@ -753,6 +753,15 @@ ShellRoot {
             harnessRoot.read(harnessRoot.checks.map(check => ["Vikunja", "Seerr"].includes(check.name) ? harnessRoot.check(check.name, "down", { since: harnessRoot.now - 5 * harnessRoot.minute })
                 : check.name === "Jellyfin" ? harnessRoot.check("Jellyfin", "pending", {}) : check));
             harnessRoot.say("moved", [said(["Vikunja", "Seerr"]), issue("Seerr")]);
+            popup.backRequested();
+            harnessRoot.read(["Sonarr", "Radarr"].map(name => harnessRoot.check(name, "down", { message: name + " timed out" })));
+        },
+        () => harnessRoot.issue("arr").tapped(),
+        () => { // Uptime Kuma lists them the other way round, in the reading that changes what each says
+            const failures = () => harnessRoot.visibleText(harnessRoot.issue("arr")).filter(text => / (timed out|refused)$/.test(text));
+            const before = failures();
+            harnessRoot.read(["Radarr", "Sonarr"].map(name => harnessRoot.check(name, "down", { message: name + " refused" })));
+            harnessRoot.say("moved in an open issue", [before, failures()]);
             console.log("TEST load ok: true");
             Qt.quit();
         }
@@ -868,6 +877,11 @@ class HomeserverDetailsTest(ShellHarnessTest):
         page, card = self.values['moved']
         self.assertEqual({text.replace(' for', '') for text in page}, {'Down 5 min'}, 'the short one where the whole one has no room')
         self.assertEqual(card, 'Down for 5 min')
+
+    def test_a_check_that_moves_in_an_open_issue_says_its_new_failure(self):
+        before, after = ([text.split(' · ')[-1] for text in texts] for texts in self.values['moved in an open issue'])
+        self.assertEqual(before, ['Sonarr timed out', 'Radarr timed out'])
+        self.assertEqual(after, ['Radarr refused', 'Sonarr refused'])
 
 
 NEEDS_YOU_POPUP_HARNESS = '''//@ pragma UseQApplication

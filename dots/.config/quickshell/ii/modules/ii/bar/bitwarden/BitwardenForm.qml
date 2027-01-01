@@ -7,7 +7,6 @@ import qs.modules.ii.bar
 
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 
 // A new login: its name, username, password (typed, or made by bw's generator: BitwardenPassword), website
 // and folder, and the notes of a secure note it's made from. Enter moves to the next field and saves
@@ -131,8 +130,8 @@ ColumnLayout {
     }
     PopupChipRow {
         Repeater {
-            model: ScriptModel {
-                values: [{
+            model: KeyedRows {
+                rows: [{
                         "id": "",
                         "name": Translation.tr("No folder")
                     }].concat(Bitwarden.folders)

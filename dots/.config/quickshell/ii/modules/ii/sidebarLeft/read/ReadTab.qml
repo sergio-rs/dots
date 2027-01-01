@@ -538,8 +538,8 @@ Item {
                             label: Translation.tr("Books and manga")
                             note: String(root.foundSeries.length)
                             Repeater {
-                                model: ScriptModel {
-                                    values: root.foundSeries.slice(0, root.foundShown)
+                                model: KeyedRows {
+                                    rows: root.foundSeries.slice(0, root.foundShown)
                                     objectProp: "seriesId"
                                 }
                                 delegate: PopupRowLoader {
@@ -606,8 +606,8 @@ Item {
                             visible: !root.searching && Library.read.has
                             label: Translation.tr("Read later")
                             Repeater {
-                                model: ScriptModel {
-                                    values: root.laterSeries
+                                model: KeyedRows {
+                                    rows: root.laterSeries
                                     objectProp: "seriesId"
                                 }
                                 delegate: BookRow {}
@@ -625,8 +625,8 @@ Item {
                             label: Translation.tr("Collections")
                             note: String(Library.collections.length)
                             Repeater {
-                                model: ScriptModel {
-                                    values: Library.collections.slice(0, root.collectionsShown)
+                                model: KeyedRows {
+                                    rows: Library.collections.slice(0, root.collectionsShown)
                                     objectProp: "id"
                                 }
                                 delegate: CollectionRow {}
@@ -748,8 +748,8 @@ Item {
                 onDismiss: atOnce => collectionsStep.leave(atOnce)
                 PopupSection {
                     Repeater {
-                        model: ScriptModel {
-                            values: Library.collections
+                        model: KeyedRows {
+                            rows: Library.collections
                             objectProp: "id"
                         }
                         delegate: CollectionRow {

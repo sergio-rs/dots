@@ -4,7 +4,6 @@ import qs.modules.common.widgets
 import qs.services
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 import Quickshell.Widgets
 
 // The Resources pill's card: memory, CPU and swap, then the apps using the most memory (ResourceApps, read only while a
@@ -81,8 +80,8 @@ PopupFrame {
                 onHoveredChanged: ResourceApps.keepPlaces = hovered
             }
             Repeater {
-                model: ScriptModel {
-                    values: ResourceApps.apps
+                model: KeyedRows {
+                    rows: ResourceApps.apps
                     objectProp: "key"
                 }
                 PopupRow {

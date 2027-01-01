@@ -125,7 +125,6 @@ modules/ii/bar/PopupRowActions.qml	import qs.modules.common
 modules/ii/bar/PopupSeeAll.qml	import qs.modules.common
 modules/ii/bar/bitwarden/BitwardenDetail.qml	import qs.modules.ii.bar
 modules/ii/bar/github/GithubPrSection.qml	import qs.modules.common.functions
-modules/ii/bar/github/GithubPrSection.qml	import qs.modules.common.widgets
 modules/ii/bar/homeserver/HomeBar.qml	import qs
 modules/ii/bar/homeserver/HomePopup.qml	import qs
 modules/ii/bar/homeserver/MediaCard.qml	import qs

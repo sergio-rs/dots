@@ -280,8 +280,8 @@ MediaCard {
                 count: root.waitingRequests.length
             }
             Repeater {
-                model: ScriptModel {
-                    values: Jellyfin.watching.slice(0, root.shown)
+                model: KeyedRows {
+                    rows: Jellyfin.watching.slice(0, root.shown)
                     objectProp: "id"
                 }
                 delegate: ViewerRow {}
@@ -314,8 +314,8 @@ MediaCard {
                 subtitle: root.otherDownloads.length === 1 ? root.otherDownloads[0].title : Translation.tr("%1 downloading").arg(root.otherDownloads.length)
             }
             Repeater {
-                model: ScriptModel {
-                    values: root.downloadRows
+                model: KeyedRows {
+                    rows: root.downloadRows
                     objectProp: "key"
                 }
                 delegate: PopupRow {
@@ -391,8 +391,8 @@ MediaCard {
                 count: Jellyfin.newItems.length
             }
             Repeater {
-                model: ScriptModel {
-                    values: Jellyfin.newItems.slice(0, root.shown)
+                model: KeyedRows {
+                    rows: Jellyfin.newItems.slice(0, root.shown)
                     objectProp: "id"
                 }
                 delegate: NewRow {}
@@ -453,8 +453,8 @@ MediaCard {
                 last: index === ListView.view.count - 1
             }
             Repeater {
-                model: ScriptModel {
-                    values: root.foundVideos.slice(0, root.shown)
+                model: KeyedRows {
+                    rows: root.foundVideos.slice(0, root.shown)
                     objectProp: "url"
                 }
                 delegate: VideoRow {}

@@ -5,7 +5,6 @@ import qs.modules.ii.bar
 import qs.modules.ii.bar.music
 import qs.services
 import QtQuick
-import Quickshell
 import QtQuick.Layouts
 
 // What the search box finds: the tracks in their sets that have the words (from this computer, at once), then
@@ -55,8 +54,8 @@ PopupListView {
     signal songMenuRequested(var song, Item from)
     signal openRequested(var opened)
     animateAppearance: false // Its rows change with each letter typed
-    model: ScriptModel { // Each row by its kind and id: a search that comes back with rows already shown keeps them
-        values: root.entries
+    model: KeyedRows { // Each row by its kind and id: a search that comes back with rows already shown keeps them
+        rows: root.entries
         objectProp: "key"
     }
 

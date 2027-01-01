@@ -461,8 +461,8 @@ Item {
                                         onClicked: Documents.list(0, Documents.allFrom)
                                     }
                                     Repeater {
-                                        model: ScriptModel {
-                                            values: Documents.types
+                                        model: KeyedRows {
+                                            rows: Documents.types
                                             objectProp: "id"
                                         }
                                         delegate: PopupChip {

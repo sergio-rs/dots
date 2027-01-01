@@ -1,6 +1,6 @@
+import qs.modules.common.widgets
 import qs.modules.ii.bar
 import QtQuick
-import Quickshell
 
 // A long list of several groups, each under its heading and count (a page of requests, a series' episodes by season), in
 // one list that scrolls: only the rows in view are built, so its length costs opening it nothing. `groups` are
@@ -27,8 +27,8 @@ PopupListView {
     animateAppearance: false
     keyNavigationEnabled: false
     currentIndex: -1
-    model: ScriptModel {
-        values: root.entries
+    model: KeyedRows {
+        rows: root.entries
         objectProp: "id"
     }
 }

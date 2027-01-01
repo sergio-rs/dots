@@ -5,7 +5,6 @@ import qs.modules.ii.bar
 import qs.modules.ii.bar.homeserver
 import qs.services
 import QtQuick
-import Quickshell
 import QtQuick.Layouts
 
 // An album's page in the Music tab (AlbumsPage opens it): the way back, its cover, artist, year and genre, how many
@@ -92,8 +91,8 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.topMargin: Appearance.sizes.panelBlockSpacing
-        model: ScriptModel {
-            values: root.entries
+        model: KeyedRows {
+            rows: root.entries
             objectProp: "key"
         }
         delegate: MediaPageRow {

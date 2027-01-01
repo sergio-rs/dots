@@ -47,9 +47,9 @@ Item {
             animation: Tokens.motion.resize.numberAnimation.createObject(this)
         }
 
-        model: ScriptModel {
+        model: KeyedRows {
             objectProp: "appId"
-            values: TaskbarApps.apps
+            rows: TaskbarApps.apps
         }
         delegate: DockAppButton {
             required property var modelData
