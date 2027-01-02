@@ -172,8 +172,21 @@ LazyLoader {
             root.backRequested();
         else if (root.headed)
             root.detailStep.leave(false);
-        else if (closes)
-            root.forceClose();
+        else if (closes) {
+            const keys = GlobalStates.barKeys;
+            keys?.takeBack();
+            root.forceClose(keys !== null); // At once, as what the keys do
+        }
+    }
+    // Opened from the bar's keys (BarKeys): it is there at once, with the keys on its first control, or on the card itself
+    // where it has none
+    readonly property bool fromKeys: root.focusable && GlobalStates.barKeys !== null
+    function focusFirst() {
+        const own = root.item.ownItem; // Not the content it is fading out as it takes another card's place
+        if (KeyNav.within(own.nextItemInFocusChain(true), own))
+            KeyNav.tabOn(own, true);
+        else
+            KeyNav.focus(root.item.keyItem);
     }
     // The most height a card's content can take and still fit on the screen beside the bar, 0 until the bar's window
     // is known: a card that can outgrow it (a long list) scrolls inside it.
@@ -443,6 +456,15 @@ LazyLoader {
         id: popupWindow
         color: "transparent"
         readonly property alias hovered: popupHover.hovered
+        readonly property alias keyItem: card
+        readonly property alias ownItem: ownLayer
+        readonly property bool takesKeys: root.fromKeys && popupWindow.shown && root.isCurrent
+        onTakesKeysChanged: {
+            if (!popupWindow.takesKeys)
+                return;
+            GlobalStates.barKeys.lend("card", root.hoverTarget);
+            root.focusFirst();
+        }
 
         anchors.left: true
         anchors.right: true
@@ -777,8 +799,9 @@ LazyLoader {
         // Closed with a panel up, whatever closed it, it keeps it until its fade ends: Hyprland still has it down as the
         // last thing focused, and as its window goes, if that no longer takes the keyboard, looks for something else to
         // focus and ends the panel's focus grab, which closed a sidebar at once, as a click outside does. With no panel
-        // up, it has it only while the pointer is on it, on its way out too.
-        WlrLayershell.keyboardFocus: root.focusable || root.popupHovered || root.letGo && root.panelUp ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+        // up, it has it only while the pointer is on it, on its way out too. Closed back to the bar's keys (BarKeys), it
+        // keeps it too: with no window under it, that search would end the bar's grab.
+        WlrLayershell.keyboardFocus: root.focusable || root.popupHovered || root.letGo && root.panelUp || !root.active && GlobalStates.barKeys ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
         readonly property bool grabbing: root.focusable || root.passesGrab
         onGrabbingChanged: popupWindow.grabbing ? GlobalFocusGrab.addDismissable(popupWindow) : GlobalFocusGrab.removeDismissable(popupWindow)
@@ -804,6 +827,9 @@ LazyLoader {
             anchors.fill: parent
             focus: true
             Keys.onEscapePressed: root.back(true)
+            // What had the focus has gone (a button whose work is done): the card takes it, so Escape and Tab go on
+            readonly property bool astray: card.Window.active && card.Window.activeFocusItem === card.Window.contentItem
+            onAstrayChanged: if (card.astray) card.forceActiveFocus()
             readonly property PageTrail pageTrail: root.isCurrent ? GlobalStates.cardPages : null
             PageButtons {
                 trail: GlobalStates.cardPages
@@ -850,6 +876,7 @@ LazyLoader {
                 Transition {
                     from: "growing"
                     to: ""
+                    enabled: !root.fromKeys
                     NumberAnimation {
                         target: card
                         property: "opacity"
@@ -886,7 +913,7 @@ LazyLoader {
                 },
                 Transition {
                     to: ""
-                    enabled: !popupWindow.carried // Carried, it is the last card at once, its content fading in
+                    enabled: !popupWindow.carried && !root.fromKeys // Carried, it is the last card at once, its content fading in
                     NumberAnimation {
                         property: "opacity"
                         duration: Tokens.motion.popupSwitchEnter.duration

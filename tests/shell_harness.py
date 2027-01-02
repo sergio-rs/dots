@@ -247,9 +247,9 @@ class ShellHarnessTest(unittest.TestCase):
     # The real services/ tree reaches for the network and the keyring, and pulls in Wayland-only windows that cannot
     # exist offscreen. These stay: the GitHub services (off in config: no `gh`) and LeftSidebar, whose tab they open, and Agents, which Idle reads (off in
     # OFFLINE_CONFIG), and AppSearch, which only reads the desktop entries (the Resources card names its rows by it).
-    # EventDraft starts nothing until an event is saved.
+    # EventDraft starts nothing until an event is saved, and GlobalFocusGrab, which the bar's keys use, grabs nothing offscreen.
     KEPT_SERVICES = ('DateTime.qml', 'Idle.qml', 'Agents.qml', 'Github.qml', 'GithubPull.qml', 'LeftSidebar.qml', 'ResourceApps.qml', 'AppSearch.qml',
-                     'EventDraft.qml')
+                     'EventDraft.qml', 'GlobalFocusGrab.qml')
 
     def install_services(self):
         services = self.config / 'services'

@@ -119,7 +119,6 @@ modules/ii/bar/ClockWidgetPopup.qml	import qs.modules.common.widgets
 modules/ii/bar/ItemMenu.qml	import qs
 modules/ii/bar/ItemMenu.qml	import qs.services
 modules/ii/bar/PopupChipRow.qml	import qs.modules.common
-modules/ii/bar/PopupFrame.qml	import qs.modules.common.functions
 modules/ii/bar/PopupPages.qml	import qs.services
 modules/ii/bar/PopupRowActions.qml	import qs.modules.common
 modules/ii/bar/PopupSeeAll.qml	import qs.modules.common

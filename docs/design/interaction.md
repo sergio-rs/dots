@@ -30,6 +30,18 @@ isn't in the shared pieces yet.
   when they close.**
   Why: a card that opens under a passing pointer and takes the keyboard steals a key meant for the window you
   were typing in. *by eye (`PopupFrame`'s `focusable`)*
+- **One shortcut for the whole bar (Super+U, `BarKeys`), on the focused screen's: one cursor goes along its pills with
+  Left and Right, Home and End to the ends, and the pills themselves take no focus, so a click on one leaves the window
+  its keys. Enter, Space or Down opens what a hover opens, at once and with the keys on its first control; the Menu key or
+  Shift+F10 is the right click on a tray icon. Escape goes back one step: to the card's own page before, to its pill, then to the
+  window. The shortcut again leaves from anywhere. What takes the user elsewhere (a press, a panel, an app picked in a menu, a
+  copy in the vault) lets go of the keys rather than bring them back to the bar.**
+  A new thing on the bar is a stop once it says its shape (`barStop`, which every `BarPill` does). The workspaces are none:
+  Super and a number, or the wheel, does all they do. Hidden or under a full-screen window, the bar comes out while it has
+  the keys.
+  Why: the cards already took the keys once pinned, but only a pointer could pin one. A key per card would be a dozen to
+  learn. *checked: tests/test_bar_keys_qml.py (the trip, each way out of it, and every control of every card),
+  tests/test_bar_keys_nested_hyprland.py (who has the keyboard, in a real Hyprland), tests/test_tray_menu_qml.py (the tray's menus)*
 - **A surface with a search field opens with the cursor in it. Down goes from the field into the list, Up on the
   first row goes back, and a letter typed on a row goes to the field. No typeahead in a list that has a search.**
   Why: the search already finds a row by its name; two ways to type a name would disagree. *checked:
