@@ -118,7 +118,7 @@ def with_reader(shell, name='harness'):
 
 # Two controls of a surface may share a name where they do the same: a work, a document or an event in two of its lists,
 # or a field and the button in it
-SAME = re.compile(r'< (VideoRow|DocumentRow|EntryRow|EventRow|Field)\b|< CoverRow <.* WatchTab')
+SAME = re.compile(r'< (VideoRow|DocumentRow|EntryRow|EventRow|Field)\b|< CoverRow <.* (Watch|Read)Tab|#seriesCover$')
 
 
 class NamesHarness:

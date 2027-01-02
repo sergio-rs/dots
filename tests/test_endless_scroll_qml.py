@@ -190,7 +190,7 @@ ShellRoot {
             harnessRoot.covers = harnessRoot.all(read, "seriesCover", []);
             s.page = read.page;
             s.firstPage = harnessRoot.covers.length;
-            s.pool = read.gridRows * read.columns;
+            s.pool = read.poolRows * read.columns;
             s.columns = read.columns;
             s.endless = harnessRoot.endlessOf(read)?.hasMore ?? null;
             // A refresh: every series a new object from the server, one renamed.
@@ -536,6 +536,77 @@ class TabsTest(ShellHarnessTest):
         self.assertFalse(self.seen['watchEndless'], "Jellyfin's rows don't page; only a search does")
 
 
+RESIZED = '''//@ pragma UseQApplication
+//@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
+
+import qs
+import qs.modules.common
+import qs.services
+import qs.modules.common.widgets
+import qs.modules.ii.sidebarLeft
+import QtQuick
+import Quickshell
+
+ShellRoot {
+    id: harnessRoot
+    property var shown: []
+    property var widths: [0, 340, 480, 420, 460, 560, 700, 740, 560, 340]
+    property int waited: 0
+    function all(item, name, found) {
+        if (item.objectName === name)
+            found.push(item);
+        for (const child of item.children)
+            harnessRoot.all(child, name, found);
+        return found;
+    }
+    Item {
+        id: panel
+        height: 1080 // At 340 and 480 wide, two columns and three over as many rows
+        HomeSidebarContent {
+            id: content
+            scopeRoot: harnessRoot
+        }
+    }
+    Timer {
+        interval: 200
+        running: Config.ready
+        onTriggered: {
+            Fixture.active = true;
+            Library.read.succeed(true);
+            Library.libraries = [{id: 1, name: "Books"}];
+            Library.series = Array.from({length: 60}, (_, i) => ({seriesId: i, libraryId: 1, title: "Series " + i, subtitle: "Book", progress: 0, cover: "", url: "https://kavita.example/s/" + i}));
+            LeftSidebar.open("watch"); // Read is made behind it, before it has a width
+            resize.start();
+        }
+    }
+    StepTimer {
+        id: resize
+        interval: 50
+        onFired: {
+            const read = harnessRoot.all(content, "readTab", [])[0];
+            if (!read)
+                return;
+            if (panel.width > 0) {
+                const pool = Math.min(60, read.poolRows * read.columns);
+                const covers = harnessRoot.all(read, "seriesCover", []).filter(cover => cover.parent.series !== null);
+                if (covers.length !== pool && ++harnessRoot.waited < 30) // The rows past the first page are built over the next frames
+                    return;
+                harnessRoot.waited = 0;
+                harnessRoot.shown.push([panel.width, read.columns, pool, covers.map(cover => cover.item.seriesId).sort((a, b) => a - b)]);
+            }
+            if (harnessRoot.widths.length === 0) {
+                resize.stop();
+                console.log("TEST shown: " + JSON.stringify(harnessRoot.shown));
+                console.log("TEST load ok: true");
+                return Qt.quit();
+            }
+            panel.width = harnessRoot.widths.shift();
+        }
+    }
+}
+'''
+
+
 def cover_png(path, seed, width=320, height=455):
     # A cover the size of Kavita's, of noise, so that it takes a moment to decode.
     rnd = random.Random(seed)
@@ -581,6 +652,22 @@ class CoversTest(ShellHarnessTest):
         self.assertEqual(self.seen.get('newShown'), self.seen.get('shown'), "every cover of the new list settled")
         self.assertTrue(self.seen['newRowsFromTop'], "its rows are built from the top")
         self.assertTrue(self.seen['newFromTop'], "its pictures show from the top")
+
+
+
+class ResizedGridTest(ShellHarnessTest):
+    SHELL = RESIZED
+    KEPT_SERVICES = TabsTest.KEPT_SERVICES
+
+    def run_once(self):
+        self.shown = json.loads(self.run_harness()['shown'])
+
+    def test_every_series_shows_whatever_the_width(self):
+        self.assertGreater(len({columns for _, columns, *_ in self.shown}), 1, 'the grid changed its columns')
+        self.assertGreater(max(pool for *_, pool, _ in self.shown), 16, 'more cells than the first page, which is built at once')
+        for width, columns, pool, series in self.shown:
+            with self.subTest(width=width, columns=columns):
+                self.assertEqual(series, list(range(pool)))
 
 
 if __name__ == '__main__':

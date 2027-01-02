@@ -42,7 +42,7 @@ Item {
     property bool collectionsOpen: false // Their page shows
     readonly property int page: Appearance.sizes.shelfColumns * Appearance.sizes.shelfColumns // Cells built as the tab opens, covers decoded past the view, search rows added as the end comes near
     property int foundShown: root.page
-    // The grid builds only the rows near the view: a pool of cells (gridRows rows of them) that move to the rows coming
+    // The grid builds only the rows near the view: a pool of cells (poolRows rows of them) that move to the rows coming
     // into view as it scrolls, over a spacer as tall as every row, so the cells are made once and only reused.
     readonly property int columns: metrics.fittingColumns // As many as fit the tab's width: more when the sidebar is wide
     readonly property int rowsPast: 1 // Rows built past each edge of the view
@@ -50,7 +50,7 @@ Item {
     readonly property real gridTop: column.y + views.y + gridSection.y + gridSpacer.parent.y + gridSpacer.y // The spacer's top in the Flickable's content
     readonly property int poolRows: metrics.rowPitch > 0 ? Math.ceil(flick.height / metrics.rowPitch) + 1 + 2 * root.rowsPast : 0 // A cell past the list's end hides
     readonly property int firstRow: metrics.rowPitch > 0 ? Math.max(0, Math.min(root.totalRows - root.poolRows, Math.floor((flick.contentY - root.gridTop) / metrics.rowPitch) - root.rowsPast)) : 0
-    property int gridRows: 0 // poolRows, as showGrid last placed the cells
+    property int gridCells: 0 // The pool's cells, as showGrid last placed them
     property int windowStart: 0 // The first series gridSeries holds (showGrid)
     property var gridSeries: [] // The cells' series with a page before and past them, decoded the cells' first, then on down, then up (showGrid)
     property int warmFrom: 0 // Series decoded so far, from warmFrom to warmedTo; a cell's cover asks for its picture once those above have theirs,
@@ -309,13 +309,14 @@ Item {
         root.warmedTo = to;
         root.windowStart = from;
         root.gridSeries = next;
-        if (root.gridRows !== root.poolRows)
+        const count = root.poolRows * root.columns;
+        if (root.gridCells !== count)
             root.built = 0; // The cells are made again for the new count
-        root.gridRows = root.poolRows;
+        root.gridCells = count;
         for (let i = 0; i < cells.count; i++) {
             const cell = cells.itemAt(i);
             const slotRow = Math.floor(i / root.columns);
-            const row = root.firstRow + ((slotRow - root.firstRow) % root.gridRows + root.gridRows) % root.gridRows;
+            const row = root.firstRow + ((slotRow - root.firstRow) % root.poolRows + root.poolRows) % root.poolRows;
             cell.at = row * root.columns + i % root.columns;
             cell.series = list[cell.at] ?? null;
         }
@@ -421,6 +422,7 @@ Item {
     onFilteredSeriesChanged: root.showGrid()
     onFirstRowChanged: root.showGrid()
     onPoolRowsChanged: root.showGrid()
+    onColumnsChanged: root.showGrid()
     Component.onCompleted: {
         root.showGrid();
         if (root.shown) {
@@ -686,7 +688,7 @@ Item {
                                 Layout.preferredHeight: root.totalRows * metrics.rowPitch
                                 Repeater {
                                     id: cells
-                                    model: root.gridRows * root.columns
+                                    model: root.gridCells
                                     delegate: Loader {
                                         id: cell
                                         required property int index
