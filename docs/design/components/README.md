@@ -7,9 +7,10 @@ the pointer or the keys would bring (hover, pressed, focused) is forced there th
 (`down`, a button's state colour, its focus ring's opacity, `forceHover` where the hover is Qt's own; a fill on `PillState`
 reads the stand-in `containsMouse`),
 never by sending input. A new shared component gets its specimen and its section here in the same pull request, and a
-widget with no look of its own a line in the helpers' table below. *checked: tests/test_gallery_qml.py (every
-shared widget and bar piece is a specimen that builds it or a helper, every specimen has its section here, and the
-gallery loads with no QML warning); each look by eye*
+widget with no look of its own a line in the helpers' table below. *checked: tests/test_gallery_lint.py (every
+shared widget and bar piece is a specimen or a helper, and every specimen has its section here),
+tests/test_gallery_qml.py (each specimen builds its component, and the gallery loads with no QML warning); each look
+by eye*
 
 An agent captures a component without the mouse or keyboard: `qs ipc -c ii call gallery jump <name>` (a page's title or
 a component's name, in any case; `call gallery sections` lists them) puts that section's top at the top of the view with
