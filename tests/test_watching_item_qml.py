@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The Watching card's page of a film or series (WatchingItemPage.qml, through Library.openItem) and its requests' See
-all page, in isolated, offscreen Quickshell, against a stand-in library.py that answers the page's read as library.py
-would (tests/test_library_fetcher.py checks library.py's own) and logs every write it's asked for: a cover opens its
+"""The Watching card's page of a film or series (WatchingItemPage.qml, through Library.openItem) and its row of requests
+(WatchWaitingRow.qml), in isolated, offscreen Quickshell, against a stand-in library.py that answers the page's read as library.py
+would (tests/test_library_fetcher.py checks library.py's own) and logs every write it's asked for: a cover's menu opens its
 page, the page says what's next, how far in and its season's episodes, Mark as watched sends the menu's write and the
-page reads again, another season, picked from its chip, shows in its place, and the requests past the summary's three are answered on a page.
+page reads again, another season, picked from its chip, shows in its place, and the requests that wait take one row.
 Run with: python3 tests/run.py watching_item
 """
 import json
@@ -118,7 +118,7 @@ ShellRoot {
             case 1:
                 harness.settle(body);
                 const shelf = harness.find(body, "watchShelf");
-                shelf.activated(Object.assign({}, Jellyfin.continuing[0], {title: "MINDHUNTER"}));
+                watching.videoEntries(shelf.items[0], true).find(entry => entry.text === "Open its page").action();
                 harness.say("loading", [watching.canGoBack, harness.find(body, "itemState")?.label]);
                 harness.say("opens on", [harness.find(body, "itemCover") !== null, harness.find(body, "itemProgress")?.value,
                     harness.find(body, "play")?.enabled]);
@@ -146,26 +146,36 @@ ShellRoot {
                 return;
             case 5:
                 harness.settle(body);
-                const more = harness.find(body, "moreRequests");
-                const summary = harness.findAll(body, "waitingRequest");
-                harness.say("summary requests", [summary.length, more?.label]);
-                // Two answered in the summary keep their rows there: the two waiting past them still need the page
-                harness.find(summary[1], "approve").clicked();
-                harness.find(summary[2], "decline").clicked();
-                harness.settle(body);
-                harness.say("after two answered", [harness.find(body, "moreRequests") !== null, harness.find(body, "moreRequests")?.label]);
-                more.tapped();
-                harness.settle(body);
-                const list = harness.find(body, "pageList");
-                harness.say("requests page", [harness.find(body, "pageHeading").label, harness.find(body, "pageHeading").note,
-                    list.model.values.map(item => item.title)]);
-                const rows = harness.findAll(list, "waitingRequest");
-                harness.say("page rows", rows.map(row => row.label));
-                harness.find(rows[0] ?? body, "approve")?.clicked();
+                const request = id => ({id, title: "Request " + id, year: "2026", kind: "movie", status: "pending"});
+                const waiting = () => {
+                    harness.settle(body);
+                    const all = harness.find(body, "waitingAll");
+                    return [harness.findAll(body, "waitingRequest").map(row => [row.label, harness.find(row, "answer")?.text ?? ""]), all ? [all.label, all.subtitle] : null];
+                };
+                harness.say("five wait", waiting());
+                harness.find(body, "waitingAll").tapped();
+                harness.say("where they are answered", [GlobalStates.sidebarLeftOpen, LeftSidebar.tab, WatchRequests.wanted]);
+                WatchRequests.wanted = false;
+                GlobalStates.sidebarLeftOpen = false;
+                Library.requests = {state: "ok", error: "", items: [request(1), request(2)]};
+                harness.say("two wait", waiting());
+                Library.requests = {state: "ok", error: "", items: [request(1)]};
+                harness.say("one waits", waiting());
+                harness.find(body, "approve").clicked();
+                harness.say("answered", waiting());
+                Library.requests = Object.assign({}, Library.requests, {items: Library.requests.items.concat([request(2)])});
+                harness.say("another comes", waiting());
+                watching.active = false;
+                watching.active = true;
+                harness.say("opened again", waiting());
+                harness.find(body, "decline").clicked();
+                harness.say("declined", waiting());
+                Library.requests = {state: "ok", error: "", items: []};
+                harness.say("none waits", [waiting(), harness.find(body, "waiting") !== null]);
                 harness.step = 6;
                 return;
             case 6:
-                if (!harness.until(Library.writesDone >= 4))
+                if (!harness.until(Library.writesDone >= 3))
                     return;
                 console.log("TEST load ok: true");
                 Qt.quit();
@@ -192,7 +202,7 @@ class WatchingItemTest(ShellHarnessTest):
         self.values = {key: json.loads(value) for key, value in self.run_harness().items() if key != 'load ok'}
         self.asked = log.read_text().splitlines()
 
-    def test_a_cover_opens_its_page_in_the_card(self):
+    def test_a_covers_menu_opens_its_page_in_the_card(self):
         self.assertEqual(self.values['loading'], [True, 'Loading'], 'a page in the card, saying so while its answer comes')
         self.assertEqual(self.values['opens on'], [True, 0.33, False],
                          "it opens on its head, from what the shelf knew, its buttons off until the answer comes")
@@ -219,16 +229,19 @@ class WatchingItemTest(ShellHarnessTest):
         self.assertEqual(self.values['other season']['episodes'], [[1, True, 0]])
         self.assertEqual(self.values['other season']['seasons'], [['Season 1', True], ['Season 2', False]])
 
-    def test_the_requests_past_three_are_answered_on_a_page(self):
-        self.assertEqual(self.values['summary requests'], [3, 'See all 5'])
-        self.assertEqual(self.values['after two answered'], [True, 'See all 3'],
-                         'two waiting have no row in the summary, whose answered rows stay until it closes')
-        self.assertEqual([line.split()[-2:] for line in self.asked if line.startswith('request')],
-                         [['approve', '2'], ['decline', '3'], ['approve', '1']])
-        self.assertEqual(self.values['requests page'], ['Requests', '3', [f'Request {i}' for i in range(1, 6)]])
-        # Offscreen the list builds only its first row (no frame measures it), so that one is answered
-        self.assertEqual(self.values['page rows'][0], 'Request 1')
-        # Request 1 is answered from its row on the page (the last of the asked above), as on the summary
+    def test_the_requests_that_wait_take_one_row(self):
+        self.assertEqual(self.values['five wait'], [[], ['5 requests need you', 'Request 1, Request 2 and 3 more']])
+        self.assertEqual(self.values['where they are answered'], [True, 'watch', True], "the sidebar's page of them")
+        self.assertEqual(self.values['two wait'], [[], ['2 requests need you', 'Request 1 and Request 2']])
+        self.assertEqual(self.values['one waits'], [[['Request 1', '']], None])
+        self.assertEqual(self.values['none waits'], [[[], None], False], 'no row and no section')
+
+    def test_the_one_answered_keeps_its_row_until_the_card_opens_again(self):
+        self.assertEqual(self.values['answered'], [[['Request 1', 'Approved']], None])
+        self.assertEqual(self.values['another comes'], self.values['answered'], 'nothing comes under the pointer')
+        self.assertEqual(self.values['opened again'], [[['Request 2', '']], None])
+        self.assertEqual(self.values['declined'], [[['Request 2', 'Declined']], None])
+        self.assertEqual([line.split()[-2:] for line in self.asked if line.startswith('request')], [['approve', '1'], ['decline', '2']])
 
 
 if __name__ == '__main__':

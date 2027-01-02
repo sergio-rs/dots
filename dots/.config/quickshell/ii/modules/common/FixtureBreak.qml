@@ -95,7 +95,7 @@ Singleton {
         Jellyfin.apply({watching: five(i => ({user: t(i), device: t(i + 1), series: t(i + 2), title: t(i + 3), episode: t(i + 4), paused: i === 1,
                 progress: 0.4, left: 600})),
             added: five(i => ({name: t(i), count: 3, kind: i % 2 ? "Series" : "Movie", added: new Date(now).toISOString()})),
-            continuing: five(i => ({itemId: "watch-" + i, name: t(i), episode: t(i + 1), progress: 0.3, image: "",
+            continuing: five(i => ({itemId: "watch-" + i, name: t(i), episode: t(i + 1), progress: 0.3, left: 600, image: "",
                 url: "https://jellyfin.example/web/#/details?id=" + i}))});
 
         const entities = {};
@@ -152,7 +152,7 @@ Singleton {
                 url: "https://kavita.example/library/1/series/" + i}))});
         Library.continueReading = Library.series;
         const show = (i, kind) => ({itemId: "break-" + kind + i, url: "https://jellyfin.example/web/#/details?id=" + kind + i, title: t(i), kind, cover: "",
-            subtitle: t(i + 1), progress: kind === "Episode" ? 0.5 : 0});
+            subtitle: t(i + 1), episode: t(i + 2), left: kind === "Episode" ? 30 : 0, progress: kind === "Episode" ? 0.5 : 0});
         Library.latestPaged = false;
         Library.applyWatch({
             resume: five(i => show(i, "Episode")),
@@ -393,6 +393,7 @@ Singleton {
                 name: "Series " + (i + 1),
                 episode: "S1E1",
                 progress: n,
+                left: n,
                 image: "",
                 url: "https://jellyfin.example/web/"
             }))});

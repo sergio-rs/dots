@@ -2,24 +2,47 @@
 
 Covers, an item's page, the readers, a document's pages, playback and the photo viewer. The rules every surface shares are in [DESIGN.md](../../DESIGN.md).
 
-- **In the Watching card a film or series opens its page in the card, under the back heading: from its cover in
-  Continue watching, a New row or a search result. The page has its poster, what's next (a series' next episode), its
+- **What you were in the middle of comes first, and one press carries on with it. The Reading and Watching cards and the
+  left sidebar's Read and Watch tabs go search, one row for what waits for an answer (only when something does),
+  Continue, then the rest: who is watching, New, then the requests and downloads in the Watching card; Arrived, then
+  the requests and Read later in the Reading one; the Requests row, then the other shelves in the tabs. A press or
+  Enter on a cover in Continue reading, Continue watching or Next up (`ContinueRow`) does what its page's Continue
+  reading or Play does, with the same wait, failure and leaving. The wait shows on that cover (`CoverItem`'s `busy`),
+  and a second press meanwhile does nothing. No button is drawn on the cover. Its page is in its menu, "Open its page",
+  right after Continue reading or Play, and its second line says where you are: the chapter, the episode and the minutes
+  left. Every other cover, and a search result, opens its page. An empty Read later shows nothing, the grid under the
+  chips is headed Library while All is picked, and Arrived leaves out a book that Continue reading already has.**
+  Why: the owner asked for what matters first and the search and the rest after it, and said of a play button on
+  the cover that the click already says it (2 Jan 2027). Until then a cover opened its page, so carrying on took two
+  presses, under requests and lists that could wait. *checked: tests/test_play_video_qml.py and
+  tests/test_read_book_qml.py (a press carries on, the second does nothing, a start that fails),
+  tests/test_watching_item_qml.py and tests/test_reading_book_qml.py (the menu's page, the covers that open theirs),
+  tests/test_sidebar_read_watch_qml.py (the tabs); the order by eye*
+- **What waits for an answer is one row (`WaitingRow`), in the cards and the tabs. One thing waiting has its name and its
+  two buttons (Approve and Decline, or Take it and Drop), and a tap opens its page. Several say how many and the first
+  names, and the row opens the tab's Requests page, where each has its buttons. The one answered on the row stays there
+  with its answer, or its five seconds of Undo, until the card or the tab opens again.**
+  Why: a row for each pushed what you were in the middle of down the card, and a row that left as it was answered
+  would put another request's buttons under the pointer (2 Jan 2027). *checked: tests/test_media_card_qml.py,
+  tests/test_watch_requests_qml.py and tests/test_read_requests_qml.py (none, one, several, the one answered)*
+- **In the Watching card a film or series opens its page in the card, under the back heading: from the menu
+  of its cover in Continue watching, a New row or a search result. The page has its poster, what's next (a series' next episode), its
   year, genres and length, how far in, then Play, Mark as watched and Remove from Continue watching, then its plot in
   up to four lines. A series adds its season's episodes, watched, in progress or not yet, each playing on a tap, and
-  its other seasons (below). The requests past the summary's three are a See all page, each answered on its row.
+  its other seasons (below).
   The page only reads (the item, its seasons and episodes); its writes are the item menu's own.**
   Why: a cover's tap opened Jellyfin's web page only to read what something was, mark it or see its episodes; a new
   item or a search result said nothing about itself. *checked: tests/test_watching_item_qml.py (a cover opens its page, Mark as watched sends the
-  menu's write and the page reads again, another season, the requests' page), tests/test_library_fetcher.py (the
+  menu's write and the page reads again, another season), tests/test_library_fetcher.py (the
   page's read of a film, an episode and a series)*
 - **The films and series asked for are a page of the Watch tab, behind one row that says how many are on the way, not here
-  yet and waiting for a yes; the waiting ones keep Approve and Decline on the tab itself. The page has a field to ask for
+  yet and waiting for a yes, under Continue watching; what waits has a row of its own over that (above). The page has a field to ask for
   another (Seerr's search, asked on Enter), then Waiting for you, On the way (approved, downloading, or a series that comes
   in as it airs), Not here yet (what failed first, and what Sonarr and Radarr miss that nobody asked for), Arrived and
   Declined, each with its count, in one list that builds only the rows in view (`GroupedList`). A tap on one opens its page
   (`WatchingRequestPage`, the Watching card's too): how much of it is in, Play once something can be, what happened to it
-  step by step with its times (`StepList`), and the episodes of the seasons asked for. The card stays a glance: its waiting
-  rows open that page in it, and one row says what is on the way or missing and opens the tab's.**
+  step by step with its times (`StepList`), and the episodes of the seasons asked for. The card stays a glance: a request that
+  waits alone opens that page in it, and one row says what is on the way or missing and opens the tab's.**
   Why: Seerr says a series is partly in for seasons nobody asked for, and nothing said what was missing or since when it
   hadn't been looked for. *checked: tests/test_watch_requests_qml.py (each state's words and place, the steps, the ways in,
   back and by keyboard, the card), tests/test_media_requests.py (each state from what the servers record); the look by eye*
@@ -40,8 +63,8 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   and Take it), On the way, Not found, By themselves (the series followed and the monthly lists, each unfolding in place)
   and Arrived. The first three show six at first and the rest unfold, so what is under them stays near. A copy among several has
   no yes on its row, as nobody has picked it: its page has them as chips, with why it was held, its facts, its pictures
-  and its first words. The Reading card stays a glance: up to three that need the user, two that arrived in the last
-  week, what is half read, and one row on what needs nobody.**
+  and its first words. The Reading card stays a glance: one row for what needs the user, what is half read, two that
+  arrived in the last week, and one row on what needs nobody.**
   Why: a held copy waited in a page of its own nobody opened, and nothing said what was still being looked for.
   *checked: tests/test_read_requests_qml.py (each state's and code's words, the order, the ways in, back and by keyboard,
   the copies, the card); the look by eye*
@@ -57,7 +80,7 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
 - **Play, wherever it is (a film's or series' page, one of its episodes, the item's menu, the launcher's row), starts
   the film or episode where it was left, in a window of its own: a Jellyfin player on mpv (jellyfin-mpv-shim), which
   keeps the progress in Jellyfin itself. The two or three seconds that takes show where it was asked, the loading
-  indicator in the button's or the row's icon place, and in the Watching pill's; the page leaves once it plays (the
+  indicator in the button's or the row's icon place or over the cover pressed, and in the Watching pill's; the page leaves once it plays (the
   menu's card or sidebar at once, as with its other ways out). One that doesn't start leaves the page as it was and
   says why in a notification. Without the player, or
   with Quick Connect off in Jellyfin, which it logs in with, Play opens the item's page in Jellyfin's web client.**
@@ -75,14 +98,14 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   tabs do. *checked: tests/test_watching_item_qml.py (another season's chip shows its episodes and ticks it); the look
   by eye (renders of a series of 29 seasons and one of one)*
 - **In the Reading card a series or book opens its page in the card, under the back heading, as the Watching card's
-  does and with the same head (MediaItemHead): from its cover in Continue reading or Read later, or a search result.
+  does and with the same head (MediaItemHead): from the menu of its cover in Continue reading, its cover in Read later, or a search result.
   The page has its cover, the chapter Continue reading opens, its year, writer, genres and length (volumes, chapters or
   pages), how far in, then Continue reading, Mark as read, Read later, Add to collection and Remove from Continue
   reading, then its summary in up to four lines. A series adds its volumes (then its chapters in no volume), read, in
   progress or not yet, each opening in the reader on a tap, in a list that scrolls within what the card's screen
   leaves, so the heading and the actions stay put. A manga opens in the shell's own reader, a book in KOReader (below). The
   page only reads (the series, its metadata, volumes and continue point); its writes are the item menu's own.**
-  Why: a cover's tap went straight to the reader, so seeing what a series was, how far in it was or marking it took
+  Why: a cover's tap went straight to the reader and nothing else opened the page, so seeing what a series was, how far in it was or marking it took
   Kavita's web page. *checked:
   tests/test_reading_book_qml.py (a cover opens its page, its actions send the menu's writes and the page reads again,
   a search result opens a book of one part), tests/test_library_fetcher.py (the page's read of a series and a book)*
@@ -106,17 +129,16 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   answer moves nothing, one for a series left meanwhile is dropped), tests/test_kept_book_pages_qml.py
   (one opened before); the look by eye (renders,
   measured: tests can't measure layout here)*
-- **In the left sidebar's Read and Watch tabs, a click on a series, book, film or episode (a cover, a row, a search
-  result) opens its page in the tab, the cards' own page (`WatchingItemPage`, `ReadingBookPage`) under a back heading
+- **In the left sidebar's Read and Watch tabs, a click on a series, book, film or episode (a cover outside Continue and Next up,
+  a search result) opens its page in the tab, the cards' own page (`WatchingItemPage`, `ReadingBookPage`) under a back heading
   with its name and kind (`SidebarItemPage`, let go once it has slid away), on the shared axis as the tab's other pages; the back arrow or Escape
   returns to the list where it was, and the tab opens on its list again after the sidebar closes. Its list (episodes,
-  volumes) scrolls within what the tab leaves under the heading. A right click or the ⋮ still opens the item's menu;
-  the requests' Approve and Decline, the search and the shelves stay as they were. Playing goes to Jellyfin's
+  volumes) scrolls within what the tab leaves under the heading. A right click or the ⋮ still opens the item's menu. Playing goes to Jellyfin's
   player, a manga to the shell's reader and a book to KOReader; the page writes nothing the menu doesn't.**
   Why: a click in the sidebar left it for Jellyfin's or Kavita's web page only to see what something was, how far in
   it was or to mark it, which the cards already showed in place; one page for both keeps them alike. A card closing
   lets go only of a page it opened itself, so it doesn't empty the sidebar's. *checked:
-  tests/test_sidebar_read_watch_qml.py (a book's row and a video's row open their page in the tab, and back returns);
+  tests/test_sidebar_read_watch_qml.py (a book's cover and a video's open their page in the tab, and back returns);
   the look by eye (renders of both tabs with a page open)*
 - **A manga opens in the shell's own reader (`Reader`, `modules/ii/reader`), from everything that opens one: in the left
   sidebar's Read tab, as a page of it over the one it came from, and from there in a window (F, or the button beside its
@@ -139,7 +161,7 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
 - **A book (an EPUB, a PDF) opens in KOReader, a window of its own, at the page it was left on any device, set up by the
   shell the first time: dark or light as the shell is then, two pages side by side, its settings in a folder of the
   shell's, so one opened by hand keeps its own. The second or so it takes shows where it was asked, as Play's wait does:
-  the loading indicator in the button's or the row's icon place, and in the Reading pill's; what it was opened from
+  the loading indicator in the button's or the row's icon place or over the cover pressed, and in the Reading pill's; what it was opened from
   leaves as its window shows, and a book open already comes to the front. One that doesn't open leaves the page as it was
   and says why in a notification. Without KOReader, or with no key to Kavita of its own, the book opens in Kavita's web
   page; so does one KOReader stops on as it starts, with the notification saying so.**

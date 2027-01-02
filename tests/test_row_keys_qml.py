@@ -439,6 +439,128 @@ ShellRoot {
 '''
 
 
+GOING = '''//@ pragma UseQApplication
+//@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
+import qs
+import qs.modules.common
+import qs.modules.common.functions
+import qs.modules.common.widgets
+import qs.modules.ii.bar
+import qs.modules.ii.bar.library
+import qs.modules.ii.library
+import QtQuick
+import QtQuick.Layouts
+import QtTest
+import Quickshell
+
+ShellRoot {
+    id: harness
+    property bool section: true
+    property bool page: true
+    property bool on: true
+    property bool shows: true
+    property bool stays: true
+    property bool gone: false
+    FloatingWindow {
+        id: pane
+        implicitWidth: 400
+        implicitHeight: 700
+        ColumnLayout {
+            width: 360
+            MediaSearchField { id: search; objectName: "search" }
+            PopupSection {
+                visible: harness.section
+                PopupRow { id: alone; objectName: "alone"; label: "Alone"; tappable: true }
+            }
+            ColumnLayout {
+                visible: harness.page
+                PopupSection {
+                    PopupRow { id: paged; objectName: "paged"; label: "Paged"; tappable: true }
+                }
+            }
+            Item { id: coming; objectName: "coming" } // A page's own, no stop for Tab
+            ColumnLayout {
+                enabled: harness.stays
+                visible: !harness.gone
+                PopupSection {
+                    PopupRow {
+                        objectName: "sliding"; label: "Sliding"; tappable: true
+                        trailing: PopupButton { id: sliding; label: "Yes" }
+                    }
+                }
+            }
+            PopupSection {
+                PopupRow {
+                    objectName: "off"; label: "Off"; tappable: true
+                    trailing: PopupButton { id: off; objectName: "offButton"; label: "Yes"; enabled: harness.on }
+                }
+                PopupRow {
+                    objectName: "hides"; label: "Hides"; tappable: true
+                    trailing: PopupButton { id: hides; objectName: "hidesButton"; label: "Yes"; visible: harness.shows }
+                }
+            }
+        }
+    }
+    function where() {
+        const has = pane.contentItem.Window.activeFocusItem;
+        for (let node = has?.visible ? has : null; node; node = node.parent)
+            if (node.objectName.length > 0)
+                return node.objectName;
+        return "";
+    }
+    property var seen: ({})
+    readonly property var steps: [
+        () => { KeyNav.focus(paged.plate); harness.page = false; },
+        () => { harness.seen.page = harness.where(); harness.page = true; KeyNav.focus(alone.plate); harness.section = false; },
+        () => { harness.seen.section = harness.where(); KeyNav.focus(off); harness.on = false; },
+        () => { harness.seen.off = harness.where(); KeyNav.focus(hides); harness.shows = false; },
+        () => { harness.seen.hides = harness.where(); harness.shows = true; },
+        () => { KeyNav.focus(hides); search.focusField(); harness.shows = false; },
+        () => { harness.seen.left = harness.where(); KeyNav.focus(sliding); harness.stays = false; coming.forceActiveFocus(); }, // As SharedAxisPages does
+        () => { harness.gone = true; harness.stays = true; },
+        () => harness.seen.coming = harness.where()
+    ]
+    property int step: 0
+    StepTimer {
+        interval: 200
+        running: Config.ready
+        onFired: {
+            if (harness.step === harness.steps.length) {
+                console.log("TEST seen: " + JSON.stringify(harness.seen));
+                console.log("TEST load ok: true");
+                Qt.quit();
+                return;
+            }
+            harness.steps[harness.step++]();
+        }
+    }
+}
+'''
+
+
+class GoingFocusTest(ShellHarnessTest):
+    """What has the focus goes, but not as a row removed from a list: its whole section, or a row's own button."""
+    SHELL = GOING
+
+    def run_once(self):
+        self.seen = json.loads(self.run_harness()["seen"])
+
+    def test_a_row_hidden_with_its_section_hands_the_focus_on(self):
+        self.assertEqual(self.seen['section'], 'paged')
+
+    def test_a_row_hidden_with_its_page_does_not(self):
+        self.assertEqual(self.seen['page'], '', 'the page that comes takes the focus itself')
+
+    def test_a_button_that_goes_off_or_hides_leaves_the_focus_on_its_row(self):
+        self.assertEqual([self.seen['off'], self.seen['hides']], ['off', 'hides'])
+
+    def test_a_button_that_hides_after_the_focus_left_it_takes_nothing_back(self):
+        self.assertEqual(self.seen['left'], 'search')
+
+    def test_a_page_that_slides_away_does_not_take_the_focus_back(self):
+        self.assertEqual(self.seen['coming'], 'coming')
+
+
 class ListKeysTest(ShellHarnessTest):
     """A search field, chips and a shelf from the keyboard: Down goes from the field into the list and Up on the
     first cover back; a letter typed on a cover goes to the field; chips are one stop for Tab, and Left and Right

@@ -1,8 +1,8 @@
 diff --git a/dots/.config/quickshell/ii/modules/common/DemoProbe.qml b/dots/.config/quickshell/ii/modules/common/DemoProbe.qml
-index 0fc41be5e..3944dbaa5 100644
+index c9cd1a97d..73289ba37 100644
 --- a/dots/.config/quickshell/ii/modules/common/DemoProbe.qml
 +++ b/dots/.config/quickshell/ii/modules/common/DemoProbe.qml
-@@ -168,7 +168,17 @@ Singleton {
+@@ -173,7 +173,17 @@ Singleton {
              return "applied " + name;
          }
  
@@ -21,10 +21,10 @@ index 0fc41be5e..3944dbaa5 100644
                  if (popup.active)
                      popup.forceClose();
 diff --git a/dots/.config/quickshell/ii/modules/common/Fixture.qml b/dots/.config/quickshell/ii/modules/common/Fixture.qml
-index 05837d677..5fd3fba86 100644
+index 21ce63827..e2d10c519 100644
 --- a/dots/.config/quickshell/ii/modules/common/Fixture.qml
 +++ b/dots/.config/quickshell/ii/modules/common/Fixture.qml
-@@ -237,20 +237,38 @@ Singleton {
+@@ -239,20 +239,38 @@ Singleton {
      }
      // The Watching card's page of an item the demo lists (Library.openItem): a film, or in worst a long series whose
      // season has many episodes
@@ -65,7 +65,7 @@ index 05837d677..5fd3fba86 100644
              cover: shown.image ?? shown.cover ?? "", url: shown.url};
          if (!worst)
              return {state: "ok", item, seasons: [], season: "", episodes: []};
-@@ -264,6 +282,13 @@ Singleton {
+@@ -266,6 +284,13 @@ Singleton {
          if (!shown)
              return {state: "unreachable", item: null, parts: []};
          const worst = root.sample === "worst";
@@ -79,7 +79,7 @@ index 05837d677..5fd3fba86 100644
          const volumes = worst ? 104 : 3; // The demo's are novels, in parts; the worst a long manga
          const at = worst ? 87 : 2; // The volume being read
          const parts = Array.from({length: volumes}, (_, i) => ({
-@@ -285,13 +310,13 @@ Singleton {
+@@ -287,13 +312,13 @@ Singleton {
      // A document as it's opened: its row, and how many pages it has. An insurance's conditions run to 120
      function paper(id) {
          const shown = [...Documents.waiting, ...Documents.latest, ...Documents.found].find(doc => doc.id === id) ?? {id, title: ""};
@@ -95,7 +95,7 @@ index 05837d677..5fd3fba86 100644
      }
      // A document's page (Documents.openPage): the row it was opened from, with its pages, tags, file and text
      function documentPage(id) {
-@@ -299,23 +324,24 @@ Singleton {
+@@ -301,23 +326,24 @@ Singleton {
          const paper = root.paper(id);
          const worst = root.sample === "worst";
          const tags = worst ? ["Hogar", "Impuestos del ejercicio anterior", "Pendiente de pagar", "Revisado por la gestoría"]
@@ -124,7 +124,7 @@ index 05837d677..5fd3fba86 100644
                  "Garantías", "Impuestos", "Impuestos del ejercicio anterior", "Pendiente de pagar",
                  "Revisado por la gestoría"], 100, "Etiqueta")};
      }
-@@ -629,7 +655,14 @@ Singleton {
+@@ -684,7 +710,14 @@ Singleton {
          {
              Bitwarden.status = "unlocked";
              Bitwarden.folders = empty ? [] : [{id: "dev", name: worst ? "Infrastructure recovery and incident response" : "Personal"}];
@@ -140,7 +140,7 @@ index 05837d677..5fd3fba86 100644
                  id: "worst-case-demo", name: worst ? "🦊 Northwind regional disaster recovery and cross-site monitoring" : "Mail",
                  type: "login", folderId: "dev", folder: Bitwarden.folders[0].name,
                  username: worst ? "bartholomew.fitzgerald@northwind-industries-holdings.example.com" : "user",
-@@ -667,6 +700,7 @@ Singleton {
+@@ -722,6 +755,7 @@ Singleton {
          ResourceUsage.swapTotal = 8 * 1024 * 1024;
          ResourceUsage.swapFree = ResourceUsage.swapTotal * (worst ? 0.02 : 0.9);
          ResourceUsage.cpuUsage = worst ? 1 : 0.12;
@@ -148,7 +148,7 @@ index 05837d677..5fd3fba86 100644
  
          // ---- The day: today's events, for the clock card's list. ----
          // Demo: an all-day event and three timed ones. Worst: the longest titles, and more events than the card
-@@ -748,6 +782,8 @@ Singleton {
+@@ -810,6 +844,8 @@ Singleton {
              Library.continueReading = Library.series.map((item, i) => Object.assign({}, item, {subtitle: root.library.books[i].at || item.subtitle}))
                  .filter(item => item.progress > 0 && item.progress < 1);
          }
@@ -157,7 +157,7 @@ index 05837d677..5fd3fba86 100644
          // Watch: rows of a dozen, the calendar and requests too long for their column, or one of each.
          Library.watch.succeed(true, measuredAt);
          const films = root.library?.films?.length
-@@ -785,11 +821,12 @@ Singleton {
+@@ -851,11 +887,12 @@ Singleton {
              Jellyfin.watching = [];
              Jellyfin.added = [];
          }
@@ -172,7 +172,7 @@ index 05837d677..5fd3fba86 100644
                  title: "Night Train",
                  subtitle: "Requested",
                  status: "requested",
-@@ -835,17 +872,17 @@ Singleton {
+@@ -908,17 +945,17 @@ Singleton {
          // or type on some, counts in the millions. Empty: Paperless answered, with nothing. One: one of each.
          {
              const base = "https://docs.example.com";
@@ -224,7 +224,7 @@ index 632e8fc77..7147493ea 100644
          id: fetcher
          stdout: StdioCollector {
 diff --git a/dots/.config/quickshell/ii/services/Bitwarden.qml b/dots/.config/quickshell/ii/services/Bitwarden.qml
-index be58a32da..30cb5ec14 100644
+index 8d78dcd35..f4e679909 100644
 --- a/dots/.config/quickshell/ii/services/Bitwarden.qml
 +++ b/dots/.config/quickshell/ii/services/Bitwarden.qml
 @@ -367,6 +367,10 @@ Singleton {
@@ -265,23 +265,23 @@ index 1d57e1114..d291af77c 100644
          }
          previewer.queue = previewer.queue.concat([id]);
 diff --git a/dots/.config/quickshell/ii/services/Library.qml b/dots/.config/quickshell/ii/services/Library.qml
-index 295e07490..7ce0565e7 100644
+index 580367239..aa6c9e942 100644
 --- a/dots/.config/quickshell/ii/services/Library.qml
 +++ b/dots/.config/quickshell/ii/services/Library.qml
-@@ -495,8 +495,10 @@ Singleton {
-     function play(item) {
+@@ -526,8 +526,10 @@ Singleton {
+     function play(item, leave) {
          if (root.starting.length > 0)
              return;
 -        if (Fixture.active)
 +        if (Fixture.active) {
 +            Quickshell.execDetached(["/usr/bin/mpv", "--no-config", "--no-audio", "--fs", "--loop", "--no-osc", "--osd-level=0", "--speed=0.1667", "--vo=gpu", "--force-window=immediate", "--title=" + (item.title ?? item.name), Fixture.libraryDir + "/film.mp4"]);
-             return root.playing();
+             return root.began(leave);
 +        }
          root.starting = item.itemId;
          player.item = item;
-         player.command = ["python3", Quickshell.shellPath("scripts/homeserver/jellyfin_player.py"), root.jellyfinUrl, item.itemId];
+         player.leave = leave;
 diff --git a/dots/.config/quickshell/ii/services/Reader.qml b/dots/.config/quickshell/ii/services/Reader.qml
-index 477115446..e741c2208 100644
+index d55250faa..b9c6d6a1c 100644
 --- a/dots/.config/quickshell/ii/services/Reader.qml
 +++ b/dots/.config/quickshell/ii/services/Reader.qml
 @@ -60,6 +60,15 @@ Singleton {
@@ -300,7 +300,7 @@ index 477115446..e741c2208 100644
          if (Fixture.active || asked.length + book.length === 0)
              return leave(() => Library.openUrl(item?.url));
          if (book.length > 0) {
-@@ -236,7 +245,7 @@ Singleton {
+@@ -237,7 +246,7 @@ Singleton {
      }
  
      function wake() {

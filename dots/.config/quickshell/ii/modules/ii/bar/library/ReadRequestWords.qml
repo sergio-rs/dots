@@ -146,9 +146,9 @@ Singleton {
     function coming() {
         return Translation.tr("%1 on the way").arg(root.count(ReadRequests.coming));
     }
-    function summary() {
-        const lost = ReadRequests.answers.lost.length, needed = ReadRequests.needed;
-        return RequestWords.joined([needed === 1 ? Translation.tr("1 needs you") : needed > 0 ? Translation.tr("%1 need you").arg(needed) : "", ReadRequests.coming > 0 ? root.coming() : "",
+    function summary() { // What needs the user has its own row (ReadWaitingRow)
+        const lost = ReadRequests.answers.lost.length;
+        return RequestWords.joined([ReadRequests.coming > 0 ? root.coming() : "",
             lost > 0 ? Translation.tr("%1 not found").arg(lost) : ""]) || Translation.tr("Ask for a book or a manga");
     }
     function way() { // The card's one row on what needs nobody

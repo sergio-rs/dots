@@ -5,16 +5,15 @@ import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.ii.bar
 import qs.modules.ii.bar.library
-import qs.modules.ii.library
 import qs.services
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
 
 // The Watching pill's card, the left sidebar's Watch at a glance: a search over shows and films, Seerr's requests
-// that wait for a yes with Approve and Decline on their rows, who is watching now (what, how far in), what needs a
-// look (the downloads), what was asked for and isn't here, what came in, then a row of covers to pick up again, with how
-// far in, scrolling sideways as the tab's. A click on a cover, a new item or a search result opens its page in the card
+// that wait for a yes (WatchWaitingRow), a row of covers to pick up again, with how far in, scrolling sideways as the
+// tab's, who is watching now (what, how far in), what came in, then what was asked for and isn't here and the downloads.
+// A click on a cover carries on with it; one on a new item or a search result opens its page in the card
 // (WatchingItemPage), and one on a request its own (WatchingRequestPage); a right
 // click on a cover opens its menu beside it. What came in is seen once it closes.
 MediaCard {
@@ -39,7 +38,7 @@ MediaCard {
         return item.state === "warning" && (item.ids ?? []).length !== 1 ? [] : root.downloadAnswers[item.state] ?? [];
     }
     readonly property var otherDownloads: Downloads.state === "ok" ? Downloads.items.filter(item => !(item.state in root.downloadAnswers)) : []
-    // The downloads answered here stay on their row with the answer until the card closes, as the requests do; one
+    // The downloads answered here stay on their row with the answer until the card closes, as a request does; one
     // that didn't go through comes back with the next fetch and gets its buttons back.
     property var answeredDownloads: [] // { item, action, at (its row's place then) }
     function downloadKey(item) {
@@ -61,16 +60,7 @@ MediaCard {
         root.answeredDownloads = root.answeredDownloads.concat([{item: item, action: action, at: at}]);
         Downloads.act(item, action);
     }
-    readonly property var waitingRequests: Library.requests.state === "ok" ? Library.requests.items.filter(item => item.status === "pending") : []
-    // The requests answered here stay on their row with the answer until the card closes, so nothing jumps under the
-    // pointer; one that didn't go through is pending again (Library's undo) and gets its buttons back.
-    property var answeredHere: []
-    readonly property var requestRows: Library.requests.state === "ok" ? Library.requests.items
-        .filter(item => item.status === "pending" || root.answeredHere.includes(item.id)).slice(0, root.shown) : []
-    function answer(action, requestId) {
-        root.answeredHere = root.answeredHere.concat([requestId]);
-        Library.answerRequest(action, requestId);
-    }
+    readonly property int onTheirWay: WatchRequests.groups.coming.length + WatchRequests.groups.missing.length // With those nobody has yet
     // A source set up (its URL) that can't answer: out of reach, its key refused or missing.
     readonly property var downloadProblems: [{ key: "sonarr", app: "Sonarr", name: Translation.tr("Series downloads") },
             { key: "radarr", app: "Radarr", name: Translation.tr("Film downloads") }, { key: "decypharr", app: "Decypharr", name: "Decypharr" }]
@@ -86,7 +76,7 @@ MediaCard {
     showsSections: !root.searching || root.foundVideos.length > 0
 
     function videoEntries(item, continuing) {
-        return MediaMenus.video(item, continuing, root.leave, true);
+        return MediaMenus.video(item, continuing, root.leave, true, continuing ? () => root.keep(() => root.openItem(item.itemId, item.title)) : null);
     }
 
     // A film's or series' page in the card, from its cover, a new item or a search result (Library.itemPage)
@@ -112,6 +102,10 @@ MediaCard {
         }
     }
 
+    function openRequests() {
+        WatchRequests.wanted = true;
+        root.openSidebar();
+    }
     // A request's page in the card, as the Watch tab's
     function openRequest(request) {
         root.requestTitle = request.title;
@@ -149,7 +143,6 @@ MediaCard {
             if (root.askedItem.length > 0 && Library.itemAsked?.itemId === root.askedItem)
                 Library.closeItem();
             root.askedItem = "";
-            root.answeredHere = [];
             root.answeredDownloads = [];
         }
     }
@@ -164,50 +157,8 @@ MediaCard {
         label: viewer.modelData.user
         // What and how long is left, under who: the minutes say how far in, as two lines hold no bar
         subtitle: ((viewer.modelData.series ?? "").length > 0 ? [viewer.modelData.series, viewer.modelData.episode] : [viewer.modelData.title])
-            .concat([viewer.modelData.left > 0 ? viewer.modelData.left < 90 ? Translation.tr("1 min left") : Translation.tr("%1 min left").arg(Math.round(viewer.modelData.left / 60)) : ""])
+            .concat([viewer.modelData.left > 0 ? MediaKinds.minutesLeft(viewer.modelData.left / 60) : ""])
             .filter(part => (part ?? "").length > 0).join(" · ")
-    }
-    component RequestRow: PopupRow {
-        id: requestRow
-        required property var modelData
-        readonly property bool waiting: modelData.status === "pending"
-        objectName: "waitingRequest"
-        icon: "movie_filter"
-        dotColor: modelData.status === "failed" ? Tokens.color.error : "transparent"
-        label: modelData.title
-        subtitle: [modelData.year, modelData.kind === "tv" ? Translation.tr("Series") : Translation.tr("Film")].filter(part => (part ?? "").length > 0).join(" · ")
-        tappable: true
-        showChevron: false
-        onTapped: root.openRequest(requestRow.modelData)
-        trailing: Item { // The buttons keep their room once answered, the answer in it, so nothing moves
-            implicitWidth: answerButtons.implicitWidth
-            implicitHeight: answerButtons.implicitHeight
-            RowLayout {
-                id: answerButtons
-                opacity: requestRow.waiting ? 1 : 0
-                enabled: requestRow.waiting
-                spacing: Appearance.sizes.iconTextSpacingCompact
-                PopupButton {
-                    objectName: "decline"
-                    label: Translation.tr("Decline")
-                    onClicked: root.answer("decline", requestRow.modelData.id)
-                }
-                PopupButton {
-                    objectName: "approve"
-                    label: Translation.tr("Approve")
-                    onClicked: root.answer("approve", requestRow.modelData.id)
-                }
-            }
-            StyledText {
-                objectName: "answer"
-                visible: !requestRow.waiting
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                text: ({declined: Translation.tr("Declined"), failed: Translation.tr("Failed")})[requestRow.modelData.status] ?? Translation.tr("Approved")
-                font.pixelSize: Appearance.font.pixelSize.small
-                color: requestRow.metaColor
-            }
-        }
     }
     component NewRow: PopupRow {
         required property var modelData
@@ -224,22 +175,6 @@ MediaCard {
         card: root
         icon: MediaKinds.watchIcon
         onTapped: root.openItem(modelData.itemId, modelData.title)
-    }
-    readonly property QtObject requestsList: QtObject { // Every request that waits, answered on its row as in the summary
-        readonly property Item seeAll: moreRequests
-        readonly property string pageTitle: Translation.tr("Requests")
-        readonly property string pageNote: String(root.waitingRequests.length)
-        readonly property var pageRows: Library.requests.state === "ok" ? Library.requests.items
-            .filter(item => item.status === "pending" || root.answeredHere.includes(item.id)) : []
-        readonly property string pageKey: "id"
-        readonly property Component pageRow: RequestRow {
-            required property int index
-            width: ListView.view.width
-            segmented: true
-            sidePadding: Appearance.sizes.groupRowSidePadding
-            first: index === 0
-            last: index === ListView.view.count - 1
-        }
     }
     readonly property QtObject viewersList: QtObject { // Who watches now is part of a mixed section, so its page's own source
         readonly property Item seeAll: moreViewers
@@ -258,27 +193,47 @@ MediaCard {
     }
 
     sections: [
-        PopupSection { // What waits for you, and what needs a look
-            visible: !root.searching
+        WatchWaitingRow {
+            objectName: "waiting"
+            searching: root.searching
+            up: root.active
+            Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
+            onOpened: item => root.openRequest(item)
+            onAllRequested: root.openRequests()
+        },
+        PopupSection { // What to pick up again
+            visible: !root.searching && root.jellyfinOn
+            label: Translation.tr("Continue watching")
+            headingTrailing: TabLink {
+                visible: watchShelf.items.length > 0
+                onClicked: root.openSidebar()
+            }
+            Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
+            ContinueRow {
+                id: watchShelf
+                objectName: "watchShelf"
+                Layout.fillWidth: true
+                video: true
+                entries: Jellyfin.continuing.map(item => Object.assign({}, item, {title: item.name, subtitle: item.episode, left: item.left / 60, cover: item.image}))
+                leave: root.leave
+                cellWidth: root.shelfMetrics.cellWidth
+                cellHeight: root.shelfMetrics.cellHeight
+                cellSpacing: root.shelfMetrics.cellSpacing
+                onMenuRequested: (item, cell) => root.openMenu(cell, [item.title, item.subtitle].filter(part => part.length > 0).join(" · "), root.videoEntries(item, true))
+            }
+            ShelfState {
+                app: "Jellyfin"
+                source: Jellyfin.load
+                retry: () => Jellyfin.refresh()
+                count: Jellyfin.continuing.length
+                emptyIcon: MediaKinds.watchIcon
+                emptyText: Translation.tr("Nothing half watched")
+            }
+        },
+        PopupSection {
+            visible: !root.searching && Jellyfin.watching.length > 0
             Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
 
-            Repeater {
-                model: ScriptModel {
-                    values: root.requestRows
-                    objectProp: "id"
-                }
-                delegate: RequestRow {}
-            }
-            PopupSeeAll {
-                id: moreRequests
-                objectName: "moreRequests"
-                // Shown while a waiting one has no row in the summary (answered ones keep theirs until the card closes)
-                visible: root.waitingRequests.length > root.requestRows.filter(item => item.status === "pending").length
-                icon: "movie_filter"
-                pages: root.pages
-                source: root.requestsList
-                count: root.waitingRequests.length
-            }
             Repeater {
                 model: KeyedRows {
                     rows: Jellyfin.watching.slice(0, root.shown)
@@ -294,17 +249,56 @@ MediaCard {
                 source: root.viewersList
                 count: Jellyfin.watching.length
             }
+        },
+        PopupSection { // What came in since the card last showed it, seen once it closes
+            id: newSection
+            visible: !root.searching && Jellyfin.newItems.length > 0
+            label: Translation.tr("New")
+            Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
+            readonly property alias seeAll: moreNew
+            readonly property string pageTitle: newSection.label
+            readonly property string pageNote: String(Jellyfin.newItems.length)
+            readonly property var pageRows: Jellyfin.newItems
+            readonly property string pageKey: "id"
+            readonly property Component pageRow: NewRow {
+                required property int index
+                width: ListView.view.width
+                segmented: true
+                sidePadding: Appearance.sizes.groupRowSidePadding
+                first: index === 0
+                last: index === ListView.view.count - 1
+            }
+            PopupStateRows { // Since when they are, once Jellyfin can't be reached
+                source: Jellyfin.load
+                count: Jellyfin.newItems.length
+            }
+            Repeater {
+                model: KeyedRows {
+                    rows: Jellyfin.newItems.slice(0, root.shown)
+                    objectProp: "id"
+                }
+                delegate: NewRow {}
+            }
+            PopupSeeAll {
+                id: moreNew
+                visible: Jellyfin.newItems.length > root.shown
+                pages: root.pages
+                source: newSection
+                count: Jellyfin.newItems.length
+            }
+        },
+        PopupSection { // What was asked for and the downloads, with what needs a look
+            visible: !root.searching && (root.onTheirWay > 0 || root.otherDownloads.length + root.downloadRows.length + root.downloadProblems.length > 0)
+            Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
+
             PopupRow { // What was asked for and is on its way or missing, at a glance: the sidebar's page has them all
                 objectName: "requestsRow"
-                visible: WatchRequests.groups.coming.length + WatchRequests.groups.missing.length > 0
+                visible: root.onTheirWay > 0
                 icon: "movie_filter"
                 label: Translation.tr("Requests")
                 subtitle: RequestWords.summary(false)
                 tappable: true
-                onTapped: {
-                    WatchRequests.wanted = true;
-                    root.openSidebar();
-                }
+                onTapped: root.openRequests()
             }
             PopupRow {
                 objectName: "downloadsRow"
@@ -366,72 +360,6 @@ MediaCard {
                     label: modelData.text
                     subtitle: modelData.run
                 }
-            }
-        },
-        PopupSection { // What came in since the card last showed it, seen once it closes
-            id: newSection
-            visible: !root.searching && Jellyfin.newItems.length > 0
-            label: Translation.tr("New")
-            Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
-            readonly property alias seeAll: moreNew
-            readonly property string pageTitle: newSection.label
-            readonly property string pageNote: String(Jellyfin.newItems.length)
-            readonly property var pageRows: Jellyfin.newItems
-            readonly property string pageKey: "id"
-            readonly property Component pageRow: NewRow {
-                required property int index
-                width: ListView.view.width
-                segmented: true
-                sidePadding: Appearance.sizes.groupRowSidePadding
-                first: index === 0
-                last: index === ListView.view.count - 1
-            }
-            PopupStateRows { // Since when they are, once Jellyfin can't be reached
-                source: Jellyfin.load
-                count: Jellyfin.newItems.length
-            }
-            Repeater {
-                model: KeyedRows {
-                    rows: Jellyfin.newItems.slice(0, root.shown)
-                    objectProp: "id"
-                }
-                delegate: NewRow {}
-            }
-            PopupSeeAll {
-                id: moreNew
-                visible: Jellyfin.newItems.length > root.shown
-                pages: root.pages
-                source: newSection
-                count: Jellyfin.newItems.length
-            }
-        },
-        PopupSection { // What to pick up again
-            visible: !root.searching && root.jellyfinOn
-            label: Translation.tr("Continue watching")
-            headingTrailing: TabLink {
-                visible: watchShelf.items.length > 0
-                onClicked: root.openSidebar()
-            }
-            Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
-            CoverRow {
-                id: watchShelf
-                objectName: "watchShelf"
-                Layout.fillWidth: true
-                items: Jellyfin.continuing.map(item => Object.assign({}, item, {title: item.name, subtitle: item.episode, cover: item.image}))
-                icon: MediaKinds.watchIcon
-                cellWidth: root.shelfMetrics.cellWidth
-                cellHeight: root.shelfMetrics.cellHeight
-                cellSpacing: root.shelfMetrics.cellSpacing
-                onActivated: item => root.openItem(item.itemId, item.name)
-                onMenuRequested: (item, cell) => root.openMenu(cell, [item.name, item.episode].filter(part => part.length > 0).join(" · "), root.videoEntries(item, true))
-            }
-            ShelfState {
-                app: "Jellyfin"
-                source: Jellyfin.load
-                retry: () => Jellyfin.refresh()
-                count: Jellyfin.continuing.length
-                emptyIcon: MediaKinds.watchIcon
-                emptyText: Translation.tr("Nothing half watched")
             }
         },
         PopupSection {

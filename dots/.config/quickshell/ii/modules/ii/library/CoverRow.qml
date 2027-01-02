@@ -16,6 +16,7 @@ ColumnLayout {
     property real cellSpacing: 0 // CoverMetrics.cellSpacing
     property string icon: "book_2"
     property bool active: false // The keyboard is in this row
+    property var busyOn: item => false // Whether what a cover's press began is still on its way
     property bool loading: false // A further page is on its way: a spinner where the next cover goes
     readonly property ListView view: list
     property int currentIndex: 0
@@ -80,6 +81,7 @@ ColumnLayout {
             required property int index
             item: modelData
             icon: root.icon
+            busy: root.busyOn(modelData)
             width: root.cellWidth
             height: root.cellHeight
             selected: root.active && index === root.currentIndex || containsMouse

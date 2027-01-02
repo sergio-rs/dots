@@ -74,6 +74,12 @@ PopupFrame {
         }
     }
 
+    // For what a menu opens in the card itself: the pointer is where the menu was, which may be off the card
+    function keep(go) {
+        root.pinned = true;
+        go();
+    }
+
     onActiveChanged: if (!root.active) {
         root.words = "";
         root.handedOn = false;

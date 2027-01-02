@@ -370,12 +370,26 @@ Singleton {
         });
     }
 
+    // Whether `item`, a row or cover that was in `top`, went from its list: removed, or hidden by itself or with its
+    // section. Hidden with the whole page it is in, it only waits there, and what shows instead takes the focus itself.
+    function gone(item, top) {
+        if (!item || !item.parent || !within(item, top)) return true;
+        if (item.visible) return false;
+        let hidden = item;
+        while (hidden.parent && !hidden.parent.visible) hidden = hidden.parent;
+        return hidden === item || hidden.keyGroup === true;
+    }
+    // Where the focus goes with no row or cover left to take it: the surface's first field
+    function firstField(top) {
+        return under(top, item => item.cursorPosition !== undefined && item.activeFocusOnTab)[0];
+    }
+
     // The focus left `cover`, which was at `x`, `y` in `top`.  If it left because the cover went rather than
     // for another control, the row or cover now nearest that place takes it (in its `section`, while that
-    // shows), as a row's does (recover).
+    // shows), else the search field, as a row's does (recover).
     function recoverNear(top, section, x, y, cover) {
         try {
-            if (cover && cover.parent && within(cover, top) && (cover.visible || !cover.parent.visible)) return;
+            if (!gone(cover, top)) return;
             const has = top.Window.activeFocusItem;
             if (!top.visible || has && has.visible && (has.activeFocusOnTab || has.cursorPosition !== undefined)) return;
             const best = built(() => {
@@ -391,7 +405,7 @@ Singleton {
                     }
                 }
                 return best;
-            });
+            }) ?? firstField(top);
             if (best) focusStill(best.plate ?? best);
         } catch (e) {
             // The surface went with the cover
@@ -413,25 +427,26 @@ Singleton {
         return false;
     }
 
-    // The focus left `row`, which was `at` among `top`'s rows. If it left because the row went (removed, or
-    // hidden in a list that still shows) rather than for another control, the row now in its place takes it,
-    // else the last one, else the search field.  It doesn't scroll: a list view also drops a row scrolled far
+    // The focus left `row`, which was `at` among `top`'s rows. If it left because the row went (gone) rather than for
+    // another control, the row now in its place takes it, else the last one, else the search field. If it was on a
+    // `button` of the row's that went off or hid, its answer given, the row itself takes it.  It doesn't scroll: a list view also drops a row scrolled far
     // out of sight, and the view must stay where the wheel left it. A PopupListView knows its place itself (hold);
     // one whose rows all started again (another order) has forgotten it, and the same place takes it.
-    function recover(top, at, row) {
+    function recover(top, at, row, button) {
         try {
             const has = top.Window.activeFocusItem;
             if (!top.visible || has && has.visible && (has.activeFocusOnTab || has.cursorPosition !== undefined)) return;
             // Qt hands the focus to the list's next row as a whole, or leaves it on the list: it is that row's plate's
             if (has && has.visible && isRow(has)) return focusStill(has.plate);
             const list = root.holding?.visible && root.holding.count > 0 && root.holding.held >= 0 && within(root.holding, top) ? root.holding : null;
-            const gone = !row || !row.parent || !within(row, top) || !row.visible && row.parent.visible;
-            if (!gone && !(list && has && within(has, list))) return;
+            const went = gone(row, top);
+            if (!went && row.plate.visible && row.plate.enabled && button && !(button.visible && button.enabled)) return focusStill(row.plate); // Not in a page sliding away, which is off
+            if (!went && !(list && has && within(has, list))) return;
             const place = list?.currentIndex > 0 ? list.currentIndex : Math.min(list?.held ?? 0, (list?.count ?? 0) - 1);
             const next = (list ? along(list, place, 1, stops => stops[0]) ?? along(list, place, -1, stops => stops[stops.length - 1]) : null) ?? built(() => {
                 const left = rows(top);
                 return left[Math.min(at, left.length - 1)];
-            }) ?? under(top, item => item.cursorPosition !== undefined && item.activeFocusOnTab)[0];
+            }) ?? firstField(top);
             if (next) focusStill(next.plate ?? next);
         } catch (e) {
             // The surface went with the row

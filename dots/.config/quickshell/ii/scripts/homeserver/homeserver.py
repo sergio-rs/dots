@@ -423,6 +423,7 @@ def jellyfin(base):
             continuing.append({'itemId': item.get('Id', ''), 'name': item.get('SeriesName') or item.get('Name', ''),
                                'episode': f'S{season}E{number}' if item.get('SeriesName') and season is not None and number is not None else '',
                                'progress': position / ticks if ticks else 0,
+                               'left': round((ticks - position) / 10**7) if 0 < position < ticks else 0,
                                'image': f'{base}/Items/{image}/Images/Primary?fillHeight={POSTER_HEIGHT}&quality=90&tag={tag}' if tag else '',
                                'url': f'{base}/web/#/details?id={item.get("Id", "")}'})
     return {'watching': watching, 'added': added, 'continuing': continuing}
