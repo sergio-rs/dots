@@ -14,6 +14,7 @@ PopupWindow {
     id: root
     required property QsMenuHandle trayItemMenuHandle
     property string trayItemId: ""
+    property string title: "" // Its app's name
     property real popupBackgroundMargin: 0
     property alias instant: menu.instant // Another item's menu was up: there at once
     readonly property bool up: menu.shown || arriving.running
@@ -35,7 +36,7 @@ PopupWindow {
         return result + popupBackground.padding * 2 + root.padding * 2;
     }
     implicitWidth: {
-        let result = 0;
+        let result = Appearance.sizes.trayMenuMinWidth;
         for (let child of stackView.children) {
             result = Math.max(child.implicitWidth, result);
         }
@@ -198,6 +199,8 @@ PopupWindow {
         required property QsMenuHandle handle
         property bool isSubMenu: false
         readonly property alias entryCount: entryRepeater.count
+        // With no icon and nothing to check in the whole menu, no entry keeps the room of one
+        readonly property bool icons: submenu.isSubMenu || menuOpener.children.values.some(entry => entry.icon.length > 0 || entry.buttonType !== QsMenuButtonType.None)
         StackView.onRemoved: destroy()
 
         QsMenuOpener {
@@ -207,24 +210,19 @@ PopupWindow {
 
         spacing: 0
 
-        // ItemMenu's entries, a submenu's way back reading as its heading; unlike ItemMenu, a separator draws M3's
-        // divider, which an app's own menu asks for, and one sets the shell's own Pin apart (DESIGN.md)
+        // ItemMenu's title and entries, a submenu's way back reading as its heading; unlike ItemMenu, a separator draws
+        // M3's divider, which an app's own menu asks for, and one sets the shell's own Pin apart, last (docs/design/lists.md)
+        MenuTitle {
+            visible: !submenu.isSubMenu && root.title.length > 0
+            iconSlot: submenu.icons
+            text: root.title
+        }
         MenuEntry {
             visible: submenu.isSubMenu
             symbol: "arrow_back"
             label: submenu.handle.text ?? ""
             altAction: event => event.accepted = false // A right click goes back too, from the window's MouseArea
             onClicked: stackView.pop()
-        }
-        MenuEntry {
-            visible: root.trayItemId.length > 0 && stackView.depth === 1
-            symbol: "push_pin"
-            label: TrayService.isPinned(root.trayItemId) ? Translation.tr("Unpin") : Translation.tr("Pin")
-            altAction: event => event.accepted = false
-            onClicked: TrayService.togglePin(root.trayItemId)
-        }
-        Divider {
-            visible: root.trayItemId.length > 0 && stackView.depth === 1
         }
 
         Repeater {
@@ -244,6 +242,7 @@ PopupWindow {
                 MenuEntry {
                     visible: !entry.modelData.isSeparator
                     enabled: entry.modelData.enabled // An entry the app greys out takes no click
+                    iconSlot: submenu.icons
                     opacity: entry.modelData.enabled ? 1 : Tokens.state.disabledContent
                     symbol: entry.radio ? (entry.modelData.checkState === Qt.Checked ? "radio_button_checked" : "radio_button_unchecked")
                         : !entry.checks || entry.modelData.checkState === Qt.Unchecked ? ""
@@ -265,6 +264,19 @@ PopupWindow {
                     }
                 }
             }
+        }
+
+        Divider {
+            visible: pin.visible && submenu.entryCount > 0
+        }
+        MenuEntry {
+            id: pin
+            visible: root.trayItemId.length > 0 && stackView.depth === 1
+            iconSlot: submenu.icons
+            symbol: "push_pin"
+            label: TrayService.isPinned(root.trayItemId) ? Translation.tr("Unpin") : Translation.tr("Pin")
+            altAction: event => event.accepted = false
+            onClicked: TrayService.togglePin(root.trayItemId)
         }
     }
 

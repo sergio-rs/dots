@@ -6,18 +6,20 @@ import QtQuick.Layouts
 import Quickshell.Widgets
 
 // M3's menu entry, ItemMenu's and the tray menu's: a glyph (or an app's own icon) in the icon slot, the text, a note,
-// and a chevron for an entry that opens a submenu. Its text sits on the same edge with or without an icon.
+// and a chevron for an entry that opens a submenu. Its text sits on the same edge with or without an icon, unless no
+// entry of its menu has one and the menu drops the slot from them all.
 RippleButton {
     id: root
     property string symbol
     property string image // An app's icon, in place of the glyph
+    property bool iconSlot: true
     property string label
     property string note
     Accessible.name: StringUtils.spoken([root.label, root.note])
     property bool opensSubmenu: false
     Layout.fillWidth: true
     opacity: 1 // A menu on its way out is disabled, which would dim its entries mid-fade
-    implicitHeight: entryRow.implicitHeight + Appearance.sizes.settingsRowVerticalPadding * 2
+    implicitHeight: Math.max(entryRow.implicitHeight, glyph.implicitHeight) + Appearance.sizes.settingsRowVerticalPadding * 2
     implicitWidth: entryRow.implicitWidth + Appearance.sizes.rowPadding * 2
     buttonRadius: Tokens.shape.medium
     background: StateSurface {
@@ -33,6 +35,7 @@ RippleButton {
         anchors.rightMargin: Appearance.sizes.rowPadding
         spacing: Appearance.sizes.iconTextSpacing
         Item {
+            visible: root.iconSlot
             Layout.preferredWidth: Appearance.sizes.rowIconSlot
             implicitHeight: glyph.implicitHeight
             MaterialSymbol {

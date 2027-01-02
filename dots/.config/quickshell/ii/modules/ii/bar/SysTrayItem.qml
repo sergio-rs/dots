@@ -81,7 +81,11 @@ MouseArea {
 
     Loader {
         id: menu
+        property real gap: 0
         function open() {
+            const window = root.QsWindow.window, y = root.mapToItem(null, 0, 0).y;
+            menu.gap = root.showTitle ? 0 : Appearance.sizes.barReservedHeight + Appearance.sizes.hyprlandGapsOut - Appearance.sizes.elevationMargin
+                - (Config.options.bar.bottom ? window.height - y : y + root.height);
             menu.item?.open(); // On its way out: it turns round
             menu.active = true;
         }
@@ -92,11 +96,15 @@ MouseArea {
             Component.onCompleted: this.open();
             trayItemMenuHandle: root.item.menu
             trayItemId: root.item.id
+            title: root.name
             anchor {
                 window: root.QsWindow.window
                 item: root
                 gravity: Config.options.bar.bottom ? Edges.Top : Edges.Bottom
                 edges: Config.options.bar.bottom ? Edges.Top : Edges.Bottom
+                // From the bar, as far from it as its cards (PopupFrame's barGap); in the list, under its row
+                margins.top: Config.options.bar.bottom ? -menu.gap : 0
+                margins.bottom: Config.options.bar.bottom ? 0 : -menu.gap
             }
             onMenuAsked: (window) => root.menuAsked(window);
             onMenuOpened: (window) => root.menuOpened(window);

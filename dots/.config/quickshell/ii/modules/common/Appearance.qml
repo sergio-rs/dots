@@ -637,6 +637,7 @@ Singleton {
         property real menuFieldPadding: 16
         property real menuItemPadding: 12
         property real menuPadding: 8
+        property real trayMenuMinWidth: 180 // So an app's two short words don't make a sliver of its menu (SysTrayMenu)
         property real toolbarPadding: 8 // Around a floating toolbar's buttons (Toolbar): M3's floating toolbar
         property real dialogSliderInset: 4 // A window dialog's slider from its label's edges (WindowDialogSlider)
         // The navigation rail (NavigationRail*): a collapsed item's indicator from the item's top, its label under the
