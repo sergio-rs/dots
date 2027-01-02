@@ -27,22 +27,27 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   tests/test_watch_requests_qml.py and tests/test_read_requests_qml.py (none, one, several, the one answered)*
 - **One search, in the Reading and Watching cards and the Read and Watch tabs: In your library first, as the words are
   typed, then, in a section under it, Ask for it (`AskSection`: `ReadAsk` with Open Library and AniList, `SeerrAsk` with Seerr).
-  Read's finds by title and then by author, whatever the accents. The catalogues are asked when the typing has stopped
+  Read's finds by title and then by author, whatever the accents, and an author's books show only under words that author has. The catalogues are asked when the typing has stopped
   for 900 ms, or at once on Enter, never at a letter nor for one or two letters, and also when the library has something.
   Other words drop their answer, and one that comes late lands nowhere; an emptied field, a closed card or another tab stops
-  them. Ask for it only comes once the library's rows are there and only grows down, so nothing over it moves: one quiet row
+  them. Ask for it only comes once the library has answered these words, or failed, and only grows down, so nothing over it moves: one quiet row
   says that it looks, and the matches take its place. Each has Request (Follow for a manga) or what is known of it
   (Already asked for, On the way, Followed, Partly in, In the library), and one the library's rows show isn't listed again.
+  A book is the library's only by its title and its writer's whole name, given names too ("J. Lee" is John Lee, Jane Lee
+  isn't). When that can't be told the match stays, with its button and "the library has one of this name": a doubt hides nothing.
+  Every row has its cover at the left, or its icon in that place. Read's are on the disk; the others come after the row, which
+  doesn't move: Jellyfin's and Seerr's from those servers, a catalogue's from the catalogue.
   With nothing in either place that is said once. A catalogue that is down says so in its own row and leaves the other's,
-  and where nothing can be asked for there is no second section. The cards show three matches and See all; in the tabs a
+  and where nothing can be asked for there is no second section. The cards show three matches and See all, and the library's rows there
+  end with See all in the sidebar only when its tab lists more than the card found; in the tabs a
   long library unfolds from its first six, so what can be asked for stays near. The Requests pages' own fields are the
   same sections, and there Enter takes one or two letters too.**
   Why: a search ended at what the library lacked, with a second press to look for it, and only when it had nothing. The owner
   asked for what matters first and then the search, as smooth as anybody expects one to be, and agreed to Read's words going
   to Open Library and AniList once the typing stops (2 Jan 2027). They go nowhere else and no log has them. 900 ms is
   longer than the gap between two letters and short enough to read as an answer. *checked: tests/test_one_search_qml.py
-  (how many times a word asks, Enter, a late answer, each match, asking and its failure, a catalogue down, none set up,
-  what stops it), tests/test_library_fetcher.py (by author, what Seerr answers), tests/test_media_card_qml.py (one group of
+  (how many times a word asks, Enter, a late answer, an earlier word's rows, each match, two writers of one name, the covers,
+  asking and its failure, a catalogue down, none set up, what stops it, the way to the sidebar), tests/test_library_fetcher.py (by author, what Seerr answers), tests/test_media_card_qml.py (one group of
   rows); that nothing moves by eye*
 - **In the Watching card a film or series opens its page in the card, under the back heading: from the menu
   of its cover in Continue watching, a New row or a search result. The page has its poster, what's next (a series' next episode), its

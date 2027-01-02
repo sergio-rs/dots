@@ -31,6 +31,7 @@ AskSection {
     component Found: AskMatch {
         id: match
         readonly property bool refused: match.modelData.status === "failed"
+        poster: match.modelData.cover ?? ""
         icon: match.modelData.kind === "tv" ? "tv" : "movie"
         dotColor: match.refused ? Tokens.color.error : "transparent"
         label: match.modelData.title

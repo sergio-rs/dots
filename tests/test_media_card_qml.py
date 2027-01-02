@@ -190,7 +190,7 @@ ShellRoot {
             popup.active = watching.active = false; // See all closes them, and they open again
             popup.active = watching.active = true;
             popup.words = "arrival";
-            watching.words = "arrival";
+            watching.words = Library.answeredWords = "arrival"; // As its answer, or its search's under the fixture, does
             const asking = harnessRoot.find(watching.contentItem, "asking");
             const shown = name => harnessRoot.find(asking, name).visible;
             harnessRoot.log("seerr not set up", [asking.visible, harnessRoot.visibleText(watching.contentItem)]);
@@ -222,7 +222,7 @@ ShellRoot {
                                                    harnessRoot.visibleText(watching.contentItem).includes("Try again")]);
             watching.words = "arrival";
             harnessRoot.log("same search keeps it", Library.seerrWords);
-            watching.words = "arrivals";
+            watching.words = Library.answeredWords = "arrivals";
             harnessRoot.log("other search forgets it", Library.seerrWords);
             harnessRoot.log("new words ask again", shown("looking"));
             ForkConfig.options.bar.jellyfin.seerrUrl = "";
@@ -644,7 +644,7 @@ class MediaCardTest(ShellHarnessTest):
         self.assertIn('Night Train', videos)
         self.assertNotIn('Bleach', videos)
         for search in (books, videos):
-            self.assertIn('See all in the sidebar', search)
+            self.assertNotIn('See all in the sidebar', search, 'its tab has no more than the card lists')
             self.assertNotIn('Continue reading', search)
             self.assertNotIn('Continue watching', search)
         self.assertEqual(values['books see all'], ['night', True, 'read'], "a book's words go to Read's search")

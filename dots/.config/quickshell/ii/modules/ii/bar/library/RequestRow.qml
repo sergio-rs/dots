@@ -15,7 +15,7 @@ PopupRow {
     readonly property var look: WatchRequests.looks[root.modelData.key] ?? null
     objectName: "request"
     posterSlot: true
-    poster: root.modelData.cover.length === 0 ? "" : root.modelData.cover.includes("://") ? root.modelData.cover : "file://" + root.modelData.cover
+    poster: root.modelData.cover
     icon: root.modelData.kind === "tv" ? "tv" : "movie"
     progress: root.modelData.cover.length === 0 ? 0 // Its bar is the cover's
         : root.modelData.download?.progress ?? (root.modelData.here < root.modelData.total ? root.modelData.here / root.modelData.total : 0)

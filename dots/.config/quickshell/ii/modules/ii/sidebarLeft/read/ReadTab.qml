@@ -58,21 +58,7 @@ Item {
     property int warmedTo: 0 // and the page above stays decoded, so the rows scrolled back up to come with their pictures as those scrolled down to
     property int built: 0 // The cells built so far, in order
     readonly property var laterSeries: Library.later.map(id => Library.seriesById.get(id)).filter(item => item !== undefined)
-    // Those whose titles have the words, at once, then those whose author does, as Kavita answers
-    readonly property var foundSeries: {
-        if (!root.searching)
-            return [];
-        const typed = root.words.toLowerCase();
-        const named = [], written = [];
-        const authors = new Map(Library.found.filter(item => item.byAuthor).map(item => [item.seriesId, item.subtitle]));
-        for (const item of Library.series) {
-            if (item.title.toLowerCase().includes(typed))
-                named.push(item);
-            else if (authors.has(item.seriesId))
-                written.push(Object.assign({}, item, {subtitle: authors.get(item.seriesId)}));
-        }
-        return named.concat(written);
-    }
+    readonly property var foundSeries: root.searching ? Library.seriesFor(root.words) : []
     // What the search says under its results (said here, as a hidden section's rows all read as hidden): that it looks, and
     // with nothing found that it's so, unless what can be asked for says either
     readonly property bool saysSearching: Library.searchPending && !ask.shows
@@ -620,8 +606,7 @@ Item {
                             objectName: "asking"
                             words: root.words
                             on: root.shown && root.searching && !root.requestsOpen && ReadRequests.on
-                            libraryPending: Library.searchPending
-                            libraryFirst: Library.searched.status === "loading" && root.foundSeries.length === 0
+                            libraryPending: Library.answeredWords !== root.words
                             libraryMore: !root.foundFolded && root.foundSeries.length > root.foundShown
                             libraryHas: root.foundSeries.length > 0
                             above: root.foundSeries
@@ -918,7 +903,7 @@ Item {
         required property var modelData
         objectName: "bookRow"
         posterSlot: true
-        poster: modelData.cover.length > 0 ? "file://" + modelData.cover : ""
+        poster: modelData.cover
         icon: MediaKinds.readIcon
         label: modelData.title
         subtitle: modelData.subtitle

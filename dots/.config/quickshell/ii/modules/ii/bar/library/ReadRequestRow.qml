@@ -10,7 +10,7 @@ PopupRow {
     readonly property string answer: ReadRequestWords.answer(root.modelData)
     objectName: "request"
     posterSlot: true
-    poster: root.modelData.cover.length === 0 ? "" : root.modelData.cover.includes("://") ? root.modelData.cover : "file://" + root.modelData.cover
+    poster: root.modelData.cover
     icon: root.modelData.kind === "manga" ? "auto_stories" : "book"
     label: ReadRequestWords.title(root.modelData)
     subtitle: root.answer || RequestWords.joined([ReadRequestWords.standing(root.modelData), root.modelData.state === "asked" || root.modelData.state === "held" ? "" : ReadRequestWords.who(root.modelData)])

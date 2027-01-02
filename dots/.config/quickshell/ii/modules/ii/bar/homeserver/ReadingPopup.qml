@@ -28,6 +28,7 @@ MediaCard {
     searchable: root.kavitaOn
     readonly property var foundBooks: Library.found.filter(item => item.kind === "manga" || item.kind === "book")
     foundCount: root.foundBooks.length
+    sidebarCount: root.searching ? Library.seriesFor(root.words).length : 0
     showsSections: root.searching ? root.foundBooks.length > 0 : root.kavitaOn || ReadRequests.on
     readonly property var laterSeries: Library.later.map(id => Library.seriesById.get(id)).filter(item => item !== undefined)
 
@@ -37,8 +38,7 @@ MediaCard {
             words: root.words
             on: root.active && !root.handedOn && ReadRequests.on
             handedOn: root.handedOn
-            libraryPending: root.searchPending
-            libraryFirst: Library.searched.status === "loading"
+            libraryPending: Library.answeredWords !== root.words
             libraryHas: root.foundCount > 0
             above: root.foundBooks
             most: root.shown
@@ -121,7 +121,7 @@ MediaCard {
         id: bookRow
         readonly property var known: Library.seriesById.get(modelData.seriesId) ?? null
         card: root
-        poster: (bookRow.known?.cover ?? "").length > 0 ? "file://" + bookRow.known.cover : ""
+        poster: bookRow.known?.cover ?? ""
         icon: MediaKinds.readIcon
         progress: bookRow.known?.progress ?? 0
         onTapped: root.openBook(modelData.seriesId, modelData.title)
@@ -226,7 +226,8 @@ MediaCard {
             id: booksSection
             visible: root.searching && root.foundBooks.length > 0
             label: Translation.tr("In your library")
-            note: String(root.foundBooks.length)
+            posterColumn: true
+            note: String(Math.max(root.foundCount, root.sidebarCount))
             Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
             readonly property alias seeAll: moreBooks
             readonly property string pageTitle: booksSection.label
@@ -245,10 +246,14 @@ MediaCard {
             }
             PopupSeeAll {
                 id: moreBooks
-                visible: root.foundBooks.length > root.shown
+                visible: root.foundBooks.length > root.shown && !root.sidebarHasMore
                 pages: root.pages
                 source: booksSection
                 count: root.foundBooks.length
+            }
+            SidebarRow {
+                card: root
+                visible: root.sidebarHasMore
             }
         }
     ]

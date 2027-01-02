@@ -32,7 +32,11 @@ PopupFrame {
     // with nothing found that it's so, unless what can be asked for says either
     readonly property bool saysSearching: root.searchPending && !root.askShows
     readonly property bool saysNothing: !root.searchPending && root.foundCount === 0 && !(root.searchAnswered && root.askShows)
-    readonly property bool offersSidebar: root.foundCount > 0 || !root.asks
+    // Where the search goes on to what can be asked for, the way to the sidebar ends the library's rows, and only when its
+    // tab lists more than was found here (sidebarCount). Elsewhere it's always there
+    property int sidebarCount: 0
+    readonly property bool sidebarHasMore: root.sidebarCount > root.foundCount
+    readonly property bool offersSidebar: root.asking === null || root.foundCount === 0 && root.sidebarHasMore
     // The search's service, Library's (Kavita, Jellyfin, Immich) unless the card's is another (Documents')
     property var search: words => Library.search(words)
     property bool searchPending: Library.searchPending
@@ -183,13 +187,9 @@ PopupFrame {
                         label: root.searchAnswered ? Translation.tr("Nothing matches") : Translation.tr("Search needs the server")
                         muted: true
                     }
-                    PopupRow {
-                        objectName: "seeAllInSidebar"
+                    SidebarRow {
+                        card: root
                         visible: root.offersSidebar
-                        icon: root.icon
-                        label: Translation.tr("See all in the sidebar")
-                        tappable: true
-                        onTapped: root.seeAll()
                     }
                 }
 

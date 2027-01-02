@@ -388,8 +388,7 @@ Item {
                             objectName: "asking"
                             words: root.words
                             on: root.shown && root.searching && !root.requestsOpen && root.seerrOn
-                            libraryPending: Library.searchPending
-                            libraryFirst: Library.searched.status === "loading" && root.foundVideos.length === 0
+                            libraryPending: Library.answeredWords !== root.words
                             libraryMore: !root.foundFolded && Library.moreVideosToCome && !Library.videosFailed
                             libraryHas: root.foundVideos.length > 0
                             above: root.foundVideos
@@ -549,6 +548,8 @@ Item {
         id: videoRow
         required property var modelData
         objectName: "videoRow"
+        posterSlot: true
+        poster: videoRow.modelData.cover ?? ""
         icon: MediaKinds.watchIcon
         label: videoRow.modelData.title
         subtitle: videoRow.modelData.subtitle ?? ""

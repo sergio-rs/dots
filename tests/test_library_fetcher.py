@@ -487,17 +487,17 @@ class LibraryFetcherTest(unittest.TestCase):
 
         titled = [('Bleach (Full Color)', 'Manga', False, []), ('1984', 'Libros', False, ['George Orwell'])]
         by_moor = ('20th Century Boys', 'K. N. Lee-Moor · Manga', True, ['K. N. Lee-Moor'])
-        self.assertEqual(found('moor', 'authors'), titled + [by_moor], 'after those whose names have the words')
+        self.assertEqual(found('moor', 'full'), titled + [by_moor], 'after those whose names have the words')
         for words in ('k n lee', 'lee moor', 'MOOR'):
-            self.assertEqual(found(words, 'authors')[2:], [by_moor], f'{words}: as somebody types it')
-        self.assertEqual(found('kubo', 'authors'), titled, 'found without its accent, and not said twice: its series is there by name')
-        self.assertEqual(found('moon', 'authors'), titled)
+            self.assertEqual(found(words, 'full')[2:], [by_moor], f'{words}: as somebody types it')
+        self.assertEqual(found('kubo', 'full'), titled, 'found without its accent, and not said twice: its series is there by name')
+        self.assertEqual(found('moon', 'full'), titled)
         asked = kavita.people_asked
-        self.assertEqual(found('mo', 'authors'), titled)
+        self.assertEqual(found('mo', 'full'), titled)
         self.assertEqual(found('moor'), [(title, subtitle, False, None) for title, subtitle, _, _ in titled], "the launcher's search is as it was")
         self.assertEqual(kavita.people_asked, asked, 'two letters, or a search that wants no authors, ask for none')
         kavita.peopleless = True
-        self.assertEqual(found('moor', 'authors'), titled, 'without its writers the names still answer')
+        self.assertEqual(found('moor', 'full'), titled, 'without its writers the names still answer')
 
     def test_videos(self):
         fake = Jellyfin()
@@ -508,6 +508,10 @@ class LibraryFetcherTest(unittest.TestCase):
                          'the page after the first item')
         self.assertEqual((fake.searched['StartIndex'], fake.searched['Limit'], fake.searched['IncludeItemTypes']), ('1', '24', 'Movie,Series'))
         self.assertEqual(answer['items'][0]['url'], f'{jellyfin.url}/web/#/details?id=crown&serverId=server-1', 'as search lists it')
+        cover = f'{jellyfin.url}/Items/crown/Images/Primary?fillHeight=450&quality=90&tag=tag-crown'
+        self.assertEqual(answer['items'][0]['cover'], cover, 'its poster for the row to fetch, with no key in the address')
+        full = self.run_script('search', '', jellyfin.url, 'night', 'full')['items']
+        self.assertEqual(full[1]['cover'], cover)
 
     def test_latest_pages_the_series_and_films_by_when_they_came(self):
         series = [jellyfin_item(f'show{n}', f'Show {n}', 'Series', DateLastMediaAdded=f'2026-11-{30 - n:02}T10:00:00Z') for n in range(20)]
@@ -689,7 +693,7 @@ class LibraryFetcherTest(unittest.TestCase):
     def test_seerr_search(self):
         def results(*items):
             return [dict({'mediaType': 'movie', 'mediaInfo': None}, **item) for item in items]
-        answers = {'arrival': results({'id': 1, 'title': 'Arrival', 'releaseDate': '2016-11-11', 'mediaInfo': {'status': 3, 'jellyfinMediaId': 'here'}},
+        answers = {'arrival': results({'id': 1, 'title': 'Arrival', 'releaseDate': '2016-11-11', 'posterPath': '/arrival.jpg', 'mediaInfo': {'status': 3, 'jellyfinMediaId': 'here'}},
                                       {'id': 2, 'mediaType': 'person', 'name': 'Arrival Person'},
                                       {'id': 3, 'mediaType': 'tv', 'name': 'Arrival Day', 'firstAirDate': '2022-01-01'}),
                    'the office': results({'id': 4, 'mediaType': 'tv', 'name': 'The Office', 'firstAirDate': '2005-03-24'},
@@ -717,15 +721,16 @@ class LibraryFetcherTest(unittest.TestCase):
         server = self.server(fake)
         answer = self.run_script('seerr-search', server.url, 'Arrival')
         self.assertEqual(answer['state'], 'ok')
-        self.assertEqual(answer['items'], [{'tmdbId': 1, 'kind': 'movie', 'title': 'Arrival', 'year': '2016', 'status': 'requested', 'itemId': 'here'},
-                                           {'tmdbId': 3, 'kind': 'tv', 'title': 'Arrival Day', 'year': '2022', 'status': '', 'itemId': ''}],
-                         'the title that is the words first, as the library may have it already, then the others, and no person')
+        self.assertEqual(answer['items'], [{'tmdbId': 1, 'kind': 'movie', 'title': 'Arrival', 'year': '2016', 'status': 'requested', 'itemId': 'here',
+                                            'cover': f'{server.url}/_next/image?url=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw300_and_h450_face%2Farrival.jpg&w=256&q=75'},
+                                           {'tmdbId': 3, 'kind': 'tv', 'title': 'Arrival Day', 'year': '2022', 'status': '', 'itemId': '', 'cover': ''}],
+                         'the title that is the words first, as the library may have it already, then the others, and no person; a poster from Seerr itself')
         self.assertEqual([item['tmdbId'] for item in self.run_script('seerr-search', server.url, 'the office')['items']], [4, 5, 6, 7],
                          'two of that title first')
         self.assertIn('query=the%20office', asked[-1], 'spaces as %20, as Seerr wants')
         self.assertTrue(asked[-1].endswith('&language=es-ES'), 'Spanish first')
         self.assertEqual(self.run_script('seerr-search', server.url, 'juegos del hambre 2012')['items'],
-                         [{'tmdbId': 70160, 'kind': 'movie', 'title': 'Los Juegos del Hambre', 'year': '2012', 'status': '', 'itemId': ''}],
+                         [{'tmdbId': 70160, 'kind': 'movie', 'title': 'Los Juegos del Hambre', 'year': '2012', 'status': '', 'itemId': '', 'cover': ''}],
                          'a year at the end picks the title of that year')
         self.assertEqual([item['tmdbId'] for item in self.run_script('seerr-search', server.url, 'blade runner 2049')['items']], [335984],
                          'a year that is part of the title stays in it')

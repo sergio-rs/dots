@@ -34,8 +34,7 @@ MediaCard {
             words: root.words
             on: root.active && !root.handedOn && root.seerrOn
             handedOn: root.handedOn
-            libraryPending: root.searchPending
-            libraryFirst: Library.searched.status === "loading"
+            libraryPending: Library.answeredWords !== root.words
             libraryHas: root.foundCount > 0
             above: root.foundVideos
             most: root.shown
@@ -88,6 +87,7 @@ MediaCard {
         }).filter(problem => problem.text.length > 0)
     readonly property var foundVideos: Library.found.filter(item => item.kind === "film" || item.kind === "series")
     foundCount: root.foundVideos.length
+    sidebarCount: Library.videoTotal
     showsSections: !root.searching || root.foundVideos.length > 0
 
     function videoEntries(item, continuing) {
@@ -188,6 +188,7 @@ MediaCard {
         id: videoResult
         objectName: "videoResult"
         card: root
+        poster: modelData.cover ?? ""
         icon: MediaKinds.watchIcon
         onTapped: root.openItem(modelData.itemId, modelData.title)
         onMenuRequested: root.openMenu(videoResult, modelData.title, root.videoEntries(modelData, false))
@@ -382,7 +383,8 @@ MediaCard {
             id: videosSection
             visible: root.searching && root.foundVideos.length > 0
             label: Translation.tr("In your library")
-            note: String(root.foundVideos.length)
+            posterColumn: true
+            note: String(Math.max(root.foundCount, root.sidebarCount))
             Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
             readonly property alias seeAll: moreVideos
             readonly property string pageTitle: videosSection.label
@@ -406,10 +408,14 @@ MediaCard {
             }
             PopupSeeAll {
                 id: moreVideos
-                visible: root.foundVideos.length > root.shown
+                visible: root.foundVideos.length > root.shown && !root.sidebarHasMore
                 pages: root.pages
                 source: videosSection
                 count: root.foundVideos.length
+            }
+            SidebarRow {
+                card: root
+                visible: root.sidebarHasMore
             }
         }
     ]

@@ -236,17 +236,35 @@ Singleton {
         }
         return shelf;
     }
+    // Whether two names are one writer's: their given names count too, in any order, an initial as the name it starts.
+    // null when it can't be told: one has no given name, or a surname the other lacks
+    function sameWriter(one, other) {
+        const words = name => root.plain(name.includes(",") ? name.split(",").reverse().join(" ") : name).split(" ").filter(word => word.length > 0);
+        const [few, many] = [words(one ?? ""), words(other ?? "")].sort((a, b) => a.length - b.length);
+        const left = [...many];
+        const take = fits => {
+            const at = left.findIndex(fits);
+            if (at >= 0)
+                left.splice(at, 1);
+            return at >= 0;
+        };
+        const unlike = few.filter(word => !take(other => other === word));
+        const shared = few.some(word => word.length > 1 && !unlike.includes(word));
+        if (!unlike.every(word => take(other => (word.length === 1 || other.length === 1) && word[0] === other[0])))
+            return false;
+        const told = many.length === 1 || few.length > 1 && (left.every(word => word.length === 1) || few[few.length - 1] === many[many.length - 1]);
+        return shared && told ? true : null;
+    }
     // What is known of something the catalogues found: in the library, followed or asked for already, by any of the names
     // it goes by. A manga in Kavita by a name no catalogue gives can't be told. A book's author there is known only of
-    // those the library's own search found (Library.found's "authors"), so another of its name may be somebody else's.
+    // those the library's own search found (Library.found's "authors"), so another of its name may be somebody else's: a doubt hides nothing.
     // { state: "here", "same name", "following", "coming", "asked" or "lost", item }, or null
     function known(match) {
         const names = match.names.map(root.plain);
-        const surname = author => root.plain(author).split(" ").pop();
-        const same = (title, author) => names.includes(root.plain(title)) && (match.kind === "manga" || !author || surname(author) === surname(match.author));
+        const same = (title, author) => names.includes(root.plain(title)) && (match.kind === "manga" || root.sameWriter(author, match.author) === true);
         const shelved = [].concat(...names.map(name => root.shelf.get(`${match.kind}:${name}`) ?? []));
         const writers = item => Library.found.find(one => one.seriesId === item.seriesId)?.authors ?? [];
-        const here = shelved.find(item => match.kind === "manga" || writers(item).some(author => root.plain(author).split(" ").includes(surname(match.author))));
+        const here = shelved.find(item => match.kind === "manga" || writers(item).some(author => root.sameWriter(author, match.author) === true));
         if (here)
             return {state: "here", item: here};
         const among = items => items.some(item => item.kind === match.kind && same(item.title, item.author));
@@ -258,7 +276,7 @@ Singleton {
             return {state: "following", item: null};
         if (among(root.answers.lost))
             return {state: "lost", item: null};
-        const unsure = shelved.find(item => writers(item).length === 0);
+        const unsure = shelved.find(item => writers(item).length === 0 || writers(item).some(author => root.sameWriter(author, match.author) === null));
         return unsure ? {state: "same name", item: unsure} : null;
     }
     function askable(known) { // A book's name on the shelf may be another's

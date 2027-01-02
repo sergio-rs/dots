@@ -16,8 +16,7 @@ PopupSection {
     property bool on: true // Its surface shows, and what it asks is set up
     property bool handedOn: false // The words went to another surface, whose section goes on with their answer
     property bool brief: false // Enter asks for one or two letters too: its field does nothing else
-    property bool libraryPending: false // What the library has for the words isn't known yet, so neither is what it lacks
-    property bool libraryFirst: false // Nor has it anything on show from before: its rows come first
+    property bool libraryPending: false // It hasn't answered these words yet: its rows come first, and may still be another word's
     property bool libraryMore: false // More of its rows are to come over this one
     property bool libraryHas: false // It shows some for the words
     property int most: 0 // The matches shown before See all, which needs `pages`; all of them with 0
@@ -35,8 +34,8 @@ PopupSection {
 
     readonly property int least: 3
     readonly property bool asked: root.on && root.words.length > 0 && root.askedWords === root.words
-    readonly property bool shows: (rest.running || root.asked) && !root.libraryFirst && !root.libraryMore
-    readonly property bool found: root.asked && !root.looking && !root.libraryPending
+    readonly property bool shows: (rest.running || root.asked) && !root.libraryPending && !root.libraryMore
+    readonly property bool found: root.asked && !root.looking
     property string sent: "" // The words whose answer is this section's to drop
 
     readonly property alias seeAll: more

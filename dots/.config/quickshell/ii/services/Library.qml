@@ -48,6 +48,7 @@ Singleton {
     readonly property var found: root.searched.value ?? []
     readonly property bool searchPending: root.searched.status === "loading" || root.searched.refreshing // From the first key
     property string searchWords: "" // The words last asked for
+    property string answeredWords: "" // Those its answer, or its failure, is for: "" from a key until it comes, `found` still the last one's
     // Jellyfin's films and series for the words, which Watch's search takes a page at a time (moreVideos): how many it
     // has, how many it has sent (videoOffset, where the next page starts), and whether the last page failed.
     property int videoTotal: 0
@@ -114,7 +115,7 @@ Singleton {
             root.keptBooks.delete(root.keptBooks.keys().next().value);
     }
     // What Seerr has for the words it was last asked (searchSeerr, when SeerrAsk says): { tmdbId, kind ("movie", "tv"), title,
-    // year, itemId (Jellyfin's, or ""), status ("" not asked for yet, "requested", "available", "partial"; "failed" when an
+    // year, cover (its address, or ""), itemId (Jellyfin's, or ""), status ("" not asked for yet, "requested", "available", "partial"; "failed" when an
     // ask didn't go through) }.
     property string seerrWords: ""
     property string seerrState: "" // "" until it has answered
@@ -169,6 +170,7 @@ Singleton {
         if (words === root.searchWords && (root.searchPending || root.searched.status === "ready")) // Asked again, as it is (a space typed and trimmed): what came, or is coming, stays
             return;
         root.searchWords = words;
+        root.answeredWords = "";
         searcher.running = false;
         videoSearcher.running = false;
         searchWait.stop();
@@ -179,6 +181,7 @@ Singleton {
             root.videosFailed = false;
         } else if (Fixture.active) { // Nothing is asked under the fixture
             root.searched.succeed(Fixture.found(words));
+            root.answeredWords = words;
             root.videoTotal = root.videoOffset = 0;
         } else {
             if (root.searched.status === "error") // The failure was other words': these are pending, as a first search
@@ -187,9 +190,25 @@ Singleton {
             searchWait.restart();
         }
     }
+    // Kavita's series for the words: those whose titles have them, at once, then those whose author does, as the search finds
+    // them. What it found for the words before stays only where its author has these too.
+    function seriesFor(words) {
+        const typed = words.toLowerCase(), writer = ReadRequests.plain(words);
+        const named = [], written = [];
+        const authors = new Map(root.found.filter(item => item.byAuthor && writer.length >= 3 && item.authors.some(name => ReadRequests.plain(name).includes(writer)))
+            .map(item => [item.seriesId, item.subtitle]));
+        for (const item of root.series) {
+            if (item.title.toLowerCase().includes(typed))
+                named.push(item);
+            else if (authors.has(item.seriesId))
+                written.push(Object.assign({}, item, {subtitle: authors.get(item.seriesId)}));
+        }
+        return named.concat(written);
+    }
     function searchFailed(kind) {
         root.searched.clear();
         root.searched.fail(kind, "");
+        root.answeredWords = root.searchWords;
         root.videoTotal = 0;
         root.videoOffset = 0;
         root.videosFailed = false;
@@ -617,7 +636,7 @@ Singleton {
         interval: Tokens.motion.move.duration
         onTriggered: {
             searcher.words = root.searchWords;
-            searcher.command = ["python3", Quickshell.shellPath("scripts/homeserver/library.py"), "search", ForkConfig.options.library.kavitaUrl, root.jellyfinUrl, root.searchWords, "authors"];
+            searcher.command = ["python3", Quickshell.shellPath("scripts/homeserver/library.py"), "search", ForkConfig.options.library.kavitaUrl, root.jellyfinUrl, root.searchWords, "full"];
             searcher.running = true;
         }
     }
@@ -640,6 +659,7 @@ Singleton {
                 if (answer.state !== "ok")
                     return root.searchFailed(answer.state);
                 root.searched.succeed(answer.items ?? []);
+                root.answeredWords = root.searchWords;
                 root.videoTotal = answer.videoTotal ?? 0;
                 root.videoOffset = root.found.filter(item => item.kind === "film" || item.kind === "series").length;
                 root.videosFailed = false;

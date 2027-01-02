@@ -18,8 +18,13 @@ LIBRARY = '''import json, pathlib, sys, time
 
 def answer(verb, words):
     if verb == "search":
+        time.sleep(1.5 if words.startswith("held") else 0)
+        if words.startswith("many"):
+            return {"words": words, "videoTotal": 30, "items": [{"itemId": str(at), "title": f"Many {at}", "subtitle": "1977", "kind": "film", "url": str(at), "played": False, "tmdbId": "", "cover": ""} for at in range(8)]}
+        if words.startswith("gift"):
+            return {"words": words, "items": [{"seriesId": 11, "libraryId": 1, "title": "The Gift", "subtitle": "Books", "kind": "book", "url": "", "authors": ["John Lee"]}]}
         shelf = [{"seriesId": 7, "libraryId": 1, "title": "Dracula", "subtitle": "Bram Stoker · Books", "kind": "book", "url": "", "authors": ["Bram Stoker"], "byAuthor": True},
-                 {"itemId": "film", "title": "Night Train", "subtitle": "1977", "kind": "film", "url": "", "played": False, "tmdbId": "1"}]
+                 {"itemId": "film", "title": "Night Train", "subtitle": "1977", "kind": "film", "url": "", "played": False, "tmdbId": "1", "cover": "http://127.0.0.1:1/film"}]
         return {"words": words, "items": shelf if words.startswith(("stoker", "night")) else []}
     if verb == "ask" and words != "3":
         return {}
@@ -28,7 +33,7 @@ def answer(verb, words):
     time.sleep(1.2 if words.startswith("slow") else 0)
     if words.startswith("down"):
         return {"words": words, "items": [], "state": "unreachable", "error": "no answer"}
-    match = lambda id, title, status="", item="", kind="movie": {"tmdbId": id, "kind": kind, "title": title, "year": "1977", "status": status, "itemId": item}
+    match = lambda id, title, status="", item="", kind="movie": {"tmdbId": id, "kind": kind, "title": title, "year": "1977", "status": status, "itemId": item, "cover": "http://127.0.0.1:1/%s" % id if id == 2 else ""}
     return {"words": words, "items": [] if words.startswith("nobody") else [match(1, "Night Train", "available", "film"), match(2, "Found for " + words), match(3, "Refused"),
         match(4, "Waits", "requested"), match(5, "Comes", "requested"), match(6, "Half", "partial", "half", "tv"), match(7, "Shelved", "available", "shelved")]}
 
@@ -65,6 +70,8 @@ class Catalogues(Service):
             time.sleep(1.2 if words.startswith('slow') else 0)
             if words.startswith(('bookless', 'neither')):
                 return 500, {}
+            if words.startswith('gift'):
+                return 200, {'docs': [{'key': f'/works/{at}', 'title': 'The Gift', 'author_name': [author]} for at, author in enumerate(['Jane Lee', 'Lee, John'])]}
             found = [] if words.startswith('nobody') else [(f'Found for {words}', 'Ada Moor'), ('Dracula', 'Bram Stoker'), ('Coming', 'Ada Moor'), ('Waiting', 'Ada Moor'), ('Lost', 'Ada Moor'), ('Busy', 'Ada Moor')]
             return 200, {'docs': [{'key': f'/works/{at}', 'title': name, 'author_name': [author]} for at, (name, author) in enumerate(found)]}
         if path == '/manga':
@@ -80,7 +87,8 @@ class Catalogues(Service):
 
 COMMON = '''
     readonly property var shelf: [{seriesId: 7, libraryId: 1, title: "Dracula", subtitle: "Books", kind: "book", cover: "", progress: 0, url: ""},
-        {seriesId: 9, libraryId: 2, title: "Shelved", subtitle: "Manga", kind: "manga", cover: "", progress: 0, url: ""}]
+        {seriesId: 9, libraryId: 2, title: "Shelved", subtitle: "Manga", kind: "manga", cover: "", progress: 0, url: ""},
+        {seriesId: 11, libraryId: 1, title: "The Gift", subtitle: "Books", kind: "book", cover: "/covers/gift.jpg", progress: 0, url: ""}]
     function rows(place, name) { return harness.findAll(place, name); }
     function match(place, title) { return harness.rows(place, "match").find(row => row.label === title) ?? null; }
     function standing(row) { const said = harness.find(row, "known"); return said ? said.text : harness.find(row, "ask").label; }
@@ -125,7 +133,10 @@ READ = TAB + COMMON + '''
         }],
         [() => harness.match(content, "Found for stoker"), () => {
             harness.say("by author", [harness.rows(content, "bookRow").map(row => [row.label, row.subtitle]), harness.matches(content).map(([title]) => title).includes("Dracula")]);
+            harness.type("stok");
+            harness.say("still theirs", harness.rows(content, "bookRow").map(row => row.label));
             harness.type("slow one");
+            harness.say("another's words", harness.rows(content, "bookRow").map(row => row.label));
             harness.field.accepted();
             harness.say("dropped", harness.matches(content));
         }],
@@ -133,6 +144,19 @@ READ = TAB + COMMON + '''
         [() => harness.match(content, "Found for other"), () => harness.rest()],
         [() => harness.rested(), () => {
             harness.say("overtaken", harness.match(content, "Found for other") !== null && harness.match(content, "Found for slow one") === null);
+            harness.type("gift");
+            harness.field.accepted();
+        }],
+        [() => harness.match(content, "The Gift"), () => {
+            harness.say("one name, two writers", [harness.rows(content, "bookRow").map(row => [row.label, row.poster]), harness.rows(content, "match").filter(row => row.label === "The Gift").map(row => [row.label, row.modelData.author, harness.standing(row)])]);
+            const writers = [["John Lee", "John Lee"], ["J. Lee", "John Lee"], ["Lee, John", "John Lee"], ["John Lee", "J. R. Lee"], ["José García", "Garcia, Jose"], ["Homer", "Homer"],
+                ["Lee", "John Lee"], ["", "John Lee"], ["John Lee", "John Lee Hancock"], ["John Lee", "Jane Lee"], ["John Lee", "Ada Moor"]];
+            harness.say("writers", writers.map(([shelf, found]) => {
+                Library.searched.succeed([{seriesId: 11, title: "The Gift", kind: "book", authors: shelf ? [shelf] : []}]);
+                return [shelf, found, ReadRequests.known({kind: "book", name: "The Gift", names: ["The Gift"], author: found})?.state ?? ""];
+            }));
+            ReadRequests.answers = Object.assign({}, ReadRequests.answers, {way: [{key: "x", kind: "book", title: "Sent", author: "John Lee", cover: ""}]});
+            harness.say("writers asked for", ["J. Lee", "Jane Lee"].map(author => ReadRequests.known({kind: "book", name: "Sent", names: ["Sent"], author})?.state ?? ""));
             harness.type("nobody has it");
             harness.field.accepted();
         }],
@@ -239,6 +263,19 @@ class OneSearchReadTest(OneSearchShell):
     def test_one_by_its_author_is_in_the_library_and_not_said_twice(self):
         self.assertEqual(self.values['by author'], [[['Dracula', 'Bram Stoker · Books']], False])
 
+    def test_an_authors_books_show_only_under_words_of_theirs(self):
+        self.assertEqual((self.values['still theirs'], self.values["another's words"]), (['Dracula'], []))
+
+    def test_a_book_by_another_writer_of_that_name_is_offered(self):
+        shelf, offered = self.values['one name, two writers']
+        self.assertEqual([label for label, _ in shelf], ['The Gift'])
+        self.assertEqual(offered, [['The Gift', 'Jane Lee', 'Request']], "John Lee's is the one in the library")
+
+    def test_writers_are_told_by_their_given_names_and_a_doubt_hides_nothing(self):
+        here, doubt, other = 'here', 'same name', ''
+        self.assertEqual([state for *_, state in self.values['writers']], [here, here, here, here, here, here, doubt, doubt, doubt, other, other], self.values['writers'])
+        self.assertEqual(self.values['writers asked for'], ['coming', ''])
+
     def test_a_late_answer_never_lands_under_other_words(self):
         self.assertEqual(self.values['dropped'], [], 'other words drop the answer before')
         self.assertTrue(self.values['overtaken'])
@@ -276,6 +313,8 @@ WATCH = TAB + COMMON + '''
         [() => harness.match(content, "Found for night"), () => {
             harness.say("matches", harness.matches(content));
             harness.say("library", harness.rows(content, "videoRow").map(row => row.label));
+            harness.say("covers", [harness.rows(content, "videoRow")[0].poster, harness.match(content, "Found for night").poster, harness.match(content, "Refused").poster]);
+            harness.say("slots", harness.rows(content, "videoRow").concat(harness.rows(content, "match")).every(row => row.posterSlot));
             harness.say("taps", ["Found for night", "Waits", "Half", "Shelved"].map(title => harness.match(content, title).tappable));
             harness.find(harness.match(content, "Found for night"), "ask").clicked();
             harness.find(harness.match(content, "Refused"), "ask").clicked();
@@ -283,6 +322,14 @@ WATCH = TAB + COMMON + '''
         }],
         [() => harness.match(content, "Refused")?.subtitle === "Failed", () => {
             harness.say("answered", ["Found for night", "Refused"].map(title => harness.standing(harness.match(content, title))));
+            harness.type("held back");
+            harness.field.accepted();
+        }],
+        [() => Library.seerrFound.length > 0 && Library.seerrWords === "held back", () => {
+            harness.say("held", [Library.searchPending, harness.here("asking") === null, harness.texts(harness.here("watchTab")).filter(text => text === "Searching…").length]);
+        }],
+        [() => !Library.searchPending && harness.match(content, "Found for held back"), () => {
+            harness.say("then", harness.rows(content, "videoRow").length);
             harness.type("zz");
             harness.field.accepted();
             harness.rest();
@@ -332,6 +379,14 @@ class OneSearchWatchTest(OneSearchShell):
     def test_two_letters_ask_nothing(self):
         self.assertEqual(self.values['two letters'], ['', True])
 
+    def test_it_waits_for_the_library_to_answer_the_words(self):
+        self.assertEqual(self.values['held'], [True, True, 1], "the rows over it are still another word's, and would move it")
+        self.assertEqual(self.values['then'], 0)
+
+    def test_each_row_has_its_cover_or_keeps_its_place(self):
+        self.assertEqual(self.values['covers'], ['http://127.0.0.1:1/film', 'http://127.0.0.1:1/2', ''])
+        self.assertTrue(self.values['slots'])
+
     def test_a_late_answer_never_lands_under_other_words(self):
         self.assertTrue(self.values['overtaken'])
 
@@ -370,8 +425,8 @@ CARDS = TAB + COMMON + '''
         [() => true, () => { harness.find(reading.contentItem, "mediaSearch").text = "stoker"; harness.say("typing", ReadRequests.words); }],
         [() => harness.match(reading.contentItem, "Low Water"), () => {
             const texts = harness.texts(reading.contentItem);
-            harness.say("order", ["In your library", "Dracula", "See all in the sidebar", "Ask for it", "Open Library · AniList", "Low Water"].map(text => texts.indexOf(text)));
-            harness.say("glance", [harness.rows(reading.contentItem, "match").length, harness.find(reading.contentItem, "seeAllMatches") !== null, texts.filter(text => text === "Dracula").length]);
+            harness.say("order", ["In your library", "Dracula", "Ask for it", "Open Library · AniList", "Low Water"].map(text => texts.indexOf(text)));
+            harness.say("glance", [harness.rows(reading.contentItem, "match").length, harness.find(reading.contentItem, "seeAllMatches") !== null, texts.filter(text => text === "Dracula").length, texts.includes("See all in the sidebar")]);
             reading.seeAll();
             reading.active = false;
         }],
@@ -390,7 +445,13 @@ CARDS = TAB + COMMON + '''
             watching.enter();
         }],
         [() => harness.match(watching.contentItem, "Found for night"), () => {
-            harness.say("watching", [harness.texts(watching.contentItem).filter(text => text === "Night Train").length, harness.rows(watching.contentItem, "match").map(row => row.label)]);
+            harness.say("watching", [harness.texts(watching.contentItem).filter(text => text === "Night Train").length, harness.rows(watching.contentItem, "match").map(row => row.label), harness.texts(watching.contentItem).includes("See all in the sidebar")]);
+            harness.find(watching.contentItem, "mediaSearch").text = "many";
+        }],
+        [() => harness.texts(watching.contentItem).includes("Many 0"), () => {
+            const more = harness.find(watching.contentItem, "seeAllInSidebar");
+            const rows = harness.rows(watching.contentItem, "videoResult");
+            harness.say("more in the sidebar", [rows.length, harness.texts(watching.contentItem).filter(text => text.startsWith("See all")), more?.parent === rows[0].parent, [...more.parent.children].indexOf(more) > [...more.parent.children].indexOf(rows[2])]);
             harness.find(watching.contentItem, "mediaSearch").text = "nobody has it";
             watching.enter();
         }],
@@ -412,7 +473,10 @@ class OneSearchCardsTest(OneSearchShell):
         self.assertEqual(self.values['typing'], '')
         self.assertNotIn(-1, self.values['order'])
         self.assertEqual(self.values['order'], sorted(self.values['order']))
-        self.assertEqual(self.values['glance'], [3, True, 1], 'three, the rest behind See all, and what the library has said once')
+        self.assertEqual(self.values['glance'], [3, True, 1, False], 'three, the rest behind See all, what the library has said once, and no way to a sidebar with no more')
+
+    def test_the_way_to_the_sidebar_ends_the_librarys_rows_when_it_has_more(self):
+        self.assertEqual(self.values['more in the sidebar'], [3, ['See all in the sidebar'], True, True])
 
     def test_see_all_hands_the_words_on_with_their_answer(self):
         self.assertEqual(self.values['handed on'], ['read', 'stoker', 'stoker'])
@@ -422,8 +486,7 @@ class OneSearchCardsTest(OneSearchShell):
         self.assertEqual(self.values['closed'], '')
 
     def test_watching_says_each_thing_once(self):
-        times, matches = self.values['watching']
-        self.assertEqual((times, matches), (1, ['Found for night', 'Refused', 'Waits']))
+        self.assertEqual(self.values['watching'], [1, ['Found for night', 'Refused', 'Waits'], False])
         self.assertEqual(self.values['nothing'], ['Nothing called “nobody has it”'])
 
 
