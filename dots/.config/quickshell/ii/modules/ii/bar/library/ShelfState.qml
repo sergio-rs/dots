@@ -1,4 +1,5 @@
 import qs.modules.common
+import qs.modules.common.widgets
 import qs.modules.ii.bar
 import qs.services
 import QtQuick
@@ -8,6 +9,7 @@ import QtQuick
 PopupStateRows {
     id: root
     required property string app
+    property bool retriesOld: false // Try again on that row too, where nothing else asks again
     property string reason // The failure's own words too, where there is room for them
     readonly property bool old: root.source.stale && root.source.error.length > 0
     readonly property string setUp: root.source.errorKind === "not_configured" ? ForkConfig.setUp(root.app) : ""
@@ -26,5 +28,10 @@ PopupStateRows {
         label: root.problem
         subtitle: root.setUp || root.reason
         muted: true
+        trailing: TryAgainButton {
+            visible: root.retriesOld && root.retry !== null && root.source.errorKind !== "not_configured"
+            busy: root.source.refreshing
+            onClicked: root.retry()
+        }
     }
 }

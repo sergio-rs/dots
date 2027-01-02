@@ -619,8 +619,8 @@ Item {
                             live: ({listing: [ReadLibrary.order, ReadLibrary.genre?.id ?? "", root.filter?.kind ?? "", root.filter?.id ?? ""].join("\n"),
                                 items: ReadLibrary.missing === null ? root.arranged : [], total: root.arranged.length,
                                 status: ReadLibrary.missing === null ? "ready" : ReadLibrary.missing.status === "error" ? "error" : "loading"})
-                            source: ReadLibrary.missing ?? Library.read
-                            saysOld: false // Continue reading says it
+                            source: ReadLibrary.missing ?? (ReadLibrary.order === "author" ? ReadLibrary.authorsLoad : Library.read)
+                            saysOld: ReadLibrary.order === "author" // Of the authors: Continue reading says it of the series
                             retry: () => ReadLibrary.missing === ReadLibrary.genreLoad ? ReadLibrary.askGenre() : ReadLibrary.askAuthors()
                             waitingText: ReadLibrary.missing === ReadLibrary.authorsLoad && ReadLibrary.authorsTold > 0 ? Translation.tr("Authors: %1 of %2").arg(ReadLibrary.authorsTold).arg(Library.series.length) : Translation.tr("Loading…")
                             orders: [

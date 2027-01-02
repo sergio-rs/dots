@@ -40,7 +40,15 @@ PopupSection {
     signal cleared() // From a listing with nothing in it, which filters alone make: its tab hides an empty library's section
 
     property bool more: false // There are titles past these, which come as the end nears
-    property bool moreFailed: false
+    property bool moreLoading: false
+    property bool moreFailed: false // Until one comes, also while it is asked for again
+    property int retriedFrom: -1 // How many titles there were as the keys asked again
+    onMoreFailedChanged: {
+        const from = root.retriedFrom;
+        root.retriedFrom = -1;
+        if (!root.moreFailed && from >= 0 && again.focus) // The button goes, so the keys go on from the first that came
+            KeyNav.focus(grid.coverAt(Math.min(from, root.view.items.length - 1)));
+    }
     signal moreAsked()
     signal activated(var item)
     signal menuRequested(var item, Item cover)
@@ -108,7 +116,7 @@ PopupSection {
     segmented: false // Chips and covers, no rows
     label: Translation.tr("Library")
     noteBeside: true
-    note: root.view.status === "loading" ? root.waitingText : root.view.status === "error" ? "" : root.view.total === 1 ? Translation.tr("1 title") : Translation.tr("%1 titles").arg(root.view.total)
+    note: root.view.status === "loading" ? root.waitingText : root.view.status === "error" ? root.source.retrying ? root.waitingText : "" : root.view.total === 1 ? Translation.tr("1 title") : Translation.tr("%1 titles").arg(root.view.total)
     headingTrailing: Item { // As TabLink, over the heading's line rather than in it, so the chips stay sectionTitleGap under its letters
         implicitWidth: orderButton.implicitWidth - ButtonVariants.sizes.xsmall.padding // Its arrow ends on the edge, its plate past it
         PopupButton {
@@ -161,6 +169,7 @@ PopupSection {
             app: root.app
             source: root.source
             retry: root.retry
+            retriesOld: true
             count: 1 // Nothing in it is said below, with the way out
             reason: root.source.error
             visible: root.view.status === "error" ? root.live.status === "error" : root.view.status === "ready" && root.saysOld && state.old && !state.failed
@@ -176,7 +185,7 @@ PopupSection {
                 label: Translation.tr("Show all")
                 opens: false
                 onClicked: {
-                    const keys = KeyNav.shown;
+                    const keys = KeyNav.drives(root);
                     root.cleared();
                     if (keys) // It goes with the row
                         KeyNav.focus(chipRow.stop);
@@ -205,8 +214,13 @@ PopupSection {
             label: root.moreFailed ? Translation.tr("Couldn't load more") : Translation.tr("Loading…")
             muted: true
             trailing: TryAgainButton {
+                id: again
                 visible: root.moreFailed
-                onClicked: root.moreAsked()
+                busy: root.moreLoading
+                onClicked: {
+                    root.retriedFrom = KeyNav.drives(root) ? root.view.items.length : -1;
+                    root.moreAsked();
+                }
             }
         }
         Item { // What the floor adds, under the rows rather than between them

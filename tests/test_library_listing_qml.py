@@ -14,7 +14,7 @@ from shell_harness import ShellHarnessTest
 import test_sidebar_read_watch_qml as sidebar
 
 # Jellyfin and Kavita as library.py tells of them. Titles say what they answer ("title film Drama 7"), and the genre how:
-# "Slow" a second late, "Broken" not at all, "Torn" its first page only, "None" nothing.
+# "Slow" a second late, "Broken" not at all, "Torn" its first page and, at the third time, the next, "None" nothing.
 SCRIPT = '''#!/usr/bin/env python3
 import json, sys, time
 command, *args = sys.argv[1:]
@@ -26,13 +26,17 @@ if command == 'video-list':
     order, kind, genre, next, count = args[1:]
     start, total = int(next or 0), {'None': 0, 'Few': 4}.get(genre, 130)
     time.sleep(1 if genre == 'Slow' else 0.05)
-    if genre == 'Broken' or genre == 'Torn' and next:
+    torn = [line for line in open(LOG) if '"Torn"' in line and json.loads(line)[4]]
+    if genre == 'Broken' or genre == 'Torn' and next and len(torn) % 3:
         say(state='unreachable', error='no answer')
         sys.exit()
     here = range(start, min(total, start + int(count)))
     say(state='ok', error='', order=order, total=total, next=str(here.stop) if here.stop < total else '',
         items=[{'itemId': f'{order}-{kind}-{genre}-{n}', 'title': ' '.join([order, kind, genre, str(n)]), 'subtitle': '2020', 'kind': 'Movie', 'cover': '',
                 'played': False, 'progress': 0, 'url': ''} for n in here], **({} if next else {'genres': ['Broken', 'Drama', 'Few', 'None', 'Slow', 'Torn']}))
+    if not next and kind == 'all' and not genre:
+        with open(KEPT, 'w') as file: # As library.py keeps it
+            json.dump({'order': order, 'total': total, 'next': '', 'at': 1798000000000, 'genres': [], 'items': [{'itemId': 'kept', 'title': f'{order} all  kept', 'subtitle': ''}]}, file)
     if not next:
         say(covers={f'{order}-{kind}-{genre}-0': COVER})
 elif command == 'genre-series':
@@ -205,13 +209,19 @@ WATCH = '''
         }],
         [() => !WatchLibrary.items[0].played && !WatchLibrary.load.refreshing && Library.writesDone === 1, () => {
             harness.say("taken back", WatchLibrary.items[0].played);
-            WatchLibrary.kind = "film";
-            WatchLibrary.genre = "Drama";
             WatchLibrary.setOrder("year");
         }],
-        [() => harness.first() === "year film Drama 0", () => { harness.say("mixed", harness.mixed); GlobalStates.sidebarLeftOpen = false; }],
-        [() => !GlobalStates.sidebarLeftSlide.shown && WatchLibrary.held !== null, () =>
-            harness.say("closed", [WatchLibrary.order, WatchLibrary.kind, WatchLibrary.genre, harness.section.view.items[0].title])],
+        [() => harness.first() === "year all  0", () => {
+            WatchLibrary.kind = "film";
+            WatchLibrary.genre = "Drama";
+        }],
+        [() => harness.first() === "year film Drama 0", () => { harness.say("mixed", harness.mixed); GlobalStates.sidebarLeftOpen = false; harness.log = [WatchLibrary.asked]; }],
+        [() => !GlobalStates.sidebarLeftSlide.shown && WatchLibrary.held !== null, () => {}],
+        [() => harness.waited > 10, () => {
+            harness.say("closed", [WatchLibrary.order, WatchLibrary.kind, WatchLibrary.genre, harness.section.view.items[0].title, WatchLibrary.load.refreshing]);
+            LeftSidebar.open("watch");
+        }],
+        [() => !WatchLibrary.load.stale && !WatchLibrary.load.refreshing && WatchLibrary.held !== null, () => harness.say("opened again", harness.section.live.items[0].title)],
     ]
 '''
 
@@ -262,8 +272,17 @@ READ = '''
 KEYS = '''
     function spoken(item) { return item.Accessible.name; }
     readonly property var steps: [
-        [() => harness.waited > 5, () => LeftSidebar.open("watch")],
+        [() => harness.waited > 5, () => {
+            harness.say("broken", WatchLibrary.load.has);
+            LeftSidebar.open("watch");
+        }],
         [() => harness.section && harness.covers().length > 6 && GlobalStates.sidebarLeftSlide.progress === 1, () => {
+            const grid = harness.section.covers; // End while every cell past the first page is still being made, over the frames after
+            const cells = Array.from(grid.children).filter(cell => cell.index >= grid.page && cell.build !== undefined);
+            cells.forEach(cell => { cell.active = false; cell.build(); });
+            const loading = cells.filter(cell => cell.status === Loader.Loading).length;
+            harness.say("end while it builds", [loading > 0, grid.endCover(true)?.item.title === WatchLibrary.items[WatchLibrary.items.length - 1].title]);
+            harness.section.flickable.contentY = 0;
             harness.section.flickable.smoothScroll = false;
             KeyNav.focus(harness.find("libraryOrder"));
             harness.say("order named", harness.spoken(harness.focused()));
@@ -302,7 +321,69 @@ KEYS = '''
             harness.say("home", harness.focused().item.title);
             harness.key(Qt.Key_Return);
             harness.say("opened", [harness.all(content, "watchTab")[0].askedItem, GlobalStates.sidebarLeftOpen]);
+            harness.all(content, "watchTab")[0].closeItem(true);
+            WatchLibrary.kind = "all";
+            WatchLibrary.genre = "None";
         }],
+        [() => harness.find("libraryShowAll") !== null && harness.waited > 15, () => { // By Qt's own Tab, which only the ring tells
+            KeyNav.shown = false;
+            harness.find("libraryShowAll").forceActiveFocus(Qt.TabFocusReason);
+            harness.key(Qt.Key_Space);
+            harness.say("after show all", [WatchLibrary.genre, harness.focused().objectName]);
+            WatchLibrary.genre = "Torn";
+        }],
+        [() => WatchLibrary.items.length === 60 && harness.first() === "title all Torn 0", () => harness.section.flickable.contentY = harness.section.flickable.contentHeight],
+        [() => WatchLibrary.moreFailed && !WatchLibrary.moreLoading, () => {
+            KeyNav.focus(harness.all(harness.find("libraryMore"), "tryAgain")[0]);
+            harness.key(Qt.Key_Space);
+            harness.say("asking again", [WatchLibrary.moreLoading, harness.all(harness.find("libraryMore"), "tryAgain").map(button => [button.visible, button.busy])]);
+        }],
+        [() => !WatchLibrary.moreLoading, () => {
+            harness.say("failed again", [WatchLibrary.items.length, harness.focused().objectName]);
+            harness.key(Qt.Key_Space);
+        }],
+        [() => !WatchLibrary.moreLoading, () => harness.say("came", [WatchLibrary.items.length >= 120, harness.focused().item?.title])],
+    ]
+'''
+
+
+AUTHORS = '''
+    function how() { return [ReadLibrary.missing === null, harness.section.live.items.length, harness.section.note]; }
+    readonly property var steps: [
+        [() => harness.waited > 5, () => {
+            Library.applyRead({libraries: [{id: 1, name: "Books"}], continue: [], genres: [],
+                series: Array.from({length: 100}, (_, n) => ({seriesId: n + 1, libraryId: 1, title: "Cinder " + n, sort: "cinder " + n, subtitle: "Books", cover: "", progress: 0, url: ""}))});
+            Library.read.succeed(true);
+            Library.readFetchedAt = Date.now();
+            LeftSidebar.open("read");
+        }],
+        [() => harness.covers().length > 6 && GlobalStates.sidebarLeftSlide.progress === 1 && harness.waited > 20, () => {
+            harness.say("with another order", ReadLibrary.authorsLoad.status);
+            ReadLibrary.setOrder("author");
+        }],
+        [() => ReadLibrary.authorsTold > 0 && harness.section.view.listing.startsWith("author"), () => harness.say("half of them", harness.how())],
+        [() => harness.section.view.status === "error", () => {
+            harness.say("failed halfway", [harness.how(), harness.said(harness.find("libraryState"))]);
+            harness.find("tryAgain").clicked();
+        }],
+        [() => ReadLibrary.authorsTold > 0, () => {
+            harness.say("trying again", [harness.how(), harness.find("tryAgain").busy]);
+            GlobalStates.sidebarLeftOpen = false;
+        }],
+        [() => !GlobalStates.sidebarLeftSlide.shown, () => harness.say("closed", [ReadLibrary.authorAsk === null, ReadLibrary.authorsLoad.status])],
+        [() => harness.waited > 45, () => LeftSidebar.open("read")],
+        [() => ReadLibrary.missing === null, () => harness.say("all kept", [harness.how(), ReadLibrary.authorsTold, harness.section.live.items[0].subtitle, ReadLibrary.authorsLoad.refreshing])],
+        [() => ReadLibrary.authorsLoad.error.length > 0 && harness.find("libraryState") !== null, () => {
+            harness.say("old", [harness.how(), harness.said(harness.find("libraryState"))]);
+            harness.find("tryAgain").clicked();
+        }],
+        [() => ReadLibrary.authorAsk === null, () => {
+            harness.say("fresh", [harness.how(), harness.find("libraryState") === null, harness.section.live.items[0].subtitle]);
+            ReadLibrary.askAuthors();
+            ReadLibrary.setOrder("title");
+            harness.say("another order", [ReadLibrary.authorAsk === null, ReadLibrary.authorsLoad.refreshing, ReadLibrary.authorsLoad.has]);
+        }],
+        [() => harness.waited > 45, () => {}],
     ]
 '''
 
@@ -313,8 +394,10 @@ class ListingHarness(ShellHarnessTest):
 
     def install_script(self):
         self.asked_log = self.home / 'asked.jsonl'
+        self.kept = self.home / 'cache/quickshell/media/library/video-list.json'
+        self.kept.parent.mkdir(parents=True, exist_ok=True)
         self.cover = str(self.config / 'assets/demo/covers/alice-s-adventures-in-wonderland.jpg')
-        (self.config / 'scripts/homeserver/library.py').write_text(SCRIPT.replace('LOG', repr(str(self.asked_log))).replace('COVER', repr(self.cover)))
+        (self.config / 'scripts/homeserver/library.py').write_text(SCRIPT.replace('LOG', repr(str(self.asked_log))).replace('COVER', repr(self.cover)).replace('KEPT', repr(str(self.kept))))
 
     def asked(self, command):
         return [args for name, *args in map(json.loads, self.asked_log.read_text().splitlines()) if name == command]
@@ -331,9 +414,7 @@ class WatchListingTest(ListingHarness):
         states = self.home / 'state/quickshell'
         states.mkdir(parents=True, exist_ok=True)
         (states / 'states.json').write_text(json.dumps({'library': {'watchOrder': 'title'}}))
-        kept = self.home / 'cache/quickshell/media/library'
-        kept.mkdir(parents=True, exist_ok=True)
-        (kept / 'video-list.json').write_text(json.dumps({'state': 'ok', 'order': 'title', 'total': 9, 'next': '', 'at': 1798000000000, 'items': [
+        self.kept.write_text(json.dumps({'state': 'ok', 'order': 'title', 'total': 9, 'next': '', 'at': 1798000000000, 'items': [
             {'itemId': 'title-all--0', 'title': 'title all  0', 'subtitle': '', 'kind': 'Movie', 'cover': '', 'played': False, 'progress': 0, 'url': ''}]}))
         seen = {key: json.loads(value) for key, value in self.run_harness().items()}
         self.assertEqual(seen['kept'], ['title', ['title all  0'], 9, True], 'the order remembered, and what was kept of it until Jellyfin answers')
@@ -364,7 +445,9 @@ class WatchListingTest(ListingHarness):
         self.assertTrue(seen['marked'], 'at once')
         self.assertFalse(seen['taken back'], 'Jellyfin refused it')
         self.assertEqual(seen['mixed'], 0, "no title ever stood in another listing's place")
-        self.assertEqual(seen['closed'], ['year', 'all', '', 'year all  0'], 'the filters go with the sidebar, the order stays')
+        self.assertEqual(seen['closed'], ['year', 'all', '', 'year all  kept', False], 'the filters go with the sidebar, the order stays, and nothing is asked for')
+        self.assertEqual(seen['opened again'], 'year all  0')
+        self.assertEqual([args[:3] for args in self.asked('video-list') if not args[3]][-2:], [['year', 'film', 'Drama'], ['year', 'all', '']], 'the opening asks, the closing did not')
         self.assertEqual(self.remembered()['watchOrder'], 'year')
 
 
@@ -373,6 +456,7 @@ class ReadListingTest(ListingHarness):
 
     def test_read(self):
         self.install_script()
+        self.kept.write_text('{"order": "new')  # Broken, it counts as none
         seen = {key: json.loads(value) for key, value in self.run_harness().items()}
         self.assertEqual(seen['newest'], [['Cinder 10', 'The Birches', 'Cinder 9'], '3 titles'], 'as Kavita lists them')
         self.assertEqual(seen['authors on their way'], [True, 0, 'loading'], 'not half in order')
@@ -390,12 +474,52 @@ class ReadListingTest(ListingHarness):
         self.assertEqual(len(self.asked('authors')), 1)
 
 
+class ReadAuthorsTest(ListingHarness):
+    """A hundred series' authors, over the runs of library.py that each of RUNS is: how many were kept, how many come, and how it ends"""
+    SHELL = SHELL.replace('STEPS', AUTHORS)
+    RUNS = """
+    run = sum('"authors"' in line for line in open(LOG))
+    kept, came, state = [(0, 64, 'unreachable'), (64, 64, 'ok'), (120, 120, 'unreachable'), (120, 120, 'ok'), (120, 120, 'ok')][run - 1]
+    names = lambda first, last, name: {str(n): {'names': f'{name} {n:03}', 'sort': f'{name} {n:03}'} for n in range(first, last + 1)}
+    if kept:
+        say(kept=names(1, kept, 'Kept'), at=1798000000000)
+        time.sleep(0.8)
+    say(authors=names(1, came, 'Ames'))
+    time.sleep(0.5)
+    with open(LOG, 'a') as log:
+        log.write(json.dumps([f'ended {run}']) + chr(10))
+    say(state=state, error='' if state == 'ok' else 'no answer')
+"""
+
+    def test_the_authors(self):
+        self.install_script()
+        script = self.config / 'scripts/homeserver/library.py'
+        before, after = script.read_text().split("elif command == 'authors':")
+        script.write_text(before + "elif command == 'authors':" + self.RUNS.replace('LOG', repr(str(self.asked_log))) + after[after.index("elif command == 'watch':"):])
+        seen = {key: json.loads(value) for key, value in self.run_harness().items()}
+        self.assertEqual(seen['with another order'], 'idle', 'nobody is asked until the Author order is on')
+        self.assertEqual(seen['half of them'], [False, 0, 'Authors: 64 of 100'], 'most are known, and none is shown half in order')
+        self.assertEqual(seen['failed halfway'], [[False, 0, ''], ["Can't reach Kavita: no answer", 'Try again']])
+        self.assertEqual(seen['trying again'], [[False, 0, 'Authors: 64 of 100'], True], 'the button stays, busy, and the heading counts')
+        self.assertEqual(seen['closed'], [True, 'idle'])
+        self.assertEqual(seen['all kept'], [[True, 100, '100 titles'], 100, 'Kept 001', True], 'all that was kept shows at once, a series that went not counted')
+        self.assertEqual(seen['old'][0][:2], [True, 100])
+        self.assertEqual(seen['old'][1], ["Can't reach Kavita", 'no answer', 'Try again'])
+        self.assertEqual(seen['fresh'], [[True, 100, '100 titles'], True, 'Ames 001'])
+        self.assertEqual(seen['another order'], [True, False, True])
+        ends = [json.loads(line)[0] for line in self.asked_log.read_text().splitlines() if 'ended' in line]
+        self.assertEqual(ends, ['ended 1', 'ended 3', 'ended 4'], 'the run that closing stopped, and the one another order did, went no further')
+
+
 class ListingKeysTest(ListingHarness):
     SHELL = SHELL.replace('STEPS', KEYS)
 
     def test_from_the_keyboard(self):
         self.install_script()
+        self.kept.write_text('{"order": "newest", "items": 5}')  # Broken, it counts as none
         seen = {key: json.loads(value) for key, value in self.run_harness().items()}
+        self.assertFalse(seen['broken'], 'nothing is made of the broken file')
+        self.assertEqual(seen['end while it builds'], [True, True])
         self.assertEqual(seen['order named'], 'Order, Newest')
         self.assertEqual(seen['order menu'], [['Newest', 'check'], ['Title', ''], ['Year', ''], ['Not watched first', '']])
         self.assertEqual(seen['ordered'], ['title', 'libraryOrder', 'title'], 'at once, with the focus back on the button')
@@ -409,6 +533,10 @@ class ListingKeysTest(ListingHarness):
         self.assertEqual(seen['end'], 'title series Drama 59', 'the last that has come, though its cell was not made')
         self.assertEqual(seen['home'], 'title series Drama 0')
         self.assertEqual(seen['opened'], ['title-series-Drama-0', True], 'its page, in the tab')
+        self.assertEqual(seen['after show all'], ['', 'kind-all'], 'the row goes, and the keys stay')
+        self.assertEqual(seen['asking again'], [True, [[True, True]]], 'the button stays while it asks')
+        self.assertEqual(seen['failed again'], [60, 'tryAgain'])
+        self.assertEqual(seen['came'], [True, 'title all Torn 60'], 'the button goes, and the keys go on from the first that came')
 
 
 if __name__ == '__main__':

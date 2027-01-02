@@ -9,8 +9,8 @@ import Quickshell.Io
 
 // How Read's library is listed: its order, kept in Persistent, and the genre picked, which goes once the sidebar has slid
 // away. Library.series is the whole list; Kavita tells a genre's series, and each series' authors, apart from it:
-// the genre's are asked as it's picked, and the authors once a session in the background (library.py keeps them), as a
-// first time takes over a minute, so the Author order is there when it's asked for.
+// the genre's as it's picked, and the authors while the Author order is on and the sidebar is there, as a first time is
+// minutes of asking. What came is kept (library.py), so one that was stopped goes on from there.
 Singleton {
     id: root
 
@@ -19,8 +19,8 @@ Singleton {
     property var genre: null // { id, title }, null for any
 
     readonly property LoadState genreLoad: LoadState {} // { genre (the id of the one they are of), ids (a Set) }
-    readonly property LoadState authorsLoad: LoadState {} // { "<series id>": { names, sort } }, once most are known
-    property int authorsTold: 0 // How many series' have come, as a first time goes on
+    readonly property LoadState authorsLoad: LoadState {} // { "<series id>": { names, sort } }, once every series' are known
+    property int authorsTold: 0 // How many of the library's series have theirs, as a first time goes on
     // The first that isn't there yet of what this listing needs, null once all of it is
     readonly property LoadState missing: root.genre !== null && root.genreLoad.value?.genre !== root.genre.id ? root.genreLoad
         : root.order === "author" && !root.authorsLoad.has ? root.authorsLoad : null
@@ -47,31 +47,54 @@ Singleton {
     Connections {
         target: GlobalStates.sidebarLeftSlide
         function onShownChanged() {
-            if (!GlobalStates.sidebarLeftSlide.shown)
-                root.setGenre(null);
+            if (GlobalStates.sidebarLeftSlide.shown)
+                return;
+            root.setGenre(null);
+            root.stopAuthors();
         }
     }
 
     property real authorsAskedAt: 0
-    function refreshAuthors() { // Once, then only for a series that has come since
+    property Process authorAsk: null // The one whose lines count
+    onOrderChanged: {
+        if (root.order === "author")
+            root.refreshAuthors();
+        else
+            root.stopAuthors();
+    }
+    function refreshAuthors() { // For those not known yet, and after a failure
         if (Fixture.active) {
             root.authorsLoad.succeed(Fixture.authors());
             return;
         }
-        const known = root.authorsLoad.value ?? {};
-        if (!authorAsker.running && Library.read.has && Date.now() - root.authorsAskedAt > Library.staleAfter
-                && (root.authorsAskedAt === 0 || Library.series.some(item => known[item.seriesId] === undefined)))
+        if (root.order !== "author" || !GlobalStates.sidebarLeftSlide.shown || !Library.read.has || Date.now() - root.authorsAskedAt <= Library.staleAfter)
+            return;
+        if (root.authorsLoad.status !== "ready" || root.known(root.authorsLoad.value) < Library.series.length)
             root.askAuthors();
     }
     function askAuthors() {
-        if (authorAsker.running)
+        if (root.authorAsk)
             return;
         root.authorsAskedAt = Date.now();
-        authorAsker.told = {};
         root.authorsTold = 0;
         root.authorsLoad.begin();
-        authorAsker.command = ["python3", Quickshell.shellPath("scripts/homeserver/library.py"), "authors", ForkConfig.options.library.kavitaUrl];
-        authorAsker.running = true;
+        root.authorAsk = authorAsker.createObject(root);
+        root.authorAsk.running = true;
+    }
+    function stopAuthors() {
+        const ask = root.authorAsk;
+        if (!ask)
+            return;
+        root.authorAsk = null;
+        root.authorsAskedAt = 0;
+        ask.running = false;
+        if (root.authorsLoad.has)
+            root.authorsLoad.succeed(root.authorsLoad.value, root.authorsLoad.updatedAt);
+        else
+            root.authorsLoad.clear();
+    }
+    function known(authors) {
+        return Library.series.filter(item => authors[item.seriesId] !== undefined).length;
     }
 
     // The series given, of the genre and in the order: by author, those with none last, and each says whose it is
@@ -116,30 +139,40 @@ Singleton {
         }
     }
 
-    Process {
+    Component {
         id: authorAsker
-        property var told: ({})
-        onExited: root.authorsLoad.ended()
-        stdout: SplitParser {
-            onRead: line => {
-                let answer;
-                try {
-                    answer = JSON.parse(line);
-                } catch (e) {
-                    return;
+        Process {
+            id: ask
+            property var told: ({})
+            command: ["python3", Quickshell.shellPath("scripts/homeserver/library.py"), "authors", ForkConfig.options.library.kavitaUrl]
+            onExited: {
+                if (root.authorAsk === ask) {
+                    root.authorAsk = null;
+                    root.authorsLoad.ended();
                 }
-                if (answer.authors !== undefined) {
-                    const kept = root.authorsTold === 0;
-                    Object.assign(authorAsker.told, answer.authors);
-                    root.authorsTold = Object.keys(authorAsker.told).length;
-                    if (kept && root.authorsTold * 2 > Library.series.length) { // All but the few that came since: shown, and the rest at the end
-                        root.authorsLoad.succeed(Object.assign({}, authorAsker.told));
-                        root.authorsLoad.begin();
+                ask.destroy();
+            }
+            stdout: SplitParser {
+                onRead: line => {
+                    let answer;
+                    try {
+                        answer = JSON.parse(line);
+                    } catch (e) {
+                        return;
                     }
-                } else if (answer.state === "ok")
-                    root.authorsLoad.succeed(authorAsker.told);
-                else
-                    root.authorsLoad.fail(answer.state, answer.error);
+                    if (root.authorAsk !== ask)
+                        return;
+                    if (answer.state !== undefined)
+                        root.authorAsk = null; // Its last word: another can be asked before it has gone
+                    if (answer.state === "ok")
+                        return root.authorsLoad.succeed(ask.told);
+                    if (answer.state !== undefined)
+                        return root.authorsLoad.fail(answer.state, answer.error);
+                    Object.assign(ask.told, answer.kept ?? answer.authors);
+                    root.authorsTold = root.known(ask.told);
+                    if (answer.kept !== undefined && root.authorsTold === Library.series.length) // None is missing: shown, old as they may be
+                        root.authorsLoad.restore(Object.assign({}, ask.told), answer.at);
+                }
             }
         }
     }

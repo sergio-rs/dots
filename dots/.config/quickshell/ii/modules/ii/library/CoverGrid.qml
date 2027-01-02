@@ -103,9 +103,11 @@ Item {
             cells.itemAt(i)?.build();
         root.built = n;
     }
-    // The first item's cover, or the last's, with the page scrolled to it and its cell made (KeyNav.endCover)
-    function endCover(last) {
-        const at = last ? root.items.length - 1 : 0;
+    function endCover(last) { // KeyNav.endCover
+        return root.coverAt(last ? root.items.length - 1 : 0);
+    }
+    // An item's cover, with the page scrolled to it and its cell made
+    function coverAt(at) {
         const y = root.gridTop + Math.floor(at / root.columns) * root.metrics.rowPitch;
         const smooth = root.flickable.smoothScroll;
         root.flickable.smoothScroll = false; // As KeyNav.reveal

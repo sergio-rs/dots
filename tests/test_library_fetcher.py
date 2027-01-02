@@ -94,6 +94,7 @@ class Kavita:
         self.people_asked, self.peopleless = 0, False  # Times its writers were asked for, and whether that fails
         self.genreless = False  # Whether its genres fail
         self.authored = []  # The series whose metadata was asked for
+        self.authorless, self.asking, self.most_asking = set(), 0, 0  # Those it fails for; how many it is asked for at once, and the most
         self.asked_at = None  # When the first cover was asked for (time.monotonic)
 
     def __call__(self, method, path, headers, body):
@@ -151,7 +152,11 @@ class Kavita:
             return 500, {}
         if url.path == '/api/Series/metadata':
             self.authored.append(query['seriesId'])
-            return 200, METADATA[query['seriesId']]
+            self.asking += 1
+            self.most_asking = max(self.most_asking, self.asking)
+            time.sleep(0.02)
+            self.asking -= 1
+            return (500, {}) if query['seriesId'] in self.authorless else (200, METADATA.get(query['seriesId'], {}))
         if url.path == '/api/Reader/continue-point':
             return 200, {'id': 1644 if query['seriesId'] == '82' else 1485, 'titleName': 'Bleach (Full Color) Vol. 01'}
         return (200, answers[url.path]) if url.path in answers else (404, {})
@@ -559,7 +564,7 @@ class LibraryFetcherTest(unittest.TestCase):
         def known():
             lines = [self.run_script('authors', server.url), *self.later]
             self.assertEqual(lines[-1]['state'], 'ok', lines)
-            return {id: one['names'] for line in lines for id, one in line.get('authors', {}).items()}, lines
+            return {id: one['names'] for line in lines for id, one in {**line.get('kept', {}), **line.get('authors', {})}.items()}, lines
 
         named, _ = known()
         self.assertEqual((named['77'], named['82']), ('George Orwell', 'Tite Kubo'))
@@ -567,11 +572,59 @@ class LibraryFetcherTest(unittest.TestCase):
         kavita.authored.clear()
         again, lines = known()
         self.assertEqual(again, named)
-        self.assertEqual(lines[0]['authors']['77'], {'names': 'George Orwell', 'sort': 'george orwell'}, 'what was kept comes first')
+        self.assertEqual(lines[0]['kept']['77'], {'names': 'George Orwell', 'sort': 'george orwell'}, 'what was kept comes first, and says so')
         self.assertEqual(kavita.authored, [], 'and none is asked for again')
         kavita.series[0] = dict(kavita.series[0], lastChapterAddedUtc='2026-12-20T16:21:01')
         known()
         self.assertEqual(kavita.authored, ['82'], 'but the one that changed')
+
+    def authors(self, server):
+        return [self.run_script('authors', server.url), *self.later]
+
+    def test_a_reading_of_the_authors_that_misses_some_says_so_and_is_carried_on(self):
+        kavita = Kavita(series=[dict(SERIES[0], id=id) for id in range(100, 200)])
+        kavita.authorless = {'150'}
+        server = self.server(kavita)
+        lines = self.authors(server)
+        self.assertEqual((lines[-1]['state'], lines[-1]['error']), ('unreachable', "some series' authors didn't come"))
+        self.assertEqual(len({id for line in lines for id in line.get('authors', {})}), 99, 'the rest came')
+        self.assertNotIn('kept', lines[0], 'nothing was')
+        self.assertLessEqual(kavita.most_asking, 2)
+        kavita.authorless, kavita.authored = set(), []
+        lines = self.authors(server)
+        self.assertEqual((len(lines[0]['kept']), lines[-1]['state'], kavita.authored), (99, 'ok', ['150']), 'only what was missing')
+
+    def test_what_was_kept_of_the_authors(self):
+        kavita = Kavita()
+        server = self.server(kavita)
+        self.authors(server)
+        path = self.cache.parent / 'authors.json'
+        whole = json.loads(path.read_text())
+        for days, asked in ((2, 0), (31, 3)):  # A series with no writer is asked about no sooner than the others
+            kavita.authored.clear()
+            path.write_text(json.dumps({**whole, 'series': {id: {**one, 'names': [], 'at': time.time() - days * 86400} for id, one in whole['series'].items()}}))
+            self.authors(server)
+            self.assertEqual(len(kavita.authored), asked, f'{days} days')
+        for broken in ('{"base"', '[]', '{}', 'null', json.dumps({**whole, 'series': None}), json.dumps({**whole, 'series': {'77': {'names': 'x'}}}),
+                       json.dumps({**whole, 'series': {'77': None}})):
+            path.write_text(broken)
+            lines = self.authors(server)
+            self.assertEqual((lines[-1]['state'], 'kept' in lines[0]), ('ok', False), broken)
+            self.assertEqual(json.loads(path.read_text())['series'].keys(), whole['series'].keys(), 'written again')
+        server.close()
+        lines = self.authors(server)
+        self.assertEqual((len(lines[0]['kept']), lines[-1]['state']), (3, 'unreachable'), 'what was kept is told with Kavita down')
+
+    def test_runs_that_keep_the_same_file_at_once(self):
+        code = ('import sys; from concurrent.futures import ThreadPoolExecutor; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import library\n'
+                'path = Path(sys.argv[2])\n'
+                'def write(n):\n'
+                '    library.store(path, bytes([65 + n % 20]) * 300000); library.keep("watch", {"n": "x" * 300000})\n'
+                '    assert len(set(path.read_bytes())) == 1\n'
+                'with ThreadPoolExecutor(16) as pool: list(pool.map(write, range(200)))')
+        done = subprocess.run(['python3', '-c', code, str(SCRIPT.parent), str(self.cache / 'one.jpg')], capture_output=True, text=True, env=self.env(), timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr[-600:])
+        self.assertEqual([path.name for path in self.cache.parent.glob('**/*.part')], [])
 
     def videos(self, server, order='newest', kind='all', genre='', next='', count='60'):
         answer = self.run_script('video-list', server.url, order, kind, genre, next, count)

@@ -210,14 +210,15 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   what was picked before is dropped. Nothing above the covers moves. The page stays where it is, or goes back to the
   library's heading when it was scrolled past it, and a shorter list keeps its room until the page is scrolled up. Each way it can stand says what to do next: nothing matches
   has Show all, a failure has its reason and Try again, and a page that fails to load leaves what came, with Couldn't load more and
-  Try again under it. With Jellyfin down, Watch's first page of everything is the one kept on the disk, and the heading says from when it is.**
+  Try again under it. Try again stays, busy, while it asks. Closing the sidebar puts All back without asking for anything. With Jellyfin down, Watch's first page of everything is the one kept on the disk, and the heading says from when it is.**
   Why: a late answer put one genre's films under another's name, and a list that got shorter pulled the page down, with
   the chips gone from under the pointer. *checked: tests/test_library_listing_qml.py (late answers, no title of another list
   at any moment, each state and its way out, where the page is scrolled to); how it scrolls by eye*
 - **Watch's library comes from Jellyfin a page of 60 at a time as its end nears, in the order picked there, as a library can have thousands of titles. Read's is held whole,
   since its search needs all of it, and Kavita is asked apart for a genre's series and for the authors. A first
-  reading of the authors takes over a minute for some thousands of series, so it is done in the background and kept, and the Author order counts them
-  while it goes on. Both draw with `CoverGrid`, a few dozen cells that move to the rows scrolled to.**
+  reading of the authors takes minutes for some thousands of series. It asks two at a time, only while the Author order is on and the
+  sidebar is open, and what came is kept, so the next time goes on from there. The heading counts them, and the covers show once all
+  are known, as half of them would jump about. Authors kept from before show at once, and a reading that misses some says so, with Try again. Both draw with `CoverGrid`, a few dozen cells that move to the rows scrolled to.**
   Why: a page of titles took under half a second, and all of them at once would hold the tab. *checked: tests/test_library_listing_qml.py (each
   page once, the cells made), tests/test_endless_scroll_qml.py (the cells that move, the order the pictures come in)*
 - **A row of Watch's This week opens its series' or film's page when Jellyfin has it, and only then has a chevron.**

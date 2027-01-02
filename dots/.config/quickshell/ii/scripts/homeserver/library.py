@@ -108,8 +108,9 @@ shelves: {"collections": [{"id", "title", "cover", "seriesIds"}], "later": [seri
 (the ones you own, by title) with the series in each, and its "Want to read" list, which the shell calls Read later.
 genre-series: {"seriesIds"}, the series of a genre (one of read's).
 authors: who wrote each series.  Kavita says it a series at a time, so what it said is kept (authors.json) and only a series that is
-new, changed, or asked about long ago is asked again.  Before its answer it prints lines of {"authors": {"<series id>": {"names"
-(to show), "sort" (what the first sorts by)}}}: first all it kept, then the others as they come.
+new, changed, or asked about long ago is asked again, so a run stopped halfway is carried on by the next.  Before its answer it prints
+{"kept": authors, "at"}, all it kept and when it last wrote it (ms), and then a line of {"authors": authors} for each batch that comes, "authors" being
+{"<series id>": {"names" (to show), "sort" (what the first sorts by)}}.  A run that got no answer about some series asks for the rest and ends as a failure.
 photos: {"memories": [memory], "recent": [photo], "albums": [album]}, what the Photos tab shows from Immich (its
 memories, a search and its albums).  A memory is today's On this day, one a year, newest first: {"id", "year", "title"
 ("3 years ago"), "subtitle" (its count, to show), "count", "cover" (its first photo's), "url", "assets" (its photos,
@@ -249,9 +250,9 @@ AUTHORS = 20  # Writers whose series a search asks for, a request each
 WRITER_ROLE = 3  # Kavita's PersonRole.Writer
 BY_WRITER = {'comparison': 0, 'field': 17}  # Kavita's FilterComparison.Equal and FilterField.Writers
 BY_GENRE = {'comparison': 0, 'field': 18}  # FilterField.Genres
-AUTHORS_AT_ONCE = 64  # Series whose authors are told and kept together: about a second's
+AUTHORS_WORKERS = 2  # Series asked about at once: a first time is thousands of them, to a server at home
+AUTHORS_AT_ONCE = 32  # Series whose authors are told and kept together: about a second's
 AUTHORS_AGE = 30 * 86400  # Seconds after which a series' authors are asked again, as somebody may have corrected them
-AUTHORLESS_AGE = 86400  # And a series' with none, which often get one soon after the series comes
 SEERR_FOUND = 10  # Seerr's matches in a search
 TMDB_POSTER = 'https://image.tmdb.org/t/p/w300_and_h450_face'  # The size Seerr's own pages show, which it has at hand
 SEERR_LANGUAGES = ('es-ES', 'en')  # Seerr's search, a language after another: its titles come back in the first that finds any
@@ -336,8 +337,9 @@ def land():
 
 
 def store(path, data):
+    """Writes the file whole or not at all, through one of this write's own, as another run may be writing the same."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(path.name + '.part')
+    partial = path.with_name(f'{path.name}.{secrets.token_hex(6)}.part')
     try:
         partial.write_bytes(data)
         partial.replace(path)
@@ -432,10 +434,7 @@ def prune():
 
 def keep(command, answer):
     """The answer as the shell's starting point next time, written whole or not at all."""
-    CACHE.mkdir(parents=True, exist_ok=True)
-    partial = CACHE / f'{command}.json.part'
-    partial.write_text(json.dumps(dict(answer, at=int(time.time() * 1000))))  # When, for the shell to say how old it is
-    partial.replace(CACHE / f'{command}.json')
+    store(CACHE / f'{command}.json', json.dumps(dict(answer, at=int(time.time() * 1000))).encode())  # When, for the shell to say how old it is
 
 
 def spared(ask, none):
@@ -545,42 +544,53 @@ def genre_series(base, genre):
     return {'seriesIds': [series['id'] for series in Kavita(base).all_series({**BY_GENRE, 'value': genre})]}
 
 
-def authors(base):
-    kavita = Kavita(base)
-    path = CACHE / 'authors.json'
+def kept_authors(path, base):
+    """What authors kept of this Kavita's series, by id, and when (ms): none when the file is broken, or another Kavita's, whose ids are the same."""
     try:
-        kept = json.loads(path.read_text())
-    except (OSError, ValueError):
-        kept = {}
-    held = kept['series'] if kept.get('base') == kavita.base else {}  # Another Kavita's series have the same ids
+        kept, at = json.loads(path.read_text()), int(path.stat().st_mtime * 1000)
+        if kept['base'] != base:
+            return {}, 0
+        return {id: {'names': [str(name) for name in one['names']], 'changed': one['changed'], 'at': int(one['at'])} for id, one in kept['series'].items()}, at
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return {}, 0
 
-    def tell(series):
-        if series:
-            print(json.dumps({'authors': {id: {'names': ', '.join(one['names']), 'sort': sortable(one['names'][0]) if one['names'] else ''}
-                                          for id, one in series.items()}}), flush=True)
+
+def authors(base):
+    path = CACHE / 'authors.json'
+    held, at = kept_authors(path, base.rstrip('/'))
+
+    def tell(series, **kept):
+        told = {id: {'names': ', '.join(one['names']), 'sort': sortable(one['names'][0]) if one['names'] else ''} for id, one in series.items()}
+        print(json.dumps({'kept': told, **kept} if kept else {'authors': told}), flush=True)
 
     def due(item):
         one = held.get(str(item['id']))
-        return one is None or one['changed'] != item.get('lastChapterAddedUtc') or time.time() - one['at'] > (AUTHORS_AGE if one['names'] else AUTHORLESS_AGE)
+        return one is None or one['changed'] != item.get('lastChapterAddedUtc') or time.time() - one['at'] > AUTHORS_AGE
 
     def asked(item):
         meta = kavita.get(f'/api/Series/metadata?seriesId={item["id"]}') or {}
         return {'names': [writer['name'] for writer in meta.get('writers') or [] if writer.get('name')], 'changed': item.get('lastChapterAddedUtc'), 'at': int(time.time())}
 
-    tell(held)
+    if held:
+        tell(held, at=at)
+    kavita = Kavita(base)
     series = kavita.all_series()
     held = {id: one for id, one in held.items() if id in {str(item['id']) for item in series}}
     waiting = [item for item in series if due(item)]
-    with ThreadPoolExecutor(WORKERS // 2) as pool:  # Half, as somebody is reading meanwhile
+    missed = False
+    with ThreadPoolExecutor(AUTHORS_WORKERS) as pool:
         for start in range(0, len(waiting), AUTHORS_AT_ONCE):
             batch = waiting[start:start + AUTHORS_AT_ONCE]
             answers = list(pool.map(lambda item: spared(lambda: asked(item), None), batch))
             came = {str(item['id']): one for item, one in zip(batch, answers) if one}
             if not came:  # Not one series' trouble: Kavita went
                 raise Failure('unreachable', 'Kavita stopped answering')
+            missed = missed or len(came) < len(batch)
             held.update(came)
             tell(came)
             store(path, json.dumps({'base': kavita.base, 'series': held}).encode())
+    if missed:
+        raise Failure('unreachable', "some series' authors didn't come")
     return {}
 
 

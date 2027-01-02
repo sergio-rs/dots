@@ -48,6 +48,10 @@ Singleton {
             return;
         root.drop();
         root.load.clear();
+        if (!GlobalStates.sidebarLeftSlide.shown) { // The filters went as it closed: the next opening asks
+            kept.reload();
+            return;
+        }
         root.load.begin();
         Qt.callLater(root.refresh); // Once, when the kind and the genre go together
     }
@@ -83,7 +87,6 @@ Singleton {
         if (Fixture.active)
             return root.take(Fixture.videoList(root.order, root.kind, root.genre, root.items.length, root.page), false);
         root.moreLoading = true;
-        root.moreFailed = false;
         root.ask(root.held.next, root.page);
     }
     function ask(next, count) {
@@ -106,9 +109,9 @@ Singleton {
         const held = {listing: root.listing, items: first ? Paging.merged(root.items, came, "itemId") : Paging.appended(root.items, came, "itemId"),
             total: answer.total, next: came.length > 0 ? answer.next : ""};
         if (first)
-            root.load.succeed(held);
-        else
-            root.load.change(held);
+            return root.load.succeed(held);
+        root.load.change(held);
+        root.moreFailed = false;
     }
     function change(items) {
         root.load.change(Object.assign({}, root.held, {items: items}));
@@ -179,10 +182,13 @@ Singleton {
     function restore() {
         if (Fixture.active || !Persistent.ready || !kept.loaded || root.load.has || root.filtered)
             return;
-        const answer = JSON.parse(kept.text());
-        if (answer.order !== root.order)
+        let answer = null;
+        try {
+            answer = JSON.parse(kept.text());
+        } catch (e) {}
+        if (answer?.order !== root.order || !Array.isArray(answer.items) || !(answer.total >= answer.items.length))
             return;
-        root.genresOf = Object.assign({all: answer.genres ?? []}, root.genresOf);
+        root.genresOf = Object.assign({all: Array.isArray(answer.genres) ? answer.genres : []}, root.genresOf);
         root.load.restore({listing: root.listing, items: Library.whole(answer.items, "itemId"), total: answer.total, next: ""}, answer.at ?? Date.now());
     }
 }

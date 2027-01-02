@@ -515,6 +515,7 @@ Item {
                             onGenrePicked: genre => WatchLibrary.genre = genre?.id ?? ""
                             onCleared: WatchLibrary.showAll()
                             more: WatchLibrary.more
+                            moreLoading: WatchLibrary.moreLoading
                             moreFailed: WatchLibrary.moreFailed
                             onMoreAsked: WatchLibrary.askMore()
                             onActivated: item => root.openItem(item)
