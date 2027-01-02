@@ -71,6 +71,13 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   tests/test_home_sidebar_qml.py, tests/test_github_popup_qml.py (which states offer each action, as
   buttons under the row, Merge and Approve only after their yes and with gh's arguments, a refused one's error on
   its row, the failed checks' names and how far the running ones are read from GitHub's answer)*
+- **In the Documents card a click on a document opens it: a row of To review or a page of the latest opens its PDF in
+  the desktop's viewer, one download at a time, the row's page giving way to the loading indicator meanwhile. A row's
+  one button is Reviewed, at its end; Open in Paperless is in its right-click menu, which also has Open and Reviewed.
+  From the keyboard Enter opens it, Right goes to Reviewed and the Menu key opens the menu.**
+  Why: three text buttons under each row said again what a click already says, and made the card mostly buttons (the
+  user's choice, 2 January 2027). Reviewed stays out, as it empties the list and nothing else says it.
+  *checked: tests/test_documents_card_qml.py (the click, one download at a time, the button and the menu)*
 - **The Homeserver card acts in place too, on three things only, each under its row's text as a notification's
   actions are (the rule on a notification's actions): a Needs you message shows its own ntfy buttons (a view one opens
   its page; an http one is sent from the shell, and only to the ntfy server itself, any other address refused before
