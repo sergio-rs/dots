@@ -354,9 +354,11 @@ Singleton {
     }
 
     // The first cover of the section `cover` is in, or its last (Home and End on a cover).  A shelf is a list
-    // view, which builds only the covers near what it shows, so it is taken to that end first.
+    // view, which builds only the covers near what it shows, so it is taken to that end first; so is a pooled grid, which
+    // finds its own (CoverGrid's endCover).
     function endCover(cover, last) {
         for (let view = cover.parent; view; view = view.parent) {
+            if (typeof view.endCover === "function") return view.endCover(last) ?? cover;
             if (typeof view.itemAtIndex !== "function") continue;
             if (last) view.positionViewAtEnd();
             else view.positionViewAtBeginning();

@@ -44,12 +44,12 @@ What a reading looks like, what red and amber mean, and how loading, empty and f
 - **Every source of data says the same seven things, and a view draws them one way. A service holds a `LoadState`
   (`modules/common/LoadState.qml`) for each job that fetches, with the answer in it, and nothing else says how that
   job stands: `status` (`idle`: off, or never asked; `loading`: no answer yet; `ready`; `error`), `errorKind` (why,
-  for a view that words each case: `not_configured`, `rejected`, `unreachable`, `not_installed`, `unsupported`), `error` (the last failure's text),
+  for a view that words each case: `not_configured`, `rejected`, `unreachable`, `not_installed`, `unsupported`, `incomplete`), `error` (the last failure's text),
   `stale` (what is held is older than the last try: kept from before an error, or read from disk), `updatedAt` (when
   what is held was fetched), `refreshing` (a fetch runs over a held answer) and `retrying` (one runs over a failure with nothing held). What a view reads is read-only and
   derived, and its own calls change it (`begin`, `succeed`, `fail`, `ended`, `restore`, `change`, `clear`), so these hold by
   construction: an empty answer is
-  `ready`, never a state of its own; an error never throws the held answer away, it marks it stale; a fetch never
+  `ready`, never a state of its own; an error never throws the held answer away, it marks it stale (but `incomplete`, which is of a new answer some of which didn't come); a fetch never
   clears the error, an answer does; a process that ends with no answer is an error (an `onExited` that may come
   with neither calls `ended()`);
   and one state is one job's, which clears only its own. A section draws it with `PopupStateRows`, first among its

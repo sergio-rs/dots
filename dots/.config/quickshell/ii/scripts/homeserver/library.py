@@ -5,10 +5,12 @@
     library.py watch <Jellyfin URL> <Sonarr URL> <Radarr URL> <Seerr URL>
     library.py search <Kavita URL> <Jellyfin URL> <words> [full]
     library.py videos <Jellyfin URL> <words> <start>
-    library.py latest <Jellyfin URL> <series start> <film start>
+    library.py video-list <Jellyfin URL> <newest|title|year|unwatched> <all|film|series> <genre, or ""> <next, or ""> <count>
     library.py sets <sets folder>
     library.py save-playlist <Navidrome URL> <name>    (the tracks as JSON on stdin: [{"artist", "title"}])
     library.py shelves <Kavita URL>
+    library.py genre-series <Kavita URL> <genre id>
+    library.py authors <Kavita URL>
     library.py book <Kavita URL> <read|unread|later|not-later|off-deck|collect> <series id> [collection id]
     library.py video <Jellyfin URL> <watched|unwatched|forget> <item id>
     library.py item <Jellyfin URL> <item id> [season id]
@@ -38,20 +40,20 @@ the keyring), "rejected" (the key was refused) or "unreachable".  Each item carr
 draws and does: a "title", a "cover" (a file on this computer, or "" while there is none) and a "url"
 to open.
 
-read: {"continue": [item], "libraries": [{"id", "name"}], "series": [item]}, the series of every
+read: {"continue": [item], "libraries": [{"id", "name"}], "genres": [{"id", "title"}], "series": [item]}, the series of every
 library, the newest added to Kavita first (by name among those of one moment, one with no date
-last); an item is {"seriesId", "libraryId", "kind" ("book" or "manga"),
-"title", "subtitle", "cover", "progress" (0..1), "url"}.  A "continue" item's url opens the chapter to read next in Kavita's
+last), and the genres any has, by name (left out when Kavita can't say them); an item is {"seriesId", "libraryId", "kind" ("book" or "manga"),
+"title", "subtitle", "cover", "progress" (0..1), "url"}, a series with its "sort" too, what its title sorts by (sortable).  A "continue" item's url opens the chapter to read next in Kavita's
 reader; a series' url opens its page.
-watch: {"resume": [item], "nextUp": [item], "latest": [item], "calendar": {...}, "requests": {...}};
+watch: {"resume": [item], "nextUp": [item], "calendar": {...}, "requests": {...}};
 an item is {"itemId", "title", "subtitle", "episode" ("S2E7", or ""), "left" (minutes left of it, 0 when not started),
 "cover", "progress", "played" (watched to the end), "kind", "url"} (kind is Jellyfin's:
 Episode, Movie, Series, Season), its url its page in Jellyfin's web client (jellyfin_player.py plays it in
-a window of its own).  "latest" is the first page of what came in lately (as latest answers it), with
-its "latestNext" and "latestTotal".  "calendar" is this week's (Monday to Sunday)
+a window of its own).  "calendar" is this week's (Monday to Sunday)
 episodes and films from Sonarr and Radarr, "requests" Seerr's latest; each is {"state", "error",
 "items"} of its own, so one without a key leaves the rest: a calendar item is {"title", "subtitle",
-"date" (ISO, UTC), "source" ("sonarr" or "radarr")}, a request {"id", "title", "subtitle" (its status, to
+"date" (ISO, UTC), "source" ("sonarr" or "radarr"), "itemId" (the series or film in Jellyfin, told by its TVDB, TMDB or
+IMDb id, or "" when Jellyfin hasn't it)}, a request {"id", "title", "subtitle" (its status, to
 show), "status" (available, partial, requested, pending, declined or failed), "year", "kind" ("movie"
 or "tv")}.  An empty URL is a source that isn't set up.
 search: {"words", "items": [{"title", "subtitle", "kind", "url", ...}]}, the series in Kavita (with their "seriesId"
@@ -67,9 +69,11 @@ Jellyfin, which needs no key, so a row fetches it after it shows; the series who
 "authors", so what a catalogue finds of the same name can be told from it.
 videos: {"words", "items", "total"}, the next page of Jellyfin's films and series for the words, with their covers, from the
 start'th (counted from 0), as search lists them: Watch's search takes it as its end comes near.
-latest: {"items", "next", "total"}, a page of what Jellyfin added, newest first: the series by their newest
-episode and the films by when each came, from the given start in each, as Watch's Recently added takes it as its end
-comes near; "next" is [series, films], where each list's next page starts, and "total" how many each has.
+video-list: {"order", "items", "next", "total", "genres"}, `count` of Jellyfin's films and series in that order, of that kind and
+genre, from where "next" says (the first ones for ""), each as watch's items; its own "next" is where the following ones
+start, "" after the last, and "total" how many there are in all.  "newest" is by when a film or a series' newest episode
+came, "unwatched" those not watched to the end first, by title.  "genres" are those any of that kind has, by name, with the first
+items alone, and left out when Jellyfin can't say them.
 seerr-search: {"words", "items": [{"tmdbId", "kind" ("movie" or "tv"), "title", "year", "status", "itemId", "cover"}]}, what Seerr
 finds for the words, searched in Spanish (Spain), then in English if that finds nothing; a year
 at the end of words that find nothing ("juegos del hambre 2012") is searched without, and picks the matches of that year.
@@ -102,6 +106,12 @@ is left out and listed in "missing".
 It runs only when a set's "Save as playlist" is chosen in Music.
 shelves: {"collections": [{"id", "title", "cover", "seriesIds"}], "later": [series id]}, Kavita's collections
 (the ones you own, by title) with the series in each, and its "Want to read" list, which the shell calls Read later.
+genre-series: {"seriesIds"}, the series of a genre (one of read's).
+authors: who wrote each series.  Kavita says it a series at a time, so what it said is kept (authors.json) and only a series that is
+new, changed, or asked about long ago is asked again, so a run stopped halfway is carried on by the next.  Before its answer it prints
+{"kept": authors, "at"}, all it kept and when it last wrote it (ms), and then a line of {"authors": authors} for each batch that comes, "authors" being
+{"<series id>": {"names" (to show), "sort" (what the first sorts by)}}.  A run that got no answer about some series asks for the rest,
+and with Kavita still answering it ends as "incomplete": all that can be had now.
 photos: {"memories": [memory], "recent": [photo], "albums": [album]}, what the Photos tab shows from Immich (its
 memories, a search and its albums).  A memory is today's On this day, one a year, newest first: {"id", "year", "title"
 ("3 years ago"), "subtitle" (its count, to show), "count", "cover" (its first photo's), "url", "assets" (its photos,
@@ -169,15 +179,15 @@ over a locked one) stays the old one here until
 its file goes, as asking for each of a library's covers on every read is the alternative.  A collection tells nothing,
 and there are few, so its cover is named by the Last-Modified it came with and each run asks whether it changed
 since (a 304 when it didn't).
-read, shelves and album don't wait for covers: their answer goes out as soon as Kavita has listed, each item with the cover
+read, shelves, video-list and album don't wait for covers: their answer goes out as soon as Kavita has listed, each item with the cover
 the cache already has or "" (a collection's with the one kept, not yet asked about), and the covers still to come
-follow from the same run as lines of {"covers": {"<series, collection or photo id>": file}}, a batch every COVER_BATCH
+follow from the same run as lines of {"covers": {"<series, collection, photo or Jellyfin id>": file}}, a batch every COVER_BATCH
 seconds, in the answer's order.  A library's first read is every cover it has, minutes of them, and the shell showed
 no book until the last was down.  The answer kept for the next start is the whole one, written once they are all in.
 Each use of a cover marks it used (its
 modification time), and once the covers that may go pass COVER_CAP the least recently used go: never one this run
 handed out or one a kept answer names (the shell is showing those), and those don't count toward the cap, as when they
-alone passed it, every run deleted every other cover, the previews earlier runs had just handed to the viewer too.  The last good answer to read, shelves, watch, photos and documents is kept beside them as <command>.json,
+alone passed it, every run deleted every other cover, the previews earlier runs had just handed to the viewer too.  The last good answer to read, shelves, watch, photos and documents, and to video-list with no filter, is kept beside them as <command>.json,
 which the shell shows at once as it starts, until a fresh answer comes.  The keys are read from the keyring
 here (secret-tool, service illogical-impulse-bar, account kavita, jellyfin, sonarr, radarr, seerr, immich or paperless,
 and navidrome as "user:password")
@@ -219,7 +229,7 @@ CACHE = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'quic
 COVER_CAP = 300 * 1024 * 1024  # Bytes of covers kept; past it the least recently used go
 ABANDONED = 3600  # Seconds after which a file still half written is one whose run was killed: each is written in one go
 COVER_BATCH = 0.5  # Seconds of covers landing that go to the shell as one line
-KEPT_ANSWERS = ('read', 'shelves', 'watch', 'photos', 'documents', 'requests', 'read-requests', 'music-requests')  # Commands (the last three, media_requests.py's, book_requests.py's and music_requests.py's) whose last good answer is kept for the shell's next start
+KEPT_ANSWERS = ('read', 'shelves', 'watch', 'video-list', 'photos', 'documents', 'requests', 'read-requests', 'music-requests')  # Commands (the last three, media_requests.py's, book_requests.py's and music_requests.py's) whose last good answer is kept for the shell's next start
 used = set()  # The covers this run handed out, which pruning leaves
 awaited = {}  # The covers an answer went out without, by id: [fetch, the answer's items that wait for it] (covered, land)
 # Kavita's MangaFormat for the series whose reader is not the image one (src/app/_models/manga-format.ts).
@@ -240,12 +250,21 @@ AUTHOR_LEAST = 3  # Letters an author is looked for by: fewer are in too many na
 AUTHORS = 20  # Writers whose series a search asks for, a request each
 WRITER_ROLE = 3  # Kavita's PersonRole.Writer
 BY_WRITER = {'comparison': 0, 'field': 17}  # Kavita's FilterComparison.Equal and FilterField.Writers
+BY_GENRE = {'comparison': 0, 'field': 18}  # FilterField.Genres
+AUTHORS_WORKERS = 2  # Series asked about at once: a first time is thousands of them, to a server at home
+AUTHORS_AT_ONCE = 32  # Series whose authors are told and kept together: about a second's
+AUTHORS_AGE = 30 * 86400  # Seconds after which a series' authors are asked again, as somebody may have corrected them
 SEERR_FOUND = 10  # Seerr's matches in a search
 TMDB_POSTER = 'https://image.tmdb.org/t/p/w300_and_h450_face'  # The size Seerr's own pages show, which it has at hand
 SEERR_LANGUAGES = ('es-ES', 'en')  # Seerr's search, a language after another: its titles come back in the first that finds any
 TRAILING_YEAR = re.compile(r'^(.*\S)\s+((?:19|20)\d\d)$')
 VIDEO_PAGE = 24  # Films and series in each further page of Watch's search
-LATEST_PAGE = 24  # Films and episodes in each page of Watch's Recently added
+VIDEOS_KEPT = 60  # Of Watch's library, for the shell's next start: as many as it asks for at once
+VIDEO_KINDS = {'all': ('Series', 'Movie'), 'film': ('Movie',), 'series': ('Series',)}
+# The fields each order of Watch's library sorts by, "-" for the largest first: the later ones tell two alike apart, so that no
+# page repeats or misses one
+VIDEO_ORDERS = dict([('title', ['SortName', 'ProductionYear']), ('year', ['-ProductionYear', 'SortName']), ('unwatched', ['IsPlayed', 'SortName', 'ProductionYear'])])
+NEWEST = {'Series': '-DateLastContentAdded', 'Movie': '-DateCreated'}  # Jellyfin has no one field for both, so "newest" merges two lists
 # Seerr's media status (its MediaStatus): pending and processing are requested, 4 and 5 in the library.
 SEERR_STATUS = {2: 'requested', 3: 'requested', 4: 'partial', 5: 'available'}
 # Seerr's request status (MediaRequestStatus): what a request whose media isn't in the library yet says.
@@ -319,8 +338,9 @@ def land():
 
 
 def store(path, data):
+    """Writes the file whole or not at all, through one of this write's own, as another run may be writing the same."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(path.name + '.part')
+    partial = path.with_name(f'{path.name}.{secrets.token_hex(6)}.part')
     try:
         partial.write_bytes(data)
         partial.replace(path)
@@ -415,10 +435,15 @@ def prune():
 
 def keep(command, answer):
     """The answer as the shell's starting point next time, written whole or not at all."""
-    CACHE.mkdir(parents=True, exist_ok=True)
-    partial = CACHE / f'{command}.json.part'
-    partial.write_text(json.dumps(dict(answer, at=int(time.time() * 1000))))  # When, for the shell to say how old it is
-    partial.replace(CACHE / f'{command}.json')
+    store(CACHE / f'{command}.json', json.dumps(dict(answer, at=int(time.time() * 1000))).encode())  # When, for the shell to say how old it is
+
+
+def spared(ask, none):
+    """What ask answers, or `none` if it fails: for an extra whose answer goes out without it."""
+    try:
+        return ask()
+    except Failure:
+        return none
 
 
 def progress(read, total):
@@ -471,9 +496,9 @@ class Kavita:
             return cached('kavita', name, url, self.headers)
         return covered(item, id, get(), None) if (CACHE / 'kavita' / filed(name)).exists() else covered(item, id, '', get)
 
-    def all_series(self):
+    def all_series(self, *statements):
         found, page = [], 1
-        body = {'statements': [], 'combination': 1, 'limitTo': 0, 'sortOptions': {'sortField': 1, 'isAscending': True}}
+        body = {'statements': statements, 'combination': 1, 'limitTo': 0, 'sortOptions': {'sortField': 1, 'isAscending': True}}
         while True:
             batch = self.get(f'/api/Series/all-v2?PageNumber={page}&PageSize={PAGE}', body)
             found += batch
@@ -484,8 +509,9 @@ class Kavita:
 
 def read(base):
     kavita = Kavita(base)
-    libraries, deck, series = kavita.together(
-        '/api/Library/libraries', lambda: kavita.get(f'/api/Series/on-deck?libraryId=0&PageNumber=1&PageSize={CONTINUE}', {}), kavita.all_series)
+    libraries, deck, series, genres = kavita.together(
+        '/api/Library/libraries', lambda: kavita.get(f'/api/Series/on-deck?libraryId=0&PageNumber=1&PageSize={CONTINUE}', {}), kavita.all_series,
+        lambda: spared(lambda: kavita.get('/api/Metadata/genres'), None))
     libraries.sort(key=lambda library: library['id'])
     names = {library['id']: library['name'] for library in libraries}
 
@@ -498,7 +524,7 @@ def read(base):
 
     def entry(item):
         return {'seriesId': item['id'], 'libraryId': item['libraryId'], 'kind': kavita.kind(item), 'title': item.get('name', ''),
-                'subtitle': names.get(item['libraryId'], ''),
+                'sort': sortable(item.get('sortName') or item.get('name') or ''), 'subtitle': names.get(item['libraryId'], ''),
                 'progress': progress(item.get('pagesRead', 0), item.get('pages', 0)),
                 'url': f'{kavita.base}/library/{item["libraryId"]}/series/{item["id"]}'}
 
@@ -509,8 +535,64 @@ def read(base):
     listed = sorted(((entry(item), item) for item in series), key=lambda pair: (pair[0]['title'].casefold(), pair[0]['seriesId']))
     listed.sort(key=lambda pair: pair[1].get('created') or '', reverse=True)  # Stable: by name within one date
     listed = [kavita.cover('series', 'seriesId', item, row) for row, item in listed]
-    return {'continue': resumed, 'series': listed,
-            'libraries': [{'id': library['id'], 'name': library['name']} for library in libraries]}
+    told = {} if genres is None else {'genres': sorted(({'id': genre['id'], 'title': genre['title']} for genre in genres), key=lambda genre: sortable(genre['title']))}
+    return {'continue': resumed, 'series': listed, 'libraries': [{'id': library['id'], 'name': library['name']} for library in libraries], **told}
+
+
+def genre_series(base, genre):
+    if not (genre.isascii() and genre.isdigit()):
+        sys.exit(__doc__)
+    return {'seriesIds': [series['id'] for series in Kavita(base).all_series({**BY_GENRE, 'value': genre})]}
+
+
+def kept_authors(path, base):
+    """What authors kept of this Kavita's series, by id, and when (ms): none when the file is broken, or another Kavita's, whose ids are the same."""
+    try:
+        kept, at = json.loads(path.read_text()), int(path.stat().st_mtime * 1000)
+        if kept['base'] != base:
+            return {}, 0
+        return {id: {'names': [str(name) for name in one['names']], 'changed': one['changed'], 'at': int(one['at'])} for id, one in kept['series'].items()}, at
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return {}, 0
+
+
+def authors(base):
+    path = CACHE / 'authors.json'
+    held, at = kept_authors(path, base.rstrip('/'))
+
+    def tell(series, **kept):
+        told = {id: {'names': ', '.join(one['names']), 'sort': sortable(one['names'][0]) if one['names'] else ''} for id, one in series.items()}
+        print(json.dumps({'kept': told, **kept} if kept else {'authors': told}), flush=True)
+
+    def due(item):
+        one = held.get(str(item['id']))
+        return one is None or one['changed'] != item.get('lastChapterAddedUtc') or time.time() - one['at'] > AUTHORS_AGE
+
+    def asked(item):
+        meta = kavita.get(f'/api/Series/metadata?seriesId={item["id"]}') or {}
+        return {'names': [writer['name'] for writer in meta.get('writers') or [] if writer.get('name')], 'changed': item.get('lastChapterAddedUtc'), 'at': int(time.time())}
+
+    if held:
+        tell(held, at=at)
+    kavita = Kavita(base)
+    series = kavita.all_series()
+    held = {id: one for id, one in held.items() if id in {str(item['id']) for item in series}}
+    waiting = [item for item in series if due(item)]
+    missed = 0
+    with ThreadPoolExecutor(AUTHORS_WORKERS) as pool:
+        for start in range(0, len(waiting), AUTHORS_AT_ONCE):
+            batch = waiting[start:start + AUTHORS_AT_ONCE]
+            answers = list(pool.map(lambda item: spared(lambda: asked(item), None), batch))
+            came = {str(item['id']): one for item, one in zip(batch, answers) if one}
+            missed += len(batch) - len(came)
+            held.update(came)
+            tell(came)
+            store(path, json.dumps({'base': kavita.base, 'series': held}).encode())
+            if len(came) < len(batch):  # Those series' trouble, or Kavita went: then this fails too, and ends the run
+                kavita.get('/api/Library/libraries')
+    if missed:
+        raise Failure('incomplete' if held else 'unreachable', "some series' authors didn't come")
+    return {}
 
 
 class Jellyfin:
@@ -538,6 +620,12 @@ class Jellyfin:
             return ''
         return cached('jellyfin', f'{id}-{tag}.jpg', self.picture(id, tag), self.headers)
 
+    def covered(self, item):
+        """A film's or series' entry with its poster if the cache has it, and its fetch for later."""
+        id, tag = item['Id'], (item.get('ImageTags') or {}).get('Primary')
+        there = not tag or (CACHE / 'jellyfin' / filed(f'{id}-{tag}.jpg')).exists()
+        return covered(self.entry(item), id, self.poster(item) if there else '', None if there else lambda: self.poster(item))
+
     def picture(self, id, tag):
         return f'{self.base}/Items/{id}/Images/Primary?fillHeight=450&quality=90&tag={tag}'
 
@@ -556,15 +644,36 @@ class Jellyfin:
         else:
             title, subtitle = item.get('Name', ''), str(item.get('ProductionYear') or '')
         user_data = item.get('UserData') or {}
-        return {'itemId': item['Id'], 'title': title, 'subtitle': subtitle, 'episode': episode, 'left': left(item), 'cover': self.poster(item),
+        return {'itemId': item['Id'], 'title': title, 'subtitle': subtitle, 'episode': episode, 'left': left(item),
                 'progress': round((user_data.get('PlayedPercentage') or 0) / 100, 4), 'played': bool(user_data.get('Played')), 'kind': kind,
                 'url': f'{self.base}/web/#/details?id={item["Id"]}&serverId={item.get("ServerId", "")}'}
+
+    def drawn(self, item):
+        """An entry with its poster, fetched first."""
+        return {**self.entry(item), 'cover': self.poster(item)}
 
 
 def week():
     today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     monday = today - timedelta(days=today.weekday())
     return monday, monday + timedelta(days=7)
+
+
+def named_ids(item):
+    """What the catalogues call a series of Sonarr's or a film of Radarr's: [(catalogue, id)]."""
+    return [(catalogue, str(item[f'{catalogue}Id'])) for catalogue in ('tvdb', 'tmdb', 'imdb') if item.get(f'{catalogue}Id')]
+
+
+def found_in(jellyfin, calendar):
+    """The calendar, each of its items with its "itemId" in Jellyfin, "" where it has none or can't say."""
+    kinds = {'sonarr': 'Series', 'radarr': 'Movie'}
+    wanted = ','.join(sorted({kinds[item['source']] for item in calendar['items']}))
+    listed = spared(lambda: jellyfin.get(f'/Items?userId={jellyfin.user}&IncludeItemTypes={wanted}&Recursive=true&Fields=ProviderIds'
+                                         '&EnableImages=false&EnableUserData=false')['Items'], []) if wanted else []
+    ids = {(item['Type'], catalogue.lower(), str(id)): item['Id'] for item in listed for catalogue, id in (item.get('ProviderIds') or {}).items()}
+    for item in calendar['items']:
+        item['itemId'] = next((ids[key] for name in item.pop('ids') if (key := (kinds[item['source']], *name)) in ids), '')
+    return calendar
 
 
 def calendar(sonarr, radarr):
@@ -583,14 +692,14 @@ def calendar(sonarr, radarr):
         for item in found:
             if source == 'sonarr':
                 episode = f'S{item.get("seasonNumber", 0):02}E{item.get("episodeNumber", 0):02}'
-                items.append({'title': (item.get('series') or {}).get('title', ''), 'source': source, 'date': item.get('airDateUtc', ''),
+                items.append({'title': (item.get('series') or {}).get('title', ''), 'source': source, 'date': item.get('airDateUtc', ''), 'ids': named_ids(item.get('series') or {}),
                               'subtitle': ' · '.join(filter(None, [episode, item.get('title', '')]))})
                 continue
             # A film's release this week: in cinemas, digital or on disc, whichever falls in it.
             for field, label in (('inCinemas', 'In cinemas'), ('digitalRelease', 'Digital'), ('physicalRelease', 'On disc')):
                 date = item.get(field) or ''
                 if f'{monday:%Y-%m-%d}' <= date[:10] < f'{next_monday:%Y-%m-%d}':
-                    items.append({'title': item.get('title', ''), 'subtitle': label, 'date': date, 'source': source})
+                    items.append({'title': item.get('title', ''), 'subtitle': label, 'date': date, 'source': source, 'ids': named_ids(item)})
                     break
     items.sort(key=lambda item: item['date'])
     if problems and len(problems) == 2 and not items:
@@ -630,38 +739,46 @@ def watch(base, sonarr, radarr, seerr):
     jellyfin = Jellyfin(base)
     user = jellyfin.user
     with ThreadPoolExecutor(4) as pool:
-        sides = pool.submit(calendar, sonarr, radarr), pool.submit(requests, seerr)
+        sides = pool.submit(lambda: found_in(jellyfin, calendar(sonarr, radarr))), pool.submit(requests, seerr)
         resume = jellyfin.get(f'/UserItems/Resume?userId={user}&MediaTypes=Video&Limit={ROW}')['Items']
         next_up = jellyfin.get(f'/Shows/NextUp?userId={user}&Limit={ROW}&EnableResumable=false')['Items']
-        rows = [list(pool.map(jellyfin.entry, items)) for items in (resume, next_up)]
-        latest = added(jellyfin, 0, 0)
-        return {'resume': rows[0], 'nextUp': rows[1], 'latest': latest['items'], 'latestNext': latest['next'],
-                'latestTotal': latest['total'], 'calendar': sides[0].result(), 'requests': sides[1].result()}
+        rows = [list(pool.map(jellyfin.drawn, items)) for items in (resume, next_up)]
+        return {'resume': rows[0], 'nextUp': rows[1], 'calendar': sides[0].result(), 'requests': sides[1].result()}
 
 
-def added(jellyfin, series_start, film_start):
-    """A page of what Jellyfin added, newest first: the series by their newest episode and the films by when each
-    came, from the series_start'th series and the film_start'th film. Its /Items/Latest takes no StartIndex, so
-    the two lists are paged on their own and merged by date; "next" is where each list's next page starts."""
-    def page(kind, sort, start):
-        found = jellyfin.get(f'/Items?userId={jellyfin.user}&IncludeItemTypes={kind}&Recursive=true&SortBy={sort},SortName'
-                             f'&SortOrder=Descending&StartIndex={start}&Limit={LATEST_PAGE}&Fields=ProductionYear,DateCreated,DateLastMediaAdded')
+def video_list(base, order, kind, genre, next, count):
+    if order not in ('newest', *VIDEO_ORDERS) or kind not in VIDEO_KINDS or not re.fullmatch(r'(\d+(-\d+)?)?', next) or not count.isdigit():
+        sys.exit(__doc__)
+    jellyfin, count = Jellyfin(base), int(count)
+    kinds = VIDEO_KINDS[kind]
+    lists = [((one,), [NEWEST[one], 'SortName']) for one in kinds] if order == 'newest' else [(kinds, VIDEO_ORDERS[order])]
+    starts = [int(start) for start in next.split('-')] if next else [0] * len(lists)
+    if len(starts) != len(lists):
+        sys.exit(__doc__)
+
+    def page(listed, start):
+        types, fields = listed
+        sort = ','.join(field.removeprefix('-') for field in fields)
+        ways = ','.join('Descending' if field.startswith('-') else 'Ascending' for field in fields)
+        found = jellyfin.get(f'/Items?userId={jellyfin.user}&IncludeItemTypes={",".join(types)}&Recursive=true&SortBy={sort}&SortOrder={ways}'
+                             f'&StartIndex={start}&Limit={count}&Fields=ProductionYear,DateCreated,DateLastMediaAdded' + (f'&Genres={urllib.parse.quote(genre)}' if genre else ''))
         return found['Items'], found.get('TotalRecordCount', start + len(found['Items']))
 
-    with ThreadPoolExecutor(2) as pool:
-        series, films = pool.submit(page, 'Series', 'DateLastContentAdded', series_start), pool.submit(page, 'Movie', 'DateCreated', film_start)
-        (series, series_total), (films, film_total) = series.result(), films.result()
-    # Merged from each list's head, so what's taken is always the start of each list's page, and each next offset exact
-    came = list(islice(heapq.merge(series, films, key=lambda item: item.get('DateLastMediaAdded') or item.get('DateCreated') or '',
-                                   reverse=True), LATEST_PAGE))
-    with ThreadPoolExecutor(WORKERS) as pool:
-        items = list(pool.map(jellyfin.entry, came))
-    taken = sum(item.get('Type') == 'Series' for item in came)
-    return {'items': items, 'next': [series_start + taken, film_start + len(came) - taken], 'total': [series_total, film_total]}
+    def named():
+        found = jellyfin.get(f'/Genres?userId={jellyfin.user}&IncludeItemTypes={",".join(kinds)}&Recursive=true&SortBy=SortName')
+        return {'genres': [one['Name'] for one in found['Items']]}
 
-
-def latest(base, series_start, film_start):
-    return added(Jellyfin(base), int(series_start), int(film_start))
+    with ThreadPoolExecutor(3) as pool:
+        genres = pool.submit(lambda: {} if next else spared(named, {}))
+        pages = list(pool.map(page, lists, starts))
+    # Merged from each list's head, so what's taken is always the start of each list's page, and each next start exact
+    came = list(islice(heapq.merge(*[[(item, at) for item in items] for at, (items, _) in enumerate(pages)], reverse=True,
+                                   key=lambda one: one[0].get('DateLastMediaAdded') or one[0].get('DateCreated') or ''), count)) if len(pages) > 1 \
+        else [(item, 0) for item in pages[0][0]]
+    after = [start + sum(at == n for _, at in came) for n, start in enumerate(starts)]
+    more = came and any(start < total for start, (_, total) in zip(after, pages))
+    return {'order': order, 'items': [jellyfin.covered(item) for item, _ in came], 'next': '-'.join(map(str, after)) if more else '',
+            'total': sum(total for _, total in pages), **genres.result()}
 
 
 def tracklist(audio):
@@ -772,6 +889,11 @@ def spoken(name):
     return ' '.join(re.findall(r'[^\W_]+', bare))
 
 
+def sortable(name):
+    """What a name sorts by: as somebody says it, its numbers by their size."""
+    return re.sub(r'\d+', lambda number: number[0].zfill(6), spoken(name))
+
+
 def found_series(kavita, words):
     """Kavita's series whose names have the words."""
     found = kavita.get(f'/api/Search/search?queryString={urllib.parse.quote(words)}&includeChapterAndFiles=false')
@@ -815,12 +937,6 @@ def writers_of(kavita, item):
 
 
 def titles_and_authors(kavita, words):
-    def spared(ask, none):  # What the writers add is extra: the titles answer without it
-        try:
-            return ask()
-        except Failure:
-            return none
-
     titled, written = kavita.together(lambda: found_series(kavita, words), lambda: spared(lambda: series_by(kavita, words), []))
     with ThreadPoolExecutor(WORKERS) as pool:
         for item, authors in zip(titled, pool.map(lambda item: spared(lambda: writers_of(kavita, item), []), titled)):
@@ -1716,7 +1832,7 @@ def ask(base, kind, id):
 
 
 def main(args):
-    commands = {'read': (read, (2,)), 'watch': (watch, (5,)), 'search': (search, (4, 5)), 'videos': (videos, (4,)), 'latest': (latest, (4,)), 'sets': (sets, (2,)),
+    commands = {'read': (read, (2,)), 'watch': (watch, (5,)), 'search': (search, (4, 5)), 'videos': (videos, (4,)), 'video-list': (video_list, (7,)), 'genre-series': (genre_series, (3,)), 'authors': (authors, (2,)), 'sets': (sets, (2,)),
                 'save-playlist': (save_playlist, (3,)), 'shelves': (shelves, (2,)), 'book': (book, (4, 5)), 'video': (video, (4,)), 'item': (item, (3, 4)), 'series': (series_page, (3,)),
                 'request': (answer_request, (4,)), 'seerr-search': (seerr_search, (3,)), 'ask': (ask, (4,)), 'photos': (photos, (2,)),
                 'album': (album, (5,)), 'photo-preview': (photo_preview, (3,)), 'photo-play': (photo_play, (3,)),
@@ -1726,7 +1842,7 @@ def main(args):
                 'document-search': (document_search, (3,)), 'document-reviewed': (document_reviewed, (3,)), 'document-add': (document_add, (3,)),
                 'document-choices': (document_choices, (2,)), 'document-edit': (document_edit, (3,))}
     if not args or args[0] not in commands or len(args) not in commands[args[0]][1] \
-            or (args[0] == 'search' and args[4:] not in ([], ['full'])) or (args[0] == 'videos' and not args[3].isdigit()) or (args[0] == 'latest' and not (args[2] + args[3]).isdigit()):
+            or (args[0] == 'search' and args[4:] not in ([], ['full'])) or (args[0] == 'videos' and not args[3].isdigit()):
         sys.exit(__doc__)
     try:
         answer = {'error': '', 'state': 'ok', **commands[args[0]][0](*args[1:])}
@@ -1737,7 +1853,10 @@ def main(args):
         land()
     sys.stdout.close()
     if answer['state'] == 'ok' and args[0] in KEPT_ANSWERS:
-        keep(args[0], answer)
+        if args[0] != 'video-list':
+            keep(args[0], answer)
+        elif args[3:6] == ['all', '', '']:  # A filter goes with the sidebar, so the next start has none
+            keep(args[0], dict(answer, items=answer['items'][:VIDEOS_KEPT], next=''))
     if used:
         prune()
 

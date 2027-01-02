@@ -89,6 +89,8 @@ Singleton {
 
             property JsonObject library: JsonObject {
                 property string seenAt: "" // When the fetch the bar's Library popup last showed started (UTC, ISO)
+                property string watchOrder: "newest" // The sidebar's library, in Watch (WatchLibrary.orders)
+                property string readOrder: "newest" // And in Read (ReadLibrary.orders)
             }
 
             property JsonObject calendar: JsonObject {

@@ -15,7 +15,7 @@ import Quickshell
 
 // The left sidebar's Watch tab, Jellyfin's whole list where the media card has a glance: a search over Jellyfin and what Seerr can be asked for (SeerrAsk),
 // Seerr's requests that wait for a yes (WatchWaitingRow), Continue watching, the way in to all the requests (RequestsPage),
-// Next up, this week's Sonarr and Radarr calendar and what came in lately. A click on a cover of Continue watching or Next
+// Next up, this week's Sonarr and Radarr calendar and the whole library as covers (LibrarySection, WatchLibrary). A click on a cover of Continue watching or Next
 // up carries on with it; one on any other film or series opens its page in the tab (SidebarItemPage over the Watching card's own WatchingItemPage), and one on a request
 // its own (WatchingRequestPage), under a back heading that
 // returns to the list where it was, as Escape does; a right click on a cover, or the ⋮ on a row, opens its menu
@@ -231,6 +231,7 @@ Item {
             return;
         }
         Library.refreshStaleWatch();
+        WatchLibrary.refreshStale();
         WatchRequests.refreshStale();
         root.takeQuery();
         root.takeWanted();
@@ -258,6 +259,7 @@ Item {
     }
     Component.onCompleted: if (root.shown) {
         Library.refreshStaleWatch();
+        WatchLibrary.refreshStale();
         WatchRequests.refreshStale();
         root.takeQuery();
         root.takeWanted();
@@ -289,23 +291,15 @@ Item {
         width: column.width
         columns: metrics.fittingColumns
     }
-    // The search's results page in from Jellyfin as their end comes near; the rest of the tab is Jellyfin's rows as
-    // they are, but Recently added, whose row pages in as its own end comes near, sideways.
+    // The search's results, or else the library's covers, page in from Jellyfin as their end comes near
     EndlessScroll {
         flickable: flick
         // Only the tab's own search, while it shows: the media card searches through Library too.
-        hasMore: root.shown && root.searching && !root.foundFolded && !Library.searchPending && Library.searchWords === root.words && Library.moreVideosToCome
-        loading: Library.searchPending || Library.videosLoading
-        failed: Library.videosFailed
-        onMore: Library.moreVideos()
-    }
-    EndlessScroll {
-        flickable: latestShelf.view
-        horizontal: true
-        hasMore: root.shown && !root.searching && Library.moreLatestToCome
-        loading: Library.latestLoading
-        failed: Library.latestFailed
-        onMore: Library.moreLatest()
+        hasMore: root.shown && (!root.searching ? WatchLibrary.more
+            : !root.foundFolded && !Library.searchPending && Library.searchWords === root.words && Library.moreVideosToCome)
+        loading: root.searching ? Library.searchPending || Library.videosLoading : WatchLibrary.moreLoading || WatchLibrary.load.refreshing
+        failed: root.searching ? Library.videosFailed : WatchLibrary.moreFailed
+        onMore: root.searching ? Library.moreVideos() : WatchLibrary.askMore()
     }
 
     SharedAxisPages {
@@ -483,6 +477,8 @@ Item {
                                 delegate: PopupRow {
                                     required property var modelData
                                     objectName: "calendarRow"
+                                    tappable: (modelData.itemId ?? "").length > 0 // Jellyfin has it
+                                    onTapped: root.openItem(modelData)
                                     icon: modelData.source === "radarr" ? "movie" : "tv"
                                     label: modelData.title
                                     // A film's is how it comes out, in library.py's words ("In cinemas"); an episode's is its title
@@ -491,21 +487,50 @@ Item {
                             }
                         }
 
-                        PopupSection {
-                            visible: !root.searching && Library.latest.length > 0
-                            label: Translation.tr("Recently added")
-                            CoverRow {
-                                id: latestShelf
-                                objectName: "latestShelf"
-                                Layout.fillWidth: true
-                                items: Library.latest
-                                loading: Library.latestLoading
-                                icon: MediaKinds.watchIcon
-                                cellWidth: metrics.cellWidth
-                                cellHeight: metrics.cellHeight
-                                cellSpacing: metrics.cellSpacing
-                                onActivated: item => root.openItem(item)
-                                onMenuRequested: (item, cell) => root.videoMenu(cell, item, false)
+                        LibrarySection {
+                            objectName: "watchLibrary"
+                            // Not set up, or with nothing in it, the first shelf has said so
+                            visible: !root.searching && (WatchLibrary.asked > 0 || WatchLibrary.held !== null)
+                                && (WatchLibrary.items.length > 0 || WatchLibrary.filtered || WatchLibrary.held === null && WatchLibrary.load.errorKind !== "not_configured")
+                            flickable: flick
+                            metrics: metrics
+                            menu: menu
+                            app: "Jellyfin"
+                            key: "itemId"
+                            icon: MediaKinds.watchIcon
+                            live: ({listing: WatchLibrary.listing, items: WatchLibrary.items, total: WatchLibrary.total,
+                                status: WatchLibrary.held !== null ? "ready" : WatchLibrary.load.status === "error" ? "error" : "loading"})
+                            source: WatchLibrary.load
+                            retry: () => WatchLibrary.refresh()
+                            orders: [
+                                {key: "newest", label: Translation.tr("Newest")},
+                                {key: "title", label: Translation.tr("Title")},
+                                {key: "year", label: Translation.tr("Year")},
+                                {key: "unwatched", label: Translation.tr("Not watched first")}
+                            ]
+                            order: WatchLibrary.order
+                            onOrdered: key => WatchLibrary.setOrder(key)
+                            genres: WatchLibrary.genres.map(name => ({id: name, title: name}))
+                            genre: WatchLibrary.genre.length > 0 ? {id: WatchLibrary.genre, title: WatchLibrary.genre} : null
+                            onGenrePicked: genre => WatchLibrary.genre = genre?.id ?? ""
+                            onCleared: WatchLibrary.showAll()
+                            more: WatchLibrary.more
+                            moreLoading: WatchLibrary.moreLoading
+                            moreFailed: WatchLibrary.moreFailed
+                            onMoreAsked: WatchLibrary.askMore()
+                            onActivated: item => root.openItem(item)
+                            onMenuRequested: (item, cover) => root.videoMenu(cover, item, false)
+                            KindChip {
+                                videos: "all"
+                                label: Translation.tr("All")
+                            }
+                            KindChip {
+                                videos: "film"
+                                label: Translation.tr("Films")
+                            }
+                            KindChip {
+                                videos: "series"
+                                label: Translation.tr("Series", "several")
                             }
                         }
                     }
@@ -553,6 +578,14 @@ Item {
                 }
             }
         }
+    }
+
+    component KindChip: PopupChip {
+        id: kindChip
+        required property string videos // WatchLibrary's kind
+        objectName: "kind-" + kindChip.videos
+        toggled: WatchLibrary.kind === kindChip.videos
+        onClicked: WatchLibrary.kind = kindChip.videos
     }
 
     // A film or series found, as a row. A tap opens its page; the ⋮ opens its menu.

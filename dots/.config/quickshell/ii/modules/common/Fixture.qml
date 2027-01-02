@@ -240,7 +240,7 @@ Singleton {
     // The Watching card's page of an item the demo lists (Library.openItem): a film, or in worst a long series whose
     // season has many episodes
     function itemPage(itemId, season) {
-        const shown = Jellyfin.continuing.find(item => item.itemId === itemId) ?? Library.found.concat(Library.latest).find(item => item.itemId === itemId);
+        const shown = Jellyfin.continuing.find(item => item.itemId === itemId) ?? Library.found.concat(root.videos).find(item => item.itemId === itemId);
         if (!shown)
             return {state: "unreachable", item: null, seasons: [], season: "", episodes: []};
         const worst = root.sample === "worst";
@@ -261,12 +261,33 @@ Singleton {
             number: i + 1, name: i === 102 ? "The signal that crossed the Pacific during the winter eclipse" : "Episode " + (i + 1), minutes: 58,
             left: i === 102 ? 20 : 0, progress: i === 102 ? 0.66 : 0, played: i < 102, url: shown.url}))};
     }
+    // Watch's library as library.py's video-list answers it, over `videos`, the newest first: a page from the `start`th on
+    property var videos: []
+    function videoList(order, kind, genre, start, count) {
+        const type = {film: "Movie", series: "Series"}[kind];
+        const shown = root.videos.filter(item => (!type || item.kind === type) && (genre.length === 0 || item.genres.includes(genre)));
+        const title = (a, b) => a.title < b.title ? -1 : a.title > b.title ? 1 : 0;
+        if (order !== "newest")
+            shown.sort((a, b) => (order === "year" ? Number(b.subtitle) - Number(a.subtitle) : order === "unwatched" ? a.played - b.played : 0) || title(a, b));
+        const items = shown.slice(start, start + count);
+        return {state: "ok", order, items, total: shown.length, next: start + items.length < shown.length ? String(start + items.length) : "",
+            genres: [...new Set([].concat(...root.videos.filter(item => !type || item.kind === type).map(item => item.genres)))].sort()};
+    }
+    readonly property var bookGenres: ({"Frankenstein": [1, 3], "The Time Machine": [3], "Moby-Dick": [2], "Pride and Prejudice": [4], "Dracula": [1],
+        "The War of the Worlds": [3], "Alice's Adventures in Wonderland": [5], "Treasure Island": [2], "Little Women": [4], "The Call of the Wild": [2],
+        "Twenty Thousand Leagues Under the Seas": [2, 3], "The Odyssey": [2]})
+    function genreSeries(genreId) { // The ids of the series of one of Library.genres
+        return Library.series.filter((item, i) => (root.bookGenres[item.title] ?? [1 + i % 5]).includes(genreId)).map(item => item.seriesId);
+    }
+    function authors() { // Each series' is its subtitle in the demo
+        return Library.series.reduce((named, item) => Object.assign(named, {[item.seriesId]: {names: item.subtitle, sort: (item.subtitle ?? "").toLowerCase()}}), {});
+    }
     // What a search finds (Library.search): a book by its title or its author, which is its subtitle in the demo, and a film or series
     function found(words) {
         const has = text => text.toLowerCase().includes(words.toLowerCase());
         const shelf = by => Library.series.filter(item => by ? !has(item.title) && has(item.subtitle) : has(item.title))
             .map(item => Object.assign({}, item, {authors: [item.subtitle], byAuthor: by}));
-        const videos = new Map(Library.resume.concat(Library.nextUp, Library.latest).filter(item => has(item.title)).map(item => [item.title, item]));
+        const videos = new Map(Library.resume.concat(Library.nextUp, root.videos).filter(item => has(item.title)).map(item => [item.title, item]));
         return shelf(false).concat(shelf(true), [...videos.values()].map(item => Object.assign({}, item, {kind: item.kind === "Movie" || item.kind === "Episode" ? "film" : "series", tmdbId: ""})));
     }
     function bookPage(seriesId) {
@@ -809,6 +830,8 @@ Singleton {
             ["Pride and Prejudice", "Jane Austen"], ["Dracula", "Bram Stoker"], ["The War of the Worlds", "H. G. Wells"],
             ["Alice's Adventures in Wonderland", "Lewis Carroll"], ["Treasure Island", "Robert Louis Stevenson"], ["Little Women", "Louisa May Alcott"],
             ["The Call of the Wild", "Jack London"], ["Twenty Thousand Leagues Under the Seas", "Jules Verne"], ["The Odyssey", "Homer"]];
+        Library.genres = empty ? [] : ["Gothic", "Adventure", "Science fiction", "Romance", "Fantasy"].map((title, i) => ({id: i + 1, title}))
+            .sort((a, b) => a.title < b.title ? -1 : 1);
         const book = (i, title, author, libraryId = 1) => ({seriesId: i, libraryId, kind: worst || one ? "manga" : "book", title, subtitle: worst ? "Vol. 1023 — " + series : author,
             cover: worst || one ? "" : root.cover(title),
             progress: worst ? (i % 10) / 9 : [0.42, 0.75, 0.1][i] ?? 0,
@@ -826,9 +849,10 @@ Singleton {
         // Watch: rows of a dozen, the calendar and requests too long for their column, or one of each.
         Library.watch.succeed(true, measuredAt);
         const films = root.library?.films?.length
-            ? root.library.films.map(f => [f.title, f.year, f.kind])
-            : [["Big Buck Bunny", 2008], ["Sintel", 2010], ["Tears of Steel", 2012], ["Elephants Dream", 2006], ["Spring", 2019],
-            ["Cosmos Laundromat", 2015]];
+            ? root.library.films.map(f => [f.title, f.year, f.kind, f.genres ?? []])
+            : [["Big Buck Bunny", 2008, "Movie", ["Animation", "Comedy"]], ["Sintel", 2010, "Movie", ["Animation", "Fantasy"]],
+            ["Tears of Steel", 2012, "Movie", ["Science fiction"]], ["Elephants Dream", 2006, "Movie", ["Animation", "Science fiction"]],
+            ["Spring", 2019, "Movie", ["Animation", "Fantasy"]], ["Cosmos Laundromat", 2015, "Series", ["Animation", "Drama"]]];
         const show = (i, kind) => mode === "demo" ? {itemId: "film-" + kind + i, url: "https://jellyfin.example/web/#/details?id=film-" + kind + i,
                 title: films[i % films.length][0],
                 kind: films[i % films.length][2] ?? "Movie",
@@ -851,22 +875,33 @@ Singleton {
         const more = root.library ? 3 : 0; // An own library has titles enough for rows of their own
         Library.nextUp = empty ? [] : Array.from({length: count}, (_, i) => Object.assign(show(mode === "demo" ? i + more : i, "Episode"),
             mode === "demo" ? {subtitle: `S${[1, 2, 1][i]}E${[3, 1, 5][i]}`, progress: 0, left: 0} : {}));
-        Library.latest = empty ? [] : Array.from({length: count}, (_, i) => show(mode === "demo" ? i + 3 + more : i, i % 2 ? "Movie" : "Series"));
-        if (root.library?.films?.some(f => f.row)) { // Each in the row it names: "resume", "nextUp" or "latest"
+        // The library: the demo's own films, those begun as far along as Continue watching has them; the worst several
+        // hundred, with every title too long and more genres than a menu's height
+        root.videos = empty ? [] : Array.from({length: mode === "demo" ? films.length : worst ? 400 : 1}, (_, i) => mode === "demo"
+            ? Object.assign(show((i + 3) % films.length, "Movie"), {progress: root.library ? 0 : [0.3, 0.65, 0.1][(i + 3) % films.length] ?? 0,
+                played: films[(i + 3) % films.length][0] === "Spring", genres: films[(i + 3) % films.length][3]})
+            : Object.assign(show(i, i % 2 ? "Movie" : "Series"), {subtitle: String(2026 - i % 40), played: i % 3 === 0,
+                title: worst ? `${series} ${i + 1}` : "Night Train", genres: worst ? ["Genre " + (1 + i % 36), "Die unendliche Kategorie " + (i % 4)] : ["Drama"]}));
+        if (root.library?.films?.some(f => f.row)) { // Each in the row it names: "resume" or "nextUp"
             const shown = root.library.films.map((f, i) => ({
                 row: f.row,
                 item: Object.assign(show(i, f.kind), {subtitle: f.episode || String(f.year), progress: f.progress ?? 0})
             }));
-            for (const row of ["resume", "nextUp", "latest"])
+            for (const row of ["resume", "nextUp"])
                 Library[row] = shown.filter(s => s.row === row).map(s => s.item);
             Jellyfin.continuing = shown.filter(s => s.row === "resume").map(({item}) => ({itemId: item.itemId, name: item.title, episode: item.subtitle,
                 progress: item.progress, image: item.cover, url: item.url}));
             Jellyfin.watching = [];
             Jellyfin.added = [];
         }
-        Library.calendar = {state: "ok", error: "", items: empty || mode === "demo" ? [] : Array.from({length: worst ? 30 : 1}, (_, i) => ({
+        Library.calendar = {state: "ok", error: "", items: empty ? [] : mode === "demo" ? (root.library ? [] : [
+            {title: "Cosmos Laundromat", subtitle: "S01E02 · The orchard at noon", date: new Date(measuredAt + 86400000).toISOString(), source: "sonarr", itemId: "film-Movie5"},
+            {title: "The Glass Orchard", subtitle: "Digital", date: new Date(measuredAt + 2 * 86400000).toISOString(), source: "radarr", itemId: ""}])
+            : Array.from({length: worst ? 30 : 1}, (_, i) => ({
             title: worst ? series : "Night Train", subtitle: worst ? "S12E103 · " + eventTitle : "S01E02",
-            date: new Date(measuredAt + i * 3600000).toISOString(), source: "sonarr"}))};
+            date: new Date(measuredAt + i * 3600000).toISOString(), source: "sonarr", itemId: i % 2 ? "" : "worst-Series0"}))};
+        WatchLibrary.refresh();
+        ReadLibrary.refreshAuthors();
         Library.requests = worst ? {state: "unreachable", error: "no answer from requests.example: the reverse proxy timed out after 48 s", items: []}
             : {state: "ok", error: "", items: empty || mode === "demo" ? [] : [{
                 title: "Night Train",

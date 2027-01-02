@@ -74,6 +74,7 @@ GalleryPage {
             }
         }
         GalleryState { label: "icon, with a label"; PopupButton { variant: "icon"; symbol: "undo"; label: "Undo" } }
+        GalleryState { label: "icon, with a menu"; PopupButton { variant: "icon"; size: "xsmall"; menu: true; label: "Newest" } }
         GalleryState { label: "label only"; PopupButton { label: "Cancel" } }
         GalleryState { label: "icon, symbolFilled"; PopupButton { variant: "icon"; symbol: "favorite"; symbolFilled: true; tip: "Liked" } }
         GalleryState { label: "xxsmall, tonal"; PopupButton { variant: "tonal"; size: "xxsmall"; symbol: "close"; tip: "Remove image" } }
@@ -739,17 +740,6 @@ GalleryPage {
                 width: shelf.width
                 items: page.covers.slice(0, 2)
                 busyOn: item => item === page.covers[0]
-                cellWidth: shelf.cellWidth
-                cellHeight: shelf.cellHeight
-                cellSpacing: shelf.cellSpacing
-            }
-        }
-        GalleryState {
-            label: "loading: a further page coming"
-            CoverRow {
-                width: shelf.width
-                items: page.covers.slice(0, 2)
-                loading: true
                 cellWidth: shelf.cellWidth
                 cellHeight: shelf.cellHeight
                 cellSpacing: shelf.cellSpacing

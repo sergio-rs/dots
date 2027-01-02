@@ -13,6 +13,7 @@ ColumnLayout {
     id: root
     property string label
     property string note
+    property alias noteBeside: heading.noteBeside
     property string rule // What holds for all its rows, in few words: on a line of its own under the heading, which it never widens
     property bool showIconsInCompact: false
     property bool posterColumn: false // Every row keeps a poster's slot, so their labels line up with the poster rows'

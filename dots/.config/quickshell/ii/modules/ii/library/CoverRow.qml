@@ -4,7 +4,7 @@ import qs.modules.common.widgets
 import QtQuick
 import QtQuick.Layouts
 
-// A titled row of covers that scrolls sideways: "Continue reading", Watch's Resume, Next up, Latest. Each item's `key`
+// A titled row of covers that scrolls sideways: "Continue reading", Watch's Next up. Each item's `key`
 // keeps its cover in place across a refresh: its url, unless that changes as you go (Kavita's next chapter).
 ColumnLayout {
     id: root
@@ -17,7 +17,6 @@ ColumnLayout {
     property string icon: "book_2"
     property bool active: false // The keyboard is in this row
     property var busyOn: item => false // Whether what a cover's press began is still on its way
-    property bool loading: false // A further page is on its way: a spinner where the next cover goes
     readonly property ListView view: list
     property int currentIndex: 0
     readonly property bool keyGroup: true // One stop for Tab (KeyNav.group)
@@ -65,15 +64,6 @@ ColumnLayout {
         model: KeyedRows {
             rows: root.items
             objectProp: root.key
-        }
-        footer: Item {
-            width: root.loading ? root.cellWidth + root.cellSpacing : 0
-            height: root.cellHeight
-            LoadingIndicator {
-                objectName: "coverRowSpinner"
-                anchors.centerIn: parent
-                visible: root.loading
-            }
         }
         delegate: CoverItem {
             id: cell

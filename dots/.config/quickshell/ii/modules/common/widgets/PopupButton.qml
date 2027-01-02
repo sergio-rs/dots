@@ -10,7 +10,8 @@ import qs.modules.common.widgets
 // text, icon, destructive) × `size` (xsmall, the default without a label, or small). In a Compact popup a labelled
 // button is a text link; in a Glance one the filled button fills its row. The icon variant is the icon button of a row,
 // a header or a sidebar page, its glyph a size up and on its ink's middle, in `tint` (filled while `symbolFilled`),
-// with what it does as its `tip`; `toggled` (a mode that's on: shuffle, repeat) lays the selected fill over it; its
+// with what it does as its `tip` (given a label too, it is a quiet button of both); one that opens a menu of choices (`menu`) has M3's dropdown arrow after its label, as
+// PopupChip's; `toggled` (a mode that's on: shuffle, repeat) lays the selected fill over it; its
 // `toolbar` size is a floating toolbar's (Toolbar), as tall as the toolbar leaves it. On a card tinted from cover art
 // (the player), `scheme` is that card's AdaptedMaterialScheme: the glyph, hover, press and selected fill take its
 // colours, as end-4's player buttons do, instead of the shell's.
@@ -22,6 +23,7 @@ RippleButton {
     property string variant: "tonal"
     property string size: root.iconOnly ? "xsmall" : "small"
     property real unit: 1 // How much larger than its size it's drawn, for a surface read from further away (the lock)
+    property bool menu: false
     property bool symbolFilled: false
     property bool instantFill: false // A change of fill takes its colour at once: one the keys made (DESIGN.md, "Motion")
     property bool square: false // M3's square icon button, at its size's squareShape (round when the size has none)
@@ -124,7 +126,7 @@ RippleButton {
                     return Qt.point(width / 2, glyph.visible ? glyph.inkMiddle : height / 2); // An icon button of any variant sits on its glyph's ink
                 const t = labelMetrics.tightBoundingRect;
                 const l = (glyph.visible ? glyph.implicitWidth + spacing : 0) + t.x;
-                const r = l + t.width;
+                const r = l + t.width + (arrow.visible ? spacing + arrow.implicitWidth : 0);
                 // Up and down, a capital's ink rather than the label's own, so labels with and without descenders share
                 // a baseline side by side (Reply beside Mark as read)
                 const c = capMetrics.tightBoundingRect;
@@ -164,6 +166,14 @@ RippleButton {
                 font.pixelSize: Math.round(Appearance.font.pixelSize.small * root.unit)
                 font.weight: root.look.weight
                 color: root.busy && !glyph.visible ? "transparent" : root.foreground
+            }
+            MaterialSymbol {
+                id: arrow
+                objectName: "menuArrow"
+                visible: root.menu
+                text: "arrow_drop_down"
+                iconSize: root.metrics.iconSize
+                color: root.foreground
             }
         }
 

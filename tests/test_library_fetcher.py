@@ -92,6 +92,10 @@ class Kavita:
         self.covers = threading.Event()  # Cleared, every cover waits until it's set
         self.covers.set()
         self.people_asked, self.peopleless = 0, False  # Times its writers were asked for, and whether that fails
+        self.genreless = False  # Whether its genres fail
+        self.authored = []  # The series whose metadata was asked for
+        self.authorless, self.asking, self.most_asking = set(), 0, 0  # Those it fails for; how many it is asked for at once, and the most
+        self.goes_after = None  # How many series' metadata it answers for before it fails at everything
         self.asked_at = None  # When the first cover was asked for (time.monotonic)
 
     def __call__(self, method, path, headers, body):
@@ -101,10 +105,14 @@ class Kavita:
             return (200, {'token': TOKEN}) if query.get('apiKey') == KEY and not self.refuse else (401, {})
         if headers.get('Authorization') != f'Bearer {TOKEN}':
             return 401, {}
+        if self.goes_after is not None and len(self.authored) >= self.goes_after:
+            self.authored.append(query.get('seriesId'))
+            return 502, {}
         answers = {
             '/api/Library/libraries': [{'id': 2, 'name': 'Libros'}, {'id': 1, 'name': 'Manga'}],
             '/api/Series/on-deck': self.series[:2],
             '/api/Series/all-v2': self.series,
+            '/api/Metadata/genres': [{'id': 9, 'title': 'Sci-Fi'}, {'id': 4, 'title': 'Action'}],
             '/api/Image/series-cover': f'cover of {query.get("seriesId")}',
         }
         if '/api/Image/' in url.path:
@@ -119,6 +127,8 @@ class Kavita:
             return (200, [{'id': id, 'name': name} for id, name in WRITERS.items()]) if query['role'] == '3' and not self.peopleless else (500, {})
         if url.path == '/api/Series/all-v2' and (statements := json.loads(body or b'{}').get('statements')):
             by = {'5': [SERIES[0]], '6': [SERIES[2]]}
+            if statements == [{'comparison': 0, 'field': 18, 'value': '9'}]:
+                return 200, [SERIES[1], SERIES[2]]
             return 200, [{**item, 'libraryName': 'Manga'} for statement in statements if (statement['comparison'], statement['field']) == (0, 17) for item in by.get(statement['value'], [])]
         if url.path == '/api/Collection':
             return 200, self.collections
@@ -142,8 +152,15 @@ class Kavita:
             return 200, next(item for item in self.series if str(item['id']) == url.path.rsplit('/', 1)[1])
         if url.path == '/api/Series/volumes':
             return 200, VOLUMES[query['seriesId']]
+        if url.path == '/api/Metadata/genres' and self.genreless:
+            return 500, {}
         if url.path == '/api/Series/metadata':
-            return 200, METADATA[query['seriesId']]
+            self.authored.append(query['seriesId'])
+            self.asking += 1
+            self.most_asking = max(self.most_asking, self.asking)
+            time.sleep(0.02)
+            self.asking -= 1
+            return (500, {}) if query['seriesId'] in self.authorless else (200, METADATA.get(query['seriesId'], {}))
         if url.path == '/api/Reader/continue-point':
             return 200, {'id': 1644 if query['seriesId'] == '82' else 1485, 'titleName': 'Bleach (Full Color) Vol. 01'}
         return (200, answers[url.path]) if url.path in answers else (404, {})
@@ -174,6 +191,10 @@ class Jellyfin:
         self.writable = writable
         self.added = {'Series': list(series), 'Movie': list(films)}  # Newest first, as Jellyfin sorts them
         self.paged = []
+        self.named = [jellyfin_item('sev', 'Severance', 'Series', ProviderIds={'Tvdb': '371980'})]
+
+    def videos(self, kinds):
+        return [item for kind in kinds for item in self.added[kind]]
 
     def __call__(self, method, path, headers, body):
         if f'Token="{JELLYFIN_KEY}"' not in (headers.get('Authorization') or ''):
@@ -204,10 +225,21 @@ class Jellyfin:
             self.searched = query
             found, start = [FILM, SERIES_ITEM], int(query.get('StartIndex', 0))
             return 200, {'Items': found[start:start + int(query.get('Limit', len(found)))], 'TotalRecordCount': len(found)}
-        if url.path == '/Items' and query.get('IncludeItemTypes') in self.added:
-            kind, start, limit = query['IncludeItemTypes'], int(query['StartIndex']), int(query['Limit'])
-            self.paged.append((kind, query['SortBy'], start, limit))
-            return 200, {'Items': self.added[kind][start:start + limit], 'TotalRecordCount': len(self.added[kind])}
+        kinds = query.get('IncludeItemTypes', '').split(',')
+        if url.path == '/Genres':
+            return 200, {'Items': [{'Name': name} for name in sorted({name for item in self.videos(kinds) for name in item.get('Genres', [])})]}
+        if url.path == '/Items' and 'StartIndex' not in query:
+            return 200, {'Items': self.videos(kinds) + self.named}
+        if url.path == '/Items':
+            start, limit = int(query['StartIndex']), int(query['Limit'])
+            self.paged.append((query['IncludeItemTypes'], query['SortBy'], query['SortOrder'], start, limit))
+            found = [item for item in self.videos(kinds) if query.get('Genres') in (None, *item.get('Genres', []))]
+            if query['SortBy'].split(',')[0] not in ('DateCreated', 'DateLastContentAdded'):  # Those two are as they're given
+                values = {'SortName': lambda item: item['Name'], 'ProductionYear': lambda item: item.get('ProductionYear', 0),
+                          'IsPlayed': lambda item: item['UserData']['Played']}
+                for field, way in reversed(list(zip(query['SortBy'].split(','), query['SortOrder'].split(','), strict=True))):
+                    found.sort(key=values[field], reverse=way == 'Descending')
+            return 200, {'Items': found[start:start + limit], 'TotalRecordCount': len(found)}
         if url.path.startswith('/Items/') and url.path.endswith('/Images/Primary'):
             return 200, f'poster of {url.path.split("/")[2]}'
         if url.path.startswith('/Items/'):
@@ -225,8 +257,8 @@ def arr(kind):
         assert query['start'] == f'{monday}' and query['end'] == f'{monday + timedelta(days=7)}', query
         if kind == 'sonarr':
             return 200, [{'seasonNumber': 1, 'episodeNumber': 2, 'title': 'Pilot', 'airDateUtc': f'{monday + timedelta(days=3)}T20:00:00Z',
-                          'series': {'title': 'Severance'}}]
-        return 200, [{'title': 'La bola negra', 'inCinemas': '2025-01-01', 'digitalRelease': f'{monday + timedelta(days=1)}T00:00:00Z'},
+                          'series': {'title': 'Severance', 'tvdbId': 371980}}]
+        return 200, [{'title': 'La bola negra', 'tmdbId': 371980, 'inCinemas': '2025-01-01', 'digitalRelease': f'{monday + timedelta(days=1)}T00:00:00Z'},
                      {'title': 'Out of the week', 'digitalRelease': f'{monday + timedelta(days=9)}T00:00:00Z'}]
     return answer
 
@@ -263,7 +295,8 @@ class LibraryFetcherTest(unittest.TestCase):
         for key in KEYS:
             self.assertNotIn(key, result.stdout + result.stderr)
         answer, *later = [json.loads(line) for line in result.stdout.splitlines()]
-        self.landed = {id: cover for line in later for id, cover in line['covers'].items()}
+        self.landed = {id: cover for line in later for id, cover in line.get('covers', {}).items()}
+        self.later = later
         return answer
 
     def server(self, handler):
@@ -277,6 +310,8 @@ class LibraryFetcherTest(unittest.TestCase):
         answer = self.run_script('read', server.url + '/')
         self.assertEqual(answer['state'], 'ok', answer)
         self.assertEqual(answer['libraries'], [{'id': 1, 'name': 'Manga'}, {'id': 2, 'name': 'Libros'}])
+        self.assertEqual(answer['genres'], [{'id': 4, 'title': 'Action'}, {'id': 9, 'title': 'Sci-Fi'}], 'by name')
+        self.assertEqual(sorted(answer['series'], key=lambda item: item['sort'])[0]['title'], '20th Century Boys', '20 before 1984: a number by its size')
         self.assertEqual([item['title'] for item in answer['series']], ['1984', 'Bleach (Full Color)', '20th Century Boys'],
                          'the newest added first, one with no date last')
         bleach = answer['continue'][0]
@@ -513,19 +548,165 @@ class LibraryFetcherTest(unittest.TestCase):
         full = self.run_script('search', '', jellyfin.url, 'night', 'full')['items']
         self.assertEqual(full[1]['cover'], cover)
 
-    def test_latest_pages_the_series_and_films_by_when_they_came(self):
+    def test_a_kavita_that_cant_say_its_genres_still_lists_its_series(self):
+        kavita = Kavita()
+        kavita.genreless = True
+        answer = self.run_script('read', self.server(kavita).url)
+        self.assertEqual((answer['state'], len(answer['series']), 'genres' in answer), ('ok', 3, False))
+
+    def test_the_series_of_a_genre(self):
+        server = self.server(Kavita())
+        answer = self.run_script('genre-series', server.url, '9')
+        self.assertEqual((answer['state'], answer['seriesIds']), ('ok', [77, 84]), answer)
+        server.close()
+        self.assertEqual(self.run_script('genre-series', server.url, '9')['state'], 'unreachable', 'not told as a genre with none')
+
+    def test_authors_are_asked_once_for_each_series(self):
+        kavita = Kavita(series=[dict(item, lastChapterAddedUtc='2026-12-08T16:21:01') for item in SERIES])
+        server = self.server(kavita)
+
+        def known():
+            lines = [self.run_script('authors', server.url), *self.later]
+            self.assertEqual(lines[-1]['state'], 'ok', lines)
+            return {id: one['names'] for line in lines for id, one in {**line.get('kept', {}), **line.get('authors', {})}.items()}, lines
+
+        named, _ = known()
+        self.assertEqual((named['77'], named['82']), ('George Orwell', 'Tite Kubo'))
+        self.assertEqual(sorted(kavita.authored), ['77', '82', '84'])
+        kavita.authored.clear()
+        again, lines = known()
+        self.assertEqual(again, named)
+        self.assertEqual(lines[0]['kept']['77'], {'names': 'George Orwell', 'sort': 'george orwell'}, 'what was kept comes first, and says so')
+        self.assertEqual(kavita.authored, [], 'and none is asked for again')
+        kavita.series[0] = dict(kavita.series[0], lastChapterAddedUtc='2026-12-20T16:21:01')
+        known()
+        self.assertEqual(kavita.authored, ['82'], 'but the one that changed')
+
+    def authors(self, server):
+        return [self.run_script('authors', server.url), *self.later]
+
+    def test_a_reading_of_the_authors_that_misses_some_says_so_and_is_carried_on(self):
+        kavita = Kavita(series=[dict(SERIES[0], id=id) for id in range(100, 200)])
+        kavita.authorless = {'150'}
+        server = self.server(kavita)
+        lines = self.authors(server)
+        self.assertEqual((lines[-1]['state'], lines[-1]['error']), ('incomplete', "some series' authors didn't come"))
+        self.assertEqual(len({id for line in lines for id in line.get('authors', {})}), 99, 'the rest came')
+        self.assertNotIn('kept', lines[0], 'nothing was')
+        self.assertLessEqual(kavita.most_asking, 2)
+        self.assertEqual([line.get('state') for line in self.authors(server)], [None, None, 'incomplete'], 'though it is the only one asked about')
+        kavita.authorless, kavita.authored = set(), []
+        lines = self.authors(server)
+        self.assertEqual((len(lines[0]['kept']), lines[-1]['state'], kavita.authored), (99, 'ok', ['150']), 'only what was missing')
+
+    def test_kavita_going_down_halfway_ends_the_reading_of_the_authors(self):
+        kavita = Kavita(series=[dict(SERIES[0], id=id) for id in range(100, 200)])
+        kavita.goes_after = 50  # In the middle of a batch
+        server = self.server(kavita)
+        lines = self.authors(server)
+        self.assertEqual((lines[-1]['state'], len({id for line in lines for id in line.get('authors', {})})), ('unreachable', 50))
+        self.assertLessEqual(len(kavita.authored), 65, 'the rest are not asked for, only whether Kavita is there')
+
+    def test_what_was_kept_of_the_authors(self):
+        kavita = Kavita()
+        server = self.server(kavita)
+        self.authors(server)
+        path = self.cache.parent / 'authors.json'
+        whole = json.loads(path.read_text())
+        for days, asked in ((2, 0), (31, 3)):  # A series with no writer is asked about no sooner than the others
+            kavita.authored.clear()
+            path.write_text(json.dumps({**whole, 'series': {id: {**one, 'names': [], 'at': time.time() - days * 86400} for id, one in whole['series'].items()}}))
+            self.authors(server)
+            self.assertEqual(len(kavita.authored), asked, f'{days} days')
+        for broken in ('{"base"', '[]', '{}', 'null', json.dumps({**whole, 'series': None}), json.dumps({**whole, 'series': {'77': {'names': 'x'}}}),
+                       json.dumps({**whole, 'series': {'77': None}})):
+            path.write_text(broken)
+            lines = self.authors(server)
+            self.assertEqual((lines[-1]['state'], 'kept' in lines[0]), ('ok', False), broken)
+            self.assertEqual(json.loads(path.read_text())['series'].keys(), whole['series'].keys(), 'written again')
+        server.close()
+        lines = self.authors(server)
+        self.assertEqual((len(lines[0]['kept']), lines[-1]['state']), (3, 'unreachable'), 'what was kept is told with Kavita down')
+
+    def test_runs_that_keep_the_same_file_at_once(self):
+        code = ('import sys; from concurrent.futures import ThreadPoolExecutor; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import library\n'
+                'path = Path(sys.argv[2])\n'
+                'def write(n):\n'
+                '    library.store(path, bytes([65 + n % 20]) * 300000); library.keep("watch", {"n": "x" * 300000})\n'
+                '    assert len(set(path.read_bytes())) == 1\n'
+                'with ThreadPoolExecutor(16) as pool: list(pool.map(write, range(200)))')
+        done = subprocess.run(['python3', '-c', code, str(SCRIPT.parent), str(self.cache / 'one.jpg')], capture_output=True, text=True, env=self.env(), timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr[-600:])
+        self.assertEqual([path.name for path in self.cache.parent.glob('**/*.part')], [])
+
+    def videos(self, server, order='newest', kind='all', genre='', next='', count='60'):
+        answer = self.run_script('video-list', server.url, order, kind, genre, next, count)
+        self.assertEqual(answer['state'], 'ok', answer)
+        return answer
+
+    def test_the_library_newest_first_pages_films_and_series_as_one_list(self):
         series = [jellyfin_item(f'show{n}', f'Show {n}', 'Series', DateLastMediaAdded=f'2026-11-{30 - n:02}T10:00:00Z') for n in range(20)]
-        films = [jellyfin_item(f'film{n}', f'Film {n}', 'Movie', DateCreated=f'2026-11-{30 - n:02}T09:00:00Z') for n in range(20)]
+        films = [jellyfin_item(f'film{n}', f'Film {n}', 'Movie', DateCreated=f'2026-11-{30 - n:02}T09:00:00Z') for n in range(5)]
         fake = Jellyfin(series=series, films=films)
         jellyfin = self.server(fake)
-        first = self.run_script('latest', jellyfin.url, '0', '0')
-        self.assertEqual(first['state'], 'ok', first)
-        self.assertEqual([item['title'] for item in first['items']][:4], ['Show 0', 'Film 0', 'Show 1', 'Film 1'], 'newest first, both merged')
-        self.assertEqual((len(first['items']), first['next'], first['total']), (24, [12, 12], [20, 20]))
-        self.assertEqual(sorted(fake.paged), [('Movie', 'DateCreated,SortName', 0, 24), ('Series', 'DateLastContentAdded,SortName', 0, 24)])
-        second = self.run_script('latest', jellyfin.url, '12', '12')
-        self.assertEqual([item['title'] for item in second['items']][:2], ['Show 12', 'Film 12'], 'each list from where it left off')
-        self.assertEqual((len(second['items']), second['next']), (16, [20, 20]), 'the end of both')
+        pages = [self.videos(jellyfin, count='8')]
+        self.assertEqual(sorted(fake.paged), [('Movie', 'DateCreated,SortName', 'Descending,Ascending', 0, 8),
+                                              ('Series', 'DateLastContentAdded,SortName', 'Descending,Ascending', 0, 8)])
+        self.assertEqual([item['title'] for item in pages[0]['items']][:4], ['Show 0', 'Film 0', 'Show 1', 'Film 1'])
+        while pages[-1]['next']:
+            pages.append(self.videos(jellyfin, count='8', next=pages[-1]['next']))
+        self.assertEqual([len(page['items']) for page in pages], [8, 8, 8, 1])
+        self.assertEqual({page['total'] for page in pages}, {25})
+        told = [item['itemId'] for page in pages for item in page['items']]
+        self.assertEqual(sorted(told), sorted(item['Id'] for item in series + films), 'each once')
+        self.assertEqual([item for item in told if item.startswith('show')], [item['Id'] for item in series], 'in order across the pages')
+        self.assertEqual(['genres' in page for page in pages], [True, False, False, False], 'the genres once, with the first')
+
+    def test_the_library_in_each_order_and_filter(self):
+        def video(id, name, kind, year, played, *genres):
+            return jellyfin_item(id, name, kind, ProductionYear=year, played=played, Genres=list(genres), DateCreated='2026-11-01T09:00:00Z')
+        fake = Jellyfin(films=[video('b', 'Borealis', 'Movie', 2020, True, 'Drama'), video('d', 'Driftwood', 'Movie', 2024, False, 'Sci-Fi & Fantasy')],
+                        series=[video('c', 'Cinder', 'Series', 2020, False, 'Drama'), video('a', 'Anchor', 'Series', 2011, True, 'Comedy')])
+        jellyfin = self.server(fake)
+
+        def listed(*args, **kwargs):
+            return ''.join(item['itemId'] for item in self.videos(jellyfin, *args, **kwargs)['items'])
+        self.assertEqual(listed('title'), 'abcd')
+        self.assertEqual(listed('year'), 'dbca', 'the latest year first, those of one year by title')
+        self.assertEqual(listed('unwatched'), 'cdab', 'the watched ones after, each by title')
+        self.assertEqual((listed('title', 'film'), listed('title', 'series')), ('bd', 'ac'))
+        self.assertEqual(listed('newest', 'series'), 'ca')
+        self.assertEqual(listed('title', genre='Sci-Fi & Fantasy'), 'd', "a genre's name reaches Jellyfin whole")
+        self.assertEqual(listed('title', 'series', genre='Drama'), 'c')
+        none = self.videos(jellyfin, 'title', 'series', genre='Sci-Fi & Fantasy')
+        self.assertEqual((none['items'], none['total'], none['next']), ([], 0, ''))
+        self.assertEqual(none['genres'], ['Comedy', 'Drama'], 'the genres of the kind, whichever is chosen')
+        first = self.videos(jellyfin, 'title', count='3')
+        rest = self.videos(jellyfin, 'title', next=first['next'], count='3')
+        self.assertEqual([''.join(item['itemId'] for item in page['items']) for page in (first, rest)], ['abc', 'd'])
+        self.assertEqual((rest['next'], rest['total']), ('', 4))
+
+        one = first['items'][1]
+        self.assertEqual({key: one[key] for key in ('title', 'subtitle', 'kind', 'played')}, {'title': 'Borealis', 'subtitle': '2020', 'kind': 'Movie', 'played': True})
+        self.assertEqual(fake.writes, [], 'looking through it marks nothing')
+        for wrong in (('oldest', 'all', '', '', '60'), ('title', 'book', '', '', '60'), ('title', 'all', '', '5-5', '60'), ('newest', 'all', '', '5', '60'),
+                      ('title', 'all', '', 'x', '60')):
+            self.assertNotEqual(subprocess.run(['python3', str(SCRIPT), 'video-list', jellyfin.url, *wrong], capture_output=True, env=self.env(), timeout=30).returncode, 0, wrong)
+
+    def test_the_library_sends_its_covers_after_and_keeps_only_the_unfiltered_start(self):
+        kept = self.cache.parent / 'video-list.json'
+        jellyfin = self.server(Jellyfin())
+        self.videos(jellyfin, 'title', 'film')
+        self.assertFalse(kept.exists(), 'a filter is gone by the next start')
+        answer = self.videos(jellyfin, 'title', count='1')
+        self.assertEqual([item['cover'] for item in answer['items']], ['' if self.landed else answer['items'][0]['cover']])
+        told = json.loads(kept.read_text())
+        self.assertEqual((told['order'], [item['title'] for item in told['items']], told['total']), ('title', ['Night Train'], 2))
+        self.assertEqual(Path(told['items'][0]['cover']).read_text(), '"poster of film"')
+        second = self.videos(jellyfin, 'title', count='1', next=answer['next'])
+        self.assertEqual(second['items'][0]['cover'], '', 'the page comes without waiting for its posters')
+        self.assertEqual(Path(self.landed['crown']).read_text(), '"poster of crown"', 'which follow')
+        self.assertEqual(json.loads(kept.read_text()), told, 'a later page is not the start')
 
     def test_the_minutes_left_are_never_under_one_nor_told_without_a_length(self):
         def film(id, position, **extra):
@@ -553,12 +734,11 @@ class LibraryFetcherTest(unittest.TestCase):
         self.assertEqual(episode['url'], f'{jellyfin.url}/web/#/details?id=ep7&serverId=server-1', "its page in Jellyfin's web client")
         self.assertEqual(Path(episode['cover']).name, 'mh-mh-tag.jpg', "an episode shows its series' poster")
         self.assertEqual(answer['resume'][1]['subtitle'], '1977')
-        self.assertEqual([(item['title'], item['played']) for item in answer['latest']], [('The Crown', True), ('Night Train', False)],
-                         'watched to the end, though its progress is back to 0')
-        self.assertEqual((answer['latestNext'], answer['latestTotal']), ([1, 1], [1, 1]), 'Recently added has no page after this one')
         self.assertEqual(answer['calendar']['state'], 'ok')
         self.assertEqual([(item['title'], item['subtitle']) for item in answer['calendar']['items']],
                          [('La bola negra', 'Digital'), ('Severance', 'S01E02 · Pilot')], 'by date, only this week')
+        self.assertEqual([item['itemId'] for item in answer['calendar']['items']], ['', 'sev'],
+                         "its series in Jellyfin, by its TVDB id; a film of that number in another catalogue isn't it")
         self.assertEqual([(item['title'], item['subtitle'], item['year']) for item in answer['requests']['items']],
                          [('Night Train', 'Available', '1977'), ('One Piece', 'Pending', '1999')])
 

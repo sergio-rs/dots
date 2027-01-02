@@ -113,7 +113,8 @@ ShellRoot {
             Library.watch.succeed(true);
             Library.resume = [];
             Library.nextUp = series.slice(0, 12).map(item => ({itemId: "n" + item.seriesId, title: item.title, subtitle: "S1E2", cover: "", progress: 0, kind: "Episode", url: item.url}));
-            Library.latest = [];
+            Fixture.videos = [];
+            WatchLibrary.refresh();
             GlobalStates.sidebarLeftOpen = false;
             LeftSidebar.wide = false;
             GlobalStates.sidebarLeftOpen = true;
@@ -130,7 +131,7 @@ ShellRoot {
         interval: 1500
         onTriggered: {
             const read = harnessRoot.find(content, "readTab");
-            const grid = harnessRoot.findAll(read, "seriesCover", []);
+            const grid = harnessRoot.findAll(read, "libraryCover", []);
             const shelf = harnessRoot.find(read, "continueShelf");
             const shelfCovers = harnessRoot.findAll(shelf, "", []).filter(item => item.item !== undefined && item.coverSourceSize !== undefined && item.index === 0);
             const columns = read.columns;

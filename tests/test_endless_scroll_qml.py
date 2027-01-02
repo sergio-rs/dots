@@ -33,7 +33,6 @@ import Quickshell
 ShellRoot {
     id: harnessRoot
     property int asked: 0
-    property int sideways: 0
     property int step: 0
     property var seen: ({})
     function log(name, value) {
@@ -55,19 +54,6 @@ ShellRoot {
             hasMore: true
             onMore: harnessRoot.asked++
         }
-        Flickable { // A row that scrolls sideways, tall enough that only its width can be near its end
-            id: row
-            width: 100
-            height: 100
-            contentWidth: 1000
-            contentHeight: 1000
-        }
-        EndlessScroll {
-            flickable: row
-            horizontal: true
-            hasMore: true
-            onMore: harnessRoot.sideways++
-        }
     }
 
     // Each step changes one thing, the next reads what EndlessScroll did about it (it decides once the change settles).
@@ -78,10 +64,9 @@ ShellRoot {
             const s = harnessRoot.seen;
             switch (harnessRoot.step++) {
             case 0: s.top = harnessRoot.asked; flick.contentY = 850; break;
-            case 1: s.nearEnd = harnessRoot.asked; endless.loading = true; flick.contentY = 880; row.contentY = 850; break;
-            case 2: s.whileLoading = harnessRoot.asked; endless.loading = false; s.rowDown = harnessRoot.sideways; row.contentX = 850; break;
-            case 3: s.rowNearEnd = harnessRoot.sideways;
-                s.pageCame = harnessRoot.asked; flick.contentY = 0; endless.loading = true; endless.loading = false; break;
+            case 1: s.nearEnd = harnessRoot.asked; endless.loading = true; flick.contentY = 880; break;
+            case 2: s.whileLoading = harnessRoot.asked; endless.loading = false; break;
+            case 3: s.pageCame = harnessRoot.asked; flick.contentY = 0; endless.loading = true; endless.loading = false; break;
             case 4: s.pageCameFarAway = harnessRoot.asked; endless.hasMore = false; flick.contentY = 900; break;
             case 5: s.noMore = harnessRoot.asked; flick.contentY = 0; flick.contentHeight = 40; endless.hasMore = true; break;
             case 6: s.shortList = harnessRoot.asked; endless.failed = true; endless.loading = true; endless.loading = false; break;
@@ -187,24 +172,25 @@ ShellRoot {
         onTriggered: {
             const read = harnessRoot.find(content, "readTab");
             const s = harnessRoot.seen;
-            harnessRoot.covers = harnessRoot.all(read, "seriesCover", []);
-            s.page = read.page;
+            harnessRoot.covers = harnessRoot.all(read, "libraryCover", []);
+            const grid = harnessRoot.find(read, "libraryGrid");
+            s.page = grid.page;
             s.firstPage = harnessRoot.covers.length;
-            s.pool = read.poolRows * read.columns;
+            s.pool = grid.poolRows * grid.columns;
             s.columns = read.columns;
             s.endless = harnessRoot.endlessOf(read)?.hasMore ?? null;
             // A refresh: every series a new object from the server, one renamed.
             Library.series = harnessRoot.series(200, "Series 01, renamed");
-            const refreshed = harnessRoot.all(read, "seriesCover", []);
+            const refreshed = harnessRoot.all(read, "libraryCover", []);
             s.refreshKeptCovers = harnessRoot.same(harnessRoot.covers, refreshed) && refreshed.length === harnessRoot.covers.length;
             s.renamedInPlace = refreshed[0].item.title;
             // Scrolled far down, by hand (no frame pass): the same cells, moved to the rows at the view.
             harnessRoot.find(read, "readFlick").smoothScroll = false; // Lands at once
             const pitch = refreshed.find(cover => cover.parent.at === read.columns).parent.y - refreshed.find(cover => cover.parent.at === 0).parent.y; // A row and the gap below it
-            harnessRoot.find(read, "readFlick").contentY = read.gridTop + 30 * pitch;
-            const scrolled = harnessRoot.all(read, "seriesCover", []);
+            harnessRoot.find(read, "readFlick").contentY = grid.gridTop + 30 * pitch;
+            const scrolled = harnessRoot.all(read, "libraryCover", []);
             s.scrolledKeptCells = harnessRoot.same(harnessRoot.covers, scrolled) && scrolled.length === harnessRoot.covers.length;
-            s.scrolledFirstRow = read.firstRow;
+            s.scrolledFirstRow = grid.firstRow;
             s.scrolledIds = scrolled.map(cover => cover.item.seriesId).sort((a, b) => a - b);
             harnessRoot.find(read, "readFlick").contentY = 0;
             moreStep.start();
@@ -216,7 +202,7 @@ ShellRoot {
         onTriggered: {
             const read = harnessRoot.find(content, "readTab");
             const s = harnessRoot.seen;
-            s.backAtTop = harnessRoot.all(read, "seriesCover", []).map(cover => cover.item.seriesId).sort((a, b) => a - b);
+            s.backAtTop = harnessRoot.all(read, "libraryCover", []).map(cover => cover.item.seriesId).sort((a, b) => a - b);
             harnessRoot.find(read, "readSearch").text = "Series";
             foundStep.start();
         }
@@ -391,7 +377,8 @@ ShellRoot {
             harnessRoot.read = harnessRoot.read ?? harnessRoot.all(content, "readTab", [])[0] ?? null;
             if (!harnessRoot.read)
                 return;
-            const built = harnessRoot.all(harnessRoot.read, "seriesCover", []).filter(cover => cover.parent.item === cover);
+            const grid = harnessRoot.all(harnessRoot.read, "libraryGrid", [])[0];
+            const built = harnessRoot.all(harnessRoot.read, "libraryCover", []).filter(cover => cover.parent.item === cover);
             const slots = built.map(cover => cover.parent.index);
             const columns = Appearance.sizes.shelfColumns;
             const rows = !slots.some(i => slots.filter(j => j < i - i % columns).length < i - i % columns); // Cells built a row at a time
@@ -416,15 +403,15 @@ ShellRoot {
             if (harnessRoot.step === "first") {
                 // Scrolled down a few rows, once the tab has decoded a page past its cells (as a reader gets further a
                 // while later): the cells moved to the rows coming into view come with their pictures.
-                if (!all || harnessRoot.read.warmedTo < harnessRoot.read.windowStart + covers.length + harnessRoot.read.page)
+                if (!all || grid.warmedTo < grid.windowStart + covers.length + grid.page)
                     return;
                 s.firstPage = covers.length;
                 harnessRoot.shownIds = covers.map(cover => cover.item.seriesId);
                 harnessRoot.step = "later";
                 const flick = harnessRoot.all(harnessRoot.read, "readFlick", [])[0];
                 flick.smoothScroll = false; // Lands at once
-                flick.contentY = harnessRoot.read.gridTop + 4 * covers[0].parent.height;
-                const moved = harnessRoot.all(harnessRoot.read, "seriesCover", []).filter(cover => cover.parent.visible && !harnessRoot.shownIds.includes(cover.item.seriesId));
+                flick.contentY = grid.gridTop + 4 * covers[0].parent.height;
+                const moved = harnessRoot.all(harnessRoot.read, "libraryCover", []).filter(cover => cover.parent.visible && !harnessRoot.shownIds.includes(cover.item.seriesId));
                 s.laterCovers = moved.length;
                 s.laterAtOnce = moved.every(harnessRoot.settled);
                 return;
@@ -432,16 +419,16 @@ ShellRoot {
             if (harnessRoot.step === "later") {
                 // Scrolled back up two rows, once the rows around the view have their pictures decoded: the cells moved
                 // to the rows above come with theirs, as they do going down.
-                if (!all || harnessRoot.read.warmedTo < harnessRoot.read.windowStart + harnessRoot.read.gridSeries.length || (harnessRoot.read.warmFrom ?? 0) > harnessRoot.read.windowStart)
+                if (!all || grid.warmedTo < grid.windowStart + grid.near.length || grid.warmFrom > grid.windowStart)
                     return;
                 harnessRoot.shownIds = covers.map(cover => cover.item.seriesId);
                 harnessRoot.step = "earlier";
-                harnessRoot.all(harnessRoot.read, "readFlick", [])[0].contentY = harnessRoot.read.gridTop + 2 * covers[0].parent.height;
-                const moved = harnessRoot.all(harnessRoot.read, "seriesCover", []).filter(cover => cover.parent.visible && !harnessRoot.shownIds.includes(cover.item.seriesId)
+                harnessRoot.all(harnessRoot.read, "readFlick", [])[0].contentY = grid.gridTop + 2 * covers[0].parent.height;
+                const moved = harnessRoot.all(harnessRoot.read, "libraryCover", []).filter(cover => cover.parent.visible && !harnessRoot.shownIds.includes(cover.item.seriesId)
                                                                                          && !cover.item.cover.endsWith("missing.png")); // A file that isn't there has no picture to keep
                 s.earlierCovers = moved.length;
                 s.earlierAtOnce = moved.every(harnessRoot.settled);
-                s.earlierKept = harnessRoot.all(harnessRoot.read, "seriesCover", []).filter(cover => cover.parent.visible && harnessRoot.shownIds.includes(cover.item.seriesId)).every(harnessRoot.settled);
+                s.earlierKept = harnessRoot.all(harnessRoot.read, "libraryCover", []).filter(cover => cover.parent.visible && harnessRoot.shownIds.includes(cover.item.seriesId)).every(harnessRoot.settled);
                 return;
             }
             if (!all)
@@ -479,10 +466,6 @@ class PagingTest(ShellHarnessTest):
         self.assertEqual(self.seen['failedNoRetry'], 3, "a source that's down isn't asked in a loop")
         self.assertEqual([self.seen['failedResized'], self.seen['failedPulledBack']], [3, 3], 'nor as what says so changes the length')
         self.assertEqual(self.seen['failedScrollRetries'], 4)
-
-    def test_a_sideways_row_asks_as_its_own_end_comes_near(self):
-        self.assertEqual(self.seen['rowDown'], 0, "scrolled down, a sideways row is no nearer its end")
-        self.assertEqual(self.seen['rowNearEnd'], 1)
 
     def test_a_page_adds_only_what_the_list_lacks(self):
         self.assertEqual(self.seen['appended'], ['a', 'b', 'c'], "no duplicates, the first copy kept where it was")
@@ -591,8 +574,8 @@ ShellRoot {
             if (!read)
                 return;
             if (panel.width > 0) {
-                const pool = Math.min(60, read.poolRows * read.columns);
-                const covers = harnessRoot.all(read, "seriesCover", []).filter(cover => cover.parent.series !== null);
+                const pool = Math.min(60, harnessRoot.all(read, "libraryGrid", [])[0].poolRows * read.columns);
+                const covers = harnessRoot.all(read, "libraryCover", []).filter(cover => cover.parent.entry !== null);
                 if (covers.length !== pool && ++harnessRoot.waited < 30) // The rows past the first page are built over the next frames
                     return;
                 harnessRoot.waited = 0;

@@ -38,7 +38,7 @@ class BuilderTest(unittest.TestCase):
              'cover': f'file://{cache}/kavita/series-7-a', 'url': 'https://books.private.example/series/7'}]}))
         (cache / 'watch.json').write_text(json.dumps({'state': 'ok', 'resume': [], 'nextUp': [
             {'itemId': '42', 'title': 'Harbour Town', 'subtitle': 'S2E4 · The Pier', 'progress': 0.3, 'kind': 'Episode',
-             'cover': f'file://{cache}/jellyfin/42-b.jpg', 'url': 'https://films.private.example/42'}], 'latest': []}))
+             'cover': f'file://{cache}/jellyfin/42-b.jpg', 'url': 'https://films.private.example/42'}]}))
         self.folder = self.root / 'library'
         self.folder.mkdir()
 

@@ -6,7 +6,6 @@ import QtQuick
 // or runs out. After a page that `failed`, only a scroll towards the end asks again, so a source that's down isn't asked in a loop:
 // a line that comes or goes in the list ("Loading…", what went wrong) changes its length, or pulls the view back, and is no scroll.
 // The list answers `more()` by showing the next page of what it holds, or by fetching it (Paging.appended).
-// A row that scrolls sideways (`horizontal`) is measured along its width instead, and its place isn't held.
 //
 // It also holds the reader's place: what sits at the top of the view stays there when rows come or go above it (a
 // refresh with a new series earlier in the alphabet, a book put on Read later), as the rows are kept delegates
@@ -17,14 +16,11 @@ QtObject {
     property bool hasMore: false
     property bool loading: false
     property bool failed: false
-    property bool horizontal: false
-    property bool holds: !root.horizontal // Off for a list that keeps its own place
-    readonly property real span: root.horizontal ? root.flickable.width : root.flickable.height
+    property bool holds: true // Off for a list that keeps its own place
+    readonly property real span: root.flickable.height
     readonly property real start: root.flickable.originY // Above 0 in a list view with a header
-    readonly property real left: root.horizontal ? root.flickable.contentWidth - root.flickable.contentX - root.flickable.width
-        : root.start + root.flickable.contentHeight - root.flickable.contentY - root.flickable.height // Past the view
-    readonly property real at: root.horizontal ? root.flickable.contentX : root.flickable.contentY
-    property real wasAt: 0
+    readonly property real left: root.start + root.flickable.contentHeight - root.flickable.contentY - root.flickable.height // Past the view
+    property real wasTop: 0
     property bool moved: false // Towards the end, by a scroll
     property Item anchor: null // What was at the top of the view, and how far above it the view's top was
     property real anchorOffset: 0
@@ -79,20 +75,20 @@ QtObject {
     }
     property real wasStart: 0
     onStartChanged: { // A list view's header grows up from its rows: a view at the very top stays there
-        if (root.holds && !root.horizontal && root.flickable.contentY <= root.wasStart)
+        if (root.holds && root.flickable.contentY <= root.wasStart)
             root.place(root.start);
         root.wasStart = root.start;
     }
 
     readonly property real top: root.flickable.contentY
     readonly property real height: root.flickable.contentHeight
-    onTopChanged: root.remember()
-    onHeightChanged: Qt.callLater(root.hold)
-    onAtChanged: {
-        if (root.at > root.wasAt && !root.holding)
+    onTopChanged: {
+        root.remember();
+        if (root.top > root.wasTop && !root.holding)
             root.moved = true;
-        root.wasAt = root.at;
+        root.wasTop = root.top;
     }
+    onHeightChanged: Qt.callLater(root.hold)
     onLeftChanged: Qt.callLater(root.check)
     onHasMoreChanged: Qt.callLater(root.check)
     onLoadingChanged: Qt.callLater(root.check)
