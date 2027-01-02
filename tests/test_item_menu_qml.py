@@ -183,6 +183,17 @@ ShellRoot {
             menu.close();
             test.wait(400);
 
+            const back = []; // Opened with the keyboard on the ⋮, then closed each way
+            for (const key of [Qt.Key_Escape, Qt.Key_Return]) {
+                more.forceActiveFocus();
+                menu.openAt(more, "Song", harness.entries);
+                back.push(more.activeFocus);
+                test.keyClick(key);
+                back.push(menu.shown, more.activeFocus);
+                test.wait(300);
+            }
+            harness.log("focus back", back);
+
             KeyNav.shown = true;
             menu.openAt(second, "Song", harness.entries);
             harness.log("from the keyboard", [menu.shown, menu.opacity, menu.transform[0].xScale]);
@@ -238,6 +249,9 @@ class ItemMenuClicksTest(ShellHarnessTest):
 
     def test_a_second_click_on_its_opener_closes_it(self):
         self.assertEqual(self.values['its opener toggles it'], [True, False, True], 'a second click closes it, a third opens it')
+
+    def test_closed_it_gives_the_focus_back(self):
+        self.assertEqual(self.values['focus back'], [False, False, True] * 2, 'by Escape, then by choosing an entry')
 
     def test_moved_or_opened_from_the_keyboard_it_shows_at_once(self):
         self.assertEqual(self.values['from a song to a cover'], [True, 1, 1],

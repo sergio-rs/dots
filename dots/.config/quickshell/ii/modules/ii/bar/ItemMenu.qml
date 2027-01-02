@@ -79,7 +79,7 @@ MenuMotion {
     function close() {
         const back = root.returnFocus;
         root.returnFocus = null;
-        if (root.activeFocus) {
+        if (KeyNav.within(root.Window.activeFocusItem, root)) { // On an entry, mostly
             if (back)
                 back.forceActiveFocus();
             else
