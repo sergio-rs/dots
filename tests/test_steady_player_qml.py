@@ -78,7 +78,8 @@ ShellRoot {
     readonly property string player: MprisController.activePlayer?.dbusName?.replace("org.mpris.MediaPlayer2.", "") ?? "none"
     readonly property string glyph: harness.playButton?.contentItem.text ?? ""
     readonly property string icon: harness.find(island, "island:paused")?.visible ? "pause" : harness.find(island, "island:icon")?.icon ?? "" // Its paused mark, over the icon
-    readonly property string title: harness.find(card, "title")?.text ?? ""
+    readonly property bool open: card.open // The player, or else the row it is with nothing playing
+    readonly property string title: (harness.open ? harness.find(card, "title")?.text : harness.find(card, "carryOn")?.label) ?? ""
     readonly property bool line: harness.find(island, "island:progress")?.visible ?? false
     property var seen: ({})
     function saw(what, value) {
@@ -88,6 +89,7 @@ ShellRoot {
     onGlyphChanged: harness.saw("glyphs", harness.glyph)
     onIconChanged: harness.saw("icons", harness.icon)
     onTitleChanged: harness.saw("titles", harness.title)
+    onOpenChanged: harness.saw("opens", harness.open)
     onLineChanged: harness.saw("lines", harness.line)
     Connections {
         target: island
@@ -222,7 +224,7 @@ class PausedSongTest(SteadyPlayerHarness):
 
     def test_the_gap_between_two_songs_changes_only_the_song(self):
         after = self.assert_state('next song', page='music', pinned=True, title='Wait', glyph='pause', line=True)
-        # Never "Nothing playing", nor a paused look, nor the progress line going and coming back with the length
+        # Never folded to its row ("Nothing playing"), nor a paused look, nor the progress line going and coming back with the length
         self.assertEqual(after['seen'], {'titles': ['Wait']})
 
     def test_a_paused_song_is_held_while_its_card_is_open_and_let_go_after(self):
@@ -332,7 +334,8 @@ class NotShownTest(SteadyPlayerHarness):
         self.assert_state('music plays', player='music', page='music')
 
     def test_neither_takes_the_place_of_one_that_quits(self):
-        self.assert_state('music quits', player='none', page='today', title='Nothing playing')
+        quits = self.assert_state('music quits', player='none', page='today', title='Nothing playing')
+        self.assertEqual(quits['seen']['opens'], [False])
 
 
 class SetBesideAVideoTest(SteadyPlayerHarness):

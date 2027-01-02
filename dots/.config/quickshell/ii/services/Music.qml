@@ -92,12 +92,15 @@ Singleton {
     // Where the tab is: "playlists", "albums", "songs" or "sets".
     property string section: "playlists"
 
-    // What plays: { kind: "songs" | "set", name, path (a set's) }, or null
+    // What plays: { kind: "songs" | "set", name, path (a set's) }, or null. Songs also say the list they are from, when it
+    // is one (list: { kind: "playlist" | "album", id }, or null), how many of it came before the first queued and how many
+    // are past the last
     property var source: null
     property var queue: [] // mpv's playlist: [{ filename, current, id }]
     property real position: 0
     property var known: ({}) // Song id → song, for the queue's rows
     readonly property bool playing: player.running
+    readonly property bool starting: root.playing && root.queueIndex < 0 // mpv is on its way, and nothing plays yet
 
     readonly property var set: root.source?.kind === "set" ? root.sets.find(found => found.path === root.source.path) ?? null : null
     readonly property int setTrack: { // The set's track on air now, by index
@@ -300,15 +303,19 @@ Singleton {
             known[song.id] = song;
         root.known = known;
     }
-    // A list from one of its songs: that song now, the rest of the list after it
-    function playSongs(list, index, name) {
+    // A list from one of its songs: that song now, the rest of the list after it. `from` is the playlist or the album it
+    // is, { kind, id }; songs found another way (the library's Songs, a search) are of none. `around` is what the list
+    // lacks of the one it was played from, { before, after } (carryOn).
+    function playSongs(list, index, name, from, around) {
         if (!root.proxy || list.length === 0)
             return;
         DjMusic.stop();
         root.remember(list);
-        root.source = { kind: "songs", name: name ?? "", path: "" };
+        const following = list.slice(index + 1, index + 1 + root.queued);
+        root.source = { kind: "songs", name: name ?? "", path: "", list: from ?? null, before: index + (around?.before ?? 0),
+            after: list.length - index - 1 - following.length + (around?.after ?? 0) };
         root.command(["loadfile", root.streamUrl(list[index]), "replace", -1, root.songOptions(list[index])]);
-        for (const song of list.slice(index + 1, index + 1 + root.queued))
+        for (const song of following)
             root.command(["loadfile", root.streamUrl(song), "append", -1, root.songOptions(song)]);
     }
     function playNext(song) {
@@ -388,8 +395,102 @@ Singleton {
         root.command(["seek", back?.time ?? 0, "absolute"]);
     }
     function stop() {
+        root.keep();
         root.outbox = [];
         player.running = false;
+    }
+
+    // What this player played last, to carry on with once nothing plays (CoverPlayer's row), or null. Only what plays here
+    // gets in it: it is read off mpv's own queue, never off MPRIS, where another app's player is too. Kept in Persistent
+    // from one shell to the next (in memory only for the fixture's), as the song changes:
+    //   { kind: "songs", name, list (as source's), title, artist, cover, place (from 1), count, songs (their ids, from the
+    //     one that played on) }
+    //   { kind: "set", set: { name, path, recorded }, title, artist, cover, place, count (both 0 with no tracklist), at (s) }
+    // A set is an hour in one file, so it says where it was: as of its last track's start, a pause, or its stop.
+    property var last: null
+    function keep() {
+        const source = root.source;
+        if (!source || root.queueIndex < 0 || !root.seenReady)
+            return;
+        let now = null;
+        if (source.kind === "set") {
+            const track = root.set?.tracks[root.setTrack];
+            now = { kind: "set", set: { name: root.set?.name ?? source.name, path: source.path, recorded: root.set?.recorded ?? 0 },
+                title: track?.title ?? "", artist: track?.artist ?? "", cover: track ? root.trackCover(track) : "",
+                place: root.setTrack + 1, count: root.set?.tracks.length ?? 0, at: Math.floor(root.position) };
+        } else if (root.current) {
+            now = { kind: "songs", name: source.name, list: source.list ?? null, title: root.current.title, artist: root.current.artist,
+                cover: root.current.cover, place: (source.before ?? 0) + root.queueIndex + 1,
+                count: (source.before ?? 0) + root.queue.length + (source.after ?? 0),
+                songs: root.queue.slice(root.queueIndex).map(entry => root.songOf(entry.filename)?.id).filter(id => !!id) };
+        }
+        if (now && JSON.stringify(now) !== JSON.stringify(root.last))
+            root.setLast(now);
+    }
+    function setLast(last) {
+        root.last = last;
+        if (!Fixture.active) // A demo on their machine never writes over what they played
+            Persistent.states.music.last = last ?? {};
+    }
+    onSetTrackChanged: keeping.restart()
+    Timer { // mpv says its queue again for each song added to it: kept once it rests
+        id: keeping
+        interval: 200
+        onTriggered: root.keep()
+    }
+
+    // Plays it again from that song (a set from where it was), once the library or the sets have said what is still
+    // there. What is gone is said and let go of: a list whole, a song for the next one still there.
+    property bool carrying: false
+    readonly property bool libraryAnswered: helper.signedIn
+        && ![root.library, root.listing].some(read => read.status === "loading" || read.refreshing || read.retrying)
+    readonly property bool carryReady: root.carrying && root.last?.kind === "songs" && root.libraryAnswered
+    onCarryReadyChanged: if (root.carryReady) Qt.callLater(() => { // Later: the library is asked just after the login
+        if (root.carryReady)
+            root.carryNow();
+    })
+    function carryOn() {
+        if (!root.last || root.carrying || root.playing || Fixture.active)
+            return;
+        root.load();
+        root.carrying = true;
+        if (root.last.kind === "songs" && root.url.length === 0) // No one to ask
+            root.carryNow();
+    }
+    function carryNow() { // Also as the sets' answer comes, and when Navidrome's helper goes with none
+        if (!root.carrying)
+            return;
+        root.carrying = false;
+        const last = root.last;
+        if (!last || root.playing) // Something else was played meanwhile
+            return;
+        const gone = Translation.tr("It is no longer there");
+        if (last.kind === "set") {
+            const set = root.sets.find(found => found.path === last.set.path);
+            if (set)
+                return root.playSet(set, last.at);
+            root.cantPlay(root.setName(last.set), root.setsState === "ok" ? gone : Translation.said(root.setsError));
+            if (root.setsState === "ok")
+                root.setLast(null);
+            return;
+        }
+        const name = last.list ? last.name : last.title;
+        const failed = !helper.running ? root.outOfReach.error : root.state !== "ok" ? root.error : root.library.reason || root.listing.reason;
+        if (failed.length > 0)
+            return root.cantPlay(name, Translation.said(failed));
+        const lists = last.list?.kind === "album" ? root.albums : [root.favouritesList, ...root.playlists];
+        const songs = new Map(root.songs.map(song => [song.id, song]));
+        const left = last.songs.map(id => songs.get(id)).filter(song => song !== undefined);
+        if (last.list && !lists.some(found => found.id === last.list.id) || left.length === 0) {
+            root.setLast(null);
+            return root.cantPlay(name, gone);
+        }
+        if (!songs.has(last.songs[0]))
+            root.cantPlay(last.title, gone);
+        root.playSongs(left, 0, last.name, last.list, { before: last.place - 1, after: Math.max(0, last.count - last.place + 1 - last.songs.length) });
+    }
+    function cantPlay(name, why) {
+        Quickshell.execDetached(["notify-send", "-a", Translation.tr("Music"), Translation.tr("Couldn't play %1").arg(name), why]);
     }
 
     // An answer's songs, albums, artists and playlists, whole (Fields): one without an id is dropped, one without a
@@ -553,6 +654,7 @@ Singleton {
         if (!Persistent.ready || Fixture.active)
             return;
         root.playlistsSeen = Object.assign({}, Persistent.states.music.playlistsSeen);
+        root.last = Persistent.states.music.last?.kind ? Persistent.states.music.last : null;
         if (root.seenWaiting)
             root.see(root.seenWaiting);
     }
@@ -691,20 +793,20 @@ Singleton {
     }
     // A playlist played from its start, or shuffled, without opening it in the Music tab (the music card's Playlists
     // page): its songs read as they are now, Liked songs' too, then played in place of what played
+    property string playlistPending: "" // The one whose songs are on their way
     property int playlistAsked: 0 // Only the last playlist asked for plays: two taps in a row end on the second
     function playPlaylist(id, shuffled) {
         const name = id === root.favouritesId ? root.favouritesList.name : root.playlists.find(found => found.id === id)?.name ?? "";
         const asked = ++root.playlistAsked;
+        root.playlistPending = id;
         const play = answer => {
             if (asked !== root.playlistAsked)
                 return;
             const list = (id === root.favouritesId ? answer.songs : answer.playlist?.songs) ?? [];
-            if (answer.state !== "ok" || list.length === 0) {
-                Quickshell.execDetached(["notify-send", "-a", Translation.tr("Music"), Translation.tr("Couldn't play %1").arg(name),
-                    answer.state !== "ok" ? Translation.said(answer.error) : Translation.tr("It has no songs")]);
-                return;
-            }
-            root.playSongs(shuffled ? root.shuffled(list) : list, 0, name);
+            root.playlistPending = "";
+            if (answer.state !== "ok" || list.length === 0)
+                return root.cantPlay(name, answer.state !== "ok" ? Translation.said(answer.error) : Translation.tr("It has no songs"));
+            root.playSongs(shuffled ? root.shuffled(list) : list, 0, name, { kind: "playlist", id: id });
         };
         if (id === root.favouritesId)
             root.askFavourites("starred", {}, play);
@@ -800,14 +902,14 @@ Singleton {
                 try {
                     answer = JSON.parse(text);
                 } catch (e) {
-                    root.setsState = "unreachable";
-                    root.setsError = "library.py gave no answer";
-                    return;
+                    answer = { state: "unreachable", error: "library.py gave no answer" };
                 }
                 root.setsState = answer.state;
                 root.setsError = answer.error ?? "";
                 if (answer.state === "ok")
                     root.sets = answer.sets;
+                if (root.last?.kind === "set")
+                    root.carryNow();
             }
         }
     }
@@ -901,6 +1003,8 @@ Singleton {
         function gone() {
             if (!helper.running && root.state === "" && root.wanted && root.url.length > 0 && !Fixture.active)
                 root.state = "unreachable";
+            if (!helper.running && root.last?.kind === "songs")
+                root.carryNow();
         }
         property bool signedIn: false // It has said how its login went
         running: root.wanted && root.url.length > 0 && !Fixture.active
@@ -921,6 +1025,7 @@ Singleton {
             if (root.searchPending) // A search it was asked gets no answer now
                 root.searchAnswered(root.searching, root.outOfReach);
             root.searchLoading = false;
+            root.playlistPending = "";
             root.favouritesQueue = [];
             root.favouritesBusy = false;
             root.liking = {};
@@ -1026,6 +1131,7 @@ Singleton {
                 return;
             socket.write(JSON.stringify({ command: ["observe_property", 1, "playlist"] }) + "\n");
             socket.write(JSON.stringify({ command: ["observe_property", 2, "time-pos"] }) + "\n");
+            socket.write(JSON.stringify({ command: ["observe_property", 3, "pause"] }) + "\n");
             const waiting = root.outbox;
             root.outbox = [];
             for (const args of waiting)
@@ -1051,6 +1157,10 @@ Singleton {
                 if (event.name === "playlist") {
                     root.queue = event.data ?? [];
                     root.namePlay();
+                    keeping.restart();
+                } else if (event.name === "pause") {
+                    if (event.data === true)
+                        root.keep();
                 } else if (event.name === "time-pos") {
                     if (typeof event.data === "number")
                         root.position = event.data;

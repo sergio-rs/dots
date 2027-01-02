@@ -207,7 +207,10 @@ ShellRoot {
 '''.replace('%PROXY%', PROXY)
 
 # With nothing playing: the card's rows, and what a tap on the first asks of the player
-IDLE_STEPS = '''    readonly property var steps: [
+IDLE_STEPS = '''    function play(title) {
+        MprisController.track = {trackTitle: title, trackArtist: "", trackArtUrl: "", length: 200, metadata: {}, desktopEntry: ""};
+    }
+    readonly property var steps: [
         [() => Music.state === "ok", () => {
             harness.say("no sets", harness.endRows());
             Music.sets = harness.sets;
@@ -219,7 +222,27 @@ IDLE_STEPS = '''    readonly property var steps: [
             harness.say("set asked", [Music.outbox, Music.source?.path]);
         }],
         [() => Music.playing, () => {
-            harness.say("rows once it plays", harness.endRows());
+            const before = harness.endRows();
+            harness.play("Closing set"); // As its mpv comes on the bus
+            harness.say("rows once it plays", [before, harness.endRows()]);
+            Music.stop();
+            harness.play("");
+        }],
+        [() => !Music.playing, () => {
+            harness.say("rows once it ends", harness.endRows());
+            harness.find(popup.contentItem, item => item.objectName === "playlists").tapped();
+            harness.page = harness.pages.source;
+            harness.page.play("p2", false);
+        }],
+        [() => harness.notices === 1, () => {
+            harness.say("page after a refusal", popup.canGoBack);
+            Music.outbox = [];
+            harness.page.play("p1", false);
+        }],
+        [() => harness.played().length > 0, () => {
+            const waiting = popup.canGoBack;
+            harness.play("Song s2");
+            harness.say("page as one starts", [waiting, popup.canGoBack]);
             console.log("TEST load ok: true");
             Qt.quit();
         }],
@@ -394,7 +417,13 @@ class MusicCardIdleTest(MusicCardHarness):
         asked, source = self.values['set asked']
         self.assertEqual(asked, [['loadfile', '/nonexistent/closing.wav', 'replace', -1, 'start=%1%0']])
         self.assertEqual(source, '/nonexistent/closing.wav')
-        self.assertEqual(self.values['rows once it plays'], ['Playlists'])
+        idle = ['Play the latest set', 'Playlists']  # It goes as the player opens, so the card changes its height once
+        self.assertEqual(self.values['rows once it plays'], [idle, ['Playlists']])
+        self.assertEqual(self.values['rows once it ends'], idle)
+
+    def test_a_playlist_played_with_nothing_playing_leaves_the_page_once_the_player_is_there(self):
+        self.assertTrue(self.values['page after a refusal'])  # Nothing to go back to: another can be picked
+        self.assertEqual(self.values['page as one starts'], [True, False])
 
 
 if __name__ == '__main__':

@@ -7,12 +7,12 @@ The player, the music card and the Music tab. The rules every surface shares are
   while a song of the library plays (Liked songs, as a media card's custom action: filled while liked, a click
   flipping it at once and back if Navidrome refuses), shuffle and repeat along the bottom. No visualiser. There is one player (`music/CoverPlayer`), the card of the
   music pill, and no other in the bar: music has its own pill, apart from the Watching and Reading pills. With
-  nothing playing it keeps its size. Its play button shows what was clicked at once, a quick second click undoing the
+  nothing playing it is one row (the next rule). Its play button shows what was clicked at once, a quick second click undoing the
   first, and goes back if the player hasn't followed after 1.5 s (`MprisController.asked`). The left sidebar's Music tab pins the same player at its bottom, and the
   pill's card is a glance at that tab in its look: the player, the next three tracks, and rows, not chips: with
   nothing playing, one that plays the latest set from its start (named, with its day and length), and a Playlists
   row with a chevron, which opens a page of them in the card (Liked songs first): a tap plays one from its
-  start, its shuffle button shuffled, and the card comes back to the player. Picking a set and editing playlists
+  start, its shuffle button shuffled, and the card comes back to the player once it shows the song. Picking a set and editing playlists
   stay in the tab.**
   Why: the whole Music area feels like the Pixel, the player above all, in the bar too; end-4's cookie cover in a ring
   of cava's bars didn't. Media to read and music
@@ -24,6 +24,27 @@ The player, the music card and the Music tab. The rules every surface shares are
   shuffled, only the last of two taps played, a refusal or an empty one said, the heart liking what plays and only a
   song of the library, a liked one filled from the start, no chips of the card's own, the latest set's row only with
   nothing playing); the look by eye*
+- **With nothing playing, the player is one row, in the card and at the tab's foot: the cover of what the shell's own
+  player played last, "Carry on with Warm-up" and "Song 4 of 8" under it. A click anywhere on it, or Enter, plays that
+  list on from that song, so it has no button. A song played from no list (Songs, a search) is named itself, with its
+  artist; a set says its track and the time it was at, and carries on from there. With nothing ever played it says
+  "Nothing playing" and does nothing. What was last played is kept over a restart (`Music.last`, in `Persistent`):
+  the list, the songs from that one on and its place, written as the song changes, on a pause and on a stop, so a set
+  left any other way carries on from its track's start. Another app's player shows while it plays and is never kept.
+  A list, a set or a song that is gone is said in a notification and let go of, the list's next song playing in a gone
+  one's place; while Navidrome is out of reach the row stays for later.
+  As something starts the row grows into the player, and the last song ending folds it back, in one motion on
+  `Tokens.motion.resize`: the player is laid out whole from the first frame and the plate clips it while the two
+  crossfade (`standard.fastEffects`), and in the card what is under it eases from its old place to its new one in step with the
+  card's own edge (the rule on a card's resize in [motion.md](motion.md)). A pause and the gap between two songs keep
+  the player open, and from the keyboard it changes at once.**
+  Why: until 2 January 2027 the player kept its size with nothing playing, so that a track starting moved nothing. It
+  was a large empty box most of the day, and the user chose the other side of that on that date: a row that is useful
+  while nothing plays, and the room for the tab's list. The click already says it plays, so a button would say it
+  twice. *checked: tests/test_music_carry_on_qml.py (the row's words for each case, the same song after a restart, what
+  is gone, Navidrome out of reach, another app's player never kept, a song change and a pause that keep the player
+  open), tests/test_music_card_acts_qml.py (the card's rows changing once, as the player opens); the motion by eye, frame
+  by frame, on the demo desktop's recordings*
 - **A Music page says one thing from the login to its first answer: `MusicState` with the spinner, in the list's place,
   and the chips, counts and rows come with the answer (`Music.library`, `listing`, `starred`). The login's own failure
   stays until the next one answers, and a helper that dies says the server is out of reach.**
