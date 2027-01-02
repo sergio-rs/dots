@@ -152,7 +152,7 @@ and the selected colour on `Tokens.motion.standard.fastEffects`. The media-cover
 ## `ItemMenu`
 
 Pixel's menu beside an item, drawn in the item's own window over its parent rather than as a window of its own.
-**Parts:** `openAt(item, title, entries)` and `close()`; an entry's `icon`, `text`, `note`, `action`, `submenu` and
+**Parts:** `openAt(item, title, entries)` (the title is a `MenuTitle`, an entry a `MenuEntry`, both the tray menu's too) and `close()`; an entry's `icon`, `text`, `note`, `action`, `submenu` and
 `separator`; `parentShown`. **Tokens:** one `Tokens.color.surfaceContainerLow` container with `Tokens.shape.large`
 corners, `Appearance.sizes.sectionItemSpacing` in, entries `Tokens.shape.medium` on a `StateSurface`.
 **States:** shown, a submenu in its place (`trail`), and on its way out it takes no keys or clicks. **Motion:** grows

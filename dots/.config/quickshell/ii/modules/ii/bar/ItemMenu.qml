@@ -241,19 +241,9 @@ MenuMotion {
                         width: group.width - Appearance.sizes.sectionItemSpacing * 2
                         spacing: 0
 
-                        StyledText {
-                            readonly property real textEdge: Appearance.sizes.rowPadding + Appearance.sizes.rowIconSlot + Appearance.sizes.iconTextSpacing
+                        MenuTitle {
                             visible: group.index === 0 && root.title.length > 0 && root.trail.length === 0
-                            Layout.fillWidth: true
-                            Layout.maximumWidth: Math.min(Appearance.sizes.popupColumnWidth, root.widthLimit - Appearance.sizes.sectionItemSpacing * 2)
-                                - textEdge - Appearance.sizes.rowPadding
-                            Layout.leftMargin: textEdge
-                            Layout.rightMargin: Appearance.sizes.rowPadding
-                            Layout.topMargin: Appearance.sizes.iconTextSpacing
-                            Layout.bottomMargin: Appearance.sizes.iconTextSpacingCompact
-                            elide: Text.ElideRight
-                            font.pixelSize: Appearance.font.pixelSize.smallie
-                            color: Tokens.color.subtext
+                            widthLimit: root.widthLimit - Appearance.sizes.sectionItemSpacing * 2
                             text: root.title
                         }
                         Repeater {

@@ -68,13 +68,13 @@ park; point 1660 20; say hovered window 1 # The clock
 bar; key Return; say hovered-then-opened shell 1; key Escape; sleep 0.5; key Escape; say hovered-then-left window 1
 park; until_is cards 0
 bar; tray; say tray-menu shell 0; key Escape; say tray-icon shell 0
-key Down; sleep 1; key Down Return; say tray-picked window 0 # Under the shell's own Unpin
+key Down; sleep 1; key Return; say tray-picked window 0
 bar; tray; bar; say again-in-a-tray-menu window 0
-bar; tray; key Return; sleep 1 # Unpin: the app goes to the list, whose arrow is now in its place
+bar; tray; key Up Return; sleep 1 # Unpin, the last: the app goes to the list, whose arrow is now in its place
 bar; tray; say tray-list shell 1; key Escape; say tray-arrow shell 0
-key Down; until_is cards 1; sleep 0.5; key Right; sleep 1; key Down Return; say listed-picked window 0
+key Down; until_is cards 1; sleep 0.5; key Right; sleep 1; key Return; say listed-picked window 0
 bar; tray; bar; say again-in-the-tray-list window 0
-bar; tray; key Right; sleep 1; key Return; sleep 1 # And pinned again
+bar; tray; key Right; sleep 1; key Up Return; sleep 1 # And pinned again
 call bar toggleAutoHide; sleep 1
 bar; say hidden shell 0; card; say hidden-card shell 1; key Escape; say hidden-pill shell 0; key Escape; say hidden-left window 0
 call bar toggleAutoHide; sleep 0.5
@@ -89,7 +89,7 @@ hyprctl eval 'hl.monitor({{ output = "SECOND", mode = "1920x1080@60", position =
 sleep 1
 for _ in 1 2; do
     echo "$(focused) $(bar; bars) $(card; key Escape; until_is cards 0; sleep 0.5; bars)" >> "$out/screens"
-    tray; key Down Return; until_is bars ""
+    tray; key Return; until_is bars ""
     lua 'hl.dsp.focus({{ monitor = "+1" }})' # An empty one
 done
 # A press on the clock of the other screen's bar: the pointer's 1920 points are now both screens

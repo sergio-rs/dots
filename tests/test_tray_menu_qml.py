@@ -21,7 +21,7 @@ from shell_harness import ShellHarnessTest
 ENTRIES = [{'label': 'Open'}, {'label': 'More', 'menu': [{'label': 'Inside'}]}, {'label': 'Settings'}, {'label': 'Quit'}]
 ITEMS = [
     {'id': 'zzquick', 'title': 'Quick', 'menu': ENTRIES},
-    {'id': 'zzslow', 'title': 'Slow', 'menu': ENTRIES, 'slow': 0.18},
+    {'id': 'zzslow', 'title': 'Slow', 'menu': [*ENTRIES[:3], {'label': 'Quit', 'icon': 'application-exit'}], 'slow': 0.18},
     {'id': 'zzlisted', 'title': 'Listed', 'menu': ENTRIES, 'slow': 0.18},
     {'id': 'zzsilent', 'title': 'Silent', 'menu': [{'label': 'Late'}], 'slow': 1},
 ]
@@ -46,7 +46,7 @@ ShellRoot {
         implicitWidth: 900
         implicitHeight: 60
         BarKeys { id: keys }
-        SysTray { id: tray; x: 820; pinnedItems: SystemTray.items.values.filter(i => i.id !== "zzlisted"); unpinnedItems: SystemTray.items.values.filter(i => i.id === "zzlisted"); showSeparator: false }
+        SysTray { id: tray; onBar: true; x: 820; pinnedItems: SystemTray.items.values.filter(i => i.id !== "zzlisted"); unpinnedItems: SystemTray.items.values.filter(i => i.id === "zzlisted"); showSeparator: false }
     }
     function all(item, test, out) {
         for (const child of item?.children ?? []) {
@@ -72,7 +72,10 @@ ShellRoot {
         const motion = harness.motion;
         return motion ? { opacity: motion.opacity, scale: motion.transform[0].xScale, origin: motion.origin.x, width: motion.width,
             card: harness.all(motion, c => c.clip && c.radius > 0, [])[0].height,
-            window: tray.activeMenu.visible, entries: harness.all(motion, c => c.opensSubmenu !== undefined && c.visible, []).map(c => c.label) } : null;
+            window: tray.activeMenu.visible, entries: harness.all(motion, c => c.opensSubmenu !== undefined && c.visible, []).map(c => c.label),
+            edges: [...new Set(harness.all(motion, c => (c.text ?? "") !== "" && c.elide === Text.ElideRight && c.visible, []).map(c => c.mapToItem(motion, 0, 0).x))],
+            fromTheEdge: (Appearance.sizes.barHeight + tray.activeMenu.anchor.item.height) / 2 - tray.activeMenu.anchor.margins.bottom + Appearance.sizes.elevationMargin,
+            margin: tray.activeMenu.anchor.margins.bottom, title: harness.all(motion, c => c.textEdge !== undefined && c.visible, []).map(c => c.text)[0] ?? "" } : null;
     }
     // The keyboard goes where Hyprland would give it
     function give() {
@@ -133,12 +136,12 @@ ShellRoot {
         () => { if (!harness.motion) return 5; harness.give(); harness.seen.byKeys = [harness.look().opacity, ...harness.hands()];
                 harness.type(Qt.Key_Down); harness.seen.down = harness.hands();
                 harness.type(Qt.Key_Up, Qt.Key_Up); harness.seen.round = harness.hands();
-                harness.type(Qt.Key_Home, Qt.Key_Down, Qt.Key_Down, Qt.Key_Right); return 100; },
+                harness.type(Qt.Key_Home, Qt.Key_Down, Qt.Key_Right); return 100; },
         () => { harness.seen.inSubmenu = [...harness.look().entries, ...harness.hands()];
                 harness.type(Qt.Key_Escape); harness.seen.outOfSubmenu = harness.look().entries;
                 harness.type(Qt.Key_Escape); harness.seen.escaped = harness.hands(); return 100; },
         () => { harness.seen.menuGone = harness.look(); harness.type(Qt.Key_Down); return 20; },
-        () => { if (!harness.motion) return 5; harness.type(Qt.Key_Down, Qt.Key_Return); return 100; },
+        () => { if (!harness.motion) return 5; harness.type(Qt.Key_Return); return 100; },
         () => { harness.seen.chosen = harness.hands(); GlobalStates.toggleBarKeys(); harness.type(Qt.Key_Right, Qt.Key_Right, Qt.Key_Return);
                 harness.seen.activated = harness.hands(); return 100; },
         () => { GlobalStates.toggleBarKeys(); harness.type(Qt.Key_Right, Qt.Key_Right, Qt.Key_Down); return 20; },
@@ -211,8 +214,18 @@ class TrayMenuTest(ShellHarnessTest):
 
     def test_it_waits_for_its_apps_entries_and_comes_with_them_all(self):
         self.assertIsNone(self.seen['beforeItsEntries'], self.seen)
-        self.assertEqual(self.seen['open']['entries'], ['Unpin', 'Open', 'More', 'Settings', 'Quit'])
+        self.assertEqual(self.seen['open']['entries'], ['Open', 'More', 'Settings', 'Quit', 'Unpin'])
         self.assertEqual({tuple(look['entries']) for look in self.seen['opening']}, {tuple(self.seen['open']['entries'])})
+
+    def test_its_apps_name_heads_it_on_the_edge_of_the_entries_text(self):
+        self.assertEqual([self.seen['quick']['title'], self.seen['open']['title'], self.seen['submenu']['title']], ['Quick', 'Slow', ''])
+        plain, icons = self.seen['quick']['edges'], self.seen['open']['edges']
+        self.assertEqual([len(plain), len(icons)], [1, 1], 'one edge for them all')
+        self.assertLess(plain[0], icons[0], 'with no icon in the menu, no room is left for one')
+
+    def test_it_stands_off_the_bar_as_a_card_does_and_the_lists_under_its_row(self):
+        self.assertEqual(self.seen['quick']['fromTheEdge'], 40 + 5, 'the bar and a gap')
+        self.assertEqual(self.seen['listed']['margin'], 0)
 
     def test_it_comes_at_its_size(self):
         cards = [look['card'] for look in self.seen['opening'] if look['opacity'] > 0.1]
@@ -255,13 +268,13 @@ class TrayMenuTest(ShellHarnessTest):
         self.assertEqual([self.seen['withTheList']['window'], self.seen['list']], [False, False])
 
     def test_one_still_waiting_as_its_list_closes_never_opens(self):
-        self.assertEqual(self.seen['listed']['entries'], ['Unpin', 'Open', 'More', 'Settings', 'Quit'])
+        self.assertEqual(self.seen['listed']['entries'], ['Open', 'More', 'Settings', 'Quit', 'Unpin'])
         self.assertIsNone(self.seen['calledOff'])
 
     def test_from_the_bars_keys_it_is_there_at_once_and_its_entries_take_the_arrows_round(self):
-        self.assertEqual(self.seen['byKeys'], [1, 'tray', 'Quick', 'Unpin'])
-        self.assertEqual(self.seen['down'][2], 'Open')
-        self.assertEqual(self.seen['round'][2], 'Quit')
+        self.assertEqual(self.seen['byKeys'], [1, 'tray', 'Quick', 'Open'])
+        self.assertEqual(self.seen['down'][2], 'More')
+        self.assertEqual(self.seen['round'][2], 'Unpin')
 
     def test_escape_goes_out_of_a_submenu_then_back_to_its_icon(self):
         self.assertEqual(self.seen['inSubmenu'], ['More', 'Inside', 'tray', 'Quick', 'More'])

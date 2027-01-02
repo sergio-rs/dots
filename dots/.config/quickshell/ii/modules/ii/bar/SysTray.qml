@@ -57,6 +57,7 @@ Item {
         if (!overflowPopup.drawn)
             root.trayOverflowOpen = false;
     }
+    property bool onBar: false
     property bool grabbing: false
     onGrabbingChanged: Qt.callLater(root.settleKeys)
     onActiveMenuChanged: Qt.callLater(root.settleKeys)
@@ -237,6 +238,7 @@ Item {
                 required property SystemTrayItem modelData
                 item: modelData
                 unit: root.unit
+                onBar: root.onBar
                 Layout.fillHeight: true
                 activeMenu: root.activeMenu
                 onMenuAsked: (qsWindow) => root.askForMenu(qsWindow);

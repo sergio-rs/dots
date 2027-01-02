@@ -71,7 +71,10 @@ Segmented groups, and a row's text. The rules every surface shares are in [DESIG
   is one dark container, darker than the rows behind it, with roomy entries and no border or dividers, where end-4's
   tray menu, which it was drawn as, had both; the tray menu (`SysTrayMenu`) now takes its container and its entries (`MenuEntry`, its
   check and radio states as the icon slot's glyph, a submenu's way back as its heading), keeping its dividers
-  (`outlineVariant`), which an app's own menu asks for.
+  (`outlineVariant`), which an app's own menu asks for. Like `ItemMenu` it is headed by what it acts on, its app's name
+  (`MenuTitle`), and it stands as far from the bar as a card. The shell's own Pin is its last entry, under a divider: first, it
+  stood where the app's usual one is. When no entry has an icon or a state, none keeps the slot for it, and the menu
+  is never under `trayMenuMinWidth` (180): "Open" and "Quit" alone hung off an empty column in a sliver (2 Jan 2027).
   *checked: tests/test_home_assistant_bar.py (Feed now asks in place, as rows), tests/test_row_keys_qml.py
   (Left and Right along a question's answers), tests/test_media_card_qml.py (Seerr's rows round only at the
   group's ends), tests/test_sidebar_edges_qml.py (a row a Loader builds sits and rounds as the section's own; every
