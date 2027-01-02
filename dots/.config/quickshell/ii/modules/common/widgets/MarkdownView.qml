@@ -20,9 +20,10 @@ ColumnLayout {
     property color color: Tokens.color.onSurface
     property bool compact: false // Closer lines and blocks, for a card among others (a notification)
     property string numberLinks // Where a "#12" in it leads, with the number put after it; none and it's letters
+    property bool copies: false // It may hold commands to run: each has a box of its own (Markdown.withCommands) with Copy in it
     signal linkActivated(string link)
 
-    readonly property var content: Markdown.read(root.text)
+    readonly property var content: root.copies ? Markdown.withCommands(Markdown.read(root.text)) : Markdown.read(root.text)
     readonly property int step: 40 // Blocks more each time
     property int asked: 0 // Times more was asked for
     onTextChanged: root.asked = 0
@@ -116,19 +117,46 @@ ColumnLayout {
                         id: code
                         Rectangle {
                             objectName: "markdownCode"
-                            implicitHeight: written.implicitHeight + 2 * written.y
+                            implicitHeight: Math.max(written.implicitHeight + 2 * written.y, copy.active ? copy.height + 2 * copy.inset : 0)
                             radius: Tokens.shape.small
                             color: Tokens.seeThrough.surfaceContainerHighest
                             StyledText {
                                 id: written
                                 x: Tokens.space.inset.medium
-                                y: root.compact ? Tokens.space.inset.small : Tokens.space.inset.medium
-                                width: parent.width - 2 * x
+                                y: root.compact && !root.copies ? Tokens.space.inset.small : Tokens.space.inset.medium
+                                width: parent.width - 2 * x - (copy.active ? copy.width : 0)
                                 text: Markdown.breakable(block.made.text.slice(0, root.heldText))
                                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                                 font.family: Appearance.font.family.monospace
                                 font.pixelSize: Appearance.font.pixelSize.smallie
                                 color: Tokens.color.onSurface
+                            }
+                            Loader {
+                                id: copy
+                                readonly property real inset: Appearance.sizes.sectionSpacing
+                                active: root.copies
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: inset
+                                sourceComponent: PopupButton { // All of it, and as it was written, whatever of it shows
+                                    id: copyButton
+                                    objectName: "markdownCopy"
+                                    property bool copied: false
+                                    variant: "icon"
+                                    symbol: copied ? "check" : "content_copy"
+                                    tip: copied ? Translation.tr("Copied") : Translation.tr("Copy the command")
+                                    about: block.made.text.split("\n")[0].slice(0, 80)
+                                    onClicked: {
+                                        Quickshell.clipboardText = block.made.text;
+                                        copied = true;
+                                        copiedTimer.restart();
+                                    }
+                                    Timer {
+                                        id: copiedTimer
+                                        interval: 2000
+                                        onTriggered: copyButton.copied = false
+                                    }
+                                }
                             }
                         }
                     }

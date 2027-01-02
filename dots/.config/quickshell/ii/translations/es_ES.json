@@ -2632,5 +2632,6 @@
   "Screen corners": "Esquinas de la pantalla",
   "Suspend at (%)": "Suspender al (%)",
   "Vertical offset": "Margen vertical",
-  "Server command in Monitor (e.g. ssh home status)": "Comando del servidor en Monitor (p. ej. ssh casa estado)"
+  "Server command in Monitor (e.g. ssh home status)": "Comando del servidor en Monitor (p. ej. ssh casa estado)",
+  "Copy the command": "Copiar el comando"
 }
