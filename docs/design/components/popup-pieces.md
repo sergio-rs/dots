@@ -3,7 +3,7 @@
 ## `PopupButton`
 
 A card's or a sidebar page's button, a `RippleButton` drawn from `ButtonVariants`. **Parts:** `variant`, `size`,
-`symbol` (or `image`, an app's own icon by its theme name), `label`, `opens`, `symbolFilled`, `tint`, `tip`, `toggled`, `scheme` (a cover-tinted card's colours), `square` (M3's square shape, at a size that has one), `busy` (the `LoadingIndicator` in the glyph's place, or the label's with no glyph, its width kept, while what it asked for is on its way; it keeps its full look while disabled), `instantFill` (the fill takes a new colour at once, for a change the keys made). An icon-only button's glyph is the icon button's whatever its variant. **Tokens:**
+`symbol` (or `image`, an app's own icon by its theme name), `label`, `opens`, `menu` (M3's dropdown arrow after the label, for one that opens a menu of choices), `symbolFilled`, `tint`, `tip`, `toggled`, `scheme` (a cover-tinted card's colours), `square` (M3's square shape, at a size that has one), `busy` (the `LoadingIndicator` in the glyph's place, or the label's with no glyph, its width kept, while what it asked for is on its way; it keeps its full look while disabled), `instantFill` (the fill takes a new colour at once, for a change the keys made). An icon-only button's glyph is the icon button's whatever its variant. **Tokens:**
 `ButtonVariants.variants`, `sizes` and `selected` (the button rule in buttons-and-controls.md), `Tokens.shape.full` at rest and
 the size's `pressedShape` held (`toolbar`, a floating `Toolbar`'s square icon button as tall as the toolbar leaves it,
 stays round), `Tokens.color.subtext` for a disabled icon button. **States:** rest, hover, pressed
@@ -45,7 +45,7 @@ play and its menu); **not** in place of a ⋮ for a row's menu.
 ## `PopupChip`
 
 M3's chip, a `RippleButton` of one of `ButtonVariants.chips`' kinds, always in a `PopupChipRow`. **Parts:** `kind`
-(`filter`, `assist`, `input`), `symbol`, `label`, `count`, `toggled`, `scheme`. **Tokens:** `ButtonVariants.chips`,
+(`filter`, `assist`, `input`), `symbol`, `label`, `count`, `menu` (M3's dropdown arrow: it opens a menu of choices), `toggled`, `scheme`. **Tokens:** `ButtonVariants.chips`,
 `chipSize` (its paddings and gaps `Tokens.space.chip`) and `selected`, the count in `Tokens.color.subtext`. **States:** off and on (`toggled`), hover, pressed
 (`down`), disabled (0.4 opacity) and focused; a row is one Tab stop. **Motion:** the border fades on
 `Tokens.motion.exit`, a filter's check room opens on `standard.fastSpatial` as it fades on `fastEffects`, the fill
@@ -70,8 +70,8 @@ plate as the fill rule says; `FadeIn` as it arrives in an open card. The segment
 
 ## `PopupSection`
 
-One part of a card or a sidebar tab, a `ColumnLayout`: a `PopupHeading`, then its rows. **Parts:** `label`, `note`,
-`segmented` (on by default), `showIconsInCompact`, `posterColumn` (a poster's slot on every row), `rowInset`; its children. **Tokens:** rows
+One part of a card or a sidebar tab, a `ColumnLayout`: a `PopupHeading`, then its rows. **Parts:** `label`, `note`
+(`noteBeside`: right after the label, where a control has the right), `segmented` (on by default), `showIconsInCompact`, `posterColumn` (a poster's slot on every row), `rowInset`; its children. **Tokens:** rows
 `Tokens.space.connectedGap` apart, `Appearance.sizes.groupHeadingGap` and `groupHeadingInset` over a group,
 `sectionTitleGap` over anything else.
 **States:** segmented or plain (a plain one's plates reach into a card's margin), no heading without a label or note
@@ -139,14 +139,13 @@ pill rules in bar.md and data-states.md say the rest. **Use it** for every pill 
 
 A titled shelf of `CoverItem`s that scrolls sideways, a horizontal `ListView` over a `ScriptModel` keyed by `key`.
 **Parts:** `title`, `items` (`title`, `subtitle`, `cover`, `progress`), `key`, `cellWidth`, `cellHeight` and
-`cellSpacing` from `CoverMetrics`, `icon`, `active` and `currentIndex` (the keyboard in it), `loading`, `busyOn` (whether a cover's press is still on its way); `activated`,
+`cellSpacing` from `CoverMetrics`, `icon`, `active` and `currentIndex` (the keyboard in it), `busyOn` (whether a cover's press is still on its way); `activated`,
 `menuRequested`; a `CoverItem` of its own takes `captioned` (false: a photo's square tile, no name under it and a
 picture's `Tokens.space.inset.small` round it, as the Photos tab's grids) and draws a play mark on an item with `video`.
 **Tokens:** a cover's plate `Tokens.shape.largeIncreased`, `Tokens.color.secondaryContainer` while selected, the
 picture `Tokens.shape.medium` on a `Tokens.seeThrough.surfaceContainer` tile, a video's mark on `surfaceContainerHighest`
 at 75%. **States:** covers with or without a picture or progress, captioned or not, a video's, selected, `busy` (a `LoadingIndicator` on
-a round of `surfaceContainerHighest` at 75% over the picture), `loading` (a
-`LoadingIndicator` in the next cell), empty (hidden). **Motion:** a picture
+a round of `surfaceContainerHighest` at 75% over the picture), empty (hidden). **Motion:** a picture
 and the selected colour on `Tokens.motion.standard.fastEffects`. The media-cover rule in read-watch-photos.md and the size rule say the rest.
 **Use it** for a shelf; **not** for a list of titles (a `PopupRow` with `posterSlot`), nor for what was left halfway
 (`ContinueRow`, this shelf with a press that carries on).

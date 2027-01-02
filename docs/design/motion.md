@@ -303,16 +303,15 @@ Every duration, curve and transition. A change to motion is also reviewed with t
   new page updates the rows it already shows in place, never blanks a cover, and keeps what sits at the top of the
   view there when rows come or go above it. A row a refresh moves keeps its old `modelData`, so a list whose rows
   can move as what they say changes (a check that goes down, a password starred) is a `KeyedRows`.
-  A source that hands its list over in pages (Jellyfin's search and Recently added, Navidrome's search) is fetched a
-  page at a time (`Paging.appended`), a spinner the list's last row meanwhile (`PopupCallout`'s `busy`, or a
-  cover row's last cell: `CoverRow`'s `loading`, whose row pages along its width, `EndlessScroll`'s `horizontal`); in a list of several parts (Music's songs, albums, artists), a page for the parts above the last lands
+  A source that hands its list over in pages (Jellyfin's search and its library, Navidrome's search) is fetched a
+  page at a time (`Paging.appended`), a spinner the list's last row meanwhile (`PopupCallout`'s or `PopupRow`'s `busy`); in a list of several parts (Music's songs, albums, artists), a page for the parts above the last lands
   out of sight, so once the last part has all there is, only a scroll asks again;
   one the shell already holds whole (Kavita's series) is as tall as all of it at once and builds only the rows near
   the view, a pool of cells that move to the rows scrolled to. A popup is a glance and keeps its
   first few and "N more" (bar.md); only a sidebar's list scrolls on.**
   Why: a list that jumps back to the top or flashes empty while something loads loses your place, and a button at
   the end is a chore a long list doesn't need. *checked: tests/test_endless_scroll_qml.py, tests/test_music_search_paging_qml.py,
-  tests/test_library_service_qml.py (Recently added); tests/test_component_lint.py (in the bar and the sidebars, a
+  tests/test_library_listing_qml.py (Watch's library, a page at a time); tests/test_component_lint.py (in the bar and the sidebars, a
   `Repeater` or a list view whose model is neither a `ScriptModel` nor a number, but for those it names with why);
   tests/test_homeserver_pill_qml.py (a refresh keeps the row itself, and one it moves says what is
   new), tests/test_today_events_qml.py (a moved one's new hour); the scroll feel by eye*

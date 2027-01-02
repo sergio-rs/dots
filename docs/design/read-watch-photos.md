@@ -10,8 +10,8 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   reading or Play does, with the same wait, failure and leaving. The wait shows on that cover (`CoverItem`'s `busy`),
   and a second press meanwhile does nothing. No button is drawn on the cover. Its page is in its menu, "Open its page",
   right after Continue reading or Play, and its second line says where you are: the chapter, the episode and the minutes
-  left. Every other cover, and a search result, opens its page. An empty Read later shows nothing, the grid under the
-  chips is headed Library while All is picked, and Arrived leaves out a book that Continue reading already has.**
+  left. Every other cover, and a search result, opens its page. An empty Read later shows nothing, each tab ends
+  with its whole library (below), and Arrived leaves out a book that Continue reading already has.**
   Why: the owner asked for what matters first and the search and the rest after it, and said of a play button on
   the cover that the click already says it (2 Jan 2027). Until then a cover opened its page, so carrying on took two
   presses, under requests and lists that could wait. *checked: tests/test_play_video_qml.py and
@@ -193,11 +193,38 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   KOReader over a reader in the shell and two other apps (23 Dec 2026). It's a client Kavita knows, so the shell writes
   no progress for it. *checked: tests/test_read_book_qml.py (what the page and the menu ask for, the wait, each failure),
   tests/test_koreader.py (the file, the settings, the key, each answer); its window and its look by eye*
-- **Read's grid of series (All, a library, a collection) is newest added first: Kavita's date for when each series
-  came into the library (its `created`), by name among those of one moment, one with no date last, and so are the
-  search's matches, which it narrows. The grid has no order menu. Continue reading and Read later keep their own
-  order. Watch has no grid of its library: its Recently
-  added row is already Jellyfin's newest first.**
+- **Each tab ends with its whole library as covers (`LibrarySection`): Read's series, and Watch's films and series. What
+  matters first stays above it. Its heading is Library with how many titles it lists, and the order's button is at the
+  right, with the name of the one that is on: Newest (the default), Title and Author in Read; Newest, Title, Year and Not watched first in Watch. By author,
+  each cover says whose it is, and those with no author are last. Under the heading are the chips, All and the libraries and collections in Read,
+  All, Films and Series in Watch, and then Genre, which opens a menu with Any genre first and takes the name of the genre picked. The order is remembered.
+  The chips and the genre go back to All once the sidebar has slid away. A cover opens its page, and has no play button.
+  The Watching card has no library: it keeps New.**
+  Why: a tab showed what was added last, and anything older was found only by knowing its name. The owner asked to see
+  what matters first and then to look through everything (2 Jan 2027). Until then Watch had no grid and Read's had no
+  order menu. Filters that stayed would hide most of the library the next time it opens, while an order hides nothing.
+  *checked: tests/test_library_listing_qml.py (the orders, the genres, what is remembered and what isn't, the keys),
+  tests/test_library_fetcher.py (what Jellyfin and Kavita are asked, and the order of their answers); the look by eye*
+- **Another order, chip or genre never shows the last one's titles under its own name. The covers fade through
+  (`FadeThrough`, at once from the keys), soft tiles take their place while the answer comes, and the count says Loading… meanwhile. An answer to
+  what was picked before is dropped. Nothing above the covers moves. The page stays where it is, or goes back to the
+  library's heading when it was scrolled past it, and a shorter list keeps its room until the page is scrolled up. Each way it can stand says what to do next: nothing matches
+  has Show all, a failure has its reason and Try again, and a page that fails to load leaves what came, with Couldn't load more and
+  Try again under it. With Jellyfin down, Watch's first page of everything is the one kept on the disk, and the heading says from when it is.**
+  Why: a late answer put one genre's films under another's name, and a list that got shorter pulled the page down, with
+  the chips gone from under the pointer. *checked: tests/test_library_listing_qml.py (late answers, no title of another list
+  at any moment, each state and its way out, where the page is scrolled to); how it scrolls by eye*
+- **Watch's library comes from Jellyfin a page of 60 at a time as its end nears, in the order picked there, as a library can have thousands of titles. Read's is held whole,
+  since its search needs all of it, and Kavita is asked apart for a genre's series and for the authors. A first
+  reading of the authors takes over a minute for some thousands of series, so it is done in the background and kept, and the Author order counts them
+  while it goes on. Both draw with `CoverGrid`, a few dozen cells that move to the rows scrolled to.**
+  Why: a page of titles took under half a second, and all of them at once would hold the tab. *checked: tests/test_library_listing_qml.py (each
+  page once, the cells made), tests/test_endless_scroll_qml.py (the cells that move, the order the pictures come in)*
+- **A row of Watch's This week opens its series' or film's page when Jellyfin has it, and only then has a chevron.**
+  Why: a row that looks pressed and does nothing is worse than one that only tells. *checked: tests/test_library_listing_qml.py,
+  tests/test_library_fetcher.py (how one is matched)*
+- **Newest first is Kavita's date for when each series came into the library (its `created`), by name among those of one
+  moment, one with no date last, and Jellyfin's own date for when an item was added. Read's search keeps that order too. Continue reading and Read later keep their own.**
   Why: what just came in is seen without looking for it, in every media list. *checked:
   tests/test_library_fetcher.py (the order the helper answers with)*
 - **A media cover, hovered or current, takes M3's selected fill as the wallpaper selector's current cell does: the

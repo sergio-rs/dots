@@ -33,7 +33,6 @@ import Quickshell
 ShellRoot {
     id: harnessRoot
     property int asked: 0
-    property int sideways: 0
     property int step: 0
     property var seen: ({})
     function log(name, value) {
@@ -55,19 +54,6 @@ ShellRoot {
             hasMore: true
             onMore: harnessRoot.asked++
         }
-        Flickable { // A row that scrolls sideways, tall enough that only its width can be near its end
-            id: row
-            width: 100
-            height: 100
-            contentWidth: 1000
-            contentHeight: 1000
-        }
-        EndlessScroll {
-            flickable: row
-            horizontal: true
-            hasMore: true
-            onMore: harnessRoot.sideways++
-        }
     }
 
     // Each step changes one thing, the next reads what EndlessScroll did about it (it decides once the change settles).
@@ -78,10 +64,9 @@ ShellRoot {
             const s = harnessRoot.seen;
             switch (harnessRoot.step++) {
             case 0: s.top = harnessRoot.asked; flick.contentY = 850; break;
-            case 1: s.nearEnd = harnessRoot.asked; endless.loading = true; flick.contentY = 880; row.contentY = 850; break;
-            case 2: s.whileLoading = harnessRoot.asked; endless.loading = false; s.rowDown = harnessRoot.sideways; row.contentX = 850; break;
-            case 3: s.rowNearEnd = harnessRoot.sideways;
-                s.pageCame = harnessRoot.asked; flick.contentY = 0; endless.loading = true; endless.loading = false; break;
+            case 1: s.nearEnd = harnessRoot.asked; endless.loading = true; flick.contentY = 880; break;
+            case 2: s.whileLoading = harnessRoot.asked; endless.loading = false; break;
+            case 3: s.pageCame = harnessRoot.asked; flick.contentY = 0; endless.loading = true; endless.loading = false; break;
             case 4: s.pageCameFarAway = harnessRoot.asked; endless.hasMore = false; flick.contentY = 900; break;
             case 5: s.noMore = harnessRoot.asked; flick.contentY = 0; flick.contentHeight = 40; endless.hasMore = true; break;
             case 6: s.shortList = harnessRoot.asked; endless.failed = true; endless.loading = true; endless.loading = false; break;
@@ -481,10 +466,6 @@ class PagingTest(ShellHarnessTest):
         self.assertEqual(self.seen['failedNoRetry'], 3, "a source that's down isn't asked in a loop")
         self.assertEqual([self.seen['failedResized'], self.seen['failedPulledBack']], [3, 3], 'nor as what says so changes the length')
         self.assertEqual(self.seen['failedScrollRetries'], 4)
-
-    def test_a_sideways_row_asks_as_its_own_end_comes_near(self):
-        self.assertEqual(self.seen['rowDown'], 0, "scrolled down, a sideways row is no nearer its end")
-        self.assertEqual(self.seen['rowNearEnd'], 1)
 
     def test_a_page_adds_only_what_the_list_lacks(self):
         self.assertEqual(self.seen['appended'], ['a', 'b', 'c'], "no duplicates, the first copy kept where it was")
