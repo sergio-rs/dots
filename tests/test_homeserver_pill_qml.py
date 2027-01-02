@@ -196,15 +196,15 @@ ShellRoot {
             }
             if (harnessRoot.before === null) {
                 console.log("TEST pills: " + JSON.stringify(harnessRoot.pills));
-                console.log("TEST areas: " + JSON.stringify(popup.areas.map(area => [area.label, area.rows.map(row => [row.label, row.level])])));
+                console.log("TEST areas: " + JSON.stringify(ServerReport.areas.map(area => [area.label, area.rows.map(row => [row.label, row.level])])));
                 console.log("TEST popup: " + JSON.stringify(harnessRoot.visibleText(popup.contentItem)));
-                console.log("TEST shortcuts: " + JSON.stringify(popup.shortcuts.map(shortcut => [shortcut.label, shortcut.url])));
-                popup.shortcuts.filter(shortcut => shortcut.inShell).forEach(popup.openShortcut);
-                console.log("TEST in shell: " + JSON.stringify([popup.shortcuts.filter(shortcut => shortcut.inShell).map(shortcut => shortcut.label),
+                console.log("TEST shortcuts: " + JSON.stringify(ServerReport.shortcuts.map(shortcut => [shortcut.label, shortcut.url])));
+                ServerReport.shortcuts.filter(shortcut => shortcut.inShell).forEach(ServerReport.open);
+                console.log("TEST in shell: " + JSON.stringify([ServerReport.shortcuts.filter(shortcut => shortcut.inShell).map(shortcut => shortcut.label),
                     GlobalStates.sidebarLeftOpen, LeftSidebar.tab, GlobalStates.sidebarRightOpen, Persistent.states.sidebar.bottomGroup.tab,
                     Persistent.states.sidebar.bottomGroup.collapsed]));
                 ForkConfig.options.library.photos = ForkConfig.options.todo.vikunja.enable = false;
-                console.log("TEST modules off: " + JSON.stringify(popup.shortcuts.filter(shortcut => shortcut.inShell).length));
+                console.log("TEST modules off: " + JSON.stringify(ServerReport.shortcuts.filter(shortcut => shortcut.inShell).length));
                 ForkConfig.options.library.photos = ForkConfig.options.todo.vikunja.enable = true;
                 // The next reading: every row's data is made again, the deploy's and the disk's with other figures
                 harnessRoot.before = harnessRoot.listed();
@@ -391,7 +391,7 @@ ShellRoot {
             }
             console.log("TEST pills: " + JSON.stringify(harnessRoot.pills));
             harnessRoot.set(["Sonarr"], "behind 3", 95, true);
-            console.log("TEST simple issues: " + JSON.stringify(popup.issues.map(row => [row.label, row.level])));
+            console.log("TEST simple issues: " + JSON.stringify(ServerReport.issues.map(row => [row.label, row.level])));
             console.log("TEST simple popup: " + JSON.stringify(harnessRoot.visibleText(popup.contentItem)));
             harnessRoot.set([], null, 77, true);
             console.log("TEST simple fine: " + JSON.stringify(harnessRoot.visibleText(popup.contentItem)));
@@ -407,7 +407,7 @@ class HomeserverOptionsTest(ShellHarnessTest):
     """The pill over each state, and the popup with something wrong and with nothing."""
     SHELL = OPTIONS_HARNESS
     KEPT_SERVICES = ShellHarnessTest.KEPT_SERVICES + ('Homeserver.qml', 'LeftSidebar.qml', 'Vikunja.qml', 'HomeAssistant.qml')
-    CONFIG = {'bar': {'homeserver': {'beszelUrl': 'https://metrics.example', 'areas': AREAS},
+    CONFIG = {'bar': {'homeserver': {'beszelUrl': 'https://metrics.example', 'areas': AREAS, 'sidebarTab': False},
                       'jellyfin': {'url': 'https://jellyfin.example'}}}
 
     def run_once(self):
@@ -473,8 +473,8 @@ ShellRoot {
                 harnessRoot.seen[harnessRoot.modes[harnessRoot.at]] = {
                     pill: [pill.kind, pill.figure.text, pill.kind === "none" ? "none" : harnessRoot.colourName(pill.figure.color)],
                     width: popup.contentItem.implicitWidth,
-                    areas: popup.areas.map(area => [area.label, area.rows.map(row => [row.label, row.level])]),
-                    issues: popup.issues.map(row => row.level),
+                    areas: ServerReport.areas.map(area => [area.label, area.rows.map(row => [row.label, row.level])]),
+                    issues: ServerReport.issues.map(row => row.level),
                     text: harnessRoot.visibleText(popup.contentItem)
                 };
             harnessRoot.at += 1;
@@ -688,24 +688,24 @@ ShellRoot {
         () => {
             harnessRoot.say("load page", harnessRoot.named("pageList").model.values.map(figure => [figure.label, figure.low, figure.high]));
             popup.backRequested();
-            const all = popup.issues.find(row => row.label === "Disk");
+            const all = ServerReport.issues.find(row => row.label === "Disk");
             harnessRoot.say("disk", all.facts);
             const changed = harnessRoot.checks.concat([harnessRoot.check("Deploy", "down", { whole: true, message: "failed" }),
                 harnessRoot.check("Bazarr", "up", { lastDown: { from: harnessRoot.now - 60 * harnessRoot.minute, to: harnessRoot.now - 51 * harnessRoot.minute, whole: true } }),
                 harnessRoot.check("Radarr", "up", { lastDown: { from: harnessRoot.now - 51 * harnessRoot.minute, to: harnessRoot.now - 51 * harnessRoot.minute, whole: true } }),
                 harnessRoot.check("Homepage", "down", { stopped: true, checked: harnessRoot.now - 180 * harnessRoot.minute, since: harnessRoot.now - 190 * harnessRoot.minute })]);
             harnessRoot.read(changed);
-            harnessRoot.say("no more than known", ["Deploy", "Bazarr", "Radarr", "Homepage"].map(name => name === "Deploy" ? popup.issues.find(row => row.label === name).subtitle
-                : popup.stateWords(changed.find(check => check.name === name))));
+            harnessRoot.say("no more than known", ["Deploy", "Bazarr", "Radarr", "Homepage"].map(name => name === "Deploy" ? ServerReport.issues.find(row => row.label === name).subtitle
+                : ServerReport.stateWords(changed.find(check => check.name === name))));
             harnessRoot.read(harnessRoot.checks);
             // Uptime Kuma stops answering, and Beszel goes on
             Homeserver.statusLoad.fail("unreachable", "no answer from status.example");
         },
         () => {
             harnessRoot.say("kuma lost", harnessRoot.visibleText(popup.contentItem));
-            popup.now += 180 * harnessRoot.minute;
-            harnessRoot.say("kuma lost for hours", popup.stateWords(popup.checkRows[0]));
-            popup.now = Date.now();
+            ServerReport.now += 180 * harnessRoot.minute;
+            harnessRoot.say("kuma lost for hours", ServerReport.stateWords(ServerReport.checkRows[0]));
+            ServerReport.now = Date.now();
             Homeserver.statusLoad.clear();
             Homeserver.statusLoad.fail("unreachable", "no answer from status.example");
         },
@@ -741,7 +741,7 @@ ShellRoot {
         },
         () => {
             harnessRoot.say("no checks", harnessRoot.section("checks"));
-            harnessRoot.say("backrest lost", popup.issues.map(row => [row.label, row.subtitle, row.facts]));
+            harnessRoot.say("backrest lost", ServerReport.issues.map(row => [row.label, row.subtitle, row.facts]));
             harnessRoot.read(harnessRoot.checks);
             harnessRoot.named("checksRow").tapped();
         },
@@ -778,10 +778,12 @@ ShellRoot {
 
 class HomeserverDetailsTest(ShellHarnessTest):
     """What the card answers in place: an issue and a check opened under their rows, every check's history and the machine's
-    last day, and what it says while Uptime Kuma, Beszel or Backrest is out."""
+    last day, and what it says while Uptime Kuma, Beszel or Backrest is out. With the sidebar's Server tab off, so all of
+    it is the card's own."""
     SHELL = DETAILS_HARNESS
     KEPT_SERVICES = ShellHarnessTest.KEPT_SERVICES + ('Homeserver.qml', 'LeftSidebar.qml', 'Vikunja.qml', 'HomeAssistant.qml')
-    CONFIG = {'bar': {'homeserver': {'statusUrl': 'https://status.example', 'beszelUrl': 'https://metrics.example', 'areas': AREAS}}}
+    CONFIG = {'bar': {'homeserver': {'statusUrl': 'https://status.example', 'beszelUrl': 'https://metrics.example', 'areas': AREAS,
+                                      'sidebarTab': False}}}
 
     def run_once(self):
         self.stub_bar_popups()
@@ -806,7 +808,7 @@ class HomeserverDetailsTest(ShellHarnessTest):
 
     def test_the_checks_say_how_long_their_history_is_and_what_failed_in_it(self):
         checks = self.values['card']['checks']
-        for text in ('Checks', 'Last 1 h 39 min', '3 checks failed', 'See all 6', 'Now'):
+        for text in ('Last 1 h 39 min', '3 checks failed'):
             self.assertIn(text, checks)
 
     def test_the_page_of_checks_has_what_is_wrong_first_and_opens_one_in_place(self):
@@ -848,15 +850,14 @@ class HomeserverDetailsTest(ShellHarnessTest):
 
     def test_uptime_kuma_out_is_said_and_its_last_checks_are_dated(self):
         lost = self.values['kuma lost']
-        for text in ('Kuma offline', "Couldn't read the status page.", 'See all 6', 'Load over time', '12%'):
+        for text in ('Kuma offline', "Couldn't read the status page.", 'Load over time', '12%'):
             self.assertIn(text, lost)
         self.assertTrue([text for text in lost if text.startswith("Couldn't refresh · from ")], lost)
-        self.assertNotIn('Now', lost[lost.index('Checks'):])
+        self.assertNotIn('Now', lost[lost.index('3 checks failed'):])
         self.assertFalse([text for text in lost if 'checks up' in text], lost)
         never = self.values['kuma never read']
         self.assertIn("Couldn't read the status page.", never)
-        for text in ('Checks', 'Nothing failed'):
-            self.assertNotIn(text, never)
+        self.assertNotIn('Nothing failed', never)
 
     def test_beszel_out_is_said_and_its_last_day_is_dated(self):
         lost = self.values['beszel lost']
@@ -868,7 +869,7 @@ class HomeserverDetailsTest(ShellHarnessTest):
         self.assertEqual(never['load'], [], 'said once, where the figures were')
 
     def test_a_page_with_no_checks_and_backrest_out_say_so(self):
-        self.assertEqual(self.values['no checks'], ['Checks', 'The status page lists no checks'])
+        self.assertEqual(self.values['no checks'], ['The status page lists no checks'])
         self.assertEqual(self.values['backrest lost'], [['Backup', 'no answer from backup.example', ['no answer from backup.example', 'Last backup: appdata · 2 h']]])
 
     def test_a_check_that_gets_worse_moves_up_saying_so(self):
@@ -937,7 +938,7 @@ ShellRoot {
                 const pageList = harnessRoot.find(popup.contentItem, item => item.objectName === "pageList");
                 console.log("TEST needs you page: " + JSON.stringify({ open: popup.canGoBack, rows: pageList.model.values.map(item => item.message) }));
                 popup.backRequested();
-                console.log("TEST areas: " + JSON.stringify(popup.areas.map(area => [area.label, area.rows.map(row => [row.label, row.level])])));
+                console.log("TEST areas: " + JSON.stringify(ServerReport.areas.map(area => [area.label, area.rows.map(row => [row.label, row.level])])));
                 console.log("TEST failed site: " + JSON.stringify(harnessRoot.section("site")));
                 settings.siteStatusUrl = harnessRoot.good;
                 Homeserver.refreshSite();
@@ -1027,11 +1028,12 @@ ShellRoot {
         return found;
     }
     // The furthest right any visible part of a row reaches, in the row. A button counts by its own box: the label inside
-    // it is cut short by its layout's polish, which offscreen Quickshell doesn't run (CLAUDE.md, what not to test).
+    // it is cut short by its layout's polish, which offscreen Quickshell doesn't run (CLAUDE.md, what not to test), and
+    // a message's whole text, under its row, is given its width by the same.
     function rightmost(row, item) {
         let right = 0;
         for (const child of item.children) {
-            if (!child.visible || child.width === 0)
+            if (!child.visible || child.width === 0 || child.objectName === "noticeBody")
                 continue;
             right = Math.max(right, child.mapToItem(row, child.width, 0).x, child.look !== undefined ? 0 : harnessRoot.rightmost(row, child));
         }
@@ -1061,6 +1063,11 @@ ShellRoot {
                 return;
             }
             if (harnessRoot.step === 1) {
+                harnessRoot.rows(harnessRoot.section("needsYou"))[0].tapped(); // Its buttons are under it
+                harnessRoot.step = 3;
+                return;
+            }
+            if (harnessRoot.step === 3) {
                 const needsYou = harnessRoot.section("needsYou");
                 console.log("TEST widths: " + JSON.stringify(harnessRoot.rows(needsYou).map(row =>
                     [row.label.slice(0, 12), row.width, harnessRoot.rightmost(row, row)])));

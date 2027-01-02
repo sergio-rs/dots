@@ -212,7 +212,7 @@ hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd(taskManager), { description = "
 -- What a module opens has its keys only while the module is on, so no key opens nothing. The shell knows which are on:
 -- it writes them here, a name a line, and has Hyprland reload when they change (services/ShellKeys.qml). Until it has
 -- first run, every module counts as on.
-local on = { sidebar = true, read = true, music = true, home = true, passwords = true }
+local on = { sidebar = true, read = true, music = true, home = true, server = true, passwords = true }
 local names = io.open((os.getenv("XDG_STATE_HOME") or os.getenv("HOME") .. "/.local/state") .. "/quickshell/user/shell-keys")
 if names then
     on = {}
@@ -232,6 +232,9 @@ if on.music then
 end
 if on.home then
     hl.bind("SUPER + H", hl.dsp.global("quickshell:sidebarHomeToggle"), { description = "Shell: Home, in the left sidebar" })
+end
+if on.server then
+    hl.bind("SUPER + J", hl.dsp.global("quickshell:sidebarServerToggle"), { description = "Shell: Server, in the left sidebar" })
 end
 if on.passwords then
     hl.bind("SUPER + P", hl.dsp.exec_cmd("qs -c ii ipc call bitwarden toggle"), { description = "Passwords: Open the vault" })

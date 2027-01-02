@@ -8,15 +8,16 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 
-// The left sidebar's tabs (HomeSidebarContent): Read, Watch, Music, Photos, Documents, Home and GitHub, and which one shows. A bar pill,
-// Super+Y (Read), Super+M (Music), Super+H (Home) and `qs ipc call sidebarTab open <tab>` open the sidebar on a tab;
-// asked for the tab it already shows, open, toggle closes it instead. A tab shows while its module (bin/dots) is on,
-// Watch while the bar's Watching pill does (Jellyfin, or the downloads), Photos while it has Immich's address too;
-// asked for one that's off, they open the first that shows, and with none on, the sidebar stays shut.
+// The left sidebar's tabs (HomeSidebarContent): Read, Watch, Music, Photos, Documents, Home, Server and GitHub, and which one
+// shows. A bar pill, Super+Y (Read), Super+M (Music), Super+H (Home), Super+J (Server) and
+// `qs ipc call sidebarTab open <tab>` open the sidebar on a tab; asked for the tab it already shows, open, toggle closes it
+// instead. A tab shows while its module (bin/dots) is on, Watch while the bar's Watching pill does (Jellyfin, or the
+// downloads), Photos while it has Immich's address too, Server while it has Uptime Kuma's or Beszel's and Settings doesn't
+// turn it off; asked for one that's off, they open the first that shows, and with none on, the sidebar stays shut.
 Singleton {
     id: root
 
-    readonly property list<string> allTabs: ["read", "watch", "music", "photos", "documents", "home", "github"]
+    readonly property list<string> allTabs: ["read", "watch", "music", "photos", "documents", "home", "server", "github"]
     readonly property var tabOn: ({
         "read": ForkConfig.options.library.read,
         "watch": ForkConfig.options.bar.jellyfin.enable || ForkConfig.options.bar.downloads.sonarrUrl.length > 0
@@ -25,6 +26,8 @@ Singleton {
         "photos": ForkConfig.options.library.photos && ForkConfig.options.library.immichUrl.length > 0,
         "documents": ForkConfig.options.library.documents,
         "home": ForkConfig.options.bar.homeAssistant.enable && ForkConfig.options.bar.homeAssistant.url.length > 0,
+        "server": ForkConfig.options.bar.homeserver.enable && ForkConfig.options.bar.homeserver.sidebarTab
+            && (ForkConfig.options.bar.homeserver.statusUrl.length > 0 || ForkConfig.options.bar.homeserver.beszelUrl.length > 0),
         "github": ForkConfig.options.bar.github.enable
     })
     readonly property list<string> tabs: root.allTabs.filter(tab => root.tabOn[tab])
@@ -102,5 +105,11 @@ Singleton {
         name: "sidebarHomeToggle"
         description: "Opens the left sidebar on Home, or closes it"
         onPressed: root.toggle("home")
+    }
+
+    GlobalShortcut {
+        name: "sidebarServerToggle"
+        description: "Opens the left sidebar on Server, or closes it"
+        onPressed: root.toggle("server")
     }
 }

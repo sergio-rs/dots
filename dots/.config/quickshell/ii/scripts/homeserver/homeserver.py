@@ -1244,6 +1244,7 @@ def alerts(base, topics, hours='24'):
                                       'time': message.get('time', 0), 'topic': message.get('topic', ''),
                                       'title': message.get('title', ''), 'message': message.get('message', ''),
                                       'priority': message.get('priority', 3), 'click': message.get('click', ''),
+                                      'markdown': message.get('content_type') == 'text/markdown',
                                       'actions': actions, 'past': past}), flush=True)
             if past:
                 past = False

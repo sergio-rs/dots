@@ -28,7 +28,7 @@ SIZES = {"desktop": (2560, 1440), "laptop": (1920, 1080)}
 WALLPAPER = ROOT / "dots/.config/quickshell/ii/assets/images/default_wallpaper.png"
 # Each surface's shot: the IPC call that opens it (none for the desktop)
 SURFACES = {"desktop": "", "read": "sidebarTab open read", "watch": "sidebarTab open watch",
-            "music": "sidebarTab open music", "photos": "sidebarTab open photos", "home": "sidebarTab open home",
+            "music": "sidebarTab open music", "photos": "sidebarTab open photos", "home": "sidebarTab open home", "server": "sidebarTab open server",
             "github": "sidebarTab open github",
             "right": "sidebarRight open", "emoji": "search emojiToggle"}
 NEEDS = {"tesseract": "tesseract", "unshare": "util-linux", "dbus-run-session": "dbus", "kwin_wayland": "kwin", "start-hyprland": "hyprland",

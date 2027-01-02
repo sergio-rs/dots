@@ -17,22 +17,11 @@ BarPill {
     what: Translation.tr("Homeserver")
     reading: root.figure.text
     // What shows beside the icon: { kind, text, color }; kind "none" for the icon alone.
-    readonly property var figure: {
-        const count = n => n > 99 ? "99+" : String(n);
-        const red = Tokens.color.error;
-        const amber = Tokens.color.warning;
-        if (Homeserver.offlineText.length > 0)
-            return { kind: "offline", text: Homeserver.offlineText, color: red };
-        if (Homeserver.down > 0)
-            return { kind: "down", text: Translation.tr("%1 down").arg(count(Homeserver.down)), color: red };
-        if (Homeserver.backupFailed)
-            return { kind: "backup", text: Translation.tr("Backup failed"), color: red };
-        if (Homeserver.deployBehind > 0)
-            return { kind: "behind", text: Translation.tr("%1 behind").arg(count(Homeserver.deployBehind)), color: amber };
-        if (Homeserver.diskFull)
-            return { kind: "disk", text: Translation.tr("Disk %1").arg(Math.round(Homeserver.machine?.diskPercent ?? 0) + "%"), color: amber };
-        return { kind: "none", text: "", color: Tokens.color.onSurfaceVariant };
-    }
+    readonly property var figure: ({
+        kind: ServerReport.worst.kind,
+        text: ServerReport.worst.text,
+        color: [Tokens.color.onSurfaceVariant, Tokens.color.warning, Tokens.color.error][ServerReport.worst.level]
+    })
 
     implicitWidth: rowLayout.pillWidth
     implicitHeight: rowLayout.pillHeight
@@ -45,13 +34,7 @@ BarPill {
     }
 
     readonly property bool showing: popup.card?.active ?? false
-    onShowingChanged: {
-        if (!root.showing)
-            return;
-        Homeserver.refreshStatus();
-        Homeserver.refreshBackup();
-        HomeAssistant.refresh();
-    }
+    onShowingChanged: if (root.showing) HomeAssistant.refresh() // Its notes are in the card; the server's own, ServerWatch's
 
     // implicitWidth stays the kind's own width; the layout it sits in is handed the eased one, with
     // the icon kept still at its start and the new text fading in.

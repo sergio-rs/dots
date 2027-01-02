@@ -15,6 +15,9 @@
             "statusUrl": "https://status.example.com",
             "beszelUrl": "https://stats.example.com",
             "backrestUrl": "https://backup.example.com",
+            "immichUrl": "https://photos.example.com",
+            "vikunjaUrl": "https://tasks.example.com",
+            "siteStatusUrl": "https://home.example.com/status.json",
             "areas": [
                 {"key": "media", "label": "Media", "rows": [
                     {"icon": "movie", "label": "Films and series", "checks": ["Jellyfin"]},

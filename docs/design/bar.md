@@ -74,7 +74,7 @@ Its pills, their groups and the island. The cards they open are in [cards.md](ca
   in the background, capture and the vault are all apps of this PC you click, so they are one group; two, with one or
   two icons each, read as pieces.
   The pills that open the left sidebar mirror its tabs, so the bar and the strip read as one map: Home sat with the
-  server after the music, out of step with the tabs, and the server, which opens no tab, is a group of its own.
+  server after the music, out of step with the tabs, and the server, whose pill opens its card and not its tab, is a group of its own.
   A pill per part lets the hover and open fill say which part a card is about; the tabs and the server as two groups
   keep five icons from reading as one row, where a wider gap inside one group read as a stray. A whole pill for one
   rarely used tool, its card repeating the CPU and RAM pill, was a pill too many; end-4's sidebar already holds such

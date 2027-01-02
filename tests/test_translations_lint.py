@@ -20,8 +20,8 @@ SPANISH = SHELL / 'translations/es_ES.json'
 
 # tr() on a variable: the file and what it's given, and the pattern the texts it can be have in the file they're in
 VARIABLES = {
-    ('modules/ii/bar/homeserver/HomeserverPopup.qml', 'area.label'): ('modules/common/ForkConfig.qml', r'\blabel: "([^"]+)"'),
-    ('modules/ii/bar/homeserver/HomeserverPopup.qml', 'row.label'): ('modules/common/ForkConfig.qml', r'\blabel: "([^"]+)"'),
+    ('modules/ii/bar/homeserver/ServerReport.qml', 'area.label'): ('modules/common/ForkConfig.qml', r'\blabel: "([^"]+)"'),
+    ('modules/ii/bar/homeserver/ServerReport.qml', 'row.label'): ('modules/common/ForkConfig.qml', r'\blabel: "([^"]+)"'),
     ('modules/ii/sidebarRight/calendar/CalendarMonth.qml', 'modelData.day'): ('modules/ii/sidebarRight/calendar/calendar_layout.js', r"day: '(\w+)'"),
     ('services/LauncherSearch.qml', 'action.name'): ('../../hypr/hyprland/scripts/hyprlayout.py', r'\{"name": "([A-Z]\w+)"'),
     ('modules/ii/cheatsheet/CheatsheetKeybindsCategory.qml', 'root.group.name'): ('services/HyprlandKeybinds.qml', r'"(Other)"'),

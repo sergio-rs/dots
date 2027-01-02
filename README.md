@@ -110,7 +110,7 @@ Keep the folder you cloned: `dots` runs from it. To have an AI agent install it 
 | <kbd>Super</kbd> | The launcher: your windows, apps, sums, web search, the clipboard |
 | <kbd>Super</kbd>+<kbd>Return</kbd>, <kbd>E</kbd>, <kbd>W</kbd>, <kbd>C</kbd> | Terminal, files, browser, code editor: your default files and browser, or the first one it finds (install one, such as `firefox`) |
 | <kbd>Super</kbd>+<kbd>B</kbd>, <kbd>N</kbd> | The left sidebar (once you have a module with a tab in it, such as Read or Home) and the right one |
-| <kbd>Super</kbd>+<kbd>Y</kbd>, <kbd>M</kbd>, <kbd>H</kbd> | The left sidebar on Read, Music and Home, each while its module is on |
+| <kbd>Super</kbd>+<kbd>Y</kbd>, <kbd>M</kbd>, <kbd>H</kbd>, <kbd>J</kbd> | The left sidebar on Read, Music, Home and Server, each while its module is on |
 | <kbd>Super</kbd>+<kbd>U</kbd> | Up to the bar: the arrows go along it, <kbd>Enter</kbd> opens a card and <kbd>Esc</kbd> goes back, then to your window |
 | <kbd>Super</kbd>+<kbd>S</kbd>, <kbd>T</kbd>, <kbd>R</kbd> | Capture part of the screen: a picture, the text in it, or a video with sound (again to stop). <kbd>Shift</kbd> with S or R takes the whole screen |
 | <kbd>Super</kbd>+<kbd>V</kbd>, <kbd>.</kbd> | What you copied before, and emoji |

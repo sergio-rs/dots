@@ -402,7 +402,7 @@ class PillMetrics:
 
     def test_the_workspaces_then_the_sidebars_tabs_then_the_homeserver_then_the_island(self):
         # In the tab strip's order: Read, Watch, Music, Photos, Documents, Home; GitHub's pill is with this PC's (below)
-        tabs = [TAB_PILLS[tab] for tab in self.tabs if tab != 'github']
+        tabs = [TAB_PILLS[tab] for tab in self.tabs if tab not in ('server', 'github')]  # Their pills are groups of their own
         self.assertEqual(pill_groups(self.metrics)[:4], [['Workspaces'], tabs, ['HomeserverBar'], ['LiveIsland']])
 
     def test_github_then_the_apps_then_the_day_then_the_system_in_the_corner(self):  # Measured with updates waiting

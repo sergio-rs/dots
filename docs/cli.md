@@ -421,7 +421,7 @@ $ dots demo --size laptop --open read --open music  # 1920x1080: the Read and Mu
 |---|---|
 | `--size` | `desktop` (2560x1440, the default), `laptop` (1920x1080) or `WIDTHxHEIGHT`. |
 | `--scale` | The output's scale, 1 by default. |
-| `--open` | A shot to take, again for more: `desktop`, `read`, `watch`, `music`, `photos`, `home` (the left sidebar's tabs) or `right` (the right sidebar). The desktop alone by default. |
+| `--open` | A shot to take, again for more: `desktop`, `read`, `watch`, `music`, `photos`, `home`, `server` (the left sidebar's tabs) or `right` (the right sidebar). The desktop alone by default. |
 | `--time` | The demo's clock, `YYYY-MM-DD HH:MM`; it needs libfaketime. |
 | `--wait` | Seconds to let the shell settle before the first shot (4). |
 | `--wallpaper` | An image as the wallpaper, the colours made from it (it needs `matugen`). |

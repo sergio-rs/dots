@@ -24,6 +24,7 @@ Singleton {
         "read": LeftSidebar.tabOn.read,
         "music": LeftSidebar.tabOn.music,
         "home": LeftSidebar.tabOn.home,
+        "server": LeftSidebar.tabOn.server,
         "passwords": ForkConfig.options.bar.bitwarden.enable,
         "translate": root.translates
     })

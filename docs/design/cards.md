@@ -80,16 +80,17 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   user's choice, 2 January 2027). Reviewed stays out, as it empties the list and nothing else says it.
   *checked: tests/test_documents_card_qml.py (the click, one download at a time, the button and the menu)*
 - **The Homeserver card acts in place too, on three things only, each under its row's text as a notification's
-  actions are (the rule on a notification's actions): a Needs you message shows its own ntfy buttons (a view one opens
+  actions are (the rule on a notification's actions): a Needs you message is one row, its text in one line without its
+  Markdown's signs and Done at its end, which takes it off at once and clears it on ntfy, so the phone drops it too (and
+  the card drops what the phone clears); a tap opens its whole text under it, with its own ntfy buttons (a view one opens
   its page; an http one is sent from the shell, and only to the ntfy server itself, any other address refused before
-  anything is sent) and Done, which takes it off at once and clears it on ntfy, so the phone drops it too (and the
-  card drops what the phone clears); a failed backup's row offers Back up now, which says Backing up… until Backrest
-  reports the plan again, as a backup takes a while. A message's body wraps onto two lines before it is cut, a button
-  label longer than the row is cut short, and the whole message shows on hover. What a write needs is said before
+  anything is sent); a failed backup's row offers Back up now, which says Backing up… until Backrest
+  reports the plan again, as a backup takes a while. A button
+  label longer than the row is cut short. What a write needs is said before
   it's missing: ntfy no login (the stream reads it without one; a refusal says a token is what's missing), Backrest
   its keyring login, whose `secret-tool store` line the card already shows and the button repeats instead of
-  sending. A write that fails says so in a notification; a Done that fails puts the message back. Its links to the
-  services open the shell's own panel where it has one (Immich the Photos tab, Vikunja the right sidebar's To Do), and
+  sending. A write that fails says so in a notification; a Done that fails puts the message back. The
+  services to open, on the sidebar's Server tab and here with that tab off, open the shell's own panel where it has one (Immich the Photos tab, Vikunja the right sidebar's To Do), and
   a web page only for the rest or with that panel's module off.**
   Why: the card is where the user sees what needs them, and a message's button or a failed backup's retry was a trip
   to the phone or Backrest's page; three writes, each guarded in `homeserver.py`, keep that short without the card
@@ -102,10 +103,12 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   answer, its history with when that starts and ends, its last day, and for the machine's rows the graph of the figure
   and for how long it has been past its limit. One row is open at a time; a tap on it or Escape folds it (on a page
   the next Escape leaves the page), it folds as it goes from the list, and its web page is a text button at its end.
-  Load over time draws the last day of CPU and memory, each on its own scale of 0 to 100% in one neutral line, and
-  opens a page with temperature, load and disk too; a time Beszel missed is a gap, never joined. Checks is one strip
-  of every check's worst moments, and opens a page of them all: down first, then not answering, not checked lately,
-  failed in the time shown, and the rest, each with its strip and opening in place. Every strip and graph says the
+  The checks are one strip of every check's worst moments, which opens them all on the sidebar's Server tab: down first,
+  then not answering, not checked lately, failed in the time shown, and the rest, each with its strip and opening in
+  place. The machine's graphs are the tab's too, each figure on its own scale (0 to 100% for the percentages) in one neutral
+  line; a time Beszel missed is a gap, never joined. The card ends with the way to the tab. With the tab off, the card
+  has all of that itself: Load over time, which opens a page with temperature, load and disk too, the page of every
+  check, the last backup and the services to open. Every strip and graph says the
   time it covers, taken from the beats themselves (Uptime Kuma keeps a hundred, about an hour and a half), and a check
   that failed for all of it is "Down for over 1 h 39 min". A time with no beats ends what is known: a failure on
   either side of a gap counts from the gap and says "over", and one whose beats stopped is "Down when last checked".
@@ -113,12 +116,13 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   colour alone. A check whose beats stopped is old ("Last checked 5 h ago"), not up. With Uptime Kuma or Beszel out
   the other's part stays as it is: the header says "Kuma offline" while Beszel answers and "Offline" with both out,
   what was held is dated, and what was never read is said to be missing. The machine's day is asked for only while the
-  card is open.**
+  card or the tab is open.**
   Why: the card said "1 down" and the answer to "since when?" was in Uptime Kuma's and Beszel's web pages; a history
   with no span reads as "always", and a check nobody runs any more read as fine. *checked:
   tests/test_homeserver_bar.py (since when, retries, gaps, old checks, the time covered, the day read only with the
   card open), tests/test_homeserver_pill_qml.py (HomeserverDetailsTest: opening and folding, the way back, the page's
-  order, each source out); the strips and graphs by eye*
+  order, each source out), tests/test_sidebar_server_qml.py (the day read while either is open, the rows that open the
+  tab, the card with the tab off); the strips and graphs by eye*
 - **Each pill opens what it shows, and there is one list per thing. The date and the time open the day
   (`ClockWidgetPopup`), in two columns: the month and, beside it, the picked day's plan as one list by time
   (`ClockWidgetDay` on `Agenda`), its events, the tasks due that day and, today, the pets' meals. The weather opens the

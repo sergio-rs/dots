@@ -2633,5 +2633,21 @@
   "Suspend at (%)": "Suspender al (%)",
   "Vertical offset": "Margen vertical",
   "Server command in Monitor (e.g. ssh home status)": "Comando del servidor en Monitor (p. ej. ssh casa estado)",
-  "Copy the command": "Copiar el comando"
+  "server, Uptime Kuma, Beszel, ntfy, backup": "servidor, Uptime Kuma, Beszel, ntfy, copia",
+  "Where the server's state shows": "Dónde se ve el estado del servidor",
+  "Show the Server tab in the left sidebar": "Mostrar la pestaña Servidor en la barra lateral izquierda",
+  "Without it, the bar's Homeserver card has it all: the graphs, every check and the services to open.": "Sin ella, la tarjeta del servidor en la barra lo tiene todo: los gráficos, cada comprobación y los servicios que abrir.",
+  "The server isn't set up. Turn it on with: bin/dots enable server": "El servidor no está configurado. Actívalo con: bin/dots enable server",
+  "Copy the command": "Copiar el comando",
+  "Open link": "Abrir enlace",
+  "Last backup not known": "No se sabe de la última copia",
+  "Backed up %1 ago": "Copia hecha hace %1",
+  "Backup failed %1 ago": "La copia falló hace %1",
+  "Machine": "Máquina",
+  "%1 of %2 GB free": "%1 de %2 GB libres",
+  "1, 5 and 15 min": "1, 5 y 15 min",
+  "%1 needs a look": "Hay que revisar %1",
+  "Everything is up": "Todo funciona",
+  "on for %1": "encendido hace %1",
+  "Server, in the left sidebar": "Servidor, en la barra lateral izquierda"
 }

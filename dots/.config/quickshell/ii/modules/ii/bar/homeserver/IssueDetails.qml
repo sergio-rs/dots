@@ -7,15 +7,14 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 
-// What a row of the Homeserver card's Needs a look opens under it: its facts, the checks that fail, and the machine's
+// What a row of Needs a look (IssueRow) opens under it: its facts, the checks that fail, and the machine's
 // graphs that say since when.
 ColumnLayout {
     id: root
-    required property var card // HomeserverPopup, for its words and figures
     required property var issue // { facts, checks, trends }
     readonly property int shown: 3
     readonly property var checks: root.issue.checks ?? []
-    readonly property var figures: root.card.loadFigures.filter(figure => (root.issue.trends ?? []).includes(figure.key))
+    readonly property var figures: ServerReport.loadFigures.filter(figure => (root.issue.trends ?? []).includes(figure.key))
     Layout.fillWidth: true
     Layout.bottomMargin: Appearance.sizes.sectionItemSpacing
     spacing: Appearance.sizes.sectionSpacing
@@ -36,7 +35,6 @@ ColumnLayout {
         }
         delegate: CheckDetails {
             required property var modelData
-            card: root.card
             check: modelData
             named: modelData.name !== root.issue.label
             dated: root.checks.length > 1
@@ -68,8 +66,8 @@ ColumnLayout {
                 figure: trend.modelData
             }
             SpanEnds {
-                start: root.card.moment(root.card.historyFrom)
-                end: root.card.endMoment(root.card.historyTo, Homeserver.historyLoad)
+                start: ServerReport.moment(ServerReport.historyFrom)
+                end: ServerReport.endMoment(ServerReport.historyTo, Homeserver.historyLoad)
             }
         }
     }

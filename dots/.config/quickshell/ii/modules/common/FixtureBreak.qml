@@ -90,6 +90,9 @@ Singleton {
         Homeserver.statusLoad.succeed(Fixture.kuma(five(i => ({name: t(i), state: i > 2 ? "up" : "down", since: now - 90 * 60000, message: t(i + 1)}))
             .concat(Homeserver.monitors.filter(monitor => monitor.state === "up")), now));
         Homeserver.alerts = five(i => ({id: "alert-" + i, title: t(i), topic: t(i + 1), time: now / 1000 - 60 * i, priority: 5 - i}));
+        Homeserver.needsYouItems = five(i => ({id: "notice-" + i, sequence: "notice-" + i, title: i === 1 ? "" : t(i), message: t(i + 1), topic: t(i + 2), time: now / 1000 - 3600 * i,
+            priority: 4, click: "", markdown: i % 2 === 0, actions: [{action: "view", label: t(i), url: "https://example.com"}]}));
+        Homeserver.siteAnswer = {deploy: {name: t(0), ok: false, at: now - 90 * 60000}, ci: t(1), agents: 0};
         Homeserver.backup = {plan: t(1), at: now - 3 * 86400000, ok: false, error: t(0)};
 
         Jellyfin.apply({watching: five(i => ({user: t(i), device: t(i + 1), series: t(i + 2), title: t(i + 3), episode: t(i + 4), paused: i === 1,
@@ -506,6 +509,8 @@ Singleton {
         Downloads.items = [];
         Homeserver.backup = null;
         Homeserver.alerts = [];
+        Homeserver.needsYouItems = [];
+        Homeserver.siteAnswer = null;
         Vikunja.list = [];
         Vikunja.projects = [];
         Bitwarden.items = [];

@@ -4,16 +4,15 @@ import qs.services
 import QtQuick
 import QtQuick.Layouts
 
-// One of Uptime Kuma's checks, opened under its row in the Homeserver card: what it last said, all of the history it has
+// One of Uptime Kuma's checks, opened under its row (CheckRow): what it last said, all of the history it has
 // with when that starts and ends, and its last day. Its name comes first where the row goes by another (`named`), and since
 // when where the row stands for several (`dated`).
 ColumnLayout {
     id: root
-    required property var card // HomeserverPopup, for its words
     required property var check
     property bool named: false
     property bool dated: false
-    readonly property string words: root.dated ? root.card.stateWords(root.check) : ""
+    readonly property string words: root.dated ? ServerReport.stateWords(root.check) : ""
     readonly property string facts: [
         typeof root.check.uptime === "number" ? Translation.tr("%1% up in the last day").arg(Translation.number(Math.floor(root.check.uptime * 10000) / 100, root.check.uptime === 1 ? 0 : 2)) : "",
         root.check.state === "up" && root.check.ping > 0 ? Translation.tr("answers in %1 ms").arg(root.check.ping) : ""
@@ -48,8 +47,8 @@ ColumnLayout {
     SpanEnds {
         objectName: "checkSpan"
         visible: (root.check.own ?? "").length > 0
-        start: root.card.moment(root.check.from)
-        end: root.card.endMoment(root.check.checked, Homeserver.statusLoad)
+        start: ServerReport.moment(root.check.from)
+        end: ServerReport.endMoment(root.check.checked, Homeserver.statusLoad)
     }
     Line {
         objectName: "checkFacts"
