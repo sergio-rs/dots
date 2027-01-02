@@ -29,20 +29,22 @@ The player, the music card and the Music tab. The rules every surface shares are
   list on from that song, so it has no button. A song played from no list (Songs, a search) is named itself, with its
   artist; a set says its track and the time it was at, and carries on from there. With nothing ever played it says
   "Nothing playing" and does nothing. What was last played is kept over a restart (`Music.last`, in `Persistent`):
-  the list, the songs from that one on and its place, written as the song changes, on a pause and on a stop, so a set
-  left any other way carries on from its track's start. Another app's player shows while it plays and is never kept.
+  the list, the songs from that one on and its place, written at once as a song begins to play (one that can't be read
+  never takes its place), on a pause and on a stop, so a set left any other way carries on from its track's start. Another app's player shows while it plays and is never kept.
   A list, a set or a song that is gone is said in a notification and let go of, the list's next song playing in a gone
-  one's place; while Navidrome is out of reach the row stays for later.
+  one's place; while Navidrome is out of reach, or the sets' folder isn't there (a drive not plugged
+  in), that is said and the row stays for later.
   As something starts the row grows into the player, and the last song ending folds it back, in one motion on
   `Tokens.motion.resize`: the player is laid out whole from the first frame and the plate clips it while the two
   crossfade (`standard.fastEffects`), and in the card what is under it eases from its old place to its new one in step with the
   card's own edge (the rule on a card's resize in [motion.md](motion.md)). A pause and the gap between two songs keep
-  the player open, and from the keyboard it changes at once.**
+  the player open, and from the keyboard the player and the card change at once.**
   Why: until 2 January 2027 the player kept its size with nothing playing, so that a track starting moved nothing. It
   was a large empty box most of the day, and the user chose the other side of that on that date: a row that is useful
   while nothing plays, and the room for the tab's list. The click already says it plays, so a button would say it
   twice. *checked: tests/test_music_carry_on_qml.py (the row's words for each case, the same song after a restart, what
-  is gone, Navidrome out of reach, another app's player never kept, a song change and a pause that keep the player
+  is gone, a shell closed as a song begins, a song that never began, Navidrome or the sets' folder out of reach, the
+  card's height from the keys and from the pointer, another app's player never kept, a song change and a pause that keep the player
   open), tests/test_music_card_acts_qml.py (the card's rows changing once, as the player opens); the motion by eye, frame
   by frame, on the demo desktop's recordings*
 - **A Music page says one thing from the login to its first answer: `MusicState` with the spinner, in the list's place,

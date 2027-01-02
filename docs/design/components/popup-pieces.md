@@ -171,7 +171,7 @@ Compact, Glance) and `name` (fork.json's `bar.popupStyle`), `pinned` and `toggle
 with `Tokens.shape.extraLarge` and a 1 px `Tokens.color.cardEdge` border, `Appearance.sizes.popupMargin` in.
 **States:** opened by the pointer resting 150 ms on its pill, pinned by a click (its pill open), closed while a panel is
 up. **Motion:** a cold open grows from 95% on `Tokens.motion.enter`, a switch along the bar carries the card to the next pill (`Tokens.motion.move`) as its content crossfades (`Tokens.motion.popupSwitchEnter` and `popupSwitchExit`),
-leaving fades on `exit`; `animateChanges` eases the height on `Tokens.motion.resize`, over content already laid out at the size it is going to (the Motion rules). Its top edge sits where a tiled window's and a sidebar's do, `hyprlandGapsOut` past what the bar reserves
+leaving fades on `exit`; `animateChanges` eases the height on `Tokens.motion.resize`, over content already laid out at the size it is going to (the Motion rules), or takes it at once while `changesAtOnce` (the music card, from the keyboard). Its top edge sits where a tiled window's and a sidebar's do, `hyprlandGapsOut` past what the bar reserves
 (`barReservedHeight`), and a card at the screen's side keeps a window's side gap; one in the middle stays centred
 under its pill. A card is as wide as its content is (its `width`, not what it asks for), so a column given a width keeps it
 whatever its texts say. A card is

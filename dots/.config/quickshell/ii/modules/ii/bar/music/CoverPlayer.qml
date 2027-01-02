@@ -508,11 +508,17 @@ Item {
         PopupRow {
             id: idleRow
             objectName: "carryOn"
-            // What starts doesn't change its words before the player takes over
-            readonly property var live: Music.playing ? idleRow.last : Music.last
-            property var last: Music.last
-            onLiveChanged: idleRow.last = idleRow.live
-            Component.onCompleted: idleRow.last = idleRow.live // Its own from here on
+            property var last: null
+            function read() { // What starts doesn't change its words before the player takes over
+                if (!Music.playing)
+                    idleRow.last = Music.last;
+            }
+            Component.onCompleted: idleRow.last = Music.last
+            Connections {
+                target: Music
+                function onLastChanged() { idleRow.read(); }
+                function onPlayingChanged() { idleRow.read(); }
+            }
             readonly property var set: idleRow.last?.set ?? null
             readonly property bool waits: Music.carrying || Music.starting
             tappable: idleRow.last !== null

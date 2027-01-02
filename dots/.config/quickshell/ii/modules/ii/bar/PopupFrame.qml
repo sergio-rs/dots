@@ -128,6 +128,7 @@ LazyLoader {
     // appears fades in, rather than the card jumping a row's height in one frame. On the top bar only,
     // where the card grows down from a fixed top.
     property bool animateChanges: false
+    property bool changesAtOnce: false // For now it takes the height at once, as its content does (an action from the keyboard)
     // A page of its own open in the card (a "See all"): Escape asks to go back to it (backRequested) rather than close
     property bool canGoBack: false
     signal backRequested()
@@ -724,12 +725,13 @@ LazyLoader {
             target: popupBackground
             enabled: popupWindow.easesChanges
             function onImplicitHeightChanged() {
-                if (!popupWindow.shown) {
+                if (popupWindow.shown)
+                    popupWindow.heldHeight = Math.max(popupWindow.heldHeight, popupWindow.cardHeight, popupBackground.implicitHeight);
+                if (!popupWindow.shown || root.changesAtOnce) {
                     resize.stop();
                     popupWindow.cardHeight = popupBackground.implicitHeight;
                     return;
                 }
-                popupWindow.heldHeight = Math.max(popupWindow.heldHeight, popupWindow.cardHeight, popupBackground.implicitHeight);
                 resize.from = popupWindow.cardHeight;
                 resize.to = popupBackground.implicitHeight;
                 resize.restart();

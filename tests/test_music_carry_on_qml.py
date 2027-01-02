@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from test_bar_popup_window_qml import offscreen_popup_window
 from test_music_player_qml import MusicPlayerHarness
 
 PROXY = 'http://127.0.0.1:9'
@@ -24,6 +25,7 @@ HARNESS = '''//@ pragma UseQApplication
 import qs
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.ii.bar.music
 import QtQuick
 import Quickshell
@@ -38,6 +40,7 @@ ShellRoot {
             id: card
             player: MprisController.activePlayer
         }
+        %(card)s
     }
     function find(item, name) {
         for (const child of item.children) {
@@ -127,9 +130,13 @@ for line in sys.stdin:
     answer = json.load(open(%(world)r)).get(ask['command'], {'state': 'ok', 'error': '', 'songs': []})
     print(json.dumps(dict(answer, id=ask['id'])), flush=True)
 '''
+# With "sets then" in the world, that is its answer from the second time on
 LIBRARY = '''#!/usr/bin/env python3
 import json, sys
-print(json.dumps(json.load(open(%(world)r))['sets'] if sys.argv[1] == 'sets' else {'state': 'unreachable', 'error': ''}))
+world = json.load(open(%(world)r))
+print(json.dumps(world['sets'] if sys.argv[1] == 'sets' else {'state': 'unreachable', 'error': ''}))
+if sys.argv[1] == 'sets' and 'sets then' in world:
+    json.dump(dict(world, sets=world['sets then']), open(%(world)r, 'w'))
 '''
 MPV = '#!/bin/sh\nexec python3 %s "$@"\n'
 NOTIFY = '#!/usr/bin/env python3\nimport json, sys\nopen(%r, "a").write(json.dumps(sys.argv[1:]) + "\\n")\n'
@@ -141,12 +148,13 @@ class CarryOnHarness(MusicPlayerHarness):
     TIMEOUT = 40  # Each of its two shells
     FIRST = PLAY
     THEN = None
+    CARD = ''
 
     @classmethod
     def setUpClass(cls):
         if cls.THEN is None:
             raise unittest.SkipTest('the harness alone')
-        cls.SHELL = HARNESS % {'steps': cls.FIRST}
+        cls.SHELL = HARNESS % {'steps': cls.FIRST, 'card': cls.CARD}
         super().setUpClass()
 
     def runtime_dir(self):  # Its own, as the player's socket is in it
@@ -175,7 +183,7 @@ class CarryOnHarness(MusicPlayerHarness):
         changed = json.loads(json.dumps(WORLD))
         self.change(changed)
         world.write_text(json.dumps(changed))
-        (self.config / 'shell.qml').write_text(HARNESS % {'steps': self.THEN})
+        (self.config / 'shell.qml').write_text(HARNESS % {'steps': self.THEN, 'card': self.CARD})
         self.values = {key: json.loads(value) for key, value in {**first, **self.run_harness()}.items()}
         self.notified = [json.loads(line)[2:] for line in notify_log.read_text().splitlines()]
 
@@ -288,6 +296,111 @@ class GoneSetTest(CarryOnHarness):
         self.assertEqual(self.values['kept'], ['Carry on with the Evening set', 'Track 1 of 2', True])
         self.assertEqual(self.notified, [["Couldn't play Evening", 'It is no longer there']])
         self.assertEqual(self.values['after'], ['Nothing playing', '', False])
+
+
+class GoneFolderTest(CarryOnHarness):
+    FIRST = GoneSetTest.FIRST
+    THEN = '''
+        [() => true, () => Music.load()],
+        [() => Music.sets.length > 0, () => harness.row.tapped()],
+        [() => !Music.carrying, () => harness.say("after", [harness.words(), Music.playing])]'''
+
+    def change(self, world):  # Its drive goes once the shell has listed it
+        world['sets then'] = {'state': 'not_configured', 'error': 'no sets folder at ~/Sets'}
+
+    def test_a_set_whose_folder_has_gone_says_so_and_the_row_keeps_it_for_when_it_is_back(self):
+        self.assertEqual(self.notified, [["Couldn't play Evening", 'no sets folder at ~/Sets']])
+        self.assertEqual(self.values['after'], [['Carry on with the Evening set', 'Track 1 of 2', True], False])
+
+
+class QuickRestartTest(CarryOnHarness):
+    CARD = '''Connections {
+            target: Music
+            function onPositionChanged() { // The shell goes as mpv says the second song began
+                if (Music.current?.id !== "s2" || Music.position !== 0)
+                    return;
+                console.log("TEST load ok: true");
+                Qt.quit();
+            }
+        }'''
+    FIRST = '''
+        [() => true, () => Music.load()],
+        [() => harness.ready, () => Music.playSongs(harness.songs("s1", "s2", "s3", "s4"), 0, "Warm-up", harness.warmUp)],
+        [() => Music.last?.place === 1, () => Music.command(["advance", 5])],
+        [() => Music.position === 5, () => Music.next()],
+        [() => false, () => {}]'''
+    THEN = '''
+        [() => Music.last !== null, () => harness.say("kept", harness.words())]'''
+
+    def test_a_shell_closed_as_the_next_song_begins_offers_that_song(self):
+        self.assertEqual(self.values['kept'], ['Carry on with Warm-up', 'Song 2 of 4', True])
+
+
+class FailedStreamTest(CarryOnHarness):
+    FIRST = PLAY + ''',
+        [() => true, () => Music.playSongs([Object.assign({}, Music.songs[0], {id: "404", title: "Lost song"})], 0, "")],
+        [() => Music.current?.id === "404", () => {}],
+        [() => harness.quiet, () => {
+            harness.say("after", harness.words());
+            Music.playSongs(harness.songs("s1", "s2", "s3", "s4"), 2, "Warm-up", harness.warmUp);
+        }],
+        [() => Music.last.place === 3 && Music.last.count === 4, () => { // From a song into a set that can't be read
+            Music.sets = [Object.assign({}, Music.sets[0], {path: "/nonexistent/404"})];
+            Music.playSet(Music.sets[0], 0);
+            harness.say("as the set is asked for", Music.last.kind);
+        }],
+        [() => harness.quiet, () => harness.say("after the set", harness.words())]'''
+    THEN = '''
+        [() => Music.last !== null, () => harness.say("kept", harness.words())]'''
+
+    def test_a_song_that_never_began_leaves_the_last_one_that_did(self):
+        for when, song in (('after', 2), ('after the set', 3), ('kept', 3)):
+            self.assertEqual(self.values[when], ['Carry on with Warm-up', f'Song {song} of 4', True], when)
+        self.assertEqual(self.values['as the set is asked for'], 'songs')
+
+
+class CardHeightTest(CarryOnHarness):
+    CARD = '''MusicPopup {
+            id: popup
+            hoverTarget: pill
+        }
+        MouseArea { id: pill }
+        Connections {
+            id: watch
+            property var heights: []
+            target: popup.item?.cardBackground ?? null
+            function onHeightChanged() { watch.heights.push(popup.item.cardBackground.height); }
+        }'''
+    # The card's heights on the way, as something starts and then ends: with the keys driving, then with the pointer
+    FIRST = '''
+        [() => true, () => popup.togglePin()],
+        [() => popup.item?.shown && popup.item.travel === 1, () => {
+            KeyNav.focus(harness.find(popup.contentItem, "carryOn").plate);
+            watch.heights = [];
+            harness.onShow("Song 1");
+        }],
+        [() => card.open, () => {}], [() => true, () => {}], [() => true, () => {}], [() => true, () => {}],
+        [() => true, () => {
+            harness.say("keys", watch.heights);
+            harness.say("focus", harness.find(popup.contentItem, "playButton").activeFocus);
+            KeyNav.shown = false;
+            watch.heights = [];
+            harness.onShow("");
+        }],
+        [() => !card.open, () => {}], [() => true, () => {}], [() => true, () => {}], [() => true, () => {}],
+        [() => true, () => harness.say("pointer", watch.heights)]'''
+    THEN = '''
+        [() => true, () => {}]'''
+
+    def stub_bar_popups(self):  # The card's own frame, as its height is what is asked
+        offscreen_popup_window(self.config)
+
+    def test_from_the_keys_the_card_takes_the_players_height_at_once_as_the_player_does(self):
+        self.assertEqual(len(self.values['keys']), 1, self.values)
+        self.assertTrue(self.values['focus'], 'the play button has the keys the row had')
+
+    def test_from_the_pointer_it_eases_there(self):
+        self.assertGreater(len(self.values['pointer']), 2, self.values)
 
 
 class OutOfReachTest(CarryOnHarness):

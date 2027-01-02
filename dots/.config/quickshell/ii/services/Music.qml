@@ -312,6 +312,7 @@ Singleton {
         DjMusic.stop();
         root.remember(list);
         const following = list.slice(index + 1, index + 1 + root.queued);
+        root.play = null; // What was on is no longer this source's
         root.source = { kind: "songs", name: name ?? "", path: "", list: from ?? null, before: index + (around?.before ?? 0),
             after: list.length - index - 1 - following.length + (around?.after ?? 0) };
         root.command(["loadfile", root.streamUrl(list[index]), "replace", -1, root.songOptions(list[index])]);
@@ -354,6 +355,7 @@ Singleton {
             return;
         }
         DjMusic.stop();
+        root.play = null;
         root.source = { kind: "set", name: root.setName(set), path: set.path };
         root.position = seconds ?? 0;
         root.command(["loadfile", set.path, "replace", -1, root.option("start", seconds ?? 0)]);
@@ -402,7 +404,8 @@ Singleton {
 
     // What this player played last, to carry on with once nothing plays (CoverPlayer's row), or null. Only what plays here
     // gets in it: it is read off mpv's own queue, never off MPRIS, where another app's player is too. Kept in Persistent
-    // from one shell to the next (in memory only for the fixture's), as the song changes:
+    // from one shell to the next (in memory only for the fixture's), at once as a song begins to play, so one that can't be
+    // read never takes the last one's place and a shell closed right after still knows it:
     //   { kind: "songs", name, list (as source's), title, artist, cover, place (from 1), count, songs (their ids, from the
     //     one that played on) }
     //   { kind: "set", set: { name, path, recorded }, title, artist, cover, place, count (both 0 with no tracklist), at (s) }
@@ -410,7 +413,7 @@ Singleton {
     property var last: null
     function keep() {
         const source = root.source;
-        if (!source || root.queueIndex < 0 || !root.seenReady)
+        if (!source || !root.play?.began || root.queue[root.queueIndex]?.id !== root.play.entry || !root.seenReady)
             return;
         let now = null;
         if (source.kind === "set") {
@@ -429,11 +432,13 @@ Singleton {
     }
     function setLast(last) {
         root.last = last;
-        if (!Fixture.active) // A demo on their machine never writes over what they played
-            Persistent.states.music.last = last ?? {};
+        if (Fixture.active) // A demo on their machine never writes over what they played
+            return;
+        Persistent.states.music.last = last ?? {};
+        Persistent.save();
     }
-    onSetTrackChanged: keeping.restart()
-    Timer { // mpv says its queue again for each song added to it: kept once it rests
+    onSetTrackChanged: root.keep()
+    Timer { // mpv says its queue again for each song added to or taken from it: kept once it rests
         id: keeping
         interval: 200
         onTriggered: root.keep()
@@ -466,13 +471,14 @@ Singleton {
             return;
         const gone = Translation.tr("It is no longer there");
         if (last.kind === "set") {
+            const name = root.setName(last.set);
+            if (root.setsState !== "ok") // Its folder isn't there, as on a drive not plugged in: it stays for when it is
+                return root.cantPlay(name, Translation.said(root.setsError));
             const set = root.sets.find(found => found.path === last.set.path);
             if (set)
                 return root.playSet(set, last.at);
-            root.cantPlay(root.setName(last.set), root.setsState === "ok" ? gone : Translation.said(root.setsError));
-            if (root.setsState === "ok")
-                root.setLast(null);
-            return;
+            root.setLast(null);
+            return root.cantPlay(name, gone);
         }
         const name = last.list ? last.name : last.title;
         const failed = !helper.running ? root.outOfReach.error : root.state !== "ok" ? root.error : root.library.reason || root.listing.reason;
@@ -1057,7 +1063,7 @@ Singleton {
     // are true in every Subsonic app: playing now once the queue names the song, and played once half of it, or 4
     // minutes, was really heard (a seek or a pause is not listening). Navidrome counts every report, so this is the
     // only guard against counting one twice; a report that fails is not asked again.
-    // The play on air, one per file mpv starts: { entry (mpv's playlist entry id), started (ms since 1970), listened (s, really heard), at (the last time-pos, -1 when unknown), song (the library's, null until the queue names the entry or for what isn't theirs), counted (its play was reported) }
+    // The play on air, one per file mpv starts: { entry (mpv's playlist entry id), started (ms since 1970), listened (s, really heard), at (the last time-pos, -1 when unknown), began (it plays: mpv says a time only once it has opened the file), song (the library's, null until the queue names the entry or for what isn't theirs), counted (its play was reported) }
     property var play: null
     function namePlay() {
         const play = root.play;
@@ -1074,6 +1080,10 @@ Singleton {
         if (typeof time !== "number") {
             play.at = -1;
             return;
+        }
+        if (!play.began) {
+            play.began = true;
+            root.keep();
         }
         const step = time - play.at;
         if (play.at >= 0 && step > 0 && step < 2) // A seek or a new file is not listening
@@ -1147,7 +1157,7 @@ Singleton {
                     return;
                 }
                 if (event.event === "start-file") { // It comes before the playlist that marks its entry current
-                    root.play = { entry: event.playlist_entry_id, started: Date.now(), listened: 0, at: -1, song: null, counted: false };
+                    root.play = { entry: event.playlist_entry_id, started: Date.now(), listened: 0, at: -1, began: false, song: null, counted: false };
                     root.namePlay();
                 } else if (event.event === "seek" && root.play) { // The seek bar dragged: where it lands was not heard
                     root.play.at = -1;

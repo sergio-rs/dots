@@ -143,7 +143,8 @@ Singleton {
         for (let node = found; node; node = node.parent) node.ensurePolished();
         return found;
     }
-    // Whether `item` is in a row pinned beside the lists (keyPinned: the Music tab's player), which is no end of theirs.
+    // Whether `item` is in a row pinned beside the lists (keyPinned: the Music tab's player), which is neither an end of
+    // theirs nor what takes a gone row's place.
     function pinned(item) {
         for (let node = item; node; node = node.parent) {
             if (node.keyPinned === true) return true;
@@ -451,7 +452,7 @@ Singleton {
             if (!went && !(list && has && within(has, list))) return;
             const place = list?.currentIndex > 0 ? list.currentIndex : Math.min(list?.held ?? 0, (list?.count ?? 0) - 1);
             const next = (list ? along(list, place, 1, stops => stops[0]) ?? along(list, place, -1, stops => stops[stops.length - 1]) : null) ?? built(() => {
-                const left = rows(top);
+                const left = rows(top).filter(row => !pinned(row));
                 return left[Math.min(at, left.length - 1)];
             }) ?? firstField(top);
             if (next) focusStill(next.plate ?? next);

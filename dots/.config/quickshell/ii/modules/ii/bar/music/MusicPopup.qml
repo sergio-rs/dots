@@ -20,6 +20,7 @@ PopupFrame {
     name: "music"
     style: PopupFrame.Card
     animateChanges: true // The Playlists page eases the card to its height once
+    changesAtOnce: player.atOnce && !cardPages.open && !cardPages.handing // As the player does; a page of the card moves
     canGoBack: cardPages.open
 
     onOpenChanged: if (root.open) Music.load()
