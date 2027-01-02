@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import qs.modules.common
+import qs.modules.common.widgets
 import qs.modules.ii.bar
 import qs.modules.ii.library
 import qs.services
@@ -9,8 +10,8 @@ import QtQuick.Layouts
 import Quickshell
 
 // The Documents pill's card, the left sidebar's Documents at a glance: a search over Paperless's documents, the
-// first documents waiting in its inbox, To review, each with Open (its PDF in the desktop's viewer), Open in Paperless
-// and Reviewed under it, then the latest added as a shelf of first pages, a tap opening one's PDF. A search shows its
+// first documents waiting in its inbox, To review, a tap opening one's PDF in the desktop's viewer, with Reviewed at its
+// end and Open in Paperless in its menu, then the latest added as a shelf of first pages, which open so too. A search shows its
 // first results, each with the text that matched, a tap opening its menu, then See all in the sidebar. Paperless is
 // asked as it opens only when its answer is over a minute old (Documents.refreshStale), so building it asks nothing.
 MediaCard {
@@ -35,6 +36,12 @@ MediaCard {
     }
     function openInPaperless(doc) {
         root.leave(() => Library.openUrl(doc.url));
+    }
+    function openDocumentMenu(row, doc, waits) {
+        root.openMenu(row, doc.title, [
+            ...root.downloading ? [] : [{icon: "picture_as_pdf", text: Translation.tr("Open"), action: () => Documents.open(doc.id)}],
+            {icon: "open_in_new", text: Translation.tr("Open in Paperless"), action: () => root.openInPaperless(doc)},
+            ...waits ? [{icon: "done_all", text: Translation.tr("Reviewed"), action: () => Documents.reviewed(doc.id)}] : []]);
     }
     readonly property bool downloading: Documents.opening !== 0 || Documents.saving !== 0 // One download at a time
     readonly property var latestCovers: Documents.latest.map(doc => ({id: doc.id, cover: doc.cover, url: doc.url,
@@ -61,9 +68,7 @@ MediaCard {
                     icon: "description"
                     poster: (modelData.cover ?? "").length > 0 ? "file://" + modelData.cover : ""
                     subtitle: (modelData.highlights ?? "").length > 0 ? modelData.highlights : Documents.facts(modelData)
-                    onTapped: root.openMenu(foundRow, modelData.title, [
-                        ...root.downloading ? [] : [{icon: "picture_as_pdf", text: Translation.tr("Open"), action: () => Documents.open(foundRow.modelData.id)}],
-                        {icon: "open_in_new", text: Translation.tr("Open in Paperless"), action: () => root.openInPaperless(foundRow.modelData)}])
+                    onTapped: root.openDocumentMenu(foundRow, modelData, false)
                 }
             }
         },
@@ -90,10 +95,18 @@ MediaCard {
                     poster: (modelData.cover ?? "").length > 0 ? "file://" + modelData.cover : ""
                     label: modelData.title
                     subtitle: root.facts(modelData, [modelData.correspondent, modelData.type])
-                    below: PopupRowActions {
-                        actions: [{label: Translation.tr("Open"), name: "open", enabled: !root.downloading, run: () => Documents.open(waitingRow.modelData.id)},
-                            {label: Translation.tr("Open in Paperless"), name: "openInPaperless", run: () => root.openInPaperless(waitingRow.modelData)},
-                            {label: Translation.tr("Reviewed"), name: "reviewed", run: () => Documents.reviewed(waitingRow.modelData.id)}]
+                    busy: Documents.opening === modelData.id
+                    tappable: true
+                    showChevron: false
+                    selected: root.menuAnchor === waitingRow
+                    onTapped: if (!root.downloading) Documents.open(modelData.id)
+                    onMenuRequested: root.openDocumentMenu(waitingRow, modelData, true)
+                    trailing: PopupButton {
+                        objectName: "reviewed"
+                        variant: "text"
+                        opens: false
+                        label: Translation.tr("Reviewed")
+                        onClicked: Documents.reviewed(waitingRow.modelData.id)
                     }
                 }
             }

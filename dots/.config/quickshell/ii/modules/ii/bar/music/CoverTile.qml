@@ -12,6 +12,7 @@ Rectangle {
     id: root
     property string cover
     property string icon: "music_note"
+    property bool busy: false // What it is the cover of is on its way: the loading indicator in the picture's place
     property real size: Appearance.sizes.rowPosterHeight
     property string source: Music.coverUrl(root.cover, root.size * 2) // The gallery shows a picture of its own
     implicitWidth: root.size
@@ -28,7 +29,7 @@ Rectangle {
     }
     MaterialSymbol {
         anchors.centerIn: parent
-        visible: image.status !== Image.Ready
+        visible: image.status !== Image.Ready && !root.busy
         text: root.icon
         iconSize: Appearance.font.pixelSize.larger
         fill: 1
@@ -37,6 +38,7 @@ Rectangle {
     StyledImage {
         id: image
         anchors.fill: parent
+        visible: !root.busy
         source: root.source
         sourceSize.width: root.size * 2
         sourceSize.height: root.size * 2
@@ -45,6 +47,13 @@ Rectangle {
         opacity: status === Image.Ready ? 1 : 0
         Behavior on opacity {
             animation: Tokens.motion.standard.fastEffects.numberAnimation.createObject(this)
+        }
+    }
+    Loader { // Made only for a busy one, as PopupRow's
+        anchors.centerIn: parent
+        active: root.busy
+        sourceComponent: LoadingIndicator {
+            implicitSize: root.size
         }
     }
 }

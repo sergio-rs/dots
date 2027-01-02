@@ -222,6 +222,8 @@ HARNESS = pattern_harness(
     'vault, home, homeserver, watching, reading, music, photos, documents',
     '''        [() => Fixture.start(), null],
         [() => {}, () => harness.checkAll("worst", ["vault", "home", "homeserver", "watching", "reading", "music", "photos", "documents"])],
+        [() => { MprisController.track = {trackTitle: "Harbour Mouth", trackArtist: "Harbour Lights", trackArtUrl: "", length: 245, metadata: {}}; },
+            () => harness.checkAll("worst", ["music"], "playing")], // Its row until now
         [() => { vault.contentItem.page = "generator"; }, () => harness.checkAll("worst", ["vault"], "generator")],
         [() => { vault.contentItem.page = "send"; }, () => harness.checkAll("worst", ["vault"], "send")],
         [() => { vault.contentItem.page = "vault"; Fixture.apply("demo"); },

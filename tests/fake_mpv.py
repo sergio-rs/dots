@@ -7,13 +7,15 @@ time passes by itself: the test-only command ["advance", seconds] makes that muc
 of at most 1 s, none while paused. It understands loadfile (replace, append, append-play, insert-next),
 playlist-play-index, playlist-next, playlist-prev, playlist-remove <index> (the entry playing removed, the next
 starts, or it goes with none), seek <s> absolute, cycle pause, set_property pause, observe_property and quit, and
-goes when its playlist ends (--idle=once) or the shell that started it does.
+goes when its playlist ends (--idle=once) or the shell that started it does. A file named "404" is one that can't be
+opened: its entry is current for half a second with no time-pos, then end-file says why and the next one starts.
 """
 import json
 import os
 import select
 import socket
 import sys
+import time
 
 path = next(arg.partition('=')[2] for arg in sys.argv if arg.startswith('--input-ipc-server='))
 parent = os.getppid()
@@ -65,6 +67,12 @@ def start(index):
     current = index
     send({'event': 'start-file', 'playlist_entry_id': playlist[index]['id']})
     changed('playlist')
+    if playlist[index]['filename'].endswith('/404'):
+        time.sleep(0.5)
+        send({'event': 'end-file', 'reason': 'error', 'playlist_entry_id': playlist[index]['id'], 'file_error': 'loading failed'})
+        if index + 1 >= len(playlist):
+            sys.exit(0)
+        return start(index + 1)
     position = 0.0
     changed('time-pos')
 

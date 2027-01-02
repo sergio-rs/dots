@@ -12,7 +12,8 @@ import QtQuick.Layouts
 
 // The left sidebar's Music tab (HomeSidebarContent loads it): a search box, then Playlists, Albums, Songs or DJ sets
 // (Music.section), and the shell's player pinned at the bottom
-// (CoverPlayer, as on the music card), the lists scrolling above it. The player's where-from chip opens Up next
+// (CoverPlayer, as on the music card), the lists scrolling above it, with the room it leaves as it folds to a row with
+// nothing playing. The player's where-from chip opens Up next
 // (UpNextPage) in the lists' place, until its back arrow or a search. A row over the playlists opens what was asked for
 // (MusicRequestsPage), with an address of its service set: a page of its own, which comes in on the shared axis over the
 // search, the sections and the lists (`lists`), all but the player. A right click on a song or a set, or a set's ⋮,
@@ -489,6 +490,7 @@ Item {
             Layout.topMargin: 0
             player: MprisController.activePlayer
             queueChip: true
+            keyPinned: true
             onQueueRequested: root.upNextOpen = true
         }
     }

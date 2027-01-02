@@ -4,10 +4,10 @@ Paperless's answers from a stand-in for library.py: with the module off nothing 
 count comes at once with no card opened, and again on the service's timer; the pill is filled with how many documents
 wait while any do and outlined with no count otherwise, and a click opens the left sidebar on Documents (a second
 closes it). The card says it's loading until the first answer, asks nothing as it opens again while the answer is
-fresh, shows To review (the first three waiting, Open, Open in Paperless and Reviewed under each, the count by See all)
+fresh, shows To review (the first three waiting, Reviewed at each one's end and the rest in its menu, the count by See all)
 and the latest documents' first pages, and in place of them nothing to review, Paperless not set up (with the command
-to run), its token refused, or Paperless out of reach. Open asks for the PDF, one download at a time (Open under each
-row, the latest's shelf and a result's menu wait for it), Reviewed takes the row out at once, and its search shows the
+to run), its token refused, or Paperless out of reach. A click on a row asks for its PDF, one download at a time (the
+other rows, the latest's shelf and the menus wait for it), Reviewed takes the row out at once, and its search shows the
 results with the text that matched, See all in the sidebar handing the words on to the Docs tab, whose search they stay
 once the card is gone. library.py's own tests cover what it asks Paperless.
 
@@ -152,9 +152,19 @@ ShellRoot {
             harnessRoot.log("waiting rows", harnessRoot.findAll(card, "waitingRow").map(row => [row.label, row.subtitle]));
             harnessRoot.log("latest", harnessRoot.find(card, "latestShelf").items.map(item => [item.title, item.subtitle]));
             harnessRoot.log("pill waiting", harnessRoot.pillShows());
-            harnessRoot.findAll(card, "open")[0].clicked();
-            harnessRoot.log("downloading", [harnessRoot.findAll(card, "open").map(button => button.enabled), harnessRoot.find(card, "latestShelf").enabled]);
-            harnessRoot.findAll(card, "openInPaperless")[1].clicked();
+            const rows = harnessRoot.findAll(card, "waitingRow");
+            const menu = harnessRoot.find(card, "itemMenu");
+            harnessRoot.log("row buttons", rows.map(row => harnessRoot.findAll(row, "reviewed").length));
+            rows[1].menuRequested();
+            harnessRoot.log("row menu", [menu.entries.map(entry => entry.text), rows.map(row => row.selected)]);
+            menu.entries.find(entry => entry.text === "Open in Paperless").action();
+            menu.close();
+            rows[0].tapped();
+            rows[1].tapped(); // Not while the first one's downloads
+            harnessRoot.log("downloading", [rows.map(row => row.busy), harnessRoot.find(card, "latestShelf").enabled]);
+            rows[0].menuRequested();
+            harnessRoot.log("row menu downloading", menu.entries.map(entry => entry.text));
+            menu.close();
             harnessRoot.fetchedAt = Documents.fetchedAt;
             harnessRoot.card.active = false;
             harnessRoot.card.active = true; // Opened again while the answer is fresh
@@ -164,6 +174,13 @@ ShellRoot {
             harnessRoot.log("fresh again", Documents.fetchedAt === harnessRoot.fetchedAt);
             harnessRoot.findAll(card, "reviewed")[2].clicked();
             harnessRoot.log("reviewed", [harnessRoot.rows(), Documents.waitingCount, harnessRoot.pillShows()]);
+            const menu = harnessRoot.find(card, "itemMenu");
+            harnessRoot.findAll(card, "waitingRow")[0].menuRequested();
+            const entry = text => menu.entries.find(entry => entry.text === text);
+            entry("Open").action();
+            entry("Reviewed").action();
+            menu.close();
+            harnessRoot.log("reviewed from the menu", [harnessRoot.rows(), Documents.waitingCount]);
             harnessRoot.find(card, "mediaSearch").text = "luz";
         },
         () => {
@@ -303,21 +320,27 @@ class DocumentsCardTest(ShellHarnessTest):
             ['Document 16', 'Northwind Energy · Invoice · 16/12/2026']])
         self.assertEqual(self.values['latest'], [['Document 18', 'Invoice · 18/12/2026'], ['Document 12', '12/12/2026'],
                                                  ['Document 11', 'Invoice · 11/12/2026']])
-        for label in ('Open', 'Open in Paperless', 'Reviewed'):
-            self.assertEqual(text.count(label), 3, f'{label} under each of the three')
+        self.assertEqual(self.values['row buttons'], [1, 1, 1])
+        self.assertEqual([text.count(label) for label in ('Reviewed', 'Open', 'Open in Paperless')], [3, 0, 0],
+                         'a click opens it, and Paperless is in its menu')
 
-    def test_open_asks_for_the_pdf_one_at_a_time_and_open_in_paperless_opens_its_page(self):
-        self.assertEqual(self.asked('document-open'), [f'{BASE} 18'])
-        self.assertEqual(self.values['downloading'], [[False, False, False], False], "one download at a time: the latest's shelf too")
+    def test_a_click_on_a_row_asks_for_its_pdf_one_at_a_time_and_open_in_paperless_opens_its_page(self):
+        self.assertEqual(self.asked('document-open'), [f'{BASE} 18'] * 2, 'by a click, and later from the menu')
+        self.assertEqual(self.values['downloading'], [[True, False, False], False], "one download at a time: the latest's shelf too")
         self.assertEqual(self.values['result menu'], [['Open', 'Open in Paperless'], ['Open in Paperless']], 'and the menu of a result')
         self.assertIn(f'xdg-open {BASE}/documents/17/details', self.calls)
         self.assertNotIn(f'xdg-open {BASE}/documents/18/details', self.calls, 'Open is the PDF, not Paperless')
+
+    def test_a_rows_menu_opens_the_document_or_its_page_and_marks_it_reviewed(self):
+        self.assertEqual(self.values['row menu'], [['Open', 'Open in Paperless', 'Reviewed'], [False, True, False]])
+        self.assertEqual(self.values['row menu downloading'], ['Open in Paperless', 'Reviewed'])
+        self.assertEqual(self.values['reviewed from the menu'], [['Document 17', 'Document 15'], 3])
 
     def test_reviewed_takes_the_row_out_at_once_and_tells_paperless(self):
         rows, count, pill = self.values['reviewed']
         self.assertEqual(rows, ['Document 18', 'Document 17', 'Document 15'], 'the next waiting takes its place')
         self.assertEqual((count, pill), (4, [1, '4']))
-        self.assertEqual(self.asked('document-reviewed'), [f'{BASE} 16'])
+        self.assertEqual(self.asked('document-reviewed'), [f'{BASE} 16', f'{BASE} 18'])
 
     def test_a_search_shows_the_matching_text_and_hands_its_words_to_the_sidebar(self):
         text, found = self.values['search']
