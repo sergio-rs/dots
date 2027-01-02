@@ -366,8 +366,8 @@ TAB_BAR = NARROW + '''
             harness.wide = true;
             harness.say("wide", harness.drawn());
             harness.wide = false;
-            ForkConfig.options.library.photos = false;
-            harness.say("seven", harness.drawn());
+            Object.assign(ForkConfig.options.library, {read: false, music: false, photos: false, documents: false});
+            harness.say("few", harness.drawn());
         }]
     ]
 ''' + STEPS
@@ -381,7 +381,7 @@ class SidebarServerTabBarTest(ServerTabCase):
     def test_eight_tabs_are_icons_narrowed_and_names_with_room(self):
         self.assertEqual(self.values['narrow'], ['icon'] * 8)
         self.assertEqual(self.values['wide'], ['name'] * 8)
-        self.assertEqual(self.values['seven'], ['name'] * 7, 'as before there were eight')
+        self.assertEqual(self.values['few'], ['name'] * 4, 'narrowed too, as four have room in any font')
         self.assertEqual(self.values['said'], ['Read', 'Watch', 'Music', 'Photos', 'Docs', 'Home', 'Server', 'GitHub'], 'what a screen reader says')
 
 

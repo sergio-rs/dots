@@ -115,11 +115,10 @@ ShellRoot {
     id: harness
     readonly property string code: Translation.languageCode
     LoadState { id: load }
-    HomeserverPopup { id: popup }
     FilePickerItem { id: file; fileModelData: ({fileIsDir: false, fileSize: 1.5e9, fileName: "a.bin", filePath: "/tmp/a.bin", fileUrl: "file:///tmp/a.bin"}) }
     function shown() {
         return {temp: Weather.data.temp, degrees: Weather.data.degrees, sky: Weather.data.condition, refreshed: Weather.load.updatedAt, error: load.error,
-            beszel: popup.machineProblem.includes("secret-tool"), file: file.infoText,
+            beszel: ServerReport.machineProblem.includes("secret-tool"), file: file.infoText,
             notified: [["Shell", "Music"], ["Shell", "12 items"], ["Recorder", "Recording cancelled"], ["Firefox", "Recording cancelled"]].map(sent => (Notifications.worded ?? ((app, text) => Translation.said(text)))(...sent))};
     }
     property int step: 0
