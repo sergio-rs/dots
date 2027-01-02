@@ -246,6 +246,7 @@ Item {
         y: Math.round((root.height - height) / 2)
 
         SysTray {
+            onBar: true
             Layout.alignment: Qt.AlignCenter
             Layout.leftMargin: Appearance.sizes.rowPadding // A pill's own insets, which bare icons don't have
             Layout.rightMargin: Appearance.sizes.rowPadding

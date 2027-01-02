@@ -16,6 +16,7 @@ MouseArea {
     property real unit: 1 // The tray's
     readonly property int iconSize: Math.round(20 * root.unit)
     property bool targetMenuOpen: false
+    property bool onBar: false // Not in the list, nor on the lock screen
     property var activeMenu: null // The tray's menu that is up, or on its way out: another item's gives way to this one's at once
 
     function callOffMenu() {
@@ -81,11 +82,10 @@ MouseArea {
 
     Loader {
         id: menu
-        property real gap: 0
+        // On the bar, as far from it as its cards (PopupFrame's barGap), from where the bar rests: it may be sliding in
+        readonly property real gap: root.onBar ? Appearance.sizes.barReservedHeight + Appearance.sizes.hyprlandGapsOut - Appearance.sizes.elevationMargin
+            - (Appearance.sizes.barHeight + root.height) / 2 : 0
         function open() {
-            const window = root.QsWindow.window, y = root.mapToItem(null, 0, 0).y;
-            menu.gap = root.showTitle ? 0 : Appearance.sizes.barReservedHeight + Appearance.sizes.hyprlandGapsOut - Appearance.sizes.elevationMargin
-                - (Config.options.bar.bottom ? window.height - y : y + root.height);
             menu.item?.open(); // On its way out: it turns round
             menu.active = true;
         }
@@ -102,7 +102,6 @@ MouseArea {
                 item: root
                 gravity: Config.options.bar.bottom ? Edges.Top : Edges.Bottom
                 edges: Config.options.bar.bottom ? Edges.Top : Edges.Bottom
-                // From the bar, as far from it as its cards (PopupFrame's barGap); in the list, under its row
                 margins.top: Config.options.bar.bottom ? -menu.gap : 0
                 margins.bottom: Config.options.bar.bottom ? 0 : -menu.gap
             }

@@ -46,7 +46,7 @@ ShellRoot {
         implicitWidth: 900
         implicitHeight: 60
         BarKeys { id: keys }
-        SysTray { id: tray; x: 820; pinnedItems: SystemTray.items.values.filter(i => i.id !== "zzlisted"); unpinnedItems: SystemTray.items.values.filter(i => i.id === "zzlisted"); showSeparator: false }
+        SysTray { id: tray; onBar: true; x: 820; pinnedItems: SystemTray.items.values.filter(i => i.id !== "zzlisted"); unpinnedItems: SystemTray.items.values.filter(i => i.id === "zzlisted"); showSeparator: false }
     }
     function all(item, test, out) {
         for (const child of item?.children ?? []) {
@@ -74,7 +74,8 @@ ShellRoot {
             card: harness.all(motion, c => c.clip && c.radius > 0, [])[0].height,
             window: tray.activeMenu.visible, entries: harness.all(motion, c => c.opensSubmenu !== undefined && c.visible, []).map(c => c.label),
             edges: [...new Set(harness.all(motion, c => (c.text ?? "") !== "" && c.elide === Text.ElideRight && c.visible, []).map(c => c.mapToItem(motion, 0, 0).x))],
-            title: harness.all(motion, c => c.textEdge !== undefined && c.visible, []).map(c => c.text)[0] ?? "" } : null;
+            fromTheEdge: (Appearance.sizes.barHeight + tray.activeMenu.anchor.item.height) / 2 - tray.activeMenu.anchor.margins.bottom + Appearance.sizes.elevationMargin,
+            margin: tray.activeMenu.anchor.margins.bottom, title: harness.all(motion, c => c.textEdge !== undefined && c.visible, []).map(c => c.text)[0] ?? "" } : null;
     }
     // The keyboard goes where Hyprland would give it
     function give() {
@@ -221,6 +222,10 @@ class TrayMenuTest(ShellHarnessTest):
         plain, icons = self.seen['quick']['edges'], self.seen['open']['edges']
         self.assertEqual([len(plain), len(icons)], [1, 1], 'one edge for them all')
         self.assertLess(plain[0], icons[0], 'with no icon in the menu, no room is left for one')
+
+    def test_it_stands_off_the_bar_as_a_card_does_and_the_lists_under_its_row(self):
+        self.assertEqual(self.seen['quick']['fromTheEdge'], 40 + 5, 'the bar and a gap')
+        self.assertEqual(self.seen['listed']['margin'], 0)
 
     def test_it_comes_at_its_size(self):
         cards = [look['card'] for look in self.seen['opening'] if look['opacity'] > 0.1]
