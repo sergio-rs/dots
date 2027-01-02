@@ -28,6 +28,7 @@ ITEMS = [
 
 HARNESS = '''//@ pragma UseQApplication
 //@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
+import qs
 import qs.services
 import qs.modules.common
 import qs.modules.ii.bar
@@ -44,6 +45,7 @@ ShellRoot {
         id: bar
         implicitWidth: 900
         implicitHeight: 60
+        BarKeys { id: keys }
         SysTray { id: tray; x: 820; pinnedItems: SystemTray.items.values.filter(i => i.id !== "zzlisted"); unpinnedItems: SystemTray.items.values.filter(i => i.id === "zzlisted"); showSeparator: false }
     }
     function all(item, test, out) {
@@ -71,6 +73,28 @@ ShellRoot {
         return motion ? { opacity: motion.opacity, scale: motion.transform[0].xScale, origin: motion.origin.x, width: motion.width,
             card: harness.all(motion, c => c.clip && c.radius > 0, [])[0].height,
             window: tray.activeMenu.visible, entries: harness.all(motion, c => c.opensSubmenu !== undefined && c.visible, []).map(c => c.label) } : null;
+    }
+    // The keyboard goes where Hyprland would give it
+    function give() {
+        const item = keys.at === "tray" ? tray.activeMenu.contentItem : tray;
+        item.Window.window.requestActivate();
+        input.tryVerify(() => item.Window.active && (item === tray || item.Window.activeFocusItem?.label !== undefined));
+    }
+    function type(...presses) {
+        for (const press of presses) {
+            harness.give();
+            input.keyClick(press);
+        }
+    }
+    function askSilent() {
+        GlobalStates.toggleBarKeys();
+        for (let n = 0; n < 9 && keys.stop.Accessible.name !== "Silent"; n++)
+            harness.type(Qt.Key_Right);
+        harness.seen.silentOne = keys.stop.Accessible.name;
+        harness.type(Qt.Key_Down);
+    }
+    function hands() {
+        return [keys.at, keys.stop?.Accessible.name ?? "", tray.activeMenu?.contentItem.Window.activeFocusItem?.label ?? ""];
     }
     property var steps: [
         () => { harness.rightClick("zzslow"); },
@@ -103,7 +127,28 @@ ShellRoot {
         () => { harness.seen.listed = harness.look(); harness.press(); return 650; },
         () => { tray.trayOverflowOpen = true; harness.rightClick("zzlisted"); return 50; },
         () => { tray.trayOverflowOpen = false; return 650; },
-        () => { harness.seen.calledOff = harness.look(); }
+        () => { harness.seen.calledOff = harness.look(); },
+        // From the bar's keys: past the listed one, which the stand-in draws here, and the list's button
+        () => { GlobalStates.toggleBarKeys(); harness.type(Qt.Key_Right, Qt.Key_Right, Qt.Key_Down); return 20; },
+        () => { if (!harness.motion) return 5; harness.give(); harness.seen.byKeys = [harness.look().opacity, ...harness.hands()];
+                harness.type(Qt.Key_Down); harness.seen.down = harness.hands();
+                harness.type(Qt.Key_Up, Qt.Key_Up); harness.seen.round = harness.hands();
+                harness.type(Qt.Key_Home, Qt.Key_Down, Qt.Key_Down, Qt.Key_Right); return 100; },
+        () => { harness.seen.inSubmenu = [...harness.look().entries, ...harness.hands()];
+                harness.type(Qt.Key_Escape); harness.seen.outOfSubmenu = harness.look().entries;
+                harness.type(Qt.Key_Escape); harness.seen.escaped = harness.hands(); return 100; },
+        () => { harness.seen.menuGone = harness.look(); harness.type(Qt.Key_Down); return 20; },
+        () => { if (!harness.motion) return 5; harness.type(Qt.Key_Down, Qt.Key_Return); return 100; },
+        () => { harness.seen.chosen = harness.hands(); GlobalStates.toggleBarKeys(); harness.type(Qt.Key_Right, Qt.Key_Right, Qt.Key_Return);
+                harness.seen.activated = harness.hands(); return 100; },
+        () => { GlobalStates.toggleBarKeys(); harness.type(Qt.Key_Right, Qt.Key_Right, Qt.Key_Down); return 20; },
+        () => { if (!harness.motion) return 5; GlobalStates.toggleBarKeys(); return 100; },
+        () => { harness.seen.shortcut = [harness.hands()[0], harness.look().window]; return 650; },
+        // Left before it came, each way
+        () => { harness.askSilent(); GlobalStates.toggleBarKeys(); return 700; },
+        () => { harness.seen.leftWaiting = [harness.look(), harness.hands()[0]]; harness.askSilent(); harness.type(Qt.Key_Escape); return 700; },
+        () => { harness.seen.escapedWaiting = [harness.look(), harness.hands()[0]]; harness.askSilent(); harness.type(Qt.Key_Left); return 700; },
+        () => { harness.seen.movedOnWaiting = [harness.look(), harness.hands()[0]]; }
     ]
     StepTimer {
         id: recorder
@@ -162,6 +207,7 @@ class TrayMenuTest(ShellHarnessTest):
                                  str(self.scratch / 'tray.log')])
         self.addCleanup(fake.kill)
         self.seen = json.loads(self.run_harness()['seen'])
+        self.log = (self.scratch / 'tray.log').read_text().splitlines()
 
     def test_it_waits_for_its_apps_entries_and_comes_with_them_all(self):
         self.assertIsNone(self.seen['beforeItsEntries'], self.seen)
@@ -211,6 +257,28 @@ class TrayMenuTest(ShellHarnessTest):
     def test_one_still_waiting_as_its_list_closes_never_opens(self):
         self.assertEqual(self.seen['listed']['entries'], ['Unpin', 'Open', 'More', 'Settings', 'Quit'])
         self.assertIsNone(self.seen['calledOff'])
+
+    def test_from_the_bars_keys_it_is_there_at_once_and_its_entries_take_the_arrows_round(self):
+        self.assertEqual(self.seen['byKeys'], [1, 'tray', 'Quick', 'Unpin'])
+        self.assertEqual(self.seen['down'][2], 'Open')
+        self.assertEqual(self.seen['round'][2], 'Quit')
+
+    def test_escape_goes_out_of_a_submenu_then_back_to_its_icon(self):
+        self.assertEqual(self.seen['inSubmenu'], ['More', 'Inside', 'tray', 'Quick', 'More'])
+        self.assertEqual(self.seen['outOfSubmenu'], self.seen['open']['entries'])
+        self.assertEqual(self.seen['escaped'][:2], ['bar', 'Quick'])
+        self.assertFalse(self.seen['menuGone']['window'])
+
+    def test_what_enter_picks_goes_to_the_app_with_the_keyboard(self):
+        self.assertEqual([line for line in self.log if line.startswith(('clicked', 'activate'))], ['clicked zzquick Open', 'activate zzquick'])
+        self.assertEqual([self.seen['chosen'][0], self.seen['activated'][0]], ['', ''])
+
+    def test_the_shortcut_again_closes_it(self):
+        self.assertEqual(self.seen['shortcut'], ['', False])
+
+    def test_left_before_it_came_it_never_opens(self):
+        self.assertEqual(self.seen['silentOne'], 'Silent')
+        self.assertEqual([self.seen['leftWaiting'], self.seen['escapedWaiting'], self.seen['movedOnWaiting']], [[None, ''], [None, ''], [None, 'bar']])
 
     def test_a_second_click_before_it_came_calls_it_off(self):
         self.assertIsNone(self.seen['clickedTwice'])

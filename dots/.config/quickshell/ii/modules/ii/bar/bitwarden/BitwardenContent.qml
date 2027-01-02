@@ -18,7 +18,7 @@ import QtQuick.Layouts
 // search, then closes.
 ColumnLayout {
     id: root
-    signal closeRequested()
+    signal closeRequested(done: bool) // Done: it has copied what the window under it wants. Else by Escape
     // Typed in or clicked on: it mustn't close under the pointer leaving any more.
     signal engaged()
 
@@ -167,7 +167,7 @@ ColumnLayout {
             if (root.closeOnCopy.length === 0 || Bitwarden.copied !== root.closeOnCopy)
                 return;
             root.closeOnCopy = "";
-            root.closeRequested();
+            root.closeRequested(true);
         }
         function onLastErrorChanged() {
             if (Bitwarden.lastError.length > 0)
@@ -345,7 +345,7 @@ ColumnLayout {
                 root.query = "";
                 root.folder = "";
             } else
-                root.closeRequested();
+                root.closeRequested(false);
         } else
             return false;
         return true;
@@ -453,7 +453,7 @@ ColumnLayout {
             echoMode: TextInput.Password
             wrapMode: TextEdit.NoWrap
             enabled: !Bitwarden.unlocking
-            Keys.onEscapePressed: root.closeRequested()
+            Keys.onEscapePressed: root.closeRequested(false)
             onPressed: root.engaged()
             onTextEdited: root.engaged()
             onAccepted: unlockButton.clicked()

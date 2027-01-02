@@ -19,12 +19,16 @@ PopupFrame {
             content.focusField();
     }
 
+    function focusFirst() { // PopupFrame's
+        content.focusField();
+    }
+
     BitwardenContent {
         id: content
         anchors.centerIn: parent
         screenWidth: root.screenWidth
         screenHeight: root.screenHeight
-        onCloseRequested: root.forceClose()
+        onCloseRequested: done => done ? root.forceClose() : root.back(true)
         onEngaged: root.pinRequested()
     }
 }

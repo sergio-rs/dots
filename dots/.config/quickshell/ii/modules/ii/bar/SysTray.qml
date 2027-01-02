@@ -1,10 +1,12 @@
 import QtQuick
 import QtQuick.Layouts
+import qs
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Services.SystemTray
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.widgets
 
 Item {
@@ -16,7 +18,7 @@ Item {
     property bool trayOverflowOpen: false
     property bool showSeparator: true
     property bool showOverflowMenu: true
-    property var activeMenu: null
+    property QtObject activeMenu: null
     property var askedMenu: null // The last one asked for, which may still wait for its app's entries
 
     // Collapsed (a narrow screen, where the bar has no room for each app's icon): one pill with how
@@ -24,14 +26,59 @@ Item {
     property bool collapsed: false
     property list<var> pinnedItems: TrayService.pinnedItems
     property list<var> unpinnedItems: TrayService.unpinnedItems
+    readonly property alias list: trayOverflowLayout
     readonly property bool hasItems: root.pinnedItems.length > 0 || root.unpinnedItems.length > 0
     readonly property list<var> listedItems: root.collapsed ? root.pinnedItems.concat(root.unpinnedItems) : root.unpinnedItems
     onListedItemsChanged: {
         if (listedItems.length == 0) root.closeOverflowMenu();
+        Qt.callLater(root.settleKeys);
     }
 
     function grabFocus() {
-        focusGrab.active = true;
+        root.keys?.lend("tray", null); // Before this grab starts, which would end the one they are in
+        root.grabbing = true;
+    }
+
+    // Opened from the bar's keys (BarKeys). Taken back by Escape or the shortcut, what is open closes with them; closed
+    // any other way, they are let go of
+    readonly property var keys: GlobalStates.keysOf(root.QsWindow.window)
+    readonly property bool keyed: root.keys?.at === "tray"
+    onKeyedChanged: {
+        if (root.keyed)
+            return;
+        root.activeMenu?.close(true);
+        root.trayOverflowOpen = false;
+        root.releaseFocus();
+    }
+    // Gone from what they asked for before it came, they want it no more
+    readonly property var keysOn: root.keys?.stop ?? null
+    onKeysOnChanged: {
+        root.askedMenu?.callOff();
+        if (!overflowPopup.drawn)
+            root.trayOverflowOpen = false;
+    }
+    property bool grabbing: false
+    onGrabbingChanged: Qt.callLater(root.settleKeys)
+    onActiveMenuChanged: Qt.callLater(root.settleKeys)
+    function settleKeys() {
+        if (root.keyed && !(root.grabbing && (root.activeMenu || root.trayOverflowOpen)))
+            root.keys.leave();
+        else if (root.keyed && !root.activeMenu && KeyNav.lost(trayOverflowLayout)) // The row they were on went: its app was pinned, or closed
+            KeyNav.focus(KeyNav.focusables(trayOverflowLayout)[0]);
+    }
+    // Escape: from a menu of the list's to the list, else to the bar or closed
+    function stepBack() {
+        if (root.trayOverflowOpen && root.activeMenu?.up) {
+            root.activeMenu.close(true);
+            root.activeMenu = null;
+            root.grabbing = true;
+        } else if (root.keyed) {
+            root.keys.takeBack();
+        } else {
+            root.activeMenu?.close();
+            root.trayOverflowOpen = false;
+            root.releaseFocus();
+        }
     }
 
     function askForMenu(window) {
@@ -51,24 +98,20 @@ Item {
     }
 
     function releaseFocus() {
-        focusGrab.active = false;
+        root.grabbing = false;
     }
 
     function closeOverflowMenu() {
-        focusGrab.active = false;
-    }
-
-    onTrayOverflowOpenChanged: {
-        if (root.trayOverflowOpen) {
-            root.grabFocus();
-        }
+        root.grabbing = false;
     }
 
     HyprlandFocusGrab {
         id: focusGrab
-        active: false
-        windows: [trayOverflowLayout.QsWindow?.window, root.activeMenu]
+        active: root.grabbing
+        // A menu opened from the keys alone, or the keyboard could stay on the list under it
+        windows: root.keyed && root.activeMenu ? [root.activeMenu] : [overflowPopup.drawn ? overflowPopup.item : null, root.activeMenu].filter(window => window)
         onCleared: {
+            root.grabbing = false;
             // Still the active one until it has faded out. One of the list's goes at once, as the list its window hangs from does
             root.activeMenu?.close(root.trayOverflowOpen);
             root.trayOverflowOpen = false;
@@ -80,17 +123,27 @@ Item {
         hoverTarget: root.collapsed ? trayCountButton : trayOverflowButton
         active: root.trayOverflowOpen && root.listedItems.length > 0
         fadesOut: false
+        instant: root.keys !== null
         onDismissed: {
             root.activeMenu?.close(true);
             root.activeMenu = null;
             root.trayOverflowOpen = false;
             root.closeOverflowMenu();
         }
+        readonly property bool drawn: overflowPopup.item?.shown ?? false
+        onDrawnChanged: { // No sooner: Hyprland ends a grab whose only window isn't there yet, which closed the list
+            if (!overflowPopup.drawn || !root.trayOverflowOpen)
+                return;
+            root.grabFocus();
+            KeyNav.focus(KeyNav.focusables(trayOverflowLayout)[0], !root.keyed);
+        }
 
         ColumnLayout { // Each app: its icon (a click activates it, a right click opens its menu) and name
             id: trayOverflowLayout
             anchors.centerIn: parent
             spacing: Appearance.sizes.sectionSpacing
+            Keys.onEscapePressed: root.stepBack()
+            Keys.onPressed: event => KeyNav.listKeys(event, trayOverflowLayout, false, true)
 
             Repeater {
                 model: ScriptModel { // An app that comes or goes leaves the others' rows as they are
@@ -106,6 +159,7 @@ Item {
                     activeMenu: root.activeMenu
                     onMenuAsked: (qsWindow) => root.askForMenu(qsWindow);
                     onMenuClosed: root.releaseFocus();
+                    onMenuEscaped: root.stepBack()
                     onMenuOpened: (qsWindow) => root.setExtraWindowAndGrabFocus(qsWindow);
                 }
             }
@@ -127,6 +181,9 @@ Item {
             implicitHeight: Appearance.sizes.barHeight
             Layout.alignment: Qt.AlignVCenter
             onClicked: root.trayOverflowOpen = !root.trayOverflowOpen
+            function barPress() {
+                root.trayOverflowOpen = true;
+            }
             panelOpen: root.trayOverflowOpen // A click opens the list, which is never pinned
 
             RowLayout {
@@ -165,6 +222,10 @@ Item {
             // (DESIGN.md)
             symbol: root.trayOverflowOpen !== root.invertSide ? "expand_less" : "expand_more"
             downAction: () => root.trayOverflowOpen = !root.trayOverflowOpen
+            readonly property Item barStop: trayOverflowButton // BarKeys
+            function barPress() {
+                root.trayOverflowOpen = true;
+            }
         }
 
         Repeater {
@@ -180,6 +241,7 @@ Item {
                 activeMenu: root.activeMenu
                 onMenuAsked: (qsWindow) => root.askForMenu(qsWindow);
                 onMenuClosed: root.releaseFocus();
+                onMenuEscaped: root.stepBack()
                 onMenuOpened: (qsWindow) => {
                     root.setExtraWindowAndGrabFocus(qsWindow);
                 }

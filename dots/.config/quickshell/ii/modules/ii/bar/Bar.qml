@@ -45,7 +45,7 @@ Scope {
             component: PanelWindow { // Bar window
                 id: barRoot
                 screen: barLoader.modelData
-                visible: bar.reopened || !fullscreenWait.holds
+                visible: bar.reopened || !fullscreenWait.holds || barContent.keys.active
 
                 FullscreenWait {
                     id: fullscreenWait
@@ -72,7 +72,7 @@ Scope {
                     }
                 }
                 property bool superShow: false
-                property bool mustShow: hoverRegion.containsMouse || superShow || GlobalStates.openBarPopupCount > 0
+                property bool mustShow: hoverRegion.containsMouse || superShow || GlobalStates.openBarPopupCount > 0 || barContent.keys.active
                 readonly property real reservedZone: (Config?.options.bar.autoHide.enable && (!mustShow || !Config?.options.bar.autoHide.pushWindows)) ? 0 :
                     Appearance.sizes.barReservedHeight
                 // Quickshell resets exclusionMode to Normal the moment exclusiveZone is assigned
@@ -83,6 +83,12 @@ Scope {
                 // is delegated to the invisible barSpacer window below instead.
                 exclusionMode: ExclusionMode.Ignore
                 WlrLayershell.namespace: "quickshell:bar"
+                // With the keys (BarKeys), over a full-screen window too
+                WlrLayershell.layer: barContent.keys.active ? WlrLayer.Overlay : WlrLayer.Top
+                // Lent to a tray menu, it still takes them: Hyprland would look for something else to focus, and with no
+                // window there end the menu's grab
+                WlrLayershell.keyboardFocus: !barContent.keys.active || barContent.keys.at === "card" ? WlrKeyboardFocus.None
+                    : barContent.keys.holding && !barContent.keys.seated ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
                 implicitHeight: Appearance.sizes.barHeight + Tokens.shape.screen
                 mask: Region {
                     item: hoverMaskRegion
@@ -127,6 +133,7 @@ Scope {
                 // Include in focus grab
                 Component.onCompleted: {
                     GlobalFocusGrab.addPersistent(barRoot);
+                    GlobalFocusGrab.addUngrabbed(barRoot);
                     DemoProbe.add("quickshell:bar", barRoot); // On a fixture only
                 }
                 Component.onDestruction: {
@@ -173,9 +180,11 @@ Scope {
                             rightMargin: (Config.options.interactions.deadPixelWorkaround.enable && barRoot.anchors.right) * -1
                         }
                         Behavior on anchors.topMargin {
+                            enabled: !barContent.keys.active
                             animation: Tokens.motion.moveSmall.numberAnimation.createObject(this)
                         }
                         Behavior on anchors.bottomMargin {
+                            enabled: !barContent.keys.active
                             animation: Tokens.motion.moveSmall.numberAnimation.createObject(this)
                         }
 
@@ -300,6 +309,13 @@ Scope {
         onPressed: {
             bar.toggleAutoHide();
         }
+    }
+
+    GlobalShortcut {
+        name: "barKeys"
+        description: "Moves the keyboard to the bar and back on press"
+
+        onPressed: GlobalStates.toggleBarKeys()
     }
 
     GlobalShortcut {

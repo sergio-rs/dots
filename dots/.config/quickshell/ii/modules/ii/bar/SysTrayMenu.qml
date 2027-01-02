@@ -1,7 +1,9 @@
 pragma ComponentBehavior: Bound
 
 import qs.services
+import qs
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.widgets
 import QtQuick
 import QtQuick.Controls
@@ -19,6 +21,7 @@ PopupWindow {
     signal menuAsked(qsWindow: var) // It waits for its app's entries
     signal menuClosed // It starts to leave
     signal menuGone // It has left
+    signal menuEscaped // By Escape
     signal menuOpened(qsWindow: var) // Correct type is QsWindow, but QML does not like that
 
     color: "transparent"
@@ -79,6 +82,25 @@ PopupWindow {
         menu.iconX = icon ? icon.mapToItem(null, icon.width / 2, 0).x : root.width / 2;
         menu.shown = true;
         root.menuOpened(root);
+        root.focusFirst();
+    }
+
+    // Its ring shows only once the keys drive
+    function focusFirst() {
+        KeyNav.focus(KeyNav.focusables(stackView.currentItem)[0], GlobalStates.barKeys === null);
+    }
+    function onKey(event) {
+        const at = KeyNav.focusables(stackView.currentItem).find(entry => entry.activeFocus);
+        const out = event.key === Qt.Key_Escape, back = out || event.key === Qt.Key_Left;
+        if (back && stackView.depth > 1)
+            stackView.pop();
+        else if (out)
+            root.menuEscaped();
+        else if (event.key === Qt.Key_Right && at?.opensSubmenu)
+            at.click();
+        else if (!KeyNav.listKeys(event, stackView.currentItem, false, true))
+            return;
+        event.accepted = true;
     }
 
     // A submenu stays as it is, so the menu fades out showing what it showed; `drop` for one whose window's own goes
@@ -110,6 +132,7 @@ PopupWindow {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.BackButton | Qt.RightButton
+            Keys.onPressed: event => root.onKey(event)
             onPressed: event => {
                 if ((event.button === Qt.BackButton || event.button === Qt.RightButton) && stackView.depth > 1)
                     stackView.pop();
@@ -155,6 +178,7 @@ PopupWindow {
                     implicitWidth: currentItem.implicitWidth
                     implicitHeight: currentItem.implicitHeight
 
+                    onCurrentItemChanged: if (menu.shown) root.focusFirst()
                     initialItem: SubMenu {
                         handle: root.trayItemMenuHandle
                     }

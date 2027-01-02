@@ -16,6 +16,7 @@ MouseArea {
     implicitWidth: batteryProgress.implicitWidth
     implicitHeight: Appearance.sizes.barHeight
     readonly property real chipHeight: batteryProgress.valueBarHeight
+    readonly property alias chip: batteryProgress
 
     hoverEnabled: !Config.options.bar.tooltips.clickToShow
 

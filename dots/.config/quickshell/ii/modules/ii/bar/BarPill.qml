@@ -18,6 +18,7 @@ RippleButton {
     Accessible.name: StringUtils.spoken([root.what, root.reading])
     // The list the pill opens is up (the tray's): it shows open, as while its popup is.
     property alias panelOpen: pillState.panelOpen
+    readonly property alias barStop: pillState // BarKeys
     readonly property var look: ButtonVariants.variants.icon
     readonly property real restShape: pillState.height / 2
     property real held: root.down ? 1 : 0 // Eased, as PopupButton's, so only the press moves the shape

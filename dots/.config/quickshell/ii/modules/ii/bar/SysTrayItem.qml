@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import qs
 import Quickshell
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
@@ -24,6 +25,33 @@ MouseArea {
     signal menuAsked(qsWindow: var)
     signal menuOpened(qsWindow: var)
     signal menuClosed()
+    signal menuEscaped()
+
+    // From the keys (BarKeys on the bar, its own in the list): Enter and Space are its click, which goes to the app, and
+    // an arrow, the Menu key or Shift+F10 its right one
+    readonly property Item barStop: iconPlace
+    function barPress(key) {
+        if (root.item.hasMenu && (key === Qt.Key_Down || key === Qt.Key_Up)) {
+            root.altAction();
+            return;
+        }
+        root.item.activate();
+        GlobalStates.barKeys?.leave();
+    }
+    function altAction() {
+        if (root.item.hasMenu)
+            menu.open();
+    }
+    activeFocusOnTab: root.showTitle
+    Keys.onPressed: event => {
+        event.accepted = true;
+        if ([Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space].includes(event.key))
+            root.barPress(event.key);
+        else if (event.key === Qt.Key_Right || event.key === Qt.Key_Menu || event.key === Qt.Key_F10 && event.modifiers & Qt.ShiftModifier)
+            root.altAction();
+        else
+            event.accepted = false;
+    }
 
     hoverEnabled: true
     cursorShape: Qt.PointingHandCursor
@@ -60,7 +88,7 @@ MouseArea {
         active: false
         sourceComponent: SysTrayMenu {
             id: trayMenu
-            instant: root.activeMenu !== null && root.activeMenu !== trayMenu
+            instant: GlobalStates.barKeys !== null || root.activeMenu !== null && root.activeMenu !== trayMenu
             Component.onCompleted: this.open();
             trayItemMenuHandle: root.item.menu
             trayItemId: root.item.id
@@ -73,6 +101,7 @@ MouseArea {
             onMenuAsked: (window) => root.menuAsked(window);
             onMenuOpened: (window) => root.menuOpened(window);
             onMenuClosed: root.menuClosed()
+            onMenuEscaped: root.menuEscaped()
             onMenuGone: menu.active = false
         }
     }
@@ -93,6 +122,14 @@ MouseArea {
         anchors.verticalCenter: parent.verticalCenter
         width: root.iconSize
         height: root.iconSize
+    }
+    Item { // Its ring's place, whichever way the icon is drawn
+        id: iconPlace
+        readonly property real radius: Tokens.shape.extraSmall
+        anchors.fill: trayIcon
+    }
+    FocusRing { // In the list
+        targetRadius: Tokens.shape.extraSmall
     }
 
     MaterialSymbol { // Neither an icon nor an app to take one from

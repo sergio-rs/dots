@@ -31,6 +31,10 @@ GridLayout {
         readonly property color colText: Tokens.color.onBackground
 
         onPressed: GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen
+        readonly property Item barStop: background // BarKeys
+        function barPress() {
+            GlobalStates.sidebarRightOpen = true;
+        }
 
         GridLayout {
             id: indicators
@@ -107,6 +111,7 @@ GridLayout {
         implicitWidth: batteryIndicator.implicitWidth
         implicitHeight: batteryIndicator.implicitHeight
         visible: Battery.available
+        readonly property Item barStop: batteryIndicator.chip // BarKeys
         onPressed: GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen
 
         BatteryIndicator {

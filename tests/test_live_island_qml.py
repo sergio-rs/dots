@@ -29,6 +29,7 @@ import qs.modules.common
 import qs.modules.ii.bar
 import qs.modules.ii.bar.island
 import QtQuick
+import QtTest
 import Quickshell
 
 ShellRoot {
@@ -36,6 +37,7 @@ ShellRoot {
     FloatingWindow {
         implicitWidth: 900
         implicitHeight: 40
+        BarKeys { id: keys }
         LiveIsland { id: island }
         Resources { id: pill; alwaysShowAllResources: true }
     }
@@ -46,6 +48,11 @@ ShellRoot {
                 return found;
         }
         return null;
+    }
+    TestCase { id: input; when: false }
+    function press(key) {
+        input.keyClick(key);
+        return keys.stop === island ? island.shownKey : "past it";
     }
     function popup(name) {
         return island.children.find(child => child.hoverTarget !== undefined && child.name === name);
@@ -161,6 +168,9 @@ ShellRoot {
                 ResourceUsage.cpuUsage = 0.92; // Past the CPU's (90) alone
             } else if (step === 15) {
                 console.log("TEST cpu: " + JSON.stringify(harness.state()));
+                GlobalStates.toggleBarKeys();
+                const turns = [Qt.Key_Left, Qt.Key_Left, Qt.Key_Left, Qt.Key_Right, Qt.Key_Right, Qt.Key_Right, Qt.Key_Left].map(harness.press);
+                console.log("TEST turned: " + JSON.stringify([turns, harness.find(island, "island:title").opacity]));
                 console.log("TEST load ok: true");
                 Qt.quit();
             }
@@ -284,6 +294,10 @@ class LiveIslandTest(LiveIslandHarness):
 
     def test_a_new_reading_changes_the_figures_in_place(self):
         self.assertEqual(self.value('ticked'), ['Memory 54%', 'CPU 11%', 'resources'])
+
+    def test_the_arrows_of_the_bars_keys_see_each_page_at_once_before_they_go_on(self):
+        co2, today, resources = 'home:binary_sensor.office_co2_high', 'today', 'resources'
+        self.assertEqual(self.value('turned'), [[today, co2, co2, today, resources, 'past it', resources], 1])
 
     def test_turned_off_the_resources_are_no_page(self):
         self.assertEqual(self.value('resources off')['pages'], ['home:binary_sensor.office_co2_high', 'today'])

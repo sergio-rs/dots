@@ -29,6 +29,11 @@ Item {
     readonly property real leftGroupsEnd: serverGroup.visible ? serverGroup.x + serverGroup.width : tabsGroup.x + tabsGroup.width
     readonly property real rightGroupsLeft: githubGroup.visible ? githubGroup.x : appsGroup.x
 
+    readonly property alias keys: barKeys
+    BarKeys {
+        id: barKeys
+    }
+
     Component.onCompleted: {
         if (Fixture.active)
             Qt.callLater(Fixture.start);
@@ -74,7 +79,8 @@ Item {
         }
 
         ScrollHint {
-            property real pointerX: leftSide.hovered ? leftSide.mouseX : Infinity
+            // Hyprland puts the pointer at the corner of what a focus grab gives the keyboard to (BarKeys)
+            property real pointerX: leftSide.hovered && !barKeys.holding ? leftSide.mouseX : Infinity
             onPointerXChanged: reveal = pointerX < (reveal ? childrenRect.width : Appearance.sizes.hyprlandGapsOut)
             icon: Hyprsunset.gamma === 100 ? "light_mode" : "wb_twilight"
             tooltipText: Translation.tr("Scroll to change brightness")

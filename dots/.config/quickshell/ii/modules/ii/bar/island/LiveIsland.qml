@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import qs
 import qs.modules.common
 import qs.modules.common.functions
 import qs.modules.common.widgets
@@ -94,7 +95,7 @@ BarPill {
     // While the bar hides the island it changes at once: the group's own fade is its entrance. A swap while one still
     // fades in carries on from where that one is, so clicking through the pages never flashes the island empty.
     function appear(fade) {
-        if (root.visible && !fade.running)
+        if (root.visible && !root.hasKeys && !fade.running)
             fade.restart();
     }
     onSwapKeyChanged: root.appear(textAppear)
@@ -113,6 +114,15 @@ BarPill {
     function step() {
         const at = root.pages.findIndex(page => page.key === root.page?.key);
         root.currentKey = root.pages[(at + 1) % root.pages.length]?.key ?? "";
+    }
+    // From the keys (BarKeys), which see each page before they go on, at once: false at its ends
+    readonly property bool hasKeys: GlobalStates.barKeys?.stop === root
+    function barTurn(by) {
+        const to = root.pages[root.pages.findIndex(page => page.key === root.page?.key) + by];
+        if (!to)
+            return false;
+        root.currentKey = to.key;
+        return true;
     }
 
     readonly property var popups: ({ music: musicPopup, home: homePopup, today: todayPopup, resources: resourcesPopup })
@@ -136,7 +146,7 @@ BarPill {
     property real easedWidth: implicitWidth
     Layout.preferredWidth: easedWidth
     Behavior on easedWidth {
-        enabled: root.visible
+        enabled: root.visible && !root.hasKeys
         animation: Tokens.motion.resize.numberAnimation.createObject(this)
     }
 
