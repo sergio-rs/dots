@@ -176,6 +176,9 @@ class ServerTabCase(ShellHarnessTest):
     KEPT_SERVICES = KEPT
     CHANGES = {}
 
+    def stand_in(self):  # What a class puts in the config's place before the shell starts
+        pass
+
     def run_once(self):
         self.fake = FakeServer()
         self.addCleanup(self.fake.close)
@@ -190,6 +193,7 @@ class ServerTabCase(ShellHarnessTest):
         for name in ('config.json', 'fork.json'):
             (self.home / 'config/illogical-impulse' / name).write_text(json.dumps(config))
         self.stub_bar_popups()
+        self.stand_in()
         with mock.patch.dict(os.environ, {'PATH': f'{tools}:{os.environ["PATH"]}'}):
             self.values = {key: json.loads(value) for key, value in self.run_harness().items() if key != 'load ok'}
         self.opened = opened.read_text().splitlines() if opened.exists() else []
@@ -291,12 +295,12 @@ STATES = HEAD + '''
             harness.say("says nothing is up", harness.find(content, "serverStanding").text);
             ForkConfig.options.bar.homeserver.statusUrl = "https://status.invalid";
             ForkConfig.options.bar.homeserver.beszel.identity = "user@example.com";
+        }],
+        [() => !harness.find(content, "kumaNotSetUp").visible, () => {
             for (const load of [Homeserver.statusLoad, Homeserver.machineLoad, Homeserver.historyLoad]) {
                 load.clear();
                 load.begin();
             }
-        }],
-        [() => !harness.find(content, "kumaNotSetUp").visible, () => {
             harness.say("loading", [harness.find(content, "serverStanding").text, harness.texts(harness.find(content, "serverMachine")).includes("Loading…"), harness.texts(harness.find(content, "serverChecks")).includes("Loading…")]);
             for (const load of [Homeserver.statusLoad, Homeserver.machineLoad, Homeserver.historyLoad])
                 load.fail("unreachable", "no answer from the server");
@@ -317,6 +321,7 @@ STATES = HEAD + '''
             Homeserver.machineLoad.fail("not_configured", "no beszel token in the keyring");
             harness.say("Beszel not set up", harness.said());
             Homeserver.machineLoad.clear();
+            harness.say("Beszel not asked yet", harness.said());
             Homeserver.machineLoad.begin();
             harness.say("Beszel asked", harness.said());
             Homeserver.machineLoad.succeed(Object.assign({}, harness.machine, { diskPercent: 50 }));
@@ -392,7 +397,8 @@ class SidebarServerStatesTest(ServerTabCase):
     def test_everything_is_up_only_once_all_that_is_set_up_says_so(self):
         for when in ('all read', 'Beszel not set up', 'Backrest not set up'):
             self.assertEqual(self.values[when], ['Everything is up', ''], when)
-        self.assertEqual(self.values['Beszel asked'], ['Loading…', ''])
+        for when in ('Beszel not asked yet', 'Beszel asked'):
+            self.assertEqual(self.values[when], ['Loading…', ''], when)
         self.assertEqual(self.values['in maintenance'], ['Nothing is down', ''])
 
     def test_a_message_with_no_title_opens_whole_in_the_card(self):
@@ -412,6 +418,173 @@ class SidebarServerStatesTest(ServerTabCase):
         self.assertEqual(self.values['off'], [[], [True, True, False, False]])
         self.assertEqual(self.values['off, the checks'], [True, False, 16])
         self.assertEqual(self.values['off, the messages'], 20)
+
+
+# homeserver.py's stand-in: an address says after how many seconds it answers, and what ("https://x.invalid/0.5/down"); each
+# answer is then noted in `said`. Beszel's ends after its answer, as one that stopped
+SAYS = """import json, sys, time
+kind, address = sys.argv[1:3]
+if 'invalid/' not in address:
+    sys.exit()
+seconds, answer = address.split('invalid/')[1].split('/')
+check = lambda state: {'state': 'ok', 'monitors': [{'id': 'Immich', 'name': 'Immich', 'state': state, 'since': 0, 'message': ''}]}
+time.sleep(float(seconds))
+print({'up': json.dumps(check('up')), 'down': json.dumps(check('down')), 'garbage': 'Traceback', 'nothing': '',
+       'refused': json.dumps({'state': 'rejected', 'error': 'refused the login'}), 'out': json.dumps({'state': 'unreachable', 'error': 'no answer'}),
+       'failed': json.dumps({'state': 'ok', 'last': {'plan': 'pictures', 'at': 1, 'ok': False, 'error': 'locked'}}),
+       'done': json.dumps({'state': 'ok', 'last': {'plan': 'pictures', 'at': 1, 'ok': True, 'error': ''}})}[answer], flush=True)
+open('SAID', 'a').write(f'{kind} {answer}\\n')
+"""
+SOURCES = HEAD + '''
+    readonly property var server: ForkConfig.options.bar.homeserver
+    FileView { id: notes; path: "SAID"; blockLoading: true; printErrors: false }
+    property int ticks: 0
+    function heard(line, times) { // Said so many times, and the shell has had a moment to take it; or never asked
+        notes.reload();
+        harness.ticks = notes.text().split("\\n").filter(one => one === line).length >= (times ?? 1) ? harness.ticks + 1 : 0;
+        return harness.ticks > 8 || harness.waited > 80;
+    }
+    function on(kind, answer) {
+        harness.ticks = 0;
+        const url = "https://" + kind + ".invalid/" + answer;
+        if (kind === "status")
+            harness.server.statusUrl = url;
+        else if (kind === "backrest")
+            harness.server.backrestUrl = url;
+        else {
+            harness.server.beszelUrl = url;
+            harness.server.beszel.identity = "user@example.com";
+        }
+        Homeserver.refresh();
+    }
+    function state() {
+        return [ServerReport.worst.text, ServerReport.issues.map(issue => issue.label), Homeserver.statusLoad.status, Homeserver.monitors.length,
+            Homeserver.machineLoad.status, Homeserver.backupState, Homeserver.backup];
+    }
+    property var steps: [
+        [() => harness.tab !== null, () => {
+            LeftSidebar.open("server");
+            harness.say("nothing asked", harness.state());
+            harness.on("status", "0/out");
+        }],
+        [() => Homeserver.statusLoad.status === "error", () => {
+            harness.say("Kuma failed", ServerReport.worst.text);
+            harness.on("status", "0.6/down");
+            Homeserver.refreshStatus();
+            harness.server.statusUrl = "";
+            harness.say("Kuma off", harness.state());
+        }],
+        [() => harness.heard("status down"), () => {
+            harness.say("Kuma off, a late answer", harness.state());
+            harness.on("status", "0.6/down");
+            harness.say("Kuma on again", [Homeserver.statusLoad.error, harness.find(content, "serverStanding").text]);
+            harness.server.statusUrl = "";
+            harness.on("status", "0/up"); // While the answer to the one before is on its way
+        }],
+        [() => harness.heard("status up"), () => {
+            harness.say("Kuma off and on", [Homeserver.statusLoad.status, Homeserver.down]);
+            harness.server.statusUrl = "";
+
+            harness.on("beszel", "0/refused");
+        }],
+        [() => harness.heard("beszel refused"), () => {
+            harness.say("Beszel failed", ServerReport.worst.text);
+            harness.server.beszel.identity = "";
+            harness.say("Beszel off", harness.state());
+            Homeserver.receiveMachine(JSON.stringify({ state: "rejected", error: "refused the login" }));
+            Homeserver.receiveMachine(JSON.stringify(Object.assign({ state: "ok" }, harness.machine, { diskPercent: 97 })));
+            harness.say("Beszel off, a late answer", harness.state());
+            harness.on("beszel", "9/refused");
+            harness.say("Beszel on again", Homeserver.machineLoad.error);
+            harness.server.beszelUrl = "";
+            harness.say("Beszel off by its address", harness.state());
+
+            harness.on("backrest", "0/failed");
+        }],
+        [() => Homeserver.backup !== null, () => {
+            harness.say("the backup failed", ServerReport.worst.text);
+            harness.on("backrest", "0/refused");
+            Homeserver.refreshBackup();
+        }],
+        [() => Homeserver.backupState === "rejected" && harness.heard("backrest refused"), () => {
+            harness.say("Backrest refused, its failure held", ServerReport.worst.text);
+            harness.on("backrest", "0.6/failed");
+            Homeserver.refreshBackup();
+            harness.server.backrestUrl = "";
+            harness.say("Backrest off", harness.state());
+        }],
+        [() => harness.heard("backrest failed", 2), () => {
+            harness.say("Backrest off, a late answer", harness.state());
+            harness.on("backrest", "0.6/failed");
+            harness.say("Backrest on again", [Homeserver.backupState, Homeserver.backup]);
+            harness.server.backrestUrl = "";
+            harness.on("backrest", "0/done");
+        }],
+        [() => harness.heard("backrest done"), () => {
+            harness.say("Backrest off and on", [Homeserver.backupState, Homeserver.backup?.ok]);
+            harness.server.backrestUrl = "";
+
+            harness.on("backrest", "0/garbage");
+        }],
+        [() => harness.heard("backrest garbage"), () => {
+            harness.say("what isn't JSON", [Homeserver.backupState, Homeserver.backupError, ServerReport.worst.text]);
+            harness.server.backrestUrl = "";
+            harness.on("backrest", "0/nothing");
+        }],
+        [() => harness.heard("backrest nothing"), () => {
+            harness.say("no answer", [Homeserver.backupState, Homeserver.backupError, ServerReport.worst.text]);
+
+            harness.on("status", "0/out");
+            harness.on("beszel", "0/refused");
+        }],
+        [() => Homeserver.statusLoad.status === "error" && harness.heard("beszel refused", 2), () => {
+            harness.say("all failed", ServerReport.worst.text);
+            harness.server.enable = false;
+            harness.say("the module off", harness.state());
+        }]
+    ]
+''' + STEPS
+
+
+class SidebarServerSourcesTest(ServerTabCase):
+    SHELL = SOURCES
+    CHANGES = {'library': {'read': True}, 'bar': {'homeserver': {'statusUrl': '', 'beszelUrl': 'https://metrics.invalid', 'backrestUrl': '', 'siteStatusUrl': '', 'ntfyUrl': ''}}}
+    OFF = ['', [], 'idle', 0, 'idle', '', None]
+
+    def stand_in(self):
+        said = self.scratch / 'said'
+        (self.config / 'scripts/homeserver/homeserver.py').write_text(SAYS.replace('SAID', str(said)))
+        shell = self.config / 'shell.qml'
+        shell.write_text(shell.read_text().replace('SAID', str(said)).replace('import Quickshell\n', 'import Quickshell\nimport Quickshell.Io\n', 1))
+
+    def off(self, *whens):
+        for when in whens:
+            self.assertEqual(self.values[when], self.OFF, when)
+
+    def test_uptime_kuma_turned_off_after_a_failure_is_forgotten(self):
+        self.assertEqual(self.values['Kuma failed'], 'Offline')
+        self.off('nothing asked', 'Kuma off', 'Kuma off, a late answer')
+        self.assertEqual(self.values['Kuma on again'], ['', 'Loading…'])
+        self.assertEqual(self.values['Kuma off and on'], ['ready', 0], 'the address before it said 1 down')
+
+    def test_beszel_turned_off_after_a_failure_is_forgotten(self):
+        self.assertIn('Beszel', self.values['Beszel failed'])
+        self.off('Beszel off', 'Beszel off, a late answer', 'Beszel off by its address')
+        self.assertEqual(self.values['Beszel on again'], '')
+
+    def test_backrest_turned_off_after_a_failure_is_forgotten(self):
+        self.assertEqual([self.values['the backup failed'], self.values['Backrest refused, its failure held']], ['Backup failed'] * 2)
+        self.off('Backrest off', 'Backrest off, a late answer')
+        self.assertEqual(self.values['Backrest on again'], ['', None])
+        self.assertEqual(self.values['Backrest off and on'], ['ok', True], 'the address before it said a failure')
+
+    def test_the_module_turned_off_forgets_them_all(self):
+        self.assertEqual(self.values['all failed'], 'Offline')
+        self.off('the module off')
+
+    def test_an_answer_of_backrests_that_cant_be_read_is_a_failed_reading(self):
+        for when in ("what isn't JSON", 'no answer'):
+            self.assertEqual(self.values[when], ['unreachable', 'homeserver.py gave no answer', 'Backrest offline'], when)
 
 
 # The sidebar's content at its narrowest, until a step widens it

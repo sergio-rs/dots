@@ -52,7 +52,7 @@ Singleton {
     readonly property bool backupUnread: ["rejected", "unreachable"].includes(Homeserver.backupState)
     readonly property var unread: [
         { name: "Beszel", failed: ["rejected", "unreachable"].includes(Homeserver.machineLoad.errorKind), away: Homeserver.machineLoad.errorKind === "unreachable" },
-        { name: "Backrest", failed: Homeserver.backupEnabled && root.backupUnread, away: Homeserver.backupState === "unreachable" }
+        { name: "Backrest", failed: root.backupUnread, away: Homeserver.backupState === "unreachable" }
     ].filter(source => source.failed)
     readonly property string checksUp: !Homeserver.statusKnown || Homeserver.monitors.length === 0 ? ""
         : Translation.tr("%1 of %2 checks up").arg(Homeserver.monitors.filter(check => check.state === "up").length).arg(Homeserver.monitors.length)

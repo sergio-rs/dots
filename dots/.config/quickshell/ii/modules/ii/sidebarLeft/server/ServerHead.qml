@@ -15,16 +15,20 @@ import Quickshell
 GridLayout {
     id: root
     required property bool wide
+    // Set up and with no first answer yet, whether it was asked or not
+    readonly property bool statusWaited: Homeserver.statusLoad.status === "loading" || Homeserver.statusEnabled && Homeserver.statusLoad.status === "idle"
+    readonly property bool restWaited: Homeserver.machineLoad.status === "loading" || Homeserver.machineEnabled && Homeserver.machineLoad.status === "idle"
+        || Homeserver.backupEnabled && Homeserver.backupState === ""
     readonly property var standing: {
         const worst = ServerReport.worst;
         const issue = ServerReport.issues[0];
         if (worst.level > 0)
             return { icon: worst.kind === "offline" ? "cloud_off" : "priority_high", text: worst.text, level: worst.level };
-        if (Homeserver.statusLoad.status === "loading")
+        if (root.statusWaited)
             return { icon: "dns", text: Translation.tr("Loading…"), level: 0 };
         if (issue)
             return { icon: "priority_high", text: Translation.tr("%1 needs a look").arg(issue.label), level: issue.level };
-        if (Homeserver.machineLoad.status === "loading" || Homeserver.backupEnabled && Homeserver.backupState === "") // Its first answer
+        if (root.restWaited)
             return { icon: "dns", text: Translation.tr("Loading…"), level: 0 };
         if (!Homeserver.statusKnown || Homeserver.monitors.length === 0) // Nothing says it's up
             return { icon: "dns", text: Homeserver.machine?.name || Translation.tr("Homeserver"), level: 0 };
