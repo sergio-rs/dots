@@ -368,6 +368,14 @@ Item {
         root.closeCollections(true);
     }
 
+    // The card searches through Library too: once it lets go, what shows here is asked again
+    function searchAgain() {
+        if (!root.shown || !root.searchWanted || Library.searchWords.length > 0)
+            return;
+        Library.search(root.words);
+        ask.now();
+    }
+
     onShownChanged: {
         if (!root.shown) {
             if (root.bookOpen && Library.bookAsked === root.askedBook)
@@ -453,6 +461,10 @@ Item {
         target: Library
         function onQueryChanged() {
             root.takeQuery();
+        }
+        function onSearchWordsChanged() {
+            if (Library.searchWords.length === 0)
+                Qt.callLater(root.searchAgain);
         }
     }
 

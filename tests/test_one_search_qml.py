@@ -433,6 +433,13 @@ CARDS = TAB + COMMON + '''
         [() => harness.match(content, "Found for stoker"), () => harness.rest()],
         [() => harness.rested(), () => {
             harness.say("handed on", [LeftSidebar.tab, harness.here("readSearch").text, ReadRequests.words]);
+            reading.active = true;
+            harness.find(reading.contentItem, "mediaSearch").text = "gift";
+            reading.enter();
+        }],
+        [() => ReadRequests.words === "gift" && ReadRequests.searched.has, () => { reading.active = false; }],
+        [() => harness.match(content, "Found for stoker"), () => {
+            harness.say("after the card", [harness.rows(content, "bookRow").map(row => row.label), ReadRequests.words]);
             GlobalStates.sidebarLeftOpen = false;
             harness.find(watching.contentItem, "mediaSearch").text = "slow film";
             watching.enter();
@@ -480,7 +487,10 @@ class OneSearchCardsTest(OneSearchShell):
 
     def test_see_all_hands_the_words_on_with_their_answer(self):
         self.assertEqual(self.values['handed on'], ['read', 'stoker', 'stoker'])
-        self.assertEqual(self.catalogues, ['stoker'], 'the tab shows what the card was told')
+        self.assertEqual(self.catalogues, ['stoker', 'gift', 'stoker'], 'the tab shows what the card was told, and asks only once the card has asked for others')
+
+    def test_the_tab_finds_its_own_again_once_a_card_has_searched_other_words(self):
+        self.assertEqual(self.values['after the card'], [['Dracula'], 'stoker'])
 
     def test_a_card_closed_while_it_looks_stops_it(self):
         self.assertEqual(self.values['closed'], '')
