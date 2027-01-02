@@ -43,7 +43,8 @@ The cards the pills open, and what each one holds. Read and Watching cards are i
   opens only for what the shell can't do: reading, playing. What waits for a yes (a Seerr request, a failed
   download, one stuck that needs a look) has its answers as buttons on its own row (a stuck download only Remove,
   as another copy rarely fixes it); once answered, the row stays where it was with the answer in words (Approved,
-  Declined, Removed) until the card closes. A Watching search that finds nothing in
+  Declined, Removed) until the card closes. The requests share one row, and several open the sidebar's page
+  (read-watch-photos.md). A Watching search that finds nothing in
   Jellyfin offers "Ask for “words” in Seerr" (`SeerrAsk`), which finds it in Seerr and requests it on its row, in place.
   A Music search that finds fewer than five songs ends with "Find “words” in Soulbeet", which opens Soulbeet's own
   search in the browser (music is asked for there; there is no Soulbeet in the shell yet).

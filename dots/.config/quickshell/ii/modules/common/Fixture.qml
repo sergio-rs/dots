@@ -547,11 +547,12 @@ Singleton {
             name: "Night Train",
             episode: "",
             progress: 0.42,
+            left: 3120,
             image: "",
             url: "https://jellyfin.example/web/#/details?id=night"
         }]
             : Array.from({length: worst ? 12 : 2}, (_, i) => ({itemId: "watch-" + i, name: worst ? series : watching[i],
-                episode: worst ? "S12E103" : "", progress: [0.84, 0, 0.15, 0][i % 4], image: worst ? "" : root.cover(watching[i]),
+                episode: worst ? "S12E103" : "", progress: [0.84, 0, 0.15, 0][i % 4], left: [worst ? 7140 : 180, 0, 86000, 0][i % 4], image: worst ? "" : root.cover(watching[i]),
                 url: "https://jellyfin.example/web/#/details?id=" + i}));
 
         const home = ForkConfig.options.bar.homeAssistant;
@@ -807,7 +808,8 @@ Singleton {
         Library.series = empty ? [] : Array.from({length: worst ? 500 : one ? 1 : books.length}, (_, i) =>
             worst ? book(i, i % 2 ? series : "Die unendliche Geschichte der nordatlantischen Infrastrukturmigration, Band " + (i + 1))
                 : one ? book(i, "Night Train 1", "Manga") : book(i, ...books[i]));
-        Library.continueReading = empty ? [] : Library.series.slice(0, worst ? 12 : one ? 1 : 3);
+        Library.continueReading = empty ? [] : worst || one ? Library.series.slice(0, 12)
+            : Library.series.slice(0, 3).map((item, i) => Object.assign({}, item, {subtitle: "Chapter " + [9, 11, 14][i]}));
         if (!worst && root.library?.books?.some(b => b.progress > 0)) { // Its own progress, and where in the series it is ("Vol. 98")
             Library.series = Library.series.map((item, i) => Object.assign({}, item, {progress: root.library.books[i].progress ?? 0}));
             Library.continueReading = Library.series.map((item, i) => Object.assign({}, item, {subtitle: root.library.books[i].at || item.subtitle}))
@@ -824,7 +826,8 @@ Singleton {
                 kind: films[i % films.length][2] ?? "Movie",
                 cover: root.cover(films[i % films.length][0]),
                 subtitle: String(films[i % films.length][1]),
-                progress: kind === "Episode" ? [0.3, 0.65, 0.1][i] ?? 0 : 0}
+                progress: kind === "Episode" ? [0.3, 0.65, 0.1][i] ?? 0 : 0,
+                left: kind === "Episode" ? [7, 5, 11][i] ?? 0 : 0}
             : {
                 itemId: "worst-" + kind + i,
                 url: "https://jellyfin.example/web/#/details?id=worst-" + kind + i,
@@ -832,11 +835,14 @@ Singleton {
                 kind,
                 cover: "",
                 subtitle: worst ? "S12E103 · Die unendliche Geschichte der nordatlantischen Infrastrukturmigration" : "S1E" + (i + 1),
+                episode: worst ? "S12E103" : "S1E" + (i + 1),
+                left: kind === "Episode" && worst ? 1433 * (i % 2) : 0,
                 progress: kind === "Episode" && worst ? (i % 10) / 9 : 0};
         const count = worst ? 12 : one ? 1 : 3;
         Library.resume = empty ? [] : Array.from({length: count}, (_, i) => show(i, "Episode"));
         const more = root.library ? 3 : 0; // An own library has titles enough for rows of their own
-        Library.nextUp = empty ? [] : Array.from({length: count}, (_, i) => show(mode === "demo" ? i + more : i, "Episode"));
+        Library.nextUp = empty ? [] : Array.from({length: count}, (_, i) => Object.assign(show(mode === "demo" ? i + more : i, "Episode"),
+            mode === "demo" ? {subtitle: `S${[1, 2, 1][i]}E${[3, 1, 5][i]}`, progress: 0, left: 0} : {}));
         Library.latest = empty ? [] : Array.from({length: count}, (_, i) => show(mode === "demo" ? i + 3 + more : i, i % 2 ? "Movie" : "Series"));
         if (root.library?.films?.some(f => f.row)) { // Each in the row it names: "resume", "nextUp" or "latest"
             const shown = root.library.films.map((f, i) => ({

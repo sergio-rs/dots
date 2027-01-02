@@ -415,7 +415,7 @@ class ReadRequestsAnswersTest(ReadRequestsShell):
         self.assertEqual(self.late(), [], self.values)
 
     def test_the_way_in_says_how_they_stand(self):
-        self.assertEqual(self.values['way in'], '11 need you · 26 on the way · 1 not found')
+        self.assertEqual(self.values['way in'], '26 on the way · 1 not found', 'what needs the user is on its own row')
 
     def test_the_page_in_its_order(self):
         self.assertEqual(self.values['page'], [
@@ -719,6 +719,8 @@ CARD = TAB.split('    FloatingWindow {')[0] + '''
     }
     function here(name) { return harness.find(reading.contentItem, name); }
     function row(key) { return harness.findAll(reading.contentItem, "request").find(row => row.modelData.key === key) ?? null; }
+    function keys() { return harness.findAll(reading.contentItem, "request").map(row => row.modelData.key); }
+    function only(key) { ReadRequests.answers = Object.assign({}, ReadRequests.answers, {need: ReadRequests.answers.need.filter(item => item.key === key)}); }
     readonly property var steps: [
         [() => true, () => {
             reading.pinned = true;
@@ -726,15 +728,25 @@ CARD = TAB.split('    FloatingWindow {')[0] + '''
             Library.continueReading = [{seriesId: 1, libraryId: 1, title: "Half read", subtitle: "Mary Shelley", kind: "book", cover: "", progress: 0.4, url: ""}];
             ReadRequests.refreshStale(); // Its card is up from the start here, so it never opens
         }],
-        [() => ReadRequests.load.has && harness.here("requestsRow") && harness.row("Asked"), () => {
+        [() => ReadRequests.load.has && harness.here("requestsRow") && harness.here("waitingAll"), () => {
             const texts = harness.texts(reading.contentItem);
-            harness.say("order", ["Needs you", "Arrived", "Continue reading", "Requests"].filter(label => texts.includes(label)).sort((a, b) => texts.indexOf(a) - texts.indexOf(b)));
-            harness.say("glance", [harness.findAll(reading.contentItem, "request").map(row => row.modelData.key), harness.here("needMore").label, harness.findAll(reading.contentItem, "arrived").map(row => row.label), harness.here("requestsRow").subtitle]);
+            harness.say("order", ["11 requests need you", "Arrived", "Continue reading", "Requests"].filter(label => texts.includes(label)).sort((a, b) => texts.indexOf(a) - texts.indexOf(b)));
+            harness.say("glance", [harness.findAll(reading.contentItem, "request").length, harness.here("waitingAll").subtitle, harness.findAll(reading.contentItem, "arrived").map(row => row.label), harness.here("requestsRow").subtitle]);
+            harness.here("waitingAll").tapped();
+            harness.say("where they are answered", [GlobalStates.sidebarLeftOpen, LeftSidebar.tab, ReadRequests.wanted]);
+            ReadRequests.wanted = GlobalStates.sidebarLeftOpen = false;
+            harness.only("Asked");
+        }],
+        [() => harness.row("Asked"), () => {
+            harness.say("one waits", [harness.keys(), harness.here("waitingAll") === null]);
             harness.find(harness.row("Asked"), "approve").clicked();
             ReadRequests.approve(ReadRequests.find("Asked"), null); // The sidebar's, on the same request
         }],
         [() => ReadRequests.answers.waiting.length === 1 && ReadRequests.senders.length === 0, () => {
-            harness.say("answered here", [harness.row("Asked").subtitle, harness.findAll(reading.contentItem, "request").length]);
+            harness.say("answered here", [harness.row("Asked").subtitle, harness.keys(), harness.here("waitingAll") === null]);
+            harness.only("Held");
+        }],
+        [() => harness.row("Held"), () => {
             harness.row("Held").tapped();
         }],
         [() => harness.here("firstWords"), () => {
@@ -760,6 +772,7 @@ class ReadRequestsCardTest(ReadRequestsShell):
     def run_once(self):
         self.stub_bar_popups(item=False)
         service = Service()
+        service.arrived.append({'id': 1, 'kind': 'book', 'name': 'Half read', 'author': 'Mary Shelley', 'added': at(hours=-3)})
         self.addCleanup(service.server.close)
         self.values = self.start(service)
         self.acts = service.acts()
@@ -768,12 +781,15 @@ class ReadRequestsCardTest(ReadRequestsShell):
         self.assertEqual(self.late(), [], self.values)
 
     def test_a_glance_in_its_order(self):
-        self.assertEqual(self.values['order'], ['Needs you', 'Arrived', 'Continue reading', 'Requests'])
-        self.assertEqual(self.values['glance'], [['Asked', 'Series', 'Held'], 'See all 11', ['Dracula'], '2 series followed · 26 on the way'], "and not what arrived weeks ago")
+        self.assertEqual(self.values['order'], ['11 requests need you', 'Continue reading', 'Arrived', 'Requests'])
+        self.assertEqual(self.values['glance'], [0, 'Asked, Series and 9 more', ['Dracula'], '2 series followed · 26 on the way'],
+                         'and not what arrived weeks ago, nor what is being read already')
+        self.assertEqual(self.values['where they are answered'], [True, 'read', True])
+        self.assertEqual(self.values['one waits'], [['Asked'], True], 'its own row, with its answers')
 
     def test_one_answer_from_two_places_is_sent_once(self):
         self.assertEqual(self.acts, [{'act': 'approve', 'id': 'Asked', 'for': ''}])
-        self.assertEqual(self.values['answered here'], ["You said yes · the library hasn't read it yet", 3], 'its row stays, so no other comes under the pointer')
+        self.assertEqual(self.values['answered here'], ["You said yes · the library hasn't read it yet", ['Asked'], True], 'its row stays, so no other comes under the pointer')
 
     def test_a_row_opens_its_page_in_the_card_and_the_summary_the_sidebars(self):
         self.assertEqual(self.values['page'], ['Held', 'Book', True, True])
@@ -843,7 +859,7 @@ class ReadRequestsElsewhereTest(ReadRequestsShell):
 
 
 REOPENED = CARD.split('    readonly property var steps: [')[0] + TAB[TAB.index('    function buttons('):] + """
-    function keys() { return harness.findAll(reading.contentItem, "request").map(row => row.modelData.key); }
+    function all() { return [harness.keys(), harness.here("waitingAll")?.label ?? ""]; }
     function reopen() { reading.active = false; reading.active = true; }
     readonly property var steps: [
         [() => true, () => {
@@ -852,28 +868,28 @@ REOPENED = CARD.split('    readonly property var steps: [')[0] + TAB[TAB.index('
             harness.say("closed", ReadRequests.watchers);
             reading.active = true;
         }],
-        [() => ReadRequests.current && harness.row("Asked"), () => {
+        [() => ReadRequests.current && harness.here("waitingAll"), () => harness.only("Asked")],
+        [() => harness.row("Asked"), () => {
             harness.find(harness.row("Asked"), "decline").clicked();
             harness.reopen();
         }],
         [() => harness.waited > 3, () => {
             harness.say("undo stays", [harness.keys(), harness.row("Asked") ? harness.buttons(harness.row("Asked")) : []]);
-            ReadRequests.setPress("Asked", null);
-            harness.tell("/answer/Ignored/approve");
-        }],
-        [() => harness.settled && harness.waits("Ignored"), () => {
+            ReadRequests.undo(ReadRequests.find("Asked"));
+            harness.say("undone", [harness.keys(), harness.buttons(harness.row("Asked"))]);
             harness.tell("/answer/Asked/approve");
         }],
-        [() => harness.settled && harness.waits("Asked"), () => harness.reopen()],
+        [() => harness.settled && harness.waits("Asked"), () => {
+            harness.say("answered while it shows", harness.all());
+            harness.reopen();
+        }],
         [() => harness.waited > 3, () => {
-            harness.say("answered before it opened", harness.keys());
+            harness.say("answered before it opened", harness.all());
             ReadRequests.answers = Object.assign({}, ReadRequests.answers, {need: ReadRequests.answers.need.map(item => Object.assign({}, item, {answered: ""}))});
         }],
         [() => harness.waited > 3, () => {
-            harness.say("asks again", harness.keys());
-            harness.find(harness.row("Asked"), "approve").clicked();
-        }],
-        [() => harness.waited > 3, () => harness.say("answered here", harness.keys())]
+            harness.say("asks again", harness.all());
+        }]
     ]
 }
 """
@@ -895,12 +911,13 @@ class ReadRequestsReopenedCardTest(ReadRequestsShell):
         self.assertEqual([self.values['watched while open'], self.values['closed']], [1, 0])
 
     def test_a_no_that_can_be_undone_is_there_when_the_card_opens_again(self):
-        self.assertEqual(self.values['undo stays'], [['Asked', 'Series', 'Held'], ['Undo']])
+        self.assertEqual(self.values['undo stays'], [['Asked'], ['Undo']])
+        self.assertEqual(self.values['undone'], [['Asked'], ['Decline', 'Approve']])
 
     def test_one_answered_before_it_opened_is_hidden_only_while_the_answer_waits(self):
-        self.assertEqual(self.values['answered before it opened'], ['Series', 'Held', 'Fileless'])
-        self.assertEqual(self.values['asks again'], ['Asked', 'Series', 'Held'])
-        self.assertEqual(self.values['answered here'], ['Asked', 'Series', 'Held'], 'its row stays under the pointer')
+        self.assertEqual(self.values['answered while it shows'], [['Asked'], ''], 'its row stays under the pointer, whatever else asks')
+        self.assertEqual(self.values['answered before it opened'], [[], '10 requests need you'])
+        self.assertEqual(self.values['asks again'], [[], '11 requests need you'])
 
 
 class ReadRequestsUnsetTest(ReadRequestsShell):

@@ -6,7 +6,8 @@ import Quickshell
 
 // What a book's, a film's or a photo's menu (ItemMenu) offers, in the Reading, Watching and Photos cards and in the left
 // sidebar's Read, Watch and Photos: carry on first, then what can be done in place, then off the list. `leave` runs
-// what takes you elsewhere (the reader, a web app, the sidebar) once what the menu came from is out of the way; the card's menus
+// what takes you elsewhere (the reader, a web app, the sidebar) once what the menu came from is out of the way; `open`
+// opens the item's page, for a cover whose own click carries on instead (ContinueRow); the card's menus
 // end with "Open in sidebar", last, as the sidebar has the whole list, but for Photos', where Immich comes after it.
 Singleton {
     id: root
@@ -18,13 +19,16 @@ Singleton {
                 action: holds ? null : () => Library.book("collect", seriesId, collection.id)};
         });
     }
-    function book(item, onDeck, leave, inCard) {
+    function page(open) {
+        return open ? [{icon: "info", text: Translation.tr("Open its page"), action: open}] : [];
+    }
+    function book(item, onDeck, leave, inCard, open) {
         const later = Library.later.includes(item.seriesId);
         // A search result carries no progress of its own; its series in the list does.
         const read = (item.progress ?? Library.seriesById.get(item.seriesId)?.progress ?? 0) >= 1;
         const entries = [];
         if (onDeck)
-            entries.push({icon: "menu_book", text: Translation.tr("Continue reading"), note: item.subtitle ?? "", action: () => Reader.read(item, leave)});
+            entries.push({icon: "menu_book", text: Translation.tr("Continue reading"), note: item.subtitle ?? "", action: () => Reader.read(item, leave)}, ...root.page(open));
         entries.push(read ? {icon: "remove_done", text: Translation.tr("Mark as unread"), action: () => Library.book("unread", item.seriesId)}
             : {icon: "done_all", text: Translation.tr("Mark as read"), action: () => Library.book("read", item.seriesId)});
         entries.push(later ? {icon: "bookmark_remove", text: Translation.tr("Remove from Read later"), action: () => Library.book("not-later", item.seriesId)}
@@ -40,8 +44,8 @@ Singleton {
         return entries;
     }
 
-    function video(item, continuing, leave, inCard) {
-        const entries = [{icon: "play_arrow", text: Translation.tr("Play"), note: item.episode ?? item.subtitle ?? "", action: () => leave(() => Library.play(item))},
+    function video(item, continuing, leave, inCard, open) {
+        const entries = [{icon: "play_arrow", text: Translation.tr("Play"), note: item.subtitle ?? "", action: () => leave(() => Library.play(item))}, ...root.page(open),
             item.played === true ? {icon: "remove_done", text: Translation.tr("Mark as unwatched"), action: () => Library.video("unwatched", item.itemId)}
                 : {icon: "done_all", text: Translation.tr("Mark as watched"), action: () => Library.video("watched", item.itemId)}];
         if (continuing)

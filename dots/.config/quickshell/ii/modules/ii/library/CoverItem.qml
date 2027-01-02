@@ -7,7 +7,8 @@ import Qt5Compat.GraphicalEffects
 
 // A cover and its name on a state surface (StateSurface), the hovered or current one in M3's selected fill, with a
 // cover (2:3 for a book or a film; its cell gives its shape), a second line and a bar for how far it's read or watched,
-// or with no caption (a photo's tile), and a play mark on a video's (`item.video`). A right click asks for the item's menu. The cover's plate has no margin around it,
+// or with no caption (a photo's tile), and a play mark on a video's (`item.video`). One whose press takes seconds to
+// do what it does shows that it is on its way (`busy`). A right click asks for the item's menu. The cover's plate has no margin around it,
 // so neighbouring covers sit two paddings apart and the row's first cover and its caption start on the card's or
 // tab's content edge (CoverRow outdents the row by the padding).
 MouseArea {
@@ -16,6 +17,7 @@ MouseArea {
     property string icon: "book_2" // Drawn while there is no cover
     property bool selected: false
     property bool captioned: true // Its title and second line under the picture; a photo's tile has none
+    property bool busy: false
     property bool waiting: false // Held back until its turn, by a list that decodes its covers in order from the top
     property size coverSourceSize: Qt.size(Math.round(coverContainer.width * 2), Math.round(coverContainer.height * 2)) // What the picture is decoded at; a list that decodes covers ahead passes the size it decodes them at
     readonly property bool due: !root.waiting && root.coverSourceSize.width > 0 // Not before it has a size, or the picture is decoded whole first
@@ -188,6 +190,23 @@ MouseArea {
                         fill: 1
                         iconSize: Appearance.font.pixelSize.larger
                         color: Tokens.color.onSurface
+                    }
+                }
+
+                Loader { // Made only for a busy cover, as PopupRow's: a grid would pay for one in each
+                    anchors.centerIn: parent
+                    active: root.busy
+                    sourceComponent: Rectangle {
+                        implicitWidth: busyMark.implicitWidth + Tokens.space.inset.small
+                        implicitHeight: implicitWidth
+                        radius: height / 2
+                        color: ColorUtils.transparentize(Tokens.color.surfaceContainerHighest, 0.25)
+                        LoadingIndicator {
+                            id: busyMark
+                            objectName: "coverBusy"
+                            anchors.centerIn: parent
+                            color: Tokens.color.onSurface
+                        }
                     }
                 }
 

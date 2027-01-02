@@ -44,7 +44,8 @@ last); an item is {"seriesId", "libraryId", "kind" ("book" or "manga"),
 "title", "subtitle", "cover", "progress" (0..1), "url"}.  A "continue" item's url opens the chapter to read next in Kavita's
 reader; a series' url opens its page.
 watch: {"resume": [item], "nextUp": [item], "latest": [item], "calendar": {...}, "requests": {...}};
-an item is {"itemId", "title", "subtitle", "cover", "progress", "played" (watched to the end), "kind", "url"} (kind is Jellyfin's:
+an item is {"itemId", "title", "subtitle", "episode" ("S2E7", or ""), "left" (minutes left of it, 0 when not started),
+"cover", "progress", "played" (watched to the end), "kind", "url"} (kind is Jellyfin's:
 Episode, Movie, Series, Season), its url its page in Jellyfin's web client (jellyfin_player.py plays it in
 a window of its own).  "latest" is the first page of what came in lately (as latest answers it), with
 its "latestNext" and "latestTotal".  "calendar" is this week's (Monday to Sunday)
@@ -527,15 +528,15 @@ class Jellyfin:
 
     def entry(self, item):
         kind, season, number = item.get('Type', ''), item.get('ParentIndexNumber'), item.get('IndexNumber')
+        episode = f'S{season}E{number}' if kind == 'Episode' and season is not None and number is not None else ''
         if kind == 'Episode':
-            episode = f'S{season}E{number}' if season is not None and number is not None else ''
             title, subtitle = item.get('SeriesName') or item.get('Name', ''), ' · '.join(filter(None, [episode, item.get('Name', '')]))
         elif kind == 'Season':
             title, subtitle = item.get('SeriesName') or item.get('Name', ''), item.get('Name', '')
         else:
             title, subtitle = item.get('Name', ''), str(item.get('ProductionYear') or '')
         user_data = item.get('UserData') or {}
-        return {'itemId': item['Id'], 'title': title, 'subtitle': subtitle, 'cover': self.poster(item),
+        return {'itemId': item['Id'], 'title': title, 'subtitle': subtitle, 'episode': episode, 'left': left(item), 'cover': self.poster(item),
                 'progress': round((user_data.get('PlayedPercentage') or 0) / 100, 4), 'played': bool(user_data.get('Played')), 'kind': kind,
                 'url': f'{self.base}/web/#/details?id={item["Id"]}&serverId={item.get("ServerId", "")}'}
 
@@ -1447,6 +1448,11 @@ def minutes(ticks):
     return round((ticks or 0) / 600_000_000)
 
 
+def left(entry):
+    at, length = (entry.get('UserData') or {}).get('PlaybackPositionTicks') or 0, entry.get('RunTimeTicks') or 0
+    return max(1, minutes(length - at)) if 0 < at < length else 0
+
+
 def item(base, id, season=None):
     jellyfin = Jellyfin(base)
     user = jellyfin.user
@@ -1457,8 +1463,7 @@ def item(base, id, season=None):
 
     def watching(entry):
         data = entry.get('UserData') or {}
-        length, at = entry.get('RunTimeTicks') or 0, data.get('PlaybackPositionTicks') or 0
-        return {'minutes': minutes(length), 'left': minutes(length - at) if at > 0 else 0,
+        return {'minutes': minutes(entry.get('RunTimeTicks')), 'left': left(entry),
                 'progress': round((data.get('PlayedPercentage') or 0) / 100, 4), 'played': bool(data.get('Played')),
                 'url': f'{jellyfin.base}/web/#/details?id={entry["Id"]}&serverId={entry.get("ServerId", "")}'}
 

@@ -69,7 +69,8 @@ Singleton {
             }
             return;
         }
-        const same = root.open && root.chapter !== null && (asked === String(root.chapter.id) || asked === `series:${root.chapter.seriesId}`);
+        const same = root.open && (root.chapter === null ? asked === root.asked && root.volume.status === "loading"
+            : asked === String(root.chapter.id) || asked === `series:${root.chapter.seriesId}`);
         if (!same || root.ended) {
             root.item = item;
             root.start(asked);

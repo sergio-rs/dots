@@ -16,8 +16,9 @@ import QtQuick.Layouts
 import Quickshell
 
 // The left sidebar's Read tab, Kavita's whole list where the media card has a glance: a search over the series,
-// the way in to what was asked for (ReadRequestsPage), Continue reading as a shelf of covers, Read later, the collections, then every series as covers, by library or
-// collection. A click on a cover or a row opens the series' page in the tab (SidebarItemPage over the Reading card's own
+// what was asked for and needs the user (ReadWaitingRow), Continue reading as a shelf of covers, whose click carries on, the way in to what was asked for
+// (ReadRequestsPage), Read later, the collections, then every series as covers, by library or
+// collection. A click on any other cover or a row opens the series' page in the tab (SidebarItemPage over the Reading card's own
 // ReadingBookPage), under a back heading that returns to the list where it was, as Escape does; a right click on a
 // cover, or a row's ⋮, opens its menu beside it (ItemMenu, MediaMenus). The card's "See all" leaves its words in
 // the search, which matches the series' titles here. The collections past the first few are on a page of their own,
@@ -96,7 +97,7 @@ Item {
             root.showReader(false);
     }
     function bookMenu(anchor, item, onDeck) {
-        menu.openAt(anchor, [item.title, onDeck ? item.subtitle : ""].filter(part => (part ?? "").length > 0).join(" · "), MediaMenus.book(item, onDeck, root.leave, false));
+        menu.openAt(anchor, [item.title, onDeck ? item.subtitle : ""].filter(part => (part ?? "").length > 0).join(" · "), MediaMenus.book(item, onDeck, root.leave, false, onDeck ? () => root.openBook(item) : null));
     }
     function openMenu(row, title, entries) { // For the book page's Add to collection (its host's)
         menu.openAt(row, title, entries);
@@ -564,6 +565,39 @@ Item {
                             }
                         }
 
+                        ReadWaitingRow {
+                            objectName: "waiting"
+                            searching: root.searching
+                            up: root.shown
+                            posterColumn: true
+                            onOpened: item => root.openRequest(item.key)
+                            onAllRequested: root.openRequests()
+                        }
+
+                        PopupSection {
+                            visible: !root.searching
+                            label: Translation.tr("Continue reading")
+                            ContinueRow {
+                                objectName: "continueShelf"
+                                Layout.fillWidth: true
+                                entries: Library.continueReading // What was last read stays under a problem with the fresh answer
+                                leave: root.leave
+                                cellWidth: metrics.cellWidth
+                                cellHeight: metrics.cellHeight
+                                cellSpacing: metrics.cellSpacing
+                                onMenuRequested: (item, cell) => root.bookMenu(cell, item, true)
+                            }
+                            ShelfState {
+                                app: "Kavita"
+                                source: Library.read
+                                retry: () => [Library.refreshRead(), Library.refreshShelves()]
+                                count: Library.continueReading.length
+                                emptyIcon: MediaKinds.readIcon
+                                emptyText: Translation.tr("Nothing half read")
+                                reason: Library.read.error
+                            }
+                        }
+
                         PopupSection {
                             visible: !root.searching && ReadRequests.on
                             posterColumn: true
@@ -579,33 +613,7 @@ Item {
                         }
 
                         PopupSection {
-                            visible: !root.searching
-                            label: Translation.tr("Continue reading")
-                            CoverRow {
-                                objectName: "continueShelf"
-                                Layout.fillWidth: true
-                                items: Library.continueReading // What was last read stays under a problem with the fresh answer
-                                key: "seriesId"
-                                icon: MediaKinds.readIcon
-                                cellWidth: metrics.cellWidth
-                                cellHeight: metrics.cellHeight
-                                cellSpacing: metrics.cellSpacing
-                                onActivated: item => root.openBook(item)
-                                onMenuRequested: (item, cell) => root.bookMenu(cell, item, true)
-                            }
-                            ShelfState {
-                                app: "Kavita"
-                                source: Library.read
-                                retry: () => [Library.refreshRead(), Library.refreshShelves()]
-                                count: Library.continueReading.length
-                                emptyIcon: MediaKinds.readIcon
-                                emptyText: Translation.tr("Nothing half read")
-                                reason: Library.read.error
-                            }
-                        }
-
-                        PopupSection {
-                            visible: !root.searching && Library.read.has
+                            visible: !root.searching && Library.read.has && (root.laterSeries.length > 0 || Library.shelves.status === "error" && !Library.shelves.has)
                             label: Translation.tr("Read later")
                             Repeater {
                                 model: KeyedRows {
@@ -617,8 +625,6 @@ Item {
                             PopupStateRows {
                                 source: Library.shelves
                                 count: root.laterSeries.length
-                                emptyIcon: "bookmark_add"
-                                emptyText: Translation.tr("Nothing saved yet: choose Read later in a book's menu")
                             }
                         }
 
@@ -647,7 +653,7 @@ Item {
                             id: gridSection
                             visible: !root.searching && Library.series.length > 0
                             segmented: false // Chips and covers, no rows
-                            label: root.shownFilter?.title ?? Translation.tr("All")
+                            label: root.shownFilter?.title ?? Translation.tr("Library")
                             note: root.filteredSeries.length === 1 ? Translation.tr("1 series") : Translation.tr("%1 series").arg(root.filteredSeries.length)
 
                             PopupChipRow {

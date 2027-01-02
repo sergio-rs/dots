@@ -105,7 +105,7 @@ What each kind of control looks like and when to use it. The pieces themselves a
   no stop indicator at the track's end unless a caller marks a real value with one (night light's 5000 K), and the
   part done, or played, shows only once it is twice as long as it is thick, the track running the whole width until
   then, and the track left after it the same near the end. A short wait in
-  place of what is coming (a callout's `busy`, a cover row's last cell) shows the `LoadingIndicator`, M3's seven
+  place of what is coming (a callout's `busy`, a cover row's last cell) or over a cover just pressed shows the `LoadingIndicator`, M3's seven
   shapes each morphing into the next every 650 ms on its bouncy spring as it turns, in `primary`; a long wait that
   runs in the background (a pill's checks, a sync) keeps the `SpinnerRing`; a wait of no known length in a dialog (the
   Wi-Fi and Bluetooth scans) shows M3's linear indeterminate indicator (`StyledIndeterminateProgressBar`), two bars

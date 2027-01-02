@@ -148,10 +148,10 @@ ShellRoot {
         const grid = harnessRoot.findAll(read, "seriesCover", []).filter(item => item.parent.visible && item.parent.y === 0).sort((a, b) => a.parent.x - b.parent.x);
         const shelf = harnessRoot.shelfCovers(harnessRoot.find(read, "continueShelf"));
         const visibleShelf = shelf.filter(item => item.x + item.width <= harnessRoot.find(read, "continueShelf").width + 2 * Tokens.space.inset.medium + 1);
-        const allHeading = harnessRoot.textItem(read, "All");
+        const allHeading = harnessRoot.textItem(read, "Library");
         const chips = harnessRoot.find(read, "filterAll").parent;
         return {
-            headings: ["Continue reading", "Read later", "All"].map(text => harnessRoot.headingStyle(harnessRoot.textItem(read, text))),
+            headings: ["Continue reading", "Read later", "Library"].map(text => harnessRoot.headingStyle(harnessRoot.textItem(read, text))),
             chipGaps: [harnessRoot.gap(allHeading, chips), harnessRoot.gap(chips, grid[0])],
             shelfGap: harnessRoot.gap(harnessRoot.textItem(read, "Continue reading"), harnessRoot.find(shelf[0], "coverPicture").parent),
             rowGap: grid.length > 0 ? harnessRoot.rowGap(grid[0]) : null,

@@ -135,11 +135,11 @@ ShellRoot {
             const request = harnessRoot.find(watching.contentItem, "waitingRequest");
             harnessRoot.find(request, "approve").clicked();
             harnessRoot.settle(watching.contentItem);
-            harnessRoot.log("waiting after", [watching.waitingRequests.length, harnessRoot.find(request, "answer").visible && harnessRoot.find(request, "answer").text,
+            harnessRoot.log("waiting after", [harnessRoot.find(watching.contentItem, "waiting").open.length, harnessRoot.find(request, "answer").visible && harnessRoot.find(request, "answer").text,
                                               harnessRoot.find(request, "approve").enabled, harnessRoot.find(watching.contentItem, "waitingRequest") === request]);
             watching.active = false;
-            harnessRoot.log("answered gone once closed", harnessRoot.find(watching.contentItem, "waitingRequest") !== null);
             watching.active = true;
+            harnessRoot.log("answered there once opened again", harnessRoot.find(watching.contentItem, "waitingRequest") !== null);
 
             watching.videoEntries(Jellyfin.continuing[0] ?? {itemId: "x", url: ""}, false).find(entry => entry.text === "Open in sidebar").action();
             harnessRoot.log("sidebar at", [GlobalStates.sidebarLeftOpen, LeftSidebar.tab]);
@@ -325,8 +325,16 @@ MENU_HARNESS = HARNESS.split('    Timer {')[0] + '''    function menuOf() {
             popup.hidden = false;
 
             harnessRoot.openOnShelf();
-            harnessRoot.find(harnessRoot.menu, "menuEntry2").clicked();
+            harnessRoot.find(harnessRoot.menu, "menuEntry" + bookEntries.findIndex(entry => entry.text === "Read later")).clicked();
             harnessRoot.log("entry picked", [harnessRoot.menu.shown, Library.later, popup.pinned]);
+
+            // The pointer is on the menu, off the card, as it picks the page
+            popup.popupHovered = false;
+            harnessRoot.openOnShelf();
+            harnessRoot.find(harnessRoot.menu, "menuEntry1").clicked();
+            harnessRoot.log("page from the menu", [bookEntries[1].text, harnessRoot.menu.shown, popup.canGoBack, Library.bookAsked, popup.pinned]);
+            popup.backRequested();
+            popup.popupHovered = true;
 
             popup.pinned = true;
             harnessRoot.openOnShelf();
@@ -586,13 +594,13 @@ class MediaCardTest(ShellHarnessTest):
 
     def test_menus_search_and_answers(self):
         values = self.values
-        self.assertEqual(values['book menu'], ['Continue reading', 'Mark as read', 'Read later', 'Add to collection >',
-                                               'Remove from Continue reading', '---', 'Open in sidebar'], 'carry on first, the sidebar last')
+        self.assertEqual(values['book menu'], ['Continue reading', 'Open its page', 'Mark as read', 'Read later', 'Add to collection >',
+                                               'Remove from Continue reading', '---', 'Open in sidebar'], 'carry on first, then its page, as its click carries on; the sidebar last')
         self.assertEqual(values['book collections'], ['Cosmere', 'Seinen'])
         self.assertIn('Remove from Read later', values['later book menu'], 'a book already on the list comes off it')
         self.assertEqual(values['found book menu'][0], 'Mark as read', 'a search result is not on deck')
         self.assertNotIn('Remove from Continue reading', values['found book menu'])
-        self.assertEqual(values['video menu'], ['Play', 'Mark as watched', 'Remove from Continue watching', '---', 'Open in sidebar'])
+        self.assertEqual(values['video menu'], ['Play', 'Open its page', 'Mark as watched', 'Remove from Continue watching', '---', 'Open in sidebar'])
 
         self.assertEqual(values['pills'], [['readingBar', True, ['reading']], ['watchingBar', True, ['watching']]],
                          'two pills, each with its own card')
@@ -621,7 +629,7 @@ class MediaCardTest(ShellHarnessTest):
         self.assertEqual(answer, 'Approved', 'the answer shows on its row')
         self.assertFalse(buttons_on, 'and its buttons are off')
         self.assertTrue(same_row, 'the row stays where it was while the card is open')
-        self.assertFalse(values['answered gone once closed'], 'an answered request leaves once the card closes')
+        self.assertFalse(values['answered there once opened again'], 'an answered request is gone when the card opens again')
         self.assertEqual(values['sidebar at'], [True, 'watch'])
         self.assertEqual(values['long shelf'], 6, 'a card\'s cover row holds more than the four it shows, scrolling sideways')
         self.assertEqual(values['tab links'], [[True, 'read'], [True, 'watch']], 'each card\'s See all opens its own tab')
@@ -706,6 +714,8 @@ class MediaCardMenuTest(ShellHarnessTest):
         self.assertEqual(values['card closes'], [True, True, False, False], 'the card pinned while its menu is open, both gone as it closes')
         self.assertFalse(values['card hides'], 'a card taken over by another hides its menu with it')
         self.assertEqual(values['entry picked'], [False, [7], False], 'an entry acts, then the menu goes and the card is let go')
+        self.assertEqual(values['page from the menu'], ['Open its page', False, True, 7, True],
+                         "its page opens in the card, which stays though the pointer isn't on it")
         self.assertTrue(values['pinned before'], 'a card pinned before its menu opened stays pinned')
         self.assertTrue(values['pointer just left'], "the menu waits the card's hide delay")
         self.assertFalse(values['pointer left'], 'then goes, the pointer off it and the card')

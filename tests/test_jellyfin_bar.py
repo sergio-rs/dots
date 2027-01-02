@@ -30,9 +30,9 @@ LATEST = [{'Id': 'boruto', 'Type': 'Series', 'Name': 'Boruto', 'DateCreated': '2
 BORUTO_LATELY = {'Items': [{'Name': 'Ao', 'DateCreated': '2026-11-29T11:11:00Z'}], 'TotalRecordCount': 30}
 # Left half way: an episode (its series' poster) and a film (its own). Next up repeats the series, which counts once.
 RESUME = {'Items': [{'Id': 'ep7', 'Name': 'Episodio 7', 'SeriesName': 'MINDHUNTER', 'SeriesId': 'mind', 'ParentIndexNumber': 2,
-                     'IndexNumber': 7, 'RunTimeTicks': 4000, 'UserData': {'PlaybackPositionTicks': 1000},
+                     'IndexNumber': 7, 'RunTimeTicks': 3600 * 10**7, 'UserData': {'PlaybackPositionTicks': 900 * 10**7},
                      'SeriesPrimaryImageTag': 'mtag'},
-                    {'Id': 'dune', 'Name': 'Dune', 'RunTimeTicks': 1000, 'UserData': {'PlaybackPositionTicks': 500},
+                    {'Id': 'dune', 'Name': 'Dune', 'RunTimeTicks': 9000 * 10**7, 'UserData': {'PlaybackPositionTicks': 4500 * 10**7},
                      'ImageTags': {'Primary': 'dtag'}}]}
 NEXT_UP = {'Items': [{'Id': 'ep8', 'Name': 'Episodio 8', 'SeriesName': 'MINDHUNTER', 'SeriesId': 'mind', 'ParentIndexNumber': 2,
                       'IndexNumber': 8, 'SeriesPrimaryImageTag': 'mtag'},
@@ -98,11 +98,11 @@ class JellyfinScriptTest(Fixture, unittest.TestCase):
         answer = self.run_script(KEY)
         base = self.fake.url
         self.assertEqual(answer['continuing'], [
-            {'itemId': 'ep7', 'name': 'MINDHUNTER', 'episode': 'S2E7', 'progress': 0.25,
+            {'itemId': 'ep7', 'name': 'MINDHUNTER', 'episode': 'S2E7', 'progress': 0.25, 'left': 2700,
              'image': f'{base}/Items/mind/Images/Primary?fillHeight=300&quality=90&tag=mtag', 'url': f'{base}/web/#/details?id=ep7'},
-            {'itemId': 'dune', 'name': 'Dune', 'episode': '', 'progress': 0.5,
+            {'itemId': 'dune', 'name': 'Dune', 'episode': '', 'progress': 0.5, 'left': 4500,
              'image': f'{base}/Items/dune/Images/Primary?fillHeight=300&quality=90&tag=dtag', 'url': f'{base}/web/#/details?id=dune'},
-            {'itemId': 'off2', 'name': 'The Office', 'episode': 'S1E2', 'progress': 0, 'image': '', 'url': f'{base}/web/#/details?id=off2'},
+            {'itemId': 'off2', 'name': 'The Office', 'episode': 'S1E2', 'progress': 0, 'left': 0, 'image': '', 'url': f'{base}/web/#/details?id=off2'},
         ])
         self.assertNotIn(KEY, json.dumps(answer['continuing']))
 

@@ -19,6 +19,11 @@ Singleton {
     readonly property string watchIcon: "movie"
     readonly property string listenIcon: "music_note"
 
+    function minutesLeft(minutes) {
+        const whole = Math.round(minutes);
+        return whole <= 1 ? Translation.tr("1 min left") : Translation.tr("%1 min left").arg(whole);
+    }
+
     // Read shows only once Kavita's on-deck has something, and nothing else would ask while its pill is hidden
     // (its popup asks as it opens): so ask at start and then once a minute, as Jellyfin and the downloads poll. (Asking only when stale would skip every other tick,
     // as the last answer's time is when it finished.)

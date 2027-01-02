@@ -33,9 +33,6 @@ ColumnLayout {
             root.host.leave(() => {});
         }
     }
-    function minutesLeft(minutes) {
-        return minutes <= 1 ? Translation.tr("1 min left") : Translation.tr("%1 min left").arg(minutes);
-    }
 
     MediaItemHead {
         id: head
@@ -54,7 +51,7 @@ ColumnLayout {
         showsProgress: root.item ? root.item.left > 0 : begun > 0 && begun < 1
         progress: root.item?.progress ?? begun
         summary: root.item?.overview ?? ""
-        standing: root.item?.played ? Translation.tr("Watched") : (root.item?.left ?? 0) > 0 ? root.minutesLeft(root.item.left) : ""
+        standing: root.item?.played ? Translation.tr("Watched") : (root.item?.left ?? 0) > 0 ? MediaKinds.minutesLeft(root.item.left) : ""
 
         PopupButton {
             objectName: "play"
@@ -173,7 +170,7 @@ ColumnLayout {
                 icon: episode.modelData.played ? "check_circle" : episode.modelData.left > 0 ? "play_circle" : "radio_button_unchecked"
                 label: [episode.modelData.number, episode.modelData.name].filter(part => part !== null && part !== undefined && part !== "").join(". ")
                 subtitle: episode.modelData.minutes > 0 ? Translation.tr("%1 min").arg(episode.modelData.minutes) : ""
-                value: episode.modelData.played ? Translation.tr("Watched") : episode.modelData.left > 0 ? root.minutesLeft(episode.modelData.left) : ""
+                value: episode.modelData.played ? Translation.tr("Watched") : episode.modelData.left > 0 ? MediaKinds.minutesLeft(episode.modelData.left) : ""
                 tappable: true
                 busy: Library.starting === episode.modelData.itemId
                 onTapped: Library.play(episode.modelData)

@@ -245,11 +245,16 @@ ShellRoot {
         onTriggered: {
             const watch = harnessRoot.find(content, "watchTab");
             const s = harnessRoot.seen;
-            const before = harnessRoot.all(watch, "videoRow", []);
+            const covers = () => {
+                const view = harnessRoot.find(watch, "resumeShelf").view;
+                view.forceLayout();
+                return [0, 1].map(at => view.itemAtIndex(at));
+            };
+            const before = covers();
             Library.resume = Library.resume.map(item => Object.assign({}, item, item.itemId === "ep7" ? {progress: 0.6} : {}));
-            const after = harnessRoot.all(watch, "videoRow", []);
-            s.resumeKeptRows = before.length === 2 && harnessRoot.same(before, after) && after.length === 2;
-            s.progressInPlace = after[0].progress;
+            const after = covers();
+            s.resumeKeptRows = before.every(cover => cover !== null) && harnessRoot.same(before, after);
+            s.progressInPlace = after[0].item.progress;
             s.watchEndless = harnessRoot.endlessOf(watch)?.hasMore ?? null;
             // The media card's search, while the tab has words of its own: the tab doesn't page the card's.
             harnessRoot.find(watch, "watchSearch").text = "night";
@@ -263,7 +268,7 @@ ShellRoot {
             const watch = harnessRoot.find(content, "watchTab");
             const s = harnessRoot.seen;
             Library.searchWords = "dune";
-            s.videosBefore = harnessRoot.all(watch, "videoRow", []).length; // Resume's
+            s.videosBefore = harnessRoot.all(watch, "videoRow", []).length;
             Library.searched.succeed([{title: "Dune", subtitle: "2021", kind: "film", itemId: "dune", url: "https://jellyfin.example/dune"}]);
             s.firstPageAtOnce = harnessRoot.all(watch, "videoRow", []).length;
             Library.videoTotal = 30;
@@ -288,10 +293,8 @@ ShellRoot {
             const watch = harnessRoot.find(content, "watchTab");
             const videos = harnessRoot.all(watch, "videoRow", []);
             s.videosBuilt = videos.length;
-            // A row being built holds a built poster row's height (the delegates' placeholder): a found one's, not
-            // Continue watching's, whose progress bar under its two lines makes it taller
-            const found = videos.filter(row => !row.continuing);
-            s.watchRowHeights = [watch.posterRowHeight, harnessRoot.laidOut(found[found.length - 1]).implicitHeight];
+            // A row being built holds a built poster row's height (the delegates' placeholder)
+            s.watchRowHeights = [watch.posterRowHeight, harnessRoot.laidOut(videos[videos.length - 1]).implicitHeight];
 
             console.log("TEST seen: " + JSON.stringify(s));
             console.log("TEST load ok: true");
