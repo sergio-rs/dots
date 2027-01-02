@@ -203,6 +203,9 @@ ShellRoot {
             h.say("a genre", [h.rows("page-songs"), h.line("page-songs"), h.chips("page-songs")]);
             h.say("a genre with no song left", SongFilter.genreEntries({ genre: "Hard Techno" }, [h.alpha], () => {})
                 .map(entry => [entry.icon, entry.text, entry.note]));
+            const written = ["hardgroove", "Hardgroove", "HARDGROOVE", "Hardgroove", "House"].map((genre, n) => h.song("s" + (n + 1), genre, 0, "", genre));
+            const entries = filter => SongFilter.genreEntries(filter, written, () => {}).map(entry => [entry.icon, entry.text, entry.note]);
+            h.say("one genre written three ways", [entries({}), entries({ genre: "HARDGROOVE" }), SongFilter.apply({ genre: "Hardgroove" }, written).length]);
             h.chip("page-songs", "filterLiked");
             h.chip("page-songs", "filterLossy");
         },
@@ -363,6 +366,11 @@ class MusicFilterTest(ShellHarnessTest):
         self.assertEqual(self.seen('a genre'), [['Bravo', 'Charlie', 'Echo'], ['3 of 6 songs · Recently added, newest first'],
                                                 [['Liked', '', False], ['Lossless', '1', False], ['Lossy', '2', False],
                                                  ['BPM', '', False], ['Hard Techno', '', True]]])
+
+    def test_a_genre_written_several_ways_is_one(self):
+        self.assertEqual(self.seen('one genre written three ways'), [
+            [['check', 'Any genre', '5'], ['', 'Hardgroove', '4'], ['', 'House', '1']],
+            [['', 'Any genre', '5'], ['check', 'HARDGROOVE', '4'], ['', 'House', '1']], 4])
 
     def test_the_genre_picked_stays_in_its_menu_with_no_song_left(self):
         self.assertEqual(self.seen('a genre with no song left'),
