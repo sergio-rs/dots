@@ -22,7 +22,7 @@ Singleton {
         liked: (song, picked) => Music.isFavourite(song),
         encoding: (song, picked) => Music.encoding(song) === picked, // A song of unknown format is in neither
         bpm: (song, picked) => root.band(picked).holds(song.bpm),
-        genre: (song, picked) => song.genre === picked,
+        genre: (song, picked) => root.plain(song.genre) === root.plain(picked), // However each song's tag writes it
         artist: (song, picked) => song.artistId === picked.id // An artist tapped in the search
     })
 
@@ -64,8 +64,23 @@ Singleton {
     function bandEntries(filter, songs, pick) {
         return root.entries(filter, songs, pick, "bpm", Translation.tr("Any BPM"), root.bands);
     }
-    function genreEntries(filter, songs, pick) { // The most songs first, then by name; the one picked even with none left
-        const genres = [...new Set([filter?.genre, ...(songs ?? []).map(song => song.genre)].filter(genre => !!genre))]
+    function plain(genre) {
+        return (genre ?? "").trim().toLowerCase();
+    }
+    // The most songs first, then by name; the one picked even with none left. One written several ways (Hardgroove,
+    // HARDGROOVE) is one genre, by the way picked, else the way most songs have it
+    function genreEntries(filter, songs, pick) {
+        const ways = new Map();
+        for (const song of songs ?? []) {
+            if (root.plain(song.genre))
+                ways.set(song.genre, (ways.get(song.genre) ?? 0) + 1);
+        }
+        const names = new Map();
+        for (const way of [...(filter?.genre ? [filter.genre] : []), ...[...ways.keys()].sort((a, b) => ways.get(b) - ways.get(a))]) {
+            if (!names.has(root.plain(way)))
+                names.set(root.plain(way), way);
+        }
+        const genres = [...names.values()]
             .map(genre => ({ key: genre, label: genre, songs: root.count(filter, songs, "genre", genre) }))
             .sort((a, b) => b.songs - a.songs || a.label.localeCompare(b.label));
         return root.entries(filter, songs, pick, "genre", Translation.tr("Any genre"), genres);
