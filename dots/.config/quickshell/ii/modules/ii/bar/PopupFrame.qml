@@ -173,14 +173,15 @@ LazyLoader {
         else if (root.headed)
             root.detailStep.leave(false);
         else if (closes) {
-            const keys = GlobalStates.barKeys;
+            const keys = GlobalStates.keysOf(root.QsWindow?.window);
             keys?.takeBack();
             root.forceClose(keys !== null); // At once, as what the keys do
         }
     }
     // Opened from the bar's keys (BarKeys): it is there at once, with the keys on its first control, or on the card itself
     // where it has none
-    readonly property bool fromKeys: root.focusable && GlobalStates.barKeys !== null
+    readonly property bool fromKeys: root.focusable && GlobalStates.keysOf(root.QsWindow?.window) !== null
+    property bool instant: root.fromKeys
     function focusFirst() {
         const own = root.item.ownItem; // Not the content it is fading out as it takes another card's place
         if (KeyNav.within(own.nextItemInFocusChain(true), own))
@@ -876,7 +877,7 @@ LazyLoader {
                 Transition {
                     from: "growing"
                     to: ""
-                    enabled: !root.fromKeys
+                    enabled: !root.instant
                     NumberAnimation {
                         target: card
                         property: "opacity"
@@ -913,7 +914,7 @@ LazyLoader {
                 },
                 Transition {
                     to: ""
-                    enabled: !popupWindow.carried && !root.fromKeys // Carried, it is the last card at once, its content fading in
+                    enabled: !popupWindow.carried && !root.instant // Carried, it is the last card at once, its content fading in
                     NumberAnimation {
                         property: "opacity"
                         duration: Tokens.motion.popupSwitchEnter.duration

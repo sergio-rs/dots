@@ -31,16 +31,18 @@ Item {
     readonly property list<var> listedItems: root.collapsed ? root.pinnedItems.concat(root.unpinnedItems) : root.unpinnedItems
     onListedItemsChanged: {
         if (listedItems.length == 0) root.closeOverflowMenu();
+        Qt.callLater(root.settleKeys);
     }
 
     function grabFocus() {
-        GlobalStates.barKeys?.lend("tray", null); // Before this grab starts, which would end the one they are in
+        root.keys?.lend("tray", null); // Before this grab starts, which would end the one they are in
         root.grabbing = true;
     }
 
     // Opened from the bar's keys (BarKeys). Taken back by Escape or the shortcut, what is open closes with them; closed
     // any other way, they are let go of
-    readonly property bool keyed: GlobalStates.barKeys?.at === "tray"
+    readonly property var keys: GlobalStates.keysOf(root.QsWindow.window)
+    readonly property bool keyed: root.keys?.at === "tray"
     onKeyedChanged: {
         if (root.keyed)
             return;
@@ -48,12 +50,21 @@ Item {
         root.trayOverflowOpen = false;
         root.releaseFocus();
     }
+    // Gone from what they asked for before it came, they want it no more
+    readonly property var keysOn: root.keys?.stop ?? null
+    onKeysOnChanged: {
+        root.askedMenu?.callOff();
+        if (!overflowPopup.drawn)
+            root.trayOverflowOpen = false;
+    }
     property bool grabbing: false
     onGrabbingChanged: Qt.callLater(root.settleKeys)
     onActiveMenuChanged: Qt.callLater(root.settleKeys)
     function settleKeys() {
         if (root.keyed && !(root.grabbing && (root.activeMenu || root.trayOverflowOpen)))
-            GlobalStates.barKeys.leave();
+            root.keys.leave();
+        else if (root.keyed && !root.activeMenu && KeyNav.lost(trayOverflowLayout)) // The row they were on went: its app was pinned, or closed
+            KeyNav.focus(KeyNav.focusables(trayOverflowLayout)[0]);
     }
     // Escape: from a menu of the list's to the list, else to the bar or closed
     function stepBack() {
@@ -62,7 +73,7 @@ Item {
             root.activeMenu = null;
             root.grabbing = true;
         } else if (root.keyed) {
-            GlobalStates.barKeys.takeBack();
+            root.keys.takeBack();
         } else {
             root.activeMenu?.close();
             root.trayOverflowOpen = false;
@@ -112,6 +123,7 @@ Item {
         hoverTarget: root.collapsed ? trayCountButton : trayOverflowButton
         active: root.trayOverflowOpen && root.listedItems.length > 0
         fadesOut: false
+        instant: root.keys !== null
         onDismissed: {
             root.activeMenu?.close(true);
             root.activeMenu = null;

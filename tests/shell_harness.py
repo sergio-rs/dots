@@ -103,6 +103,7 @@ Item {
     property bool keepOnOutsidePress: false
     signal outsidePressed()
     property bool fadesOut: true
+    property bool instant: false
     function forceClose(now) {}
     property int unpins: 0
     function unpin() { root.unpins++; root.pinned = false; }

@@ -44,11 +44,16 @@ Singleton {
     // The bar that has the keyboard, or lent it to a card of its own (BarKeys), null while none does
     property QtObject barKeys: null
     signal barKeysAsked()
+    function keysOf(window) { // Those of this bar, null while they are on no bar or on another screen's
+        return window && root.barKeys?.window === window ? root.barKeys : null;
+    }
     function toggleBarKeys() {
         if (root.barKeys) {
             root.barKeys.close();
             return;
         }
+        if (root.screenLocked || root.sessionOpen || root.regionSelectorOpen)
+            return;
         root.barOpen = true;
         root.barKeysAsked();
     }

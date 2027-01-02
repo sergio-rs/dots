@@ -86,6 +86,13 @@ ShellRoot {
             input.keyClick(press);
         }
     }
+    function askSilent() {
+        GlobalStates.toggleBarKeys();
+        for (let n = 0; n < 9 && keys.stop.Accessible.name !== "Silent"; n++)
+            harness.type(Qt.Key_Right);
+        harness.seen.silentOne = keys.stop.Accessible.name;
+        harness.type(Qt.Key_Down);
+    }
     function hands() {
         return [keys.at, keys.stop?.Accessible.name ?? "", tray.activeMenu?.contentItem.Window.activeFocusItem?.label ?? ""];
     }
@@ -136,7 +143,12 @@ ShellRoot {
                 harness.seen.activated = harness.hands(); return 100; },
         () => { GlobalStates.toggleBarKeys(); harness.type(Qt.Key_Right, Qt.Key_Right, Qt.Key_Down); return 20; },
         () => { if (!harness.motion) return 5; GlobalStates.toggleBarKeys(); return 100; },
-        () => { harness.seen.shortcut = [harness.hands()[0], harness.look().window]; }
+        () => { harness.seen.shortcut = [harness.hands()[0], harness.look().window]; return 650; },
+        // Left before it came, each way
+        () => { harness.askSilent(); GlobalStates.toggleBarKeys(); return 700; },
+        () => { harness.seen.leftWaiting = [harness.look(), harness.hands()[0]]; harness.askSilent(); harness.type(Qt.Key_Escape); return 700; },
+        () => { harness.seen.escapedWaiting = [harness.look(), harness.hands()[0]]; harness.askSilent(); harness.type(Qt.Key_Left); return 700; },
+        () => { harness.seen.movedOnWaiting = [harness.look(), harness.hands()[0]]; }
     ]
     StepTimer {
         id: recorder
@@ -263,6 +275,10 @@ class TrayMenuTest(ShellHarnessTest):
 
     def test_the_shortcut_again_closes_it(self):
         self.assertEqual(self.seen['shortcut'], ['', False])
+
+    def test_left_before_it_came_it_never_opens(self):
+        self.assertEqual(self.seen['silentOne'], 'Silent')
+        self.assertEqual([self.seen['leftWaiting'], self.seen['escapedWaiting'], self.seen['movedOnWaiting']], [[None, ''], [None, ''], [None, 'bar']])
 
     def test_a_second_click_before_it_came_calls_it_off(self):
         self.assertIsNone(self.seen['clickedTwice'])

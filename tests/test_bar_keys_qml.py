@@ -68,6 +68,8 @@ OPEN = ' () => {},' * 5  # A card's first frames
 
 ROUND = BAR + '''
     property var mark
+    readonly property bool listDrawn: harness.card?.name === "" && (harness.card.item?.shown ?? false) // The one card with no name
+    onListDrawnChanged: if (harness.listDrawn) Qt.callLater(() => harness.say("the list whole at once", harness.card.item.keyItem.opacity))
     readonly property var steps: [
         ''' + SETTLED + '''
         () => {
@@ -149,8 +151,69 @@ ROUND = BAR + '''
         () => { harness.say("the tray's list", harness.listed()); harness.type(Qt.Key_Down); harness.say("its second app", harness.listed()); harness.type(Qt.Key_Escape); harness.note("the list escaped");
                 harness.say("the list gone", harness.tray().trayOverflowOpen); harness.type(Qt.Key_Return); },''' + OPEN + '''
         () => { harness.type(Qt.Key_Return); harness.note("an app picked"); harness.say("the list after it", harness.tray().trayOverflowOpen); },
+        // Its row goes under them
+        () => { GlobalStates.toggleBarKeys(); harness.goTo("Tray"); harness.type(Qt.Key_Return); },''' + OPEN + '''
+        () => { TrayService.unpinnedItems = TrayService.unpinnedItems.slice(1); }, () => {}, () => {},
+        () => { harness.say("its row gone", harness.listed()); GlobalStates.toggleBarKeys(); },
+        // Escaped before it has drawn
+        () => { GlobalStates.toggleBarKeys(); harness.goTo("Tray"); harness.type(Qt.Key_Return, Qt.Key_Escape); },''' + OPEN + '''
+        () => { harness.note("the list escaped before it came"); harness.say("the list called off", harness.tray().trayOverflowOpen); },
     ]
     function listed() { return [harness.keys?.at, KeyNav.top(harness.tray().list).Window.activeFocusItem?.Accessible.name]; }
+    function goTo(name) {
+        harness.type(Qt.Key_Home);
+        for (let n = 0; n < 30 && harness.now().on !== name; n++)
+            harness.type(Qt.Key_Right);
+    }
+}
+'''
+
+# A second bar, as another screen's
+TWO = BAR + '''
+    FloatingWindow {
+        implicitWidth: 2560
+        implicitHeight: 1400
+        Loader {
+            id: other
+            active: Config.ready
+            sourceComponent: CalmBar {
+                width: 2560
+                height: Appearance.sizes.barHeight
+            }
+        }
+    }
+    readonly property Item weather: KeyNav.under(other.item, item => String(item).startsWith("WeatherBar_"))[0] ?? null
+    readonly property var steps: [
+        ''' + SETTLED + '''
+        () => {
+            GlobalStates.toggleBarKeys();
+            harness.say("bars with the keys", [loader.item, other.item].filter(bar => bar.keys.active).length);
+            if (harness.keys !== loader.item.keys) { // Whichever of them took them, the presses are on the other one
+                GlobalStates.toggleBarKeys();
+                loader.item.keys.take();
+            }
+            pointer.mousePress(other.item, 1900, 2, Qt.MiddleButton);
+            harness.note("a press on the other bar");
+            pointer.mouseRelease(other.item, 1900, 2, Qt.MiddleButton);
+            loader.item.keys.take();
+            pointer.mouseClick(harness.weather, harness.weather.width / 2, harness.weather.height / 2);
+        },''' + OPEN + '''
+        () => {
+            harness.note("a click on its pill");
+            const key = harness.card.item.keyItem;
+            key.Window.window.requestActivate();
+            pointer.tryVerify(() => key.Window.active);
+            pointer.keyClick(Qt.Key_Escape);
+            pointer.mouseMove(harness.bar, 1280, 800);
+        },''' + OPEN + OPEN + '''
+        () => { harness.note("its card escaped"); },
+        // A card of the other bar's that takes the keyboard with no press
+        () => { loader.item.keys.take(); KeyNav.under(harness.weather, item => item instanceof BarCard)[0].made().togglePin(); },''' + OPEN + '''
+        () => { harness.note("its card by itself"); harness.card.forceClose(true); },
+        // The shortcut again in a card's first frames
+        () => { loader.item.keys.take(); harness.goTo("Weather"); harness.type(Qt.Key_Return); GlobalStates.toggleBarKeys(); harness.note("the shortcut before it came"); },
+        () => { GlobalStates.barOpen = false; GlobalStates.screenLocked = true; GlobalStates.toggleBarKeys(); harness.say("locked, a closed bar", GlobalStates.barOpen); },
+    ]
     function goTo(name) {
         harness.type(Qt.Key_Home);
         for (let n = 0; n < 30 && harness.now().on !== name; n++)
@@ -234,12 +297,34 @@ class BarKeysHarness(DemoNamesHarness):
             path.write_text(path.read_text().replace('required property SystemTrayItem', 'required property var'))
 
 
-class BarKeysTest(BarKeysHarness):
-    SHELL = ROUND
-
     def assert_now(self, key, **expected):
         said = self.values[key]
         self.assertEqual({name: said[name] for name in expected}, expected, (key, said))
+
+
+class TwoBarsTest(BarKeysHarness):
+    SHELL = TWO
+
+    def test_one_bar_takes_them_with_no_screen_focused(self):
+        self.assertEqual(self.values['bars with the keys'], 1)
+
+    def test_a_press_on_another_screens_bar_takes_them_off_this_one(self):
+        self.assert_now('a press on the other bar', at='')
+        self.assert_now('a click on its pill', at='', card='weather', pinned=True)
+        self.assert_now('its card escaped', at='', card='')
+
+    def test_a_card_of_another_screens_bar_is_not_theirs(self):
+        self.assert_now('its card by itself', at='', card='weather', pinned=True)
+
+    def test_the_shortcut_again_before_its_card_has_come_closes_it(self):
+        self.assert_now('the shortcut before it came', at='', card='')
+
+    def test_locked_a_closed_bar_stays_closed(self):
+        self.assertFalse(self.values['locked, a closed bar'])
+
+
+class BarKeysTest(BarKeysHarness):
+    SHELL = ROUND
 
     def test_the_arrows_and_the_ends_go_along_the_pills_with_the_ring(self):
         stops = self.values['stops']
@@ -307,6 +392,14 @@ class BarKeysTest(BarKeysHarness):
         self.assertEqual(self.values['activated'], 'one')
         self.assert_now('an app picked', at='')
         self.assertFalse(self.values['the list after it'])
+        self.assertEqual(self.values['the list whole at once'], 1)
+
+    def test_a_row_of_the_trays_list_that_goes_hands_them_to_the_next(self):
+        self.assertEqual(self.values['its row gone'], ['tray', 'two'])
+
+    def test_escape_before_the_trays_list_has_come_calls_it_off(self):
+        self.assert_now('the list escaped before it came', at='', card='')
+        self.assertFalse(self.values['the list called off'])
 
 
 class EveryCardTest(BarKeysHarness):

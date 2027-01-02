@@ -83,14 +83,18 @@ lua 'hl.dsp.window.fullscreen({{ mode = "fullscreen", action = "toggle" }})'
 bar; say full-screen shell 0; card; say full-screen-card shell 1; key Escape; until_is cards 0; key Escape; say full-screen-left window 0
 lua 'hl.dsp.window.fullscreen({{ mode = "fullscreen", action = "toggle" }})'
 bar; call osdVolume trigger; sleep 3; say volume-shown-and-gone shell 0; key Escape; say volume-left window 0
-hyprctl output create headless >> "$out/sandbox.log"
+hyprctl output create headless SECOND >> "$out/sandbox.log"
 until [ "$(hyprctl layers | grep -c "quickshell:bar,")" = 2 ]; do sleep 0.1; done
+hyprctl eval 'hl.monitor({{ output = "SECOND", mode = "1920x1080@60", position = "1920x0", scale = 1 }})' >> "$out/sandbox.log"
 sleep 1
 for _ in 1 2; do
     echo "$(focused) $(bar; bars) $(card; key Escape; until_is cards 0; sleep 0.5; bars)" >> "$out/screens"
     tray; key Down Return; until_is bars ""
     lua 'hl.dsp.focus({{ monitor = "+1" }})' # An empty one
 done
+# A press on the clock of the other screen's bar: the pointer's 1920 points are now both screens
+bar; point 1790 20; press; until_is cards 1; sleep 0.5
+echo "$(bars) | $(cards) | $(key Escape; sleep 1; bars) | $(cards)" > "$out/other-screen"
 '''
 
 
@@ -112,6 +116,7 @@ class BarKeysNestedTest(unittest.TestCase):
                 out, _ = demo.sandbox(1920, 1080, 1, 3, STEPS, None, timeout=240)
             cls.said = {when: (to, int(cards)) for when, to, cards in map(str.split, (out / 'said').read_text().splitlines())}
             cls.picked = [line for line in (out / 'tray.log').read_text().splitlines() if line != 'registered']
+            cls.other_screen = (out / 'other-screen').read_text().split('|')
             cls.screens = [line.split() for line in (out / 'screens').read_text().splitlines()]  # The focused one, and the bars with the keys before and after a card
 
     def check(self, **expected):
@@ -152,6 +157,9 @@ class BarKeysNestedTest(unittest.TestCase):
     def test_the_bar_of_the_focused_screen_takes_them(self):
         self.assertEqual([bars for _, *bars in self.screens], [[focused, focused] for focused, *_ in self.screens])
         self.assertEqual(len({focused for focused, *_ in self.screens}), 2)
+
+    def test_a_press_on_another_screens_bar_takes_them_off_this_one(self):
+        self.assertEqual([part.strip() for part in self.other_screen], ['', '1', '', '0'])
 
     def test_over_a_full_screen_window(self):
         self.check(full_screen=('shell', 0), full_screen_card=('shell', 1), full_screen_left=('window', 0))

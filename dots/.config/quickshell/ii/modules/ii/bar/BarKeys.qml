@@ -92,8 +92,6 @@ Item {
     }
 
     function take() {
-        if (GlobalStates.screenLocked || GlobalStates.sessionOpen || GlobalStates.regionSelectorOpen)
-            return;
         const card = GlobalStates.activeBarPopup;
         GlobalFocusGrab.dismiss(); // A panel or a pinned card; one a hover opened stays
         root.stop = null;
@@ -120,7 +118,7 @@ Item {
     }
     // The shortcut again: the bar and what it opened
     function close() {
-        const card = root.at === "card" ? GlobalStates.activeBarPopup : null;
+        const card = root.cardUp ? GlobalStates.activeBarPopup : null;
         root.leave();
         card?.forceClose(true);
     }
@@ -129,7 +127,8 @@ Item {
     // window has its card, every pill that goes at once has gone
     readonly property bool stillThere: root.stop !== null && root.stop.visible && root.stop.enabled
     readonly property bool cardUp: GlobalStates.activeBarPopup?.focusable ?? false
-    readonly property bool otherPanel: GlobalFocusGrab.dismissable.some(window => window !== root.window && window !== GlobalStates.activeBarPopup?.item)
+    readonly property var ownCard: GlobalStates.activeBarPopup?.fromKeys ? GlobalStates.activeBarPopup.item : null
+    readonly property bool otherPanel: GlobalFocusGrab.dismissable.some(window => window !== root.window && window !== root.ownCard)
     onStillThereChanged: Qt.callLater(root.settle)
     onCardUpChanged: Qt.callLater(root.settle)
     onOtherPanelChanged: Qt.callLater(root.settle)
@@ -197,10 +196,10 @@ Item {
             event.accepted = false;
     }
 
-    PointerWatch {
+    PointerWatch { // On every bar, whichever has them: a press on another screen's stays in the grab
         parent: root.parent
-        visible: root.active
-        onPressed: root.leave()
+        visible: GlobalStates.barKeys !== null
+        onPressed: GlobalStates.barKeys?.leave()
     }
     FocusRing {
         parent: root.stop?.barStop ?? root
