@@ -126,8 +126,8 @@ Item {
     // What can end it or move it on, looked at once what changed has settled: a card's detail has taken its place, a
     // window has its card, every pill that goes at once has gone
     readonly property bool stillThere: root.stop !== null && root.stop.visible && root.stop.enabled
-    readonly property bool cardUp: GlobalStates.activeBarPopup?.focusable ?? false
-    readonly property var ownCard: GlobalStates.activeBarPopup?.fromKeys ? GlobalStates.activeBarPopup.item : null
+    readonly property bool cardUp: GlobalStates.activeBarPopup?.fromKeys ?? false // Of this bar's
+    readonly property var ownCard: root.cardUp ? GlobalStates.activeBarPopup.item : null
     readonly property bool otherPanel: GlobalFocusGrab.dismissable.some(window => window !== root.window && window !== root.ownCard)
     onStillThereChanged: Qt.callLater(root.settle)
     onCardUpChanged: Qt.callLater(root.settle)

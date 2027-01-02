@@ -210,6 +210,10 @@ TWO = BAR + '''
         // A card of the other bar's that takes the keyboard with no press
         () => { loader.item.keys.take(); KeyNav.under(harness.weather, item => item instanceof BarCard)[0].made().togglePin(); },''' + OPEN + '''
         () => { harness.note("its card by itself"); harness.card.forceClose(true); },
+        // In place of this bar's card, which has them
+        () => { loader.item.keys.take(); harness.goTo("Clock"); harness.type(Qt.Key_Return); },''' + OPEN + '''
+        () => { harness.note("this bar's card"); KeyNav.under(harness.weather, item => item instanceof BarCard)[0].made().togglePin(); },''' + OPEN + '''
+        () => { harness.say("its card in place of this one's", [loader.item.keys.at, harness.card.name, harness.card.pinned]); harness.card.forceClose(true); loader.item.keys.leave(); },
         // The shortcut again in a card's first frames
         () => { loader.item.keys.take(); harness.goTo("Weather"); harness.type(Qt.Key_Return); GlobalStates.toggleBarKeys(); harness.note("the shortcut before it came"); },
         () => { GlobalStates.barOpen = false; GlobalStates.screenLocked = true; GlobalStates.toggleBarKeys(); harness.say("locked, a closed bar", GlobalStates.barOpen); },
@@ -315,6 +319,8 @@ class TwoBarsTest(BarKeysHarness):
 
     def test_a_card_of_another_screens_bar_is_not_theirs(self):
         self.assert_now('its card by itself', at='', card='weather', pinned=True)
+        self.assert_now("this bar's card", at='card', card='clock')
+        self.assertEqual(self.values["its card in place of this one's"], ['', 'weather', True])
 
     def test_the_shortcut_again_before_its_card_has_come_closes_it(self):
         self.assert_now('the shortcut before it came', at='', card='')
