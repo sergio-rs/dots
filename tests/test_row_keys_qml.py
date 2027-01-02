@@ -459,6 +459,8 @@ ShellRoot {
     property bool page: true
     property bool on: true
     property bool shows: true
+    property bool stays: true
+    property bool gone: false
     FloatingWindow {
         id: pane
         implicitWidth: 400
@@ -474,6 +476,17 @@ ShellRoot {
                 visible: harness.page
                 PopupSection {
                     PopupRow { id: paged; objectName: "paged"; label: "Paged"; tappable: true }
+                }
+            }
+            Item { id: coming; objectName: "coming" } // A page's own, no stop for Tab
+            ColumnLayout {
+                enabled: harness.stays
+                visible: !harness.gone
+                PopupSection {
+                    PopupRow {
+                        objectName: "sliding"; label: "Sliding"; tappable: true
+                        trailing: PopupButton { id: sliding; label: "Yes" }
+                    }
                 }
             }
             PopupSection {
@@ -503,7 +516,9 @@ ShellRoot {
         () => { harness.seen.off = harness.where(); KeyNav.focus(hides); harness.shows = false; },
         () => { harness.seen.hides = harness.where(); harness.shows = true; },
         () => { KeyNav.focus(hides); search.focusField(); harness.shows = false; },
-        () => harness.seen.left = harness.where()
+        () => { harness.seen.left = harness.where(); KeyNav.focus(sliding); harness.stays = false; coming.forceActiveFocus(); }, // As SharedAxisPages does
+        () => { harness.gone = true; harness.stays = true; },
+        () => harness.seen.coming = harness.where()
     ]
     property int step: 0
     StepTimer {
@@ -541,6 +556,9 @@ class GoingFocusTest(ShellHarnessTest):
 
     def test_a_button_that_hides_after_the_focus_left_it_takes_nothing_back(self):
         self.assertEqual(self.seen['left'], 'search')
+
+    def test_a_page_that_slides_away_does_not_take_the_focus_back(self):
+        self.assertEqual(self.seen['coming'], 'coming')
 
 
 class ListKeysTest(ShellHarnessTest):

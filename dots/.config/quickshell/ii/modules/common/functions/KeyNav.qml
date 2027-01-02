@@ -440,7 +440,7 @@ Singleton {
             if (has && has.visible && isRow(has)) return focusStill(has.plate);
             const list = root.holding?.visible && root.holding.count > 0 && root.holding.held >= 0 && within(root.holding, top) ? root.holding : null;
             const went = gone(row, top);
-            if (!went && row.visible && button && !(button.visible && button.enabled)) return focusStill(row.plate);
+            if (!went && row.plate.visible && row.plate.enabled && button && !(button.visible && button.enabled)) return focusStill(row.plate); // Not in a page sliding away, which is off
             if (!went && !(list && has && within(has, list))) return;
             const place = list?.currentIndex > 0 ? list.currentIndex : Math.min(list?.held ?? 0, (list?.count ?? 0) - 1);
             const next = (list ? along(list, place, 1, stops => stops[0]) ?? along(list, place, -1, stops => stops[stops.length - 1]) : null) ?? built(() => {
