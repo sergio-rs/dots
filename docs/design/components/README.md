@@ -27,7 +27,7 @@ The sections are in [buttons.md](buttons.md), [inputs.md](inputs.md), [navigatio
 
 
 The shared widgets with no look of their own, or none without live data, so not on the gallery.
-tests/test_gallery_qml.py reads this table.
+tests/test_gallery_lint.py reads this table.
 
 | Widget | What it is |
 |---|---|
