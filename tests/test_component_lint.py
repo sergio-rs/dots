@@ -83,7 +83,7 @@ UNKEYED = {
     ('modules/ii/sidebarLeft/music/PlaylistsPage.qml', 'draft'): 'a ListModel, which a drag reorders in place',
     ('modules/ii/sidebarLeft/music/SetsPage.qml', 'setItem.unfolded ? setItem.modelData.tracks : []'): LATER + " (a set's tracks, with no id of their own)",
     ('modules/ii/sidebarLeft/documents/DocumentsTab.qml', 'Documents.state === "" && Documents.waiting.length === 0 ? 3 : 0'): COUNT,
-    ('modules/ii/sidebarLeft/read/ReadTab.qml', 'root.gridCells'): COUNT,
+    ('modules/ii/library/CoverGrid.qml', 'root.cellCount'): COUNT,
     ('modules/ii/sidebarRight/BottomWidgetGroup.qml', 'root.tabs'): FIXED,
     ('modules/ii/sidebarRight/EditTilesPage.qml', 'grid.categories'): "the tile catalog's categories, " + FIXED,
     ('modules/ii/sidebarRight/calendar/CalendarMonth.qml', 'CalendarLayout.weekDaysFrom(DateTime.firstDayOfWeek)'): FIXED,

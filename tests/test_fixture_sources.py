@@ -84,7 +84,7 @@ ShellRoot {
         id: done
         interval: 5000
         onTriggered: {
-            const covers = [...Library.series, ...Library.resume, ...Library.nextUp, ...Library.latest,
+            const covers = [...Library.series, ...Library.resume, ...Library.nextUp, ...WatchLibrary.items,
                 ...Immich.memories, ...Immich.recent, ...Immich.albums].map(item => item.cover)
                 .concat(Jellyfin.continuing.map(item => item.image), Music.albums.map(album => Music.coverUrl(album.cover)));
             console.log("TEST covers: " + JSON.stringify(covers));

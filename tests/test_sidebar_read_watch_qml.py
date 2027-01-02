@@ -112,7 +112,8 @@ ShellRoot {
             Library.watch.succeed(true);
             Library.resume = [{itemId: "ep7", title: "Mindhunter", subtitle: "S2E7", cover: "", progress: 0.3, kind: "Episode", url: "https://jellyfin.example/ep7"}];
             Library.nextUp = [{itemId: "ep8", title: "Arcane", subtitle: "S1E2", cover: "", progress: 0, kind: "Episode", url: "https://jellyfin.example/ep8"}];
-            Library.latest = [];
+            Fixture.videos = [];
+            WatchLibrary.refresh();
             Library.calendar = {state: "ok", error: "", items: [{title: "La bola negra", subtitle: "Film", date: "2026-12-02T00:00:00Z", source: "radarr"}]};
             Library.requests = {state: "ok", error: "", items: [{id: 4, title: "Frieren", subtitle: "Pending", status: "pending", year: "2023", kind: "tv"},
                                                               {id: 5, title: "Night Train", subtitle: "Available", status: "available", year: "1977", kind: "movie"}]};
@@ -138,7 +139,7 @@ ShellRoot {
             KeyNav.focus(harnessRoot.find(read, "filterAll"));
             keys.keyClick(Qt.Key_Right);
             keys.keyClick(Qt.Key_Right);
-            harnessRoot.log("keyed", [read.shownFilter?.title, harnessRoot.find(read, "seriesGrid").opacity]);
+            harnessRoot.log("keyed", [harnessRoot.find(read, "readLibrary").view.listing.split("\\n").slice(2), harnessRoot.find(read, "libraryResults").opacity]);
             KeyNav.shown = false;
             harnessRoot.find(read, "collectionRow").tapped();
         },
@@ -159,7 +160,7 @@ ShellRoot {
             const read = harnessRoot.find(content, "readTab");
             const clear = harnessRoot.find(read, "searchClear");
             harnessRoot.log("clear", [harnessRoot.clearShown, harnessRoot.find(read, "readSearch").text, read.words, clear.visible]);
-            harnessRoot.log("at rest", ["readViews", "seriesGrid"].map(name => harnessRoot.find(read, name)).map(item => [item.opacity, item.transform.length]));
+            harnessRoot.log("at rest", ["readViews", "libraryResults"].map(name => harnessRoot.find(read, name)).map(item => [item.opacity, item.transform.length]));
             // Past the first few collections, See all opens a page of them all
             Library.collections = [Library.collections[0], ...["Amber Shore", "Brass Hollow", "Cinder Vale", "Dust Lantern", "Ember Reach", "Frost Mile"]
                 .map((title, n) => ({id: 20 + n, title: title, cover: "", seriesIds: []}))];
@@ -296,12 +297,13 @@ ShellRoot {
                 harnessRoot.log(shelf + " enter", harnessRoot.enter(watch, shelf, () => watch.itemOpen));
             harnessRoot.log("continueShelf enter", harnessRoot.enter(harnessRoot.find(content, "readTab"), "continueShelf", () => harnessRoot.find(content, "readTab").bookOpen));
             LeftSidebar.open("watch");
-            Library.latest = [{itemId: "ep7", title: "Mindhunter", subtitle: "2017", cover: "", progress: 0, kind: "Series", url: "https://jellyfin.example/ep7"}];
+            Fixture.videos = [{itemId: "ep7", genres: [], played: false, title: "Mindhunter", subtitle: "2017", cover: "", progress: 0, kind: "Series", url: "https://jellyfin.example/ep7"}];
+            WatchLibrary.refresh();
         },
         () => { // A cover that carries on with nothing opens its page
             const watch = harnessRoot.find(content, "watchTab");
-            harnessRoot.coverOf(watch, "latestShelf").activated();
-            harnessRoot.log("recently added click", [watch.itemOpen, GlobalStates.sidebarLeftOpen]);
+            harnessRoot.find(watch, "libraryCover").activated();
+            harnessRoot.log("library click", [watch.itemOpen, GlobalStates.sidebarLeftOpen]);
             watch.closeItem(true);
             harnessRoot.pageOf(watch, "resumeShelf");
         },
@@ -415,7 +417,8 @@ FOCUS_HARNESS = HARNESS.split('    Timer {')[0] + """    function where() {
             WatchRequests.items = [];
             ForkConfig.options.bar.jellyfin.seerrUrl = "";
             Library.nextUp = [];
-            Library.latest = [];
+            Fixture.videos = [];
+            WatchLibrary.refresh();
             Library.calendar = {state: "ok", items: []};
             Library.resume = [{itemId: "a", title: "Severance", subtitle: "S1E2", cover: "", progress: 0.4, kind: "Episode", url: ""}];
         },
@@ -468,7 +471,7 @@ class SidebarReadWatchTest(ShellHarnessTest):
         self.assertEqual(self.values['collection'], ['Cosmere', ['Dune']])
 
     def test_a_library_the_arrows_pick_shows_at_once(self):
-        self.assertEqual(self.values['keyed'], ['Libros', 1])
+        self.assertEqual(self.values['keyed'], [['library', '2'], 1])
 
     def test_read_search_lists_the_matching_series_alone(self):
         search = self.values['search']
@@ -557,7 +560,7 @@ class SidebarReadWatchTest(ShellHarnessTest):
         self.assertEqual(self.values['continueShelf enter'], [0, False, False], 'the book opens and the sidebar leaves, with no page')
 
     def test_a_click_on_any_other_cover_opens_its_page(self):
-        self.assertEqual(self.values['recently added click'], [True, True])
+        self.assertEqual(self.values['library click'], [True, True])
 
     def test_a_search_on_its_way_keeps_the_last_results(self):
         self.assertEqual(self.values['search on its way'], ['Arrival', 'Searching…'], 'the film found stays, and nothing says "Nothing called" meanwhile')

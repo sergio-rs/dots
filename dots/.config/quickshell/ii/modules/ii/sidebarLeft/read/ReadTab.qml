@@ -17,8 +17,8 @@ import Quickshell
 
 // The left sidebar's Read tab, Kavita's whole list where the media card has a glance: a search over the series and what can be asked for (ReadAsk),
 // what was asked for and needs the user (ReadWaitingRow), Continue reading as a shelf of covers, whose click carries on, the way in to what was asked for
-// (ReadRequestsPage), Read later, the collections, then every series as covers, by library or
-// collection. A click on any other cover or a row opens the series' page in the tab (SidebarItemPage over the Reading card's own
+// (ReadRequestsPage), Read later, the collections, then every series as covers (LibrarySection), by library or
+// collection and by genre, in the order picked (ReadLibrary). A click on any other cover or a row opens the series' page in the tab (SidebarItemPage over the Reading card's own
 // ReadingBookPage), under a back heading that returns to the list where it was, as Escape does; a right click on a
 // cover, or a row's ⋮, opens its menu beside it (ItemMenu, MediaMenus). The card's "See all" leaves its words in
 // the search, which matches the series' titles here, and their authors as Kavita answers (Library.search). The collections past the first few are on a page of their own,
@@ -35,28 +35,12 @@ Item {
     property bool searching: false
     property string words: ""
     readonly property real posterRowHeight: Appearance.sizes.listRowTwoLineHeight // A poster row's, two lines (PopupRow), held by one being built
-    // The chips' { kind: "library" or "collection", id, title }, null for every series, and the grid's, which follows
-    // it once the last grid has faded out (FadeThrough)
-    property var filter: null
-    property var shownFilter: null
+    property var filter: null // The chips' { kind: "library" or "collection", id, title }, null for every series
     readonly property int collectionsShown: 5
     property bool collectionsOpen: false // Their page shows
-    readonly property int page: Appearance.sizes.shelfColumns * Appearance.sizes.shelfColumns // Cells built as the tab opens, covers decoded past the view, search rows added as the end comes near
+    readonly property int page: Appearance.sizes.shelfColumns * Appearance.sizes.shelfColumns // Search rows added as the end comes near
     property int foundShown: root.page
-    // The grid builds only the rows near the view: a pool of cells (poolRows rows of them) that move to the rows coming
-    // into view as it scrolls, over a spacer as tall as every row, so the cells are made once and only reused.
     readonly property int columns: metrics.fittingColumns // As many as fit the tab's width: more when the sidebar is wide
-    readonly property int rowsPast: 1 // Rows built past each edge of the view
-    readonly property int totalRows: Math.ceil(root.filteredSeries.length / root.columns)
-    readonly property real gridTop: column.y + views.y + gridSection.y + gridSpacer.parent.y + gridSpacer.y // The spacer's top in the Flickable's content
-    readonly property int poolRows: metrics.rowPitch > 0 ? Math.ceil(flick.height / metrics.rowPitch) + 1 + 2 * root.rowsPast : 0 // A cell past the list's end hides
-    readonly property int firstRow: metrics.rowPitch > 0 ? Math.max(0, Math.min(root.totalRows - root.poolRows, Math.floor((flick.contentY - root.gridTop) / metrics.rowPitch) - root.rowsPast)) : 0
-    property int gridCells: 0 // The pool's cells, as showGrid last placed them
-    property int windowStart: 0 // The first series gridSeries holds (showGrid)
-    property var gridSeries: [] // The cells' series with a page before and past them, decoded the cells' first, then on down, then up (showGrid)
-    property int warmFrom: 0 // Series decoded so far, from warmFrom to warmedTo; a cell's cover asks for its picture once those above have theirs,
-    property int warmedTo: 0 // and the page above stays decoded, so the rows scrolled back up to come with their pictures as those scrolled down to
-    property int built: 0 // The cells built so far, in order
     readonly property var laterSeries: Library.later.map(id => Library.seriesById.get(id)).filter(item => item !== undefined)
     readonly property var foundSeries: root.searching ? Library.seriesFor(root.words) : []
     // What the search says under its results (said here, as a hidden section's rows all read as hidden): that it looks, and
@@ -68,7 +52,7 @@ Item {
     property bool foundUnfolded: false
     readonly property bool foundFolded: ask.on && !root.foundUnfolded && root.foundSeries.length > root.foundFirst
     readonly property var filteredSeries: {
-        const filter = root.shownFilter;
+        const filter = root.filter;
         if (filter === null)
             return Library.series;
         if (filter.kind === "library")
@@ -76,6 +60,7 @@ Item {
         const ids = new Set(Library.collections.find(collection => collection.id === filter.id)?.seriesIds);
         return Library.series.filter(item => ids.has(item.seriesId));
     }
+    readonly property var arranged: ReadLibrary.arranged(root.filteredSeries)
 
     function leave(go, inTab) { // inTab: what it goes to is in this tab, the reader
         menu.close();
@@ -288,7 +273,7 @@ Item {
     function scrollToGrid() {
         if (!gridSection.visible)
             return;
-        for (const layout of [gridSection, views, column]) // The new filter's grid laid out now, from the inside out, so the list's end is its own
+        for (const layout of [gridSection.covers.parent, gridSection, views, column]) // The new filter's grid laid out now, from the inside out, so the list's end is its own
             layout.forceLayout();
         const top = gridSection.mapToItem(flick.contentItem, 0, 0).y - Appearance.sizes.panelPageMargin;
         flick.contentY = Math.max(0, Math.min(top, flick.contentHeight - flick.height));
@@ -296,63 +281,6 @@ Item {
     function setFilter(filter) {
         if (filter?.kind !== root.filter?.kind || filter?.id !== root.filter?.id) // The same one again doesn't fade the grid
             root.filter = filter;
-    }
-    // Places the cells on the rows from firstRow and gives each its series, once warmFrom and warmedTo hold only for the
-    // series that kept their place, so a cell given a new series (scrolled to, another filter, a refresh) waits its turn for
-    // its picture instead of going with all the others at once. A cell's place (at) is set before its series, so its
-    // cover knows whether to wait as it gets it.
-    function showGrid() {
-        const list = root.filteredSeries;
-        const start = root.firstRow * root.columns;
-        const from = Math.max(0, start - root.page);
-        const next = list.slice(from, start + root.poolRows * root.columns + root.page);
-        const kept = n => n >= root.warmFrom && n < root.warmedTo && n - root.windowStart >= 0
-                          && next[n - from]?.seriesId === root.gridSeries[n - root.windowStart]?.seriesId;
-        let to = start;
-        while (kept(to))
-            to++;
-        let back = start;
-        while (to > start && back > from && kept(back - 1))
-            back--;
-        root.warmFrom = back;
-        root.warmedTo = to;
-        root.windowStart = from;
-        root.gridSeries = next;
-        const count = root.poolRows * root.columns;
-        if (root.gridCells !== count)
-            root.built = 0; // The cells are made again for the new count
-        root.gridCells = count;
-        for (let i = 0; i < cells.count; i++) {
-            const cell = cells.itemAt(i);
-            const slotRow = Math.floor(i / root.columns);
-            const row = root.firstRow + ((slotRow - root.firstRow) % root.poolRows + root.poolRows) % root.poolRows;
-            cell.at = row * root.columns + i % root.columns;
-            cell.series = list[cell.at] ?? null;
-        }
-        Qt.callLater(root.countWarmed);
-        Qt.callLater(root.countBuilt);
-    }
-    // Both counts move on from where they are.
-    function countWarmed() {
-        let n = root.warmedTo;
-        while (n - root.windowStart < warm.count && warm.itemAt(n - root.windowStart).done)
-            n++;
-        root.warmedTo = n;
-        if (n - root.windowStart < warm.count)
-            return warm.itemAt(n - root.windowStart).start();
-        let b = root.warmFrom;
-        while (b > root.windowStart && warm.itemAt(b - 1 - root.windowStart).done)
-            b--;
-        root.warmFrom = b;
-        warm.itemAt(b - 1 - root.windowStart)?.start();
-    }
-    function countBuilt() {
-        let n = root.built;
-        while (n < cells.count && cells.itemAt(n).status === Loader.Ready)
-            n++;
-        for (let i = root.built + Appearance.sizes.shelfColumns; i < n + Appearance.sizes.shelfColumns; i++)
-            cells.itemAt(i)?.build();
-        root.built = n;
     }
     function takeQuery() {
         if (!root.shown || Library.query.length === 0)
@@ -383,6 +311,7 @@ Item {
             return;
         }
         Library.refreshStaleRead();
+        ReadLibrary.refreshAuthors();
         ReadRequests.refreshStale();
         root.takeQuery();
         root.takeWanted();
@@ -402,7 +331,13 @@ Item {
             ask.hold();
         searchChange.cut();
     }
-    onFilterChanged: gridChange.change()
+    Connections { // The filters go with the sidebar
+        target: GlobalStates.sidebarLeftSlide
+        function onShownChanged() {
+            if (!GlobalStates.sidebarLeftSlide.shown)
+                root.setFilter(null);
+        }
+    }
     Shortcut {
         sequences: ["Escape"]
         enabled: root.shown && root.collectionsOpen && !root.bookOpen && !root.reading && !menu.shown // An open menu takes Escape first
@@ -439,28 +374,21 @@ Item {
             Library.search("");
         }
     }
-    FadeThrough {
-        id: gridChange
-        target: gridSpacer
-        onSwap: root.shownFilter = root.filter
-    }
-    onFilteredSeriesChanged: root.showGrid()
-    onFirstRowChanged: root.showGrid()
-    onPoolRowsChanged: root.showGrid()
-    onColumnsChanged: root.showGrid()
-    Component.onCompleted: {
-        root.showGrid();
-        if (root.shown) {
-            Library.refreshStaleRead();
-            ReadRequests.refreshStale();
-            root.takeQuery();
-            root.takeWanted();
-        }
+    Component.onCompleted: if (root.shown) {
+        Library.refreshStaleRead();
+        ReadLibrary.refreshAuthors();
+        ReadRequests.refreshStale();
+        root.takeQuery();
+        root.takeWanted();
     }
     Connections {
         target: Library
         function onQueryChanged() {
             root.takeQuery();
+        }
+        function onSeriesChanged() {
+            if (root.shown)
+                ReadLibrary.refreshAuthors();
         }
         function onSearchWordsChanged() {
             if (Library.searchWords.length === 0)
@@ -481,7 +409,6 @@ Item {
     }
     CoverMetrics {
         id: metrics
-        onCoverSourceSizeChanged: Qt.callLater(root.countWarmed)
         width: column.width
         columns: root.columns
     }
@@ -491,37 +418,6 @@ Item {
         flickable: flick
         hasMore: root.searching && !root.foundFolded && root.foundSeries.length > root.foundShown
         onMore: root.foundShown += root.page
-    }
-
-    // The cells' pictures, decoded one after another from the top, a page past the cells, at the size the grid draws
-    // them. A cover scrolled to finds its picture in Qt's image cache, ready at once: asked for all together, Qt
-    // decodes the newest asked first, and the view would fill from the bottom.
-    Item {
-        visible: false
-        Repeater {
-            id: warm
-            model: ScriptModel {
-                values: root.gridSeries
-                objectProp: "seriesId"
-            }
-            delegate: Image {
-                id: picture
-                required property var modelData
-                required property int index
-                readonly property string url: (picture.modelData.cover ?? "").length === 0 ? "" : picture.modelData.cover.includes("://") ? picture.modelData.cover : "file://" + picture.modelData.cover
-                readonly property bool done: picture.url.length === 0 || picture.status === Image.Ready || picture.status === Image.Error
-                objectName: "warmCover"
-                asynchronous: true
-                fillMode: Image.PreserveAspectCrop // As the cover's, which Qt's cache tells apart
-                sourceSize: metrics.coverSourceSize
-                function start() {
-                    if (metrics.coverSourceSize.width > 0)
-                        picture.source = picture.url;
-                }
-                onUrlChanged: if (String(picture.source).length > 0) picture.source = picture.url
-                onDoneChanged: Qt.callLater(root.countWarmed)
-            }
-        }
     }
 
     SharedAxisPages {
@@ -709,93 +605,64 @@ Item {
                             }
                         }
 
-                        PopupSection {
+                        LibrarySection {
                             id: gridSection
+                            objectName: "readLibrary"
+                            // Not read yet, the first shelf says how it stands
                             visible: !root.searching && Library.series.length > 0
-                            segmented: false // Chips and covers, no rows
-                            label: root.shownFilter?.title ?? Translation.tr("Library")
-                            note: root.filteredSeries.length === 1 ? Translation.tr("1 series") : Translation.tr("%1 series").arg(root.filteredSeries.length)
-
-                            PopupChipRow {
-                                choosing: true
-                                Layout.bottomMargin: Appearance.sizes.sectionTitleGap // A hovered cover's plate as far below the chips as the heading above them
-                                PopupChip {
-                                    objectName: "filterAll"
-                                    label: Translation.tr("All")
-                                    toggled: root.filter === null
-                                    onClicked: root.setFilter(null)
+                            flickable: flick
+                            metrics: metrics
+                            menu: menu
+                            app: "Kavita"
+                            key: "seriesId"
+                            icon: MediaKinds.readIcon
+                            live: ({listing: [ReadLibrary.order, ReadLibrary.genre?.id ?? "", root.filter?.kind ?? "", root.filter?.id ?? ""].join("\n"),
+                                items: ReadLibrary.missing === null ? root.arranged : [], total: root.arranged.length,
+                                status: ReadLibrary.missing === null ? "ready" : ReadLibrary.missing.status === "error" ? "error" : "loading"})
+                            source: ReadLibrary.missing ?? Library.read
+                            saysOld: false // Continue reading says it
+                            retry: () => ReadLibrary.missing === ReadLibrary.genreLoad ? ReadLibrary.askGenre() : ReadLibrary.askAuthors()
+                            waitingText: ReadLibrary.missing === ReadLibrary.authorsLoad && ReadLibrary.authorsTold > 0 ? Translation.tr("Authors: %1 of %2").arg(ReadLibrary.authorsTold).arg(Library.series.length) : Translation.tr("Loading…")
+                            orders: [
+                                {key: "newest", label: Translation.tr("Newest")},
+                                {key: "title", label: Translation.tr("Title")},
+                                {key: "author", label: Translation.tr("Author")}
+                            ]
+                            order: ReadLibrary.order
+                            onOrdered: key => ReadLibrary.setOrder(key)
+                            genres: Library.genres
+                            genre: ReadLibrary.genre
+                            onGenrePicked: genre => ReadLibrary.setGenre(genre)
+                            onCleared: {
+                                root.setFilter(null);
+                                ReadLibrary.setGenre(null);
+                            }
+                            onActivated: item => root.openBook(item)
+                            onMenuRequested: (item, cover) => root.bookMenu(cover, item, false)
+                            PopupChip {
+                                objectName: "filterAll"
+                                label: Translation.tr("All")
+                                toggled: root.filter === null
+                                onClicked: root.setFilter(null)
+                            }
+                            Repeater {
+                                model: ScriptModel {
+                                    values: Library.libraries
+                                    objectProp: "id"
                                 }
-                                Repeater {
-                                    model: ScriptModel {
-                                        values: Library.libraries
-                                        objectProp: "id"
-                                    }
-                                    delegate: PopupChip {
-                                        required property var modelData
-                                        label: modelData.name
-                                        toggled: root.filter?.kind === "library" && root.filter.id === modelData.id
-                                        onClicked: root.setFilter({kind: "library", id: modelData.id, title: modelData.name})
-                                    }
-                                }
-                                PopupChip { // The collection open from its shelf, which a click closes
-                                    kind: "input"
-                                    visible: root.filter?.kind === "collection"
-                                    label: root.filter?.title ?? ""
-                                    toggled: true
-                                    onClicked: root.setFilter(null)
+                                delegate: PopupChip {
+                                    required property var modelData
+                                    label: modelData.name
+                                    toggled: root.filter?.kind === "library" && root.filter.id === modelData.id
+                                    onClicked: root.setFilter({kind: "library", id: modelData.id, title: modelData.name})
                                 }
                             }
-                            Item {
-                                id: gridSpacer
-                                objectName: "seriesGrid"
-                                Layout.fillWidth: true
-                                Layout.leftMargin: -Tokens.space.inset.medium // As a shelf's row, so the covers start and end on the edge
-                                Layout.rightMargin: -Tokens.space.inset.medium
-                                Layout.preferredHeight: root.totalRows * metrics.rowPitch
-                                Repeater {
-                                    id: cells
-                                    model: root.gridCells
-                                    delegate: Loader {
-                                        id: cell
-                                        required property int index
-                                        property int at: -1 // The series' place in the list (showGrid)
-                                        property var series: null // (showGrid); null past the list's end
-                                        x: (cell.index % root.columns) * (metrics.cellWidth + metrics.cellSpacing)
-                                        y: Math.floor(cell.at / root.columns) * metrics.rowPitch
-                                        width: metrics.cellWidth
-                                        height: metrics.cellHeight
-                                        visible: cell.series !== null
-                                        // The first page is built as the tab opens; the rest over the frames after it, a row at a time:
-                                        // asked for all together, Qt builds the newest asked first, and the view would fill from the bottom.
-                                        asynchronous: cell.index >= root.page
-                                        active: cell.index < root.page
-                                        function build() {
-                                            cell.active = true;
-                                        }
-                                        Component.onCompleted: if (cell.index < root.built + root.columns) cell.build()
-                                        onLoaded: Qt.callLater(root.countBuilt)
-                                        Rectangle { // A cell not built yet holds the soft tile its cover shows while its picture comes
-                                            visible: cell.status !== Loader.Ready
-                                            x: metrics.inset / 2
-                                            y: metrics.inset / 2
-                                            width: metrics.cellWidth - metrics.inset
-                                            height: (metrics.cellWidth - metrics.inset) / Appearance.sizes.libraryCoverAspectRatio
-                                            radius: Tokens.shape.medium
-                                            color: Tokens.seeThrough.surfaceContainer
-                                        }
-                                        sourceComponent: CoverItem {
-                                            id: cover
-                                            objectName: "seriesCover"
-                                            item: cell.series ?? ({})
-                                            icon: MediaKinds.readIcon
-                                            waiting: cell.at < root.warmFrom || cell.at >= root.warmedTo
-                                            coverSourceSize: metrics.coverSourceSize
-                                            selected: containsMouse
-                                            onActivated: root.openBook(cell.series)
-                                            onMenuRequested: root.bookMenu(cover, cell.series, false)
-                                        }
-                                    }
-                                }
+                            PopupChip { // The collection open from its shelf, which a click closes
+                                kind: "input"
+                                visible: root.filter?.kind === "collection"
+                                label: root.filter?.title ?? ""
+                                toggled: true
+                                onClicked: root.setFilter(null)
                             }
                         }
                     }
@@ -823,7 +690,7 @@ Item {
                         delegate: CollectionRow {
                             onTapped: {
                                 root.setFilter({kind: "collection", id: modelData.id, title: modelData.title}); // Again from the row's own handler, a no-op
-                                gridChange.cut(); // The page's slide is the change: the grid only takes the filter
+                                gridSection.cut(); // The page's slide is the change: the grid only takes the filter
                                 root.scrollToGrid(); // At once, as the tab comes back on the page's slide
                                 root.closeCollections(KeyNav.shown);
                             }

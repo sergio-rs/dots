@@ -31,7 +31,8 @@ Singleton {
     // again for each of its items, and opening a series of 1,600 held the shell for six seconds (tests/test_component_lint.py)
     property var continueReading: [] // { seriesId, libraryId, kind, title, subtitle, cover, progress, url }
     property var libraries: [] // { id, name }
-    property var series: [] // { seriesId, libraryId, kind, title, subtitle (its library), cover, progress, url }
+    property var genres: [] // { id, title }, by name
+    property var series: [] // { seriesId, libraryId, kind, title, subtitle (its library), cover, progress, url, sort (what its title sorts by) }
     readonly property var seriesById: new Map(root.series.map(item => [item.seriesId, item]))
 
     // Kavita's collections you own and its Read later list (its "Want to read"), for Read's shelves and the menus.
@@ -68,17 +69,8 @@ Singleton {
     property bool watchAsked: false // Watch was fetched once, so a write's refresh asks for it again
     property var resume: [] // { itemId, title, subtitle, episode, left (minutes, 0 when not started), cover, progress, kind, url }
     property var nextUp: []
-    property var latest: []
-    // Recently added comes a page at a time (moreLatest): where the next page of series and of films starts, how
-    // many of each Jellyfin has, and whether a page past the first came (a refresh then keeps those below its own).
-    property var latestNext: [0, 0]
-    property var latestTotal: [0, 0]
-    readonly property bool moreLatestToCome: root.latestNext[0] < root.latestTotal[0] || root.latestNext[1] < root.latestTotal[1]
-    property bool latestPaged: false
-    property bool latestFailed: false
-    property bool latestLoading: false // Its process sets it (onRunningChanged); a binding on the process ran as the shell quit, after the process was gone
     // This week's episodes and films (Sonarr, Radarr) and Seerr's latest requests, each with a state of its own
-    property var calendar: ({state: "", error: "", items: []}) // items: { title, subtitle, date, source }
+    property var calendar: ({state: "", error: "", items: []}) // items: { title, subtitle, date, source, itemId (Jellyfin's, or "") }
     property var requests: ({state: "", error: "", items: []}) // items: { title, subtitle (status), year, kind }
     // The Watching card's page of a film or series (library.py item): what it asked for and the answer, {state, item,
     // seasons, season, episodes}; "loading" while it's out
@@ -230,14 +222,6 @@ Singleton {
         videoSearcher.running = true;
     }
 
-    // The next page of Recently added, after the series and films it holds.
-    function moreLatest() {
-        if (Fixture.active || latestFetcher.running || !root.moreLatestToCome)
-            return;
-        latestFetcher.command = ["python3", Quickshell.shellPath("scripts/homeserver/library.py"), "latest", root.jellyfinUrl, String(root.latestNext[0]), String(root.latestNext[1])];
-        latestFetcher.running = true;
-    }
-
     // A series: "read", "unread", "later", "not-later", "off-deck" or "collect" (to the collection of that id).
     function book(action, seriesId, collectionId) {
         const args = ["book", ForkConfig.options.library.kavitaUrl, action, String(seriesId)];
@@ -300,18 +284,22 @@ Singleton {
         }
         if (action === "watched")
             take(root, "nextUp");
-        // What a search found and the latest keep their rows, which no refresh fetches again: they take the answer here,
-        // so the item's menu offers the opposite next time.
-        const marked = list => list.map(item => item.itemId === itemId ? Object.assign({}, item, {played: action === "watched"}) : item);
-        if (action !== "forget" && root.found.some(item => item.itemId === itemId))
-            root.keepFound(marked(root.found));
-        if (action !== "forget" && root.latest.some(item => item.itemId === itemId))
-            root.latest = marked(root.latest);
+        // What a search found keeps its rows, which no refresh fetches again, and the library would say it seconds later:
+        // they take the answer here, so the item's menu offers the opposite next time.
+        const mark = played => {
+            if (root.found.some(item => item.itemId === itemId))
+                root.keepFound(root.found.map(item => item.itemId === itemId ? Object.assign({}, item, {played: played}) : item));
+            WatchLibrary.mark(itemId, played);
+        };
+        if (action !== "forget")
+            mark(action === "watched");
         root.run(["video", root.jellyfinUrl, action, itemId], () => {
             Jellyfin.refresh();
             root.refreshItem();
             if (root.watchAsked)
                 root.refreshWatch();
+            if (WatchLibrary.load.status !== "idle")
+                WatchLibrary.refresh();
         }, () => {
             taken.forEach(was => was.owner[was.name] = root.restored(was.owner[was.name], was.item, was.at, "itemId"));
             if (action !== "forget")
@@ -325,7 +313,7 @@ Singleton {
         const same = root.itemAsked?.itemId === itemId;
         if (!same) {
             const left = Jellyfin.continuing.find(item => item.itemId === itemId);
-            root.itemShelved = [...root.resume, ...root.nextUp, ...root.latest, ...root.found].find(item => item.itemId === itemId)
+            root.itemShelved = [...root.resume, ...root.nextUp, ...WatchLibrary.items, ...root.found].find(item => item.itemId === itemId)
                 ?? (left ? {title: left.name, subtitle: left.episode, cover: left.image, progress: left.progress, kind: left.episode ? "Episode" : "Movie"} : null);
         }
         root.itemAsked = {itemId: itemId, season: season ?? ""};
@@ -474,6 +462,8 @@ Singleton {
     function applyRead(answer) {
         root.update(root, "continueReading", root.whole(answer.continue, "seriesId"), "seriesId");
         root.update(root, "libraries", Fields.list(answer.libraries, library => Object.assign({}, library, {name: Fields.text(library.name, Translation.tr("Untitled"))})), "id");
+        if (answer.genres !== undefined) // Kavita couldn't say them this time: those known stay
+            root.update(root, "genres", Fields.list(answer.genres, genre => Object.assign({}, genre, {title: Fields.text(genre.title, Translation.tr("Untitled"))})), "id");
         root.update(root, "series", root.whole(answer.series, "seriesId"), "seriesId");
     }
     // Covers that came after their answer, by id: only the items they are for change, so their rows stay as they are.
@@ -490,20 +480,9 @@ Singleton {
     }
     function applyWatch(answer) {
         answer = Object.assign({}, answer, {resume: root.unfinished(answer.resume), nextUp: root.unfinished(answer.nextUp),
-            latest: root.whole(answer.latest, "itemId"), calendar: root.wholeSide(answer.calendar, "date"), requests: root.wholeSide(answer.requests, "id")});
+            calendar: root.wholeSide(answer.calendar, "date"), requests: root.wholeSide(answer.requests, "id")});
         root.update(root, "resume", answer.resume, "itemId");
         root.update(root, "nextUp", answer.nextUp, "itemId");
-        if (root.latestPaged) { // What came since moves the pages below along: the next one starts that much later
-            const held = new Set(root.latest.map(item => item.itemId));
-            const came = answer.latest.filter(item => !held.has(item.itemId));
-            const series = came.filter(item => item.kind === "Series").length;
-            root.latestNext = [root.latestNext[0] + series, root.latestNext[1] + came.length - series];
-            root.latestTotal = answer.latestTotal ?? root.latestTotal;
-        } else {
-            root.latestNext = answer.latestNext ?? [0, 0];
-            root.latestTotal = answer.latestTotal ?? [0, 0];
-        }
-        root.update(root, "latest", root.latestPaged ? Paging.appended(answer.latest, root.latest, "itemId") : answer.latest, "itemId");
         if (!Paging.alike(root.calendar, answer.calendar))
             root.calendar = answer.calendar;
         if (!Paging.alike(root.requests, answer.requests))
@@ -776,28 +755,6 @@ Singleton {
                 root.keepFound(Paging.appended(root.found, answer.items, "url"));
                 root.videoOffset += answer.items.length;
                 root.videoTotal = answer.items.length > 0 ? answer.total : root.videoOffset; // An empty page is the end
-            }
-        }
-    }
-
-    Process {
-        id: latestFetcher
-        onRunningChanged: root.latestLoading = running
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let answer;
-                try {
-                    answer = JSON.parse(text);
-                } catch (e) {
-                    answer = {state: "unreachable"};
-                }
-                root.latestFailed = answer.state !== "ok"; // What came stays; a scroll asks again
-                if (root.latestFailed)
-                    return;
-                root.latest = Paging.appended(root.latest, root.whole(answer.items, "itemId"), "itemId");
-                root.latestNext = answer.next;
-                root.latestTotal = answer.items.length > 0 ? answer.total : answer.next; // An empty page is the end
-                root.latestPaged = true;
             }
         }
     }

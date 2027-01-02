@@ -88,7 +88,7 @@ ShellRoot {
     }
     // From a grid cover's meta line to the cover under it, and from its picture to the picture beside it
     function rowGap(item) {
-        const cells = harnessRoot.findAll(item.parent.parent, "seriesCover", []);
+        const cells = harnessRoot.findAll(item.parent.parent, "libraryCover", []);
         const below = cells.find(other => other.parent.visible && Math.abs(other.parent.x - item.parent.x) < 1 && other.parent.y > item.parent.y);
         const beside = cells.filter(other => other.parent.visible && other.parent.y === item.parent.y && other.parent.x > item.parent.x).sort((a, b) => a.parent.x - b.parent.x)[0];
         const picture = cover => harnessRoot.find(cover, "coverPicture").parent;
@@ -145,7 +145,7 @@ ShellRoot {
 
     function sidebar(content) {
         const read = harnessRoot.find(content, "readTab");
-        const grid = harnessRoot.findAll(read, "seriesCover", []).filter(item => item.parent.visible && item.parent.y === 0).sort((a, b) => a.parent.x - b.parent.x);
+        const grid = harnessRoot.findAll(read, "libraryCover", []).filter(item => item.parent.visible && item.parent.y === 0).sort((a, b) => a.parent.x - b.parent.x);
         const shelf = harnessRoot.shelfCovers(harnessRoot.find(read, "continueShelf"));
         const visibleShelf = shelf.filter(item => item.x + item.width <= harnessRoot.find(read, "continueShelf").width + 2 * Tokens.space.inset.medium + 1);
         const allHeading = harnessRoot.textItem(read, "Library");
@@ -181,7 +181,8 @@ ShellRoot {
             Library.watch.succeed(true);
             Library.resume = [];
             Library.nextUp = series.slice(0, 12).map(item => ({itemId: "n" + item.seriesId, title: item.title, subtitle: "S1E2", cover: "", progress: 0, kind: "Episode", url: item.url}));
-            Library.latest = [];
+            Fixture.videos = [];
+            WatchLibrary.refresh();
             Jellyfin.load.succeed(true);
             Jellyfin.continuing = series.slice(0, 4).map(item => ({itemId: "c" + item.seriesId, name: item.title, episode: "S1E2", progress: 0, image: "", url: item.url}));
             popup.pinned = true;

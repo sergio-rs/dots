@@ -255,7 +255,7 @@ class ShellHarnessTest(unittest.TestCase):
 
     def install_services(self):
         services = self.config / 'services'
-        reader = ('Reader.qml', 'WatchRequests.qml', 'ReadRequests.qml') if 'Library.qml' in self.KEPT_SERVICES else ()  # What opens a manga wherever Library lists it, and what its tabs and cards list of what was asked for
+        reader = ('Reader.qml', 'WatchRequests.qml', 'ReadRequests.qml', 'WatchLibrary.qml', 'ReadLibrary.qml') if 'Library.qml' in self.KEPT_SERVICES else ()  # What opens a manga wherever Library lists it, and what its tabs and cards list of what was asked for
         reader += ('MusicRequests.qml',) if 'Music.qml' in self.KEPT_SERVICES else ()  # Its tab's Requests page
         reader += ('DocumentReader.qml', 'DocumentDraft.qml') if 'Documents.qml' in self.KEPT_SERVICES else ()  # Its tab opens a document's pages, and edits it
         kept = {name: (services / name).read_text() for name in (*self.KEPT_SERVICES, *reader)}

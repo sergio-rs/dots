@@ -147,17 +147,17 @@ Singleton {
         };
         GoogleCalendar.load.succeed(GoogleCalendar.groupEventsByDate([event(0, null)].concat(five(i => event(i + 1, 15 + i * 20)))));
 
-        Library.applyRead({libraries: five(i => ({id: i + 1, name: t(i)})), continue: [],
+        Library.applyRead({libraries: five(i => ({id: i + 1, name: t(i)})), genres: five(i => ({id: i + 1, title: t(i)})), continue: [],
             series: five(i => ({seriesId: i, libraryId: i + 1, title: t(i), subtitle: t(i + 1), cover: "", progress: 0.4,
                 url: "https://kavita.example/library/1/series/" + i}))});
         Library.continueReading = Library.series;
         const show = (i, kind) => ({itemId: "break-" + kind + i, url: "https://jellyfin.example/web/#/details?id=" + kind + i, title: t(i), kind, cover: "",
             subtitle: t(i + 1), episode: t(i + 2), left: kind === "Episode" ? 30 : 0, progress: kind === "Episode" ? 0.5 : 0});
-        Library.latestPaged = false;
+        Fixture.videos = five(i => Object.assign(show(i + 2, i % 2 ? "Movie" : "Series"), {genres: [t(i) ?? ""]}));
+        WatchLibrary.refresh();
         Library.applyWatch({
             resume: five(i => show(i, "Episode")),
             nextUp: five(i => show(i + 1, "Episode")),
-            latest: five(i => show(i + 2, i % 2 ? "Movie" : "Series")),
             calendar: {state: "ok", error: "", items: five(i => ({
                 title: t(i),
                 subtitle: t(i + 1),
@@ -303,7 +303,8 @@ Singleton {
             subtitle: "S1E" + (i + 1), progress: kind === "Episode" ? (i % 10) / 9 : 0});
         Library.resume = list(60, i => show(i, "Episode"));
         Library.nextUp = list(60, i => show(i, "Episode"));
-        Library.latest = list(60, i => show(i, i % 2 ? "Movie" : "Series"));
+        Fixture.videos = list(60, i => Object.assign(show(i, i % 2 ? "Movie" : "Series"), {genres: []}));
+        WatchLibrary.refresh();
         Library.calendar = {state: "ok", error: "", items: list(60, i => ({
             title: "Series " + (i + 1),
             subtitle: "S01E02",
@@ -497,7 +498,8 @@ Singleton {
         Library.continueReading = [];
         Library.resume = [];
         Library.nextUp = [];
-        Library.latest = [];
+        Fixture.videos = [];
+        WatchLibrary.refresh();
         Immich.memories = [];
         Immich.recent = [];
         Immich.albums = [];

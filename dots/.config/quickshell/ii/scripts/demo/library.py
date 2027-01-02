@@ -8,8 +8,8 @@ picks.json:
     {"libraries": ["Manga", "Novels"],                        Read's libraries, by name (optional)
      "books": [{"title", "author", "library" (an index in libraries, 0 by default), "as" (another title to show),
                 "progress" (0 to 1: those begun are Continue reading), "at" ("Vol. 98")}],
-     "films": [{"title", "year", "kind" ("Series" or "Movie"), "row" ("resume", "nextUp" or "latest"), "episode",
-                "progress"}],
+     "films": [{"title", "year", "kind" ("Series" or "Movie"), "row" ("resume", "nextUp", or none), "episode",
+                "progress", "genres" ([name])}],
      "music": {"playlists": [name, or [name, the days since it changed]], "albums": [[name, artist]],
                "songs": 12 (a playlist's first songs kept), "liked": [[name, artist]],
                "playing": {"playlist": name, "title": a song's title},
@@ -22,8 +22,8 @@ picks.json:
      "photos": [file name]}                                   Photos' pictures, in FOLDER/photos/, in the order shown:
                                                               Latest's twelve, then On this day's three, then the albums
 
-Books' and films' covers are the ones the shell cached from Kavita and Jellyfin (its kept answers, read.json and
-watch.json under ~/.cache/quickshell/media/library): nothing is asked of either server. The music is asked of
+Books' and films' covers are the ones the shell cached from Kavita and Jellyfin (its kept answers, read.json,
+watch.json and video-list.json under ~/.cache/quickshell/media/library): nothing is asked of either server. The music is asked of
 Navidrome through the shell's own helper (scripts/music/navidrome.py, which reads its login from the keyring and
 writes nothing), read-only: the library, the picked playlists, and the covers of their albums. Only titles, names,
 years, authors, lengths, tempos and covers are kept: no account, no address, and no progress but the one picked. The photos are yours to put in
@@ -211,9 +211,8 @@ def build(folder):
     series = {item['title']: item for item in kept('read').get('series', [])}
     watch = kept('watch')
     films = {}
-    for row in ('resume', 'nextUp', 'latest'):
-        for item in watch.get(row, []):
-            films.setdefault(item['title'], item)
+    for item in [*watch.get('resume', []), *watch.get('nextUp', []), *kept('video-list').get('items', [])]:
+        films.setdefault(item['title'], item)
     books = []
     for pick in picks.get('books', []):
         if pick['title'] not in series:
@@ -228,7 +227,7 @@ def build(folder):
             raise SystemExit(f'no {pick["title"]} among the titles the shell has from Jellyfin')
         by_cover[pick['title']] = copy_cover(films[pick['title']]['cover'], covers, pick['title'])
         picked_films.append({'title': pick['title'], 'year': pick.get('year', ''), 'kind': pick.get('kind', 'Series'),
-                             **{key: pick[key] for key in ('row', 'episode', 'progress') if key in pick}})
+                             **{key: pick[key] for key in ('row', 'episode', 'progress', 'genres') if key in pick}})
     photos = picks.get('photos', [])
     gone = [name for name in photos if not (folder / 'photos' / name).is_file()]
     if gone:

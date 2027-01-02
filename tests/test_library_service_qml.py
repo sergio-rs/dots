@@ -2,8 +2,7 @@
 """The library's service (services/Library.qml) against a stand-in library.py, in isolated, offscreen Quickshell: the
 last good answer library.py kept shows as the shell starts, a list shows while its run still fetches covers and takes
 each as it comes without its rows being made again, a fresh answer changes only what changed (one that
-changes nothing changes nothing), a menu's write shows at once and is taken back when the server refuses it, and
-Watch's Recently added takes its next page once, after what it holds, and keeps it across a refresh.
+changes nothing changes nothing), and a menu's write shows at once and is taken back when the server refuses it.
 
 Run with: python3 tests/run.py library_service
 """
@@ -315,82 +314,6 @@ class LibraryWriteRaceTest(ShellHarnessTest):
         self.assertEqual(seen['deckBefore'], [1])
         self.assertEqual(seen['deckAtOnce'], [])
         self.assertEqual(seen['deckWhileWriting'], [], 'the read that started before the write answered while it ran')
-
-
-LATEST_SHELL = '''//@ pragma UseQApplication
-//@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
-
-import qs.services
-import QtQuick
-import Quickshell
-
-ShellRoot {
-    id: harnessRoot
-    property var seen: ({})
-    property int step: 0
-    readonly property var library: Library
-    StepTimer {
-        interval: 700
-        running: true
-        onFired: {
-            const s = harnessRoot.seen;
-            switch (harnessRoot.step++) {
-            case 0:
-                s.kept = Library.latest.map(item => item.title);
-                s.keptMore = Library.moreLatestToCome;
-                Library.moreLatest();
-                Library.moreLatest();
-                break;
-            case 1:
-                s.paged = Library.latest.map(item => item.title);
-                s.pagedMore = Library.moreLatestToCome;
-                Library.moreLatest();
-                Library.refreshWatch();
-                break;
-            case 2:
-                s.refreshed = Library.latest.map(item => item.title);
-                s.refreshedNext = Library.latestNext;
-                console.log("TEST seen: " + JSON.stringify(s));
-                console.log("TEST load ok: true");
-                Qt.quit();
-            }
-        }
-    }
-}
-'''
-
-
-def video(id, title, kind='Series'):
-    return {'itemId': id, 'title': title, 'subtitle': '', 'cover': '', 'progress': 0, 'kind': kind,
-            'url': f'https://jellyfin.example/{id}'}
-
-
-def watched(latest, next, total):
-    return {'state': 'ok', 'error': '', 'resume': [], 'nextUp': [], 'latest': latest, 'latestNext': next, 'latestTotal': total,
-            'calendar': {'state': 'ok', 'error': '', 'items': []}, 'requests': {'state': 'ok', 'error': '', 'items': []}}
-
-
-class LatestPagingTest(ShellHarnessTest):
-    SHELL = LATEST_SHELL
-    KEPT_SERVICES = LibraryServiceTest.KEPT_SERVICES
-
-    def test_recently_added_takes_its_next_page_once_and_keeps_it_across_a_refresh(self):
-        kept = self.home / 'cache/quickshell/media/library'
-        kept.mkdir(parents=True)
-        (kept / 'watch.json').write_text(json.dumps(watched([video('crown', 'The Crown'), video('film', 'Night Train', 'Movie')], [1, 1], [2, 2])))
-        log = self.home / 'library.log'
-        page = {'state': 'ok', 'error': '', 'items': [video('film', 'Night Train', 'Movie'), video('fargo', 'Fargo')], 'next': [2, 2], 'total': [2, 2]}
-        fresh = watched([video('dune', 'Dune', 'Movie'), video('crown', 'The Crown')], [1, 1], [2, 3])
-        script = self.config / 'scripts/homeserver/library.py'
-        script.write_text(FAKE.replace('ANSWERS', repr({'latest': page, 'watch': fresh})).replace('LOG', repr(str(log))))
-        seen = json.loads(self.run_harness()['seen'])
-        self.assertEqual((seen['kept'], seen['keptMore']), (['The Crown', 'Night Train'], True))
-        self.assertEqual((seen['paged'], seen['pagedMore']), (['The Crown', 'Night Train', 'Fargo'], False), 'after what it held, once each')
-        self.assertEqual(seen['refreshed'], ['Dune', 'The Crown', 'Night Train', 'Fargo'], 'the refresh leads, the pages below stay')
-        self.assertEqual(seen['refreshedNext'], [2, 3], 'a film came since, so the next page of films starts one later')
-        asked = [line.split()[0] for line in log.read_text().splitlines()]
-        self.assertEqual(asked.count('latest'), 1, 'asked once while on its way, and not past the end')
-        self.assertIn('latest  1 1', log.read_text().splitlines(), 'from where each list left off')
 
 
 # The search as a person types: each new search is asked while the last one's results still show.
