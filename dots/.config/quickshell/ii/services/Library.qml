@@ -65,7 +65,7 @@ Singleton {
     readonly property string jellyfinUrl: ForkConfig.options.bar.jellyfin.url
     property real watchFetchedAt: 0
     property bool watchAsked: false // Watch was fetched once, so a write's refresh asks for it again
-    property var resume: [] // { itemId, title, subtitle, cover, progress, kind, url }
+    property var resume: [] // { itemId, title, subtitle, episode, left (minutes, 0 when not started), cover, progress, kind, url }
     property var nextUp: []
     property var latest: []
     // Recently added comes a page at a time (moreLatest): where the next page of series and of films starts, how
@@ -446,6 +446,9 @@ Singleton {
         return Fields.list(items, item => Fields.text(item[key]).length === 0 ? null
             : Object.assign({}, item, {title: Fields.text(item.title, Translation.tr("Untitled")), subtitle: Fields.text(item.subtitle)}));
     }
+    function unfinished(items) {
+        return root.whole(items, "itemId").map(item => Object.assign(item, {episode: Fields.text(item.episode), left: Fields.within(item.left, 0, 1440, 0)}));
+    }
     function wholeSide(side, key) {
         return Object.assign({}, side, {items: root.whole(side?.items, key).filter(item => key !== "date" || Fields.date(item.date).length > 0)});
     }
@@ -467,7 +470,7 @@ Singleton {
         root.update(root, "later", answer.later);
     }
     function applyWatch(answer) {
-        answer = Object.assign({}, answer, {resume: root.whole(answer.resume, "itemId"), nextUp: root.whole(answer.nextUp, "itemId"),
+        answer = Object.assign({}, answer, {resume: root.unfinished(answer.resume), nextUp: root.unfinished(answer.nextUp),
             latest: root.whole(answer.latest, "itemId"), calendar: root.wholeSide(answer.calendar, "date"), requests: root.wholeSide(answer.requests, "id")});
         root.update(root, "resume", answer.resume, "itemId");
         root.update(root, "nextUp", answer.nextUp, "itemId");
@@ -516,18 +519,25 @@ Singleton {
     // Plays a film, a series (its next episode) or an episode: { itemId, title or name, url }. It goes to a player in a
     // window of its own, a Jellyfin client that keeps the progress (jellyfin_player.py), or to Jellyfin's web client
     // where that player isn't installed or can't log in. `starting` holds its itemId for the seconds that takes, and
-    // `playing` says it began, for what asked to get out of the way; a failure says why in a notification.
+    // `playing` says it began, for what asked to get out of the way, which can give its way out instead (`leave`, as
+    // Reader.read's); a failure says why in a notification.
     property string starting: ""
     signal playing()
-    function play(item) {
+    function play(item, leave) {
         if (root.starting.length > 0)
             return;
         if (Fixture.active)
-            return root.playing();
+            return root.began(leave);
         root.starting = item.itemId;
         player.item = item;
+        player.leave = leave;
         player.command = ["python3", Quickshell.shellPath("scripts/homeserver/jellyfin_player.py"), root.jellyfinUrl, item.itemId];
         player.running = true;
+    }
+
+    function began(leave) {
+        root.playing();
+        leave?.(() => {});
     }
 
     // Opens an item's page or reader in the browser.
@@ -541,6 +551,7 @@ Singleton {
     Process {
         id: player
         property var item: null
+        property var leave
         stdout: StdioCollector {
             onStreamFinished: {
                 let answer;
@@ -551,11 +562,11 @@ Singleton {
                 }
                 root.starting = "";
                 if (answer.state === "ok") {
-                    root.playing();
+                    root.began(player.leave);
                     // Already open, it may be on another workspace
                     Hyprland.dispatch('hl.dsp.focus({window = "class:com.github.iwalton3.jellyfin-mpv-shim"})');
                 } else if (["not_installed", "no_login", "not_configured"].includes(answer.state)) {
-                    root.playing();
+                    root.began(player.leave);
                     root.openUrl(player.item.url);
                 } else if (answer.state !== "overtaken") { // By a layout of windows, which shares the player
                     console.warn(`Library: play failed (${answer.state}): ${answer.error}`);

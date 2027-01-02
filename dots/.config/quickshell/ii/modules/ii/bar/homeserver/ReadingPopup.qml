@@ -11,9 +11,10 @@ import QtQuick
 import QtQuick.Layouts
 
 // The Reading pill's card, the left sidebar's Read at a glance: a search over the books, what was asked for and needs the
-// user, answered on its row, what arrived this week, what to pick up again (a row of covers with how far in, scrolling
-// sideways as the tab's), one row for the series followed and what is on its way, and what you saved for later. A click on a cover or a
-// search result opens its page in the card (ReadingBookPage); a right click on a cover opens its menu beside it.
+// user (ReadWaitingRow), what to pick up again (a row of covers with how far in, scrolling sideways as the tab's: a click
+// carries on), what arrived this week, one row for the series followed and what is on its way, and what you saved for
+// later. A click on any other cover or a search result opens its page in the card (ReadingBookPage); a right click on a
+// cover opens its menu beside it.
 // Kavita's on-deck is fetched as it opens unless something just did.
 MediaCard {
     id: root
@@ -31,7 +32,7 @@ MediaCard {
     readonly property var laterSeries: Library.later.map(id => Library.seriesById.get(id)).filter(item => item !== undefined)
 
     function bookEntries(item, onDeck) {
-        return MediaMenus.book(item, onDeck, root.leave, true);
+        return MediaMenus.book(item, onDeck, root.leave, true, onDeck ? () => root.keep(() => root.openBook(item.seriesId, item.title)) : null);
     }
     function caption(item) {
         return [item.title, item.subtitle].filter(part => part.length > 0).join(" · ");
@@ -40,7 +41,6 @@ MediaCard {
     onActiveChanged: {
         if (root.active) {
             Library.refreshStaleRead();
-            root.settled = root.handled.filter(key => ReadRequests.presses[key]?.state !== "undoing");
             return;
         }
         if (root.askedBook !== null && Library.bookAsked === root.askedBook)
@@ -70,17 +70,12 @@ MediaCard {
     }
 
     // What was asked for (ReadRequests): a request's page in the card, as the Read tab's
-    readonly property int needShown: 3
     readonly property int arrivedShown: 2
     readonly property bool watching: root.active
     onWatchingChanged: ReadRequests.watchers += root.watching ? 1 : -1
     Component.onDestruction: if (root.watching) ReadRequests.watchers -= 1
-    readonly property var handled: ReadRequests.answers.need.filter(item => ReadRequests.inHand(item) !== null).map(item => item.key)
-    onHandledChanged: root.settled = root.settled.filter(key => root.handled.includes(key)) // One that asks again shows again
-    // Answered before the card opened, and past undoing. One answered on it keeps its row, so no other comes under the pointer
-    property var settled: []
-    readonly property var need: ReadRequests.answers.need.filter(item => !root.settled.includes(item.key))
-    readonly property var arrived: ReadRequests.answers.arrived.filter(item => DateTime.clock.date - Date.parse(item.added) < 7 * 24 * 3600000).slice(0, root.arrivedShown)
+    readonly property var arrived: ReadRequests.answers.arrived.filter(item => DateTime.clock.date - Date.parse(item.added) < 7 * 24 * 3600000
+        && !Library.continueReading.some(reading => reading.seriesId === item.seriesId)).slice(0, root.arrivedShown)
     function openRequests() {
         ReadRequests.wanted = true;
         root.openSidebar();
@@ -125,29 +120,40 @@ MediaCard {
     }
 
     sections: [
-        PopupSection {
-            visible: !root.searching && ReadRequests.on && (root.need.length > 0 || ReadRequests.doubtful)
-            label: Translation.tr("Needs you")
-            note: String(ReadRequests.needed)
+        ReadWaitingRow {
+            objectName: "waiting"
+            searching: root.searching
+            up: root.active
             Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
-            ReadRequestsProblem {}
-            Repeater {
-                model: KeyedRows {
-                    rows: root.need.slice(0, root.needShown)
-                    objectProp: "key"
-                }
-                delegate: ReadRequestRow {
-                    id: needRow
-                    onTapped: if (!ReadRequests.justPressed(needRow.modelData)) root.openRequest(needRow.modelData)
-                }
+            onOpened: item => root.openRequest(item)
+            onAllRequested: root.openRequests()
+        },
+        PopupSection {
+            visible: !root.searching && root.kavitaOn
+            label: Translation.tr("Continue reading")
+            headingTrailing: TabLink {
+                visible: readShelf.items.length > 0
+                onClicked: root.openSidebar()
             }
-            PopupRow {
-                objectName: "needMore"
-                visible: root.need.length > root.needShown
-                posterSlot: true // Its words in line with theirs
-                label: Translation.tr("See all %1").arg(root.need.length)
-                tappable: true
-                onTapped: root.openRequests()
+            Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
+            ContinueRow {
+                id: readShelf
+                objectName: "readShelf"
+                Layout.fillWidth: true
+                entries: Library.continueReading
+                leave: root.leave
+                cellWidth: root.shelfMetrics.cellWidth
+                cellHeight: root.shelfMetrics.cellHeight
+                cellSpacing: root.shelfMetrics.cellSpacing
+                onMenuRequested: (item, cell) => root.openMenu(cell, root.caption(item), root.bookEntries(item, true))
+            }
+            ShelfState {
+                app: "Kavita"
+                source: Library.read
+                retry: () => Library.refreshRead()
+                count: Library.continueReading.length
+                emptyIcon: MediaKinds.readIcon
+                emptyText: Translation.tr("Nothing half read")
             }
         },
         PopupSection {
@@ -166,40 +172,12 @@ MediaCard {
             }
         },
         PopupSection {
-            visible: !root.searching && root.kavitaOn
-            label: Translation.tr("Continue reading")
-            headingTrailing: TabLink {
-                visible: readShelf.items.length > 0
-                onClicked: root.openSidebar()
-            }
+            visible: !root.searching && ReadRequests.on && (ReadRequests.load.has || ReadRequests.doubtful)
             Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
-            CoverRow {
-                id: readShelf
-                objectName: "readShelf"
-                Layout.fillWidth: true
-                items: Library.continueReading
-                key: "seriesId"
-                icon: MediaKinds.readIcon
-                cellWidth: root.shelfMetrics.cellWidth
-                cellHeight: root.shelfMetrics.cellHeight
-                cellSpacing: root.shelfMetrics.cellSpacing
-                onActivated: item => root.openBook(item.seriesId, item.title)
-                onMenuRequested: (item, cell) => root.openMenu(cell, root.caption(item), root.bookEntries(item, true))
-            }
-            ShelfState {
-                app: "Kavita"
-                source: Library.read
-                retry: () => Library.refreshRead()
-                count: Library.continueReading.length
-                emptyIcon: MediaKinds.readIcon
-                emptyText: Translation.tr("Nothing half read")
-            }
-        },
-        PopupSection {
-            visible: !root.searching && ReadRequests.on && ReadRequests.load.has
-            Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
+            ReadRequestsProblem {}
             PopupRow { // What needs nobody, at a glance: the sidebar's page has it all
                 objectName: "requestsRow"
+                visible: ReadRequests.load.has
                 icon: "bookmark_manager"
                 label: Translation.tr("Requests")
                 subtitle: ReadRequestWords.way()

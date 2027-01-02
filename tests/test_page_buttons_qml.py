@@ -141,7 +141,7 @@ FORGOTTEN = LEFT.replace('STEPS', '''readonly property var steps: [
         // Over what a click would press
         () => LeftSidebar.open("read"),
         () => {
-            const cover = harness.find(harness.tab(), "continueShelf");
+            const cover = harness.find(harness.tab(), "seriesCover");
             harness.back(cover);
             harness.forward(cover);
             const search = harness.find(harness.tab(), "readSearch");

@@ -141,7 +141,7 @@ stream's address holds a token, and Qt logs any address it opens; and Qt decodin
 (`lock.useHyprlock`, or `lock.sh` when the shell doesn't answer) the shell doesn't know it's locked, and a camera left open goes on playing under it. Read and Watch are Kavita's and Jellyfin's whole
 lists, and the Reading and Watching pills' cards (`ReadingPopup.qml`, `WatchingPopup.qml`, on `MediaCard.qml`) their
 glances, as the Photos pill's card (`PhotosPopup.qml`, On this day and the latest photos) is Photos'; all are built from the bar's popup
-pieces (`PopupSection`, `PopupRow`, the library's `CoverRow`), with one item menu (`ItemMenu`, its
+pieces (`PopupSection`, `PopupRow`, the library's `CoverRow`, its `ContinueRow` and `WaitingRow`), with one item menu (`ItemMenu`, its
 entries in `bar/library/MediaMenus.qml`), so they look and act alike. A manga opens in the shell's reader: `Reader.read`
 (`services/Reader.qml`) is the one way in, `modules/ii/reader/` draws it in the tab or its window, and
 `scripts/homeserver/kavita_reader.py` brings the pages (at most 1 GB on the disk, `~/.cache/quickshell/media/reader`) and

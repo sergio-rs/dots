@@ -55,7 +55,7 @@ isn't in the shared pieces yet.
   answers still takes Left and Right along them and Up and Down out of them, and the focus goes to the question as it is asked and back to
   its row once answered (Home's "Feed now?", onto Cancel). A media cover (`CoverItem`) is a stop of the same
   list: the arrows go to the cover or row drawn beside it (`KeyNav.toward`: the cover under a cover, a shelf's
-  first cover under a row), Enter opens it, Home and End go to its shelf's first and last. Tab leaves a section's rows and covers for the next control or the
+  first cover under a row), Enter does what its click does, Home and End go to its shelf's first and last. Tab leaves a section's rows and covers for the next control or the
   next section. The keys count a page's rows still waiting for their turn, and build the one they land on. A list keeps
   the row they are on however far the wheel takes it, and the next key goes on from there; a row that goes leaves them on
   the next one.**

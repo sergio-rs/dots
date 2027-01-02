@@ -89,13 +89,13 @@ Segmented groups, and a row's text. The rules every surface shares are in [DESIG
   have it, never a value on its right (`value`): a series' library, an episode, a collection's count, a request's year
   and kind, a day and episode in the calendar, a source's problem. Such a row is the two-line list item, 64
   (`listRowTwoLineHeight`), and one line is 48 (`listRowHeight`). A poster row's progress is a bar along its
-  poster's foot, inside the poster's corners, so Continue watching keeps 64 too. In a list with posters every row
+  poster's foot, inside the poster's corners, so a search result half watched keeps 64 too. In a list with posters every row
   keeps a poster's slot (`PopupSection`'s `posterColumn`), so all of the labels start on one line. The left
   sidebar's Read and Watch tabs and the bar's Reading and Watching cards follow it (a viewer's minutes left join
   their second line).**
   Why: the Pixel's rows put the summary under the title (16 and 14 sp); on the right it took the title's room, and at
   the sidebar's 445 px a waiting request's title was cut to a few letters and its Approve pushed 18 px past the row's
-  edge. A progress bar under the two lines made Continue watching 66, and Watch's icon rows put their labels 7 px
+  edge. A progress bar under the two lines made Continue watching, rows then, 66, and Watch's icon rows put their labels 7 px
   left of the poster rows'. *checked: tests/test_sidebar_read_watch_qml.py (a waiting request's buttons inside its
   row); the heights and label lines by eye*
 - **A list gets no heading that only says how it is sorted. The vault's list has none: its order (favourites, then

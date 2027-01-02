@@ -139,15 +139,17 @@ pill rules in bar.md and data-states.md say the rest. **Use it** for every pill 
 
 A titled shelf of `CoverItem`s that scrolls sideways, a horizontal `ListView` over a `ScriptModel` keyed by `key`.
 **Parts:** `title`, `items` (`title`, `subtitle`, `cover`, `progress`), `key`, `cellWidth`, `cellHeight` and
-`cellSpacing` from `CoverMetrics`, `icon`, `active` and `currentIndex` (the keyboard in it), `loading`; `activated`,
+`cellSpacing` from `CoverMetrics`, `icon`, `active` and `currentIndex` (the keyboard in it), `loading`, `busyOn` (whether a cover's press is still on its way); `activated`,
 `menuRequested`; a `CoverItem` of its own takes `captioned` (false: a photo's square tile, no name under it and a
 picture's `Tokens.space.inset.small` round it, as the Photos tab's grids) and draws a play mark on an item with `video`.
 **Tokens:** a cover's plate `Tokens.shape.largeIncreased`, `Tokens.color.secondaryContainer` while selected, the
 picture `Tokens.shape.medium` on a `Tokens.seeThrough.surfaceContainer` tile, a video's mark on `surfaceContainerHighest`
-at 75%. **States:** covers with or without a picture or progress, captioned or not, a video's, selected, `loading` (a
+at 75%. **States:** covers with or without a picture or progress, captioned or not, a video's, selected, `busy` (a `LoadingIndicator` on
+a round of `surfaceContainerHighest` at 75% over the picture), `loading` (a
 `LoadingIndicator` in the next cell), empty (hidden). **Motion:** a picture
 and the selected colour on `Tokens.motion.standard.fastEffects`. The media-cover rule in read-watch-photos.md and the size rule say the rest.
-**Use it** for a shelf; **not** for a list of titles (a `PopupRow` with `posterSlot`).
+**Use it** for a shelf; **not** for a list of titles (a `PopupRow` with `posterSlot`), nor for what was left halfway
+(`ContinueRow`, this shelf with a press that carries on).
 
 ## `ItemMenu`
 

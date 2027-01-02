@@ -734,6 +734,17 @@ GalleryPage {
             }
         }
         GalleryState {
+            label: "busyOn: a press on its way"
+            CoverRow {
+                width: shelf.width
+                items: page.covers.slice(0, 2)
+                busyOn: item => item === page.covers[0]
+                cellWidth: shelf.cellWidth
+                cellHeight: shelf.cellHeight
+                cellSpacing: shelf.cellSpacing
+            }
+        }
+        GalleryState {
             label: "loading: a further page coming"
             CoverRow {
                 width: shelf.width

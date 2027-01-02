@@ -59,6 +59,32 @@ ShellRoot {
     }
 
     TestCase { id: keys; when: false }
+    function coverOf(tab, name) {
+        const shelf = harnessRoot.find(tab, name);
+        shelf.view.forceLayout();
+        return shelf.view.itemAtIndex(0);
+    }
+    function menuAt(tab, name) { // As a right click on its first cover
+        harnessRoot.coverOf(tab, name).menuRequested();
+    }
+    function pageOf(tab, name) {
+        harnessRoot.menuAt(tab, name);
+        harnessRoot.menuOf(tab).choose(harnessRoot.menuOf(tab).entries.find(entry => entry.text === "Open its page"));
+    }
+    property int plays: 0
+    Connections {
+        target: Library
+        function onPlaying() { harnessRoot.plays++; }
+    }
+    // Enter on its first cover: how often something played, and whether the sidebar and a page are open after it
+    function enter(tab, name, pageOpen) {
+        LeftSidebar.open(tab.objectName === "readTab" ? "read" : "watch");
+        harnessRoot.plays = 0;
+        KeyNav.focus(harnessRoot.coverOf(tab, name));
+        keys.keyClick(Qt.Key_Return);
+        KeyNav.shown = false;
+        return [harnessRoot.plays, GlobalStates.sidebarLeftOpen, pageOpen()];
+    }
     // A window, as the sidebar has: a layout lays a change out again only in a frame's polish pass, which a bare Item
     // never gets. At the narrow sidebar's width, the least room a row has.
     FloatingWindow {
@@ -232,7 +258,8 @@ ShellRoot {
             const approve = harnessRoot.find(request, "approve");
             harnessRoot.log("request row", [request.width, Math.round(approve.mapToItem(request, approve.width, 0).x)]);
             harnessRoot.find(watch, "approve").clicked();
-            harnessRoot.log("answered", [Library.requests.items[0].status, watch.waitingRequests.length]);
+            harnessRoot.log("answered", [Library.requests.items[0].status, harnessRoot.find(watch, "waiting").open.length, harnessRoot.find(watch, "waitingRequest") === request,
+                harnessRoot.find(request, "answer").visible && harnessRoot.find(request, "answer").text]);
             ForkConfig.options.bar.jellyfin.seerrUrl = "https://seerr.example";
             harnessRoot.find(watch, "watchSearch").text = "arrival";
         },
@@ -252,18 +279,29 @@ ShellRoot {
         () => {
             const watch = harnessRoot.find(content, "watchTab");
             Jellyfin.continuing = [{itemId: "ep7", name: "Mindhunter", progress: 0.3, image: "", url: "https://jellyfin.example/ep7"}]; // What the fixture's page reads
-            harnessRoot.find(watch, "videoRow").tapped();
+            harnessRoot.pageOf(watch, "resumeShelf");
             const itemPage = harnessRoot.find(watch, "itemPage");
             harnessRoot.log("video opens", [GlobalStates.sidebarLeftOpen, watch.itemOpen, Library.itemAsked?.itemId, itemPage.title, Library.itemPage.state, itemPage.visible]);
             watch.closeItem(true); // As Escape does
             harnessRoot.log("video back", [watch.itemOpen, Library.itemAsked]);
             const watchMenu = harnessRoot.menuOf(watch);
-            watch.videoMenu(harnessRoot.find(watch, "more"), Library.resume[0], true);
+            harnessRoot.menuAt(watch, "resumeShelf");
             const watchOpened = watchMenu.shown;
             LeftSidebar.open("read");
             harnessRoot.log("watch menu", [watchOpened, watchMenu.shown]);
             LeftSidebar.open("watch");
-            harnessRoot.find(watch, "videoRow").tapped();
+            for (const shelf of ["resumeShelf", "nextUpShelf"])
+                harnessRoot.log(shelf + " enter", harnessRoot.enter(watch, shelf, () => watch.itemOpen));
+            harnessRoot.log("continueShelf enter", harnessRoot.enter(harnessRoot.find(content, "readTab"), "continueShelf", () => harnessRoot.find(content, "readTab").bookOpen));
+            LeftSidebar.open("watch");
+            Library.latest = [{itemId: "ep7", title: "Mindhunter", subtitle: "2017", cover: "", progress: 0, kind: "Series", url: "https://jellyfin.example/ep7"}];
+        },
+        () => { // A cover that carries on with nothing opens its page
+            const watch = harnessRoot.find(content, "watchTab");
+            harnessRoot.coverOf(watch, "latestShelf").activated();
+            harnessRoot.log("recently added click", [watch.itemOpen, GlobalStates.sidebarLeftOpen]);
+            watch.closeItem(true);
+            harnessRoot.pageOf(watch, "resumeShelf");
         },
         () => {
             GlobalStates.sidebarLeftOpen = false;
@@ -316,9 +354,10 @@ STATES_HARNESS = HARNESS.split('    Timer {')[0] + """    function say(name) {
     }
     property int step: 0
     readonly property var steps: [
-        () => { Fixture.active = true; LeftSidebar.open("read"); Library.read.succeed(true); Library.shelves.begin(); },
+        () => { Fixture.active = true; LeftSidebar.open("read"); Library.read.clear(); Library.read.begin(); Library.shelves.begin(); },
         () => {
             harnessRoot.say("read loading");
+            Library.read.succeed(true);
             Library.series = [{seriesId: 11, libraryId: 1, title: "Berserk", subtitle: "Manga", cover: "", progress: 0, url: ""}];
             Library.shelves.succeed(true);
         },
@@ -357,8 +396,9 @@ class SidebarReadWatchTest(ShellHarnessTest):
 
     def test_read_shows_continue_later_collections_and_all(self):
         read = self.values['read']
-        for text in ('Search books and manga', 'Continue reading', 'Read later', 'Berserk', 'Collections', 'Cosmere', 'All', 'Manga', 'Libros'):
+        for text in ('Search books and manga', 'Continue reading', 'Read later', 'Berserk', 'Collections', 'Cosmere', 'Library', 'All', 'Manga', 'Libros'):
             self.assertIn(text, read)
+        self.assertEqual(read.count('All'), 1, 'the chip, and not the heading over it too')
         self.assertEqual(self.values['continue shelf'], ['Bleach'])
         self.assertEqual(self.values['later'], ['Berserk'])
 
@@ -407,11 +447,12 @@ class SidebarReadWatchTest(ShellHarnessTest):
 
     def test_watch_shows_what_waits_then_the_rest(self):
         watch = self.values['watch']
-        for text in ('Waiting for you', 'Frieren', 'Approve', 'Decline', 'Continue watching', 'Mindhunter', 'Next up',
-                     'This week', 'La bola negra', 'Requests', '1 not here yet · 1 waiting for you'):
+        for text in ('Frieren', 'Approve', 'Decline', 'Continue watching', 'Mindhunter', 'Next up',
+                     'This week', 'La bola negra', 'Requests', '1 not here yet'):
             self.assertIn(text, watch)
         self.assertNotIn('Night Train', watch, 'one answered is on the requests\' own page')
-        self.assertLess(watch.index('Waiting for you'), watch.index('Continue watching'), 'what waits for a yes first')
+        order = [watch.index(text) for text in ('Frieren', 'Continue watching', 'Requests', 'Next up')]
+        self.assertEqual(order, sorted(order), 'what waits for a yes first, then what you were in the middle of')
         self.assertNotIn('Recently added', watch, 'an empty shelf hides')
         self.assertEqual(self.values['next up shelf'], ['Arcane'])
 
@@ -460,7 +501,15 @@ class SidebarReadWatchTest(ShellHarnessTest):
         self.assertLessEqual(approve_end, width)
 
     def test_a_request_is_answered_from_its_row(self):
-        self.assertEqual(self.values['answered'], ['requested', 0])
+        self.assertEqual(self.values['answered'], ['requested', 0, True, 'Approved'], 'its row stays, with the answer')
+
+    def test_enter_on_a_cover_carries_on(self):
+        for shelf in ('resumeShelf', 'nextUpShelf'):
+            self.assertEqual(self.values[f'{shelf} enter'], [1, False, False], 'it plays and the sidebar leaves, with no page')
+        self.assertEqual(self.values['continueShelf enter'], [0, False, False], 'the book opens and the sidebar leaves, with no page')
+
+    def test_a_click_on_any_other_cover_opens_its_page(self):
+        self.assertEqual(self.values['recently added click'], [True, True])
 
     def test_a_search_on_its_way_keeps_the_last_results(self):
         self.assertEqual(self.values['search on its way'], ['Arrival', 'Searching…'], 'the film found stays, and nothing says "Nothing called" meanwhile')
@@ -473,17 +522,20 @@ class SidebarReadWatchStatesTest(ShellHarnessTest):
     CONFIG = SidebarReadWatchTest.CONFIG
     SHELL = STATES_HARNESS
     KEPT_SERVICES = SidebarReadWatchTest.KEPT_SERVICES
-    NOTHING_SAVED = "Nothing saved yet: choose Read later in a book's menu"
 
     def run_once(self):
         self.values = {key: json.loads(value) for key, value in self.run_harness().items() if key != 'load ok'}
 
     def test_a_first_load_is_not_called_empty(self):
         self.assertIn('Loading…', self.values['read loading'])
-        self.assertNotIn(self.NOTHING_SAVED, self.values['read loading'])
-        self.assertIn(self.NOTHING_SAVED, self.values['nothing saved'])
+        self.assertNotIn('Nothing half read', self.values['read loading'])
         self.assertIn('Loading…', self.values['watch loading'])
         self.assertNotIn('Nothing half watched', self.values['watch loading'])
+
+    def test_read_later_shows_only_what_is_saved(self):
+        for state in ('read loading', 'nothing saved'):
+            self.assertNotIn('Read later', self.values[state])
+        self.assertIn('Read later', self.values['read lost'])
 
     def test_lists_from_before_stay_with_since_when_and_why(self):
         for tab, item, app in (('read', 'Berserk', 'Kavita'), ('watch', 'Severance', 'Jellyfin')):

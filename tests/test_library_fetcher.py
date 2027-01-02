@@ -498,6 +498,7 @@ class LibraryFetcherTest(unittest.TestCase):
         self.assertEqual({key: episode[key] for key in ('itemId', 'title', 'subtitle', 'kind')},
                          {'itemId': 'ep7', 'title': 'MINDHUNTER', 'subtitle': 'S2E7 · Episodio 7', 'kind': 'Episode'})
         self.assertAlmostEqual(episode['progress'], 1000 / 3000, places=3)
+        self.assertEqual([(item['episode'], item['left']) for item in answer['resume']], [('S2E7', 33), ('', 2)], 'the minutes left, from the same answer')
         self.assertEqual(episode['url'], f'{jellyfin.url}/web/#/details?id=ep7&serverId=server-1', "its page in Jellyfin's web client")
         self.assertEqual(Path(episode['cover']).name, 'mh-mh-tag.jpg', "an episode shows its series' poster")
         self.assertEqual(answer['resume'][1]['subtitle'], '1977')

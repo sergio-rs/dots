@@ -19,7 +19,7 @@ Singleton {
     readonly property LoadState load: LoadState {}
     property var watching: [] // { id (the session's), user, device, series, title, episode, paused, progress, left (s) }
     property var added: [] // { id, name, count, kind, added }, one per series or film, the newest first
-    property var continuing: [] // { itemId, name, episode, progress, image (a poster's URL, no key), url }: left half way, then next up
+    property var continuing: [] // { itemId, name, episode, progress, left (s, 0 when not started), image (a poster's URL, no key), url }: left half way, then next up
     // The series and films that came in since the Library popup last showed them, for its pill's badge
     // and its New section. Seen is as of the fetch it showed, not when it closed: what came in after
     // that fetch is still new. Jellyfin's dates and the ones kept are all UTC, so their first 19
@@ -50,7 +50,7 @@ Singleton {
     }
     function unfinished(item) {
         return Object.assign({}, item, {itemId: Fields.text(item.itemId), name: Fields.text(item.name, Translation.tr("Untitled")),
-            episode: Fields.text(item.episode), progress: Fields.within(item.progress, 0, 1, 0), image: Fields.text(item.image), url: Fields.text(item.url)});
+            episode: Fields.text(item.episode), progress: Fields.within(item.progress, 0, 1, 0), left: Fields.within(item.left, 0, 86400, 0), image: Fields.text(item.image), url: Fields.text(item.url)});
     }
     function apply(answer) {
         root.watching = Fields.list(answer.watching, root.session);

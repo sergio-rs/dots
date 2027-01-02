@@ -129,7 +129,7 @@ ShellRoot {
                 return;
             case 1:
                 harness.settle(body);
-                harness.find(body, "readShelf").activated(Library.continueReading[0]);
+                reading.bookEntries(Library.continueReading[0], true).find(entry => entry.text === "Open its page").action();
                 harness.say("loading", [reading.canGoBack, harness.find(body, "itemState")?.label]);
                 harness.say("opens on", harness.opensOn());
                 harness.step = 2;
@@ -204,7 +204,7 @@ class ReadingBookTest(ShellHarnessTest):
         self.values = {key: json.loads(value) for key, value in self.run_harness().items() if key != 'load ok'}
         self.asked = log.read_text().splitlines()
 
-    def test_a_cover_opens_its_page_in_the_card(self):
+    def test_a_covers_menu_opens_its_page_in_the_card(self):
         self.assertEqual(self.values['loading'], [True, 'Loading'], 'a page in the card, saying so while its answer comes')
         self.assertEqual(self.values['opens on'], [True, 0.38, 'Continue reading', False],
                          "it opens on its head, from what the shelf knew, its buttons off until the answer comes")

@@ -14,9 +14,9 @@ import QtQuick.Layouts
 import Quickshell
 
 // The left sidebar's Watch tab, Jellyfin's whole list where the media card has a glance: a search over Jellyfin,
-// Seerr's requests that wait for a yes with Approve and Decline on their rows, the way in to all of them (RequestsPage),
-// Continue watching, Next up, this week's Sonarr and Radarr calendar and what came in lately. A click on a film, series or
-// episode opens its page in the tab (SidebarItemPage over the Watching card's own WatchingItemPage), and one on a request
+// Seerr's requests that wait for a yes (WatchWaitingRow), Continue watching, the way in to all the requests (RequestsPage),
+// Next up, this week's Sonarr and Radarr calendar and what came in lately. A click on a cover of Continue watching or Next
+// up carries on with it; one on any other film or series opens its page in the tab (SidebarItemPage over the Watching card's own WatchingItemPage), and one on a request
 // its own (WatchingRequestPage), under a back heading that
 // returns to the list where it was, as Escape does; a right click on a cover, or the ⋮ on a row, opens its menu
 // beside it (ItemMenu, MediaMenus).
@@ -32,8 +32,6 @@ Item {
     property string words: ""
     readonly property real posterRowHeight: Appearance.sizes.listRowTwoLineHeight // A poster row's, two lines (PopupRow), held by one being built
     readonly property var foundVideos: root.searching ? Library.found.filter(item => item.kind === "film" || item.kind === "series") : []
-    readonly property var requests: Library.requests.state === "ok" ? Library.requests.items : []
-    readonly property var waitingRequests: root.requests.filter(item => item.status === "pending")
     readonly property var calendar: Library.calendar.state === "ok" ? Library.calendar.items : []
 
     function leave(go) {
@@ -192,8 +190,8 @@ Item {
                 requestsStep.leave(true);
         }
     }
-    function videoMenu(anchor, item, continuing) {
-        menu.openAt(anchor, [item.title, item.subtitle].filter(part => (part ?? "").length > 0).join(" · "), MediaMenus.video(item, continuing, root.leave, false));
+    function videoMenu(anchor, item, continuing, open) {
+        menu.openAt(anchor, [item.title, item.subtitle].filter(part => (part ?? "").length > 0).join(" · "), MediaMenus.video(item, continuing, root.leave, false, open));
     }
     function closeAll() {
         root.closeItem(true);
@@ -340,9 +338,6 @@ Item {
                                     asynchronous: Library.videoOffset > 0
                                     sourceComponent: VideoRow {
                                         modelData: found.modelData
-                                        poster: ""
-                                        progress: 0
-                                        continuing: false
                                     }
                                 }
                             }
@@ -365,69 +360,29 @@ Item {
                             }
                         }
 
-                        PopupSection {
-                            visible: !root.searching && root.waitingRequests.length > 0
+                        WatchWaitingRow {
+                            id: waiting
+                            objectName: "waiting"
+                            searching: root.searching
+                            up: root.shown
                             posterColumn: true
-                            label: Translation.tr("Waiting for you")
-                            note: root.waitingRequests.length === 1 ? Translation.tr("1 request") : Translation.tr("%1 requests").arg(root.waitingRequests.length)
-                            Repeater {
-                                model: ScriptModel {
-                                    values: root.waitingRequests
-                                    objectProp: "id"
-                                }
-                                delegate: PopupRow {
-                                    required property var modelData
-                                    objectName: "waitingRequest"
-                                    icon: "movie_filter"
-                                    label: modelData.title
-                                    subtitle: [modelData.year, modelData.kind === "tv" ? Translation.tr("Series") : Translation.tr("Film")].filter(part => (part ?? "").length > 0).join(" · ")
-                                    tappable: true
-                                    showChevron: false
-                                    onTapped: root.openRequest("request:" + modelData.id, modelData.title, modelData.kind)
-                                    trailing: RowLayout {
-                                        spacing: Appearance.sizes.iconTextSpacingCompact
-                                        PopupButton {
-                                            objectName: "decline"
-                                            label: Translation.tr("Decline")
-                                            onClicked: Library.answerRequest("decline", modelData.id)
-                                        }
-                                        PopupButton {
-                                            objectName: "approve"
-                                            label: Translation.tr("Approve")
-                                            variant: "filled"
-                                            onClicked: Library.answerRequest("approve", modelData.id)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        PopupSection {
-                            visible: !root.searching && (WatchRequests.on || WatchRequests.items.length > 0)
-                            posterColumn: true
-                            PopupRow {
-                                objectName: "requestsRow"
-                                icon: "movie_filter"
-                                label: Translation.tr("Requests")
-                                subtitle: WatchRequests.load.has ? RequestWords.summary(true)
-                                    : WatchRequests.load.status === "error" ? Translation.tr("Can't reach them now") : Translation.tr("Loading")
-                                tappable: true
-                                onTapped: root.openRequests()
-                            }
+                            onOpened: item => root.openRequest("request:" + item.id, item.title, item.kind)
+                            onAllRequested: root.openRequests()
                         }
 
                         PopupSection {
                             visible: !root.searching
-                            posterColumn: true
                             label: Translation.tr("Continue watching")
-                            Repeater {
-                                model: KeyedRows {
-                                    rows: Library.resume // What was last fetched stays under a problem with the fresh answer
-                                    objectProp: "itemId"
-                                }
-                                delegate: VideoRow {
-                                    continuing: true
-                                }
+                            ContinueRow {
+                                objectName: "resumeShelf"
+                                Layout.fillWidth: true
+                                video: true
+                                entries: Library.resume // What was last fetched stays under a problem with the fresh answer
+                                leave: root.leave
+                                cellWidth: metrics.cellWidth
+                                cellHeight: metrics.cellHeight
+                                cellSpacing: metrics.cellSpacing
+                                onMenuRequested: (item, cell) => root.videoMenu(cell, item, true, () => root.openItem(item))
                             }
                             ShelfState {
                                 app: "Jellyfin"
@@ -441,18 +396,32 @@ Item {
                         }
 
                         PopupSection {
+                            visible: !root.searching && (WatchRequests.on || WatchRequests.items.length > 0)
+                            posterColumn: true
+                            PopupRow {
+                                objectName: "requestsRow"
+                                icon: "movie_filter"
+                                label: Translation.tr("Requests")
+                                subtitle: WatchRequests.load.has ? RequestWords.summary(!waiting.visible)
+                                    : WatchRequests.load.status === "error" ? Translation.tr("Can't reach them now") : Translation.tr("Loading")
+                                tappable: true
+                                onTapped: root.openRequests()
+                            }
+                        }
+
+                        PopupSection {
                             visible: !root.searching && Library.nextUp.length > 0
                             label: Translation.tr("Next up")
-                            CoverRow {
+                            ContinueRow {
                                 objectName: "nextUpShelf"
                                 Layout.fillWidth: true
-                                items: Library.nextUp
-                                icon: MediaKinds.watchIcon
+                                video: true
+                                entries: Library.nextUp
+                                leave: root.leave
                                 cellWidth: metrics.cellWidth
                                 cellHeight: metrics.cellHeight
                                 cellSpacing: metrics.cellSpacing
-                                onActivated: item => root.openItem(item)
-                                onMenuRequested: (item, cell) => root.videoMenu(cell, item, false)
+                                onMenuRequested: (item, cell) => root.videoMenu(cell, item, false, () => root.openItem(item))
                             }
                         }
 
@@ -538,15 +507,11 @@ Item {
         }
     }
 
-    // A film or an episode as a row: its poster, its name and where you are, the bar of how far in. A tap opens its
-    // page; the ⋮ opens its menu.
+    // A film or series found, as a row. A tap opens its page; the ⋮ opens its menu.
     component VideoRow: PopupRow {
         id: videoRow
         required property var modelData
-        property bool continuing: false
         objectName: "videoRow"
-        poster: (videoRow.modelData.cover ?? "").length === 0 ? "" : videoRow.modelData.cover.includes("://") ? videoRow.modelData.cover : "file://" + videoRow.modelData.cover
-        progress: videoRow.modelData.progress ?? 0
         icon: MediaKinds.watchIcon
         label: videoRow.modelData.title
         subtitle: videoRow.modelData.subtitle ?? ""
@@ -557,7 +522,7 @@ Item {
             objectName: "more"
             variant: "icon"
             symbol: "more_vert"
-            onClicked: root.videoMenu(videoRow, videoRow.modelData, videoRow.continuing)
+            onClicked: root.videoMenu(videoRow, videoRow.modelData, false)
             tip: Translation.tr("More")
         }
     }
