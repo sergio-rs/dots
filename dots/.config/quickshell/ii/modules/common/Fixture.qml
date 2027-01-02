@@ -612,13 +612,15 @@ Singleton {
 
         Vikunja.load.succeed([], measuredAt);
         Vikunja.projects = empty ? [] : [{id: -1, title: worst ? "International Infrastructure Disaster Recovery and Compliance Programme" : "Personal"}];
+        // The first two were due an hour ago, or as the day began when that was yesterday
+        const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
         const tasks = ["Repot the basil", "Book the bike service", "Draft the README screenshots", "Renew passport photos"];
         Vikunja.list = empty ? [] : Array.from({length: worst ? 1001 : one ? 1 : tasks.length}, (_, i) => ({
             id: -1001 - i,
             content: worst && i === 0
                 ? "🧯 Review evacuation and overnight maintenance plans with the building’s emergency response coordinators"
                 : worst ? "Review the backup checklist · " + (i + 1) : tasks[i],
-            description: "", projectId: -1, dueAt: i < 2 ? measuredAt - 3600000 + i * 60000 : null, createdAt: measuredAt,
+            description: "", projectId: -1, dueAt: i < 2 ? Math.max(dayStart + 60000, measuredAt - 3600000) + i * 60000 : null, createdAt: measuredAt,
             nextReminderAt: null, repeatAfter: 0, repeatMonthly: false, done: false, status: "todo", images: []
         }));
 

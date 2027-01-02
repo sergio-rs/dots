@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """The component gallery (modules/ii/gallery), in isolated, offscreen Quickshell (tests/shell_harness.py): opened by
 Gallery's jump(), which `qs ipc call gallery jump <name>` calls, it loads with nothing in its log from its own files
-or the components it shows; every shared widget (the .qml files of modules/common/widgets itself, not its subfolders)
-and each of the bar's shared popup pieces is either a specimen that builds it in one of its states or a helper in
-docs/design/components/README.md's table, and each specimen has its section in one of that folder's files. jump() takes each page and
+or the components it shows, and each specimen its files name builds its component in one of its states. Which
+components need one, and its section in the docs, is tests/test_gallery_lint.py's. jump() takes each page and
 specimen by its name, on the qs ipc command line too, and an unknown name lists them and moves nothing. How each state
 looks, and where jump() lands, is by eye.
 Run with: python3 tests/run.py gallery
@@ -12,30 +11,8 @@ import json
 import re
 import unittest
 
-from shell_harness import EXPECTED_ERRORS, SOURCE, ShellHarnessTest, before_teardown
-
-BAR_PIECES = {'PopupFrame', 'PopupSection', 'PopupRow', 'PopupStateRows', 'PopupButton', 'PopupChip', 'BarPill', 'CoverRow',
-              'ItemMenu'}
-# A surface's own piece the gallery shows as well, as only there can its states be forced (the right sidebar's status
-# row, the wallpaper selector's cell, the file picker's tile, the desktop's clock and weather, the dock's app, the
-# on-screen keyboard's key)
-SURFACE_PIECES = {'NotificationStatusButton', 'WallpaperDirectoryItem', 'FilePickerItem', 'ClockWidget', 'WeatherWidget',
-                  'DockAppButton', 'OskKey'}
-WIDGETS = {path.stem for path in (SOURCE / 'modules/common/widgets').glob('*.qml')}
-COMPONENTS = SOURCE.parents[3] / 'docs/design/components'
-
-
-# The names in backticks of the headings in docs/design/components
-def sections():
-    return {name for path in COMPONENTS.glob('*.md') for line in path.read_text().splitlines() if line.startswith('#')
-            for name in re.findall(r'`(\w+)`', line)}
-
-
-# The widgets of the README's helpers' table: no look of their own, or none without live data, so not on the gallery
-def helpers():
-    table = (COMPONENTS / 'README.md').read_text().split('\n## Helpers\n', 1)[1].split('\n## ', 1)[0]
-    return set(re.findall(r'^\| `(\w+)` \|', table, flags=re.M))
-
+from shell_harness import EXPECTED_ERRORS, ShellHarnessTest, before_teardown
+from test_gallery_lint import specimens
 
 HARNESS = '''//@ pragma UseQApplication
 //@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
@@ -150,7 +127,6 @@ class GalleryTest(ShellHarnessTest):
         self.values = self.run_harness()
         self.log = self.last_output
         self.specimens = json.loads(self.values['specimens'])
-        self.helpers = helpers()
         self.sections = json.loads(self.values['sections'])
 
     def test_the_log_holds_no_qml_warning(self):
@@ -158,21 +134,13 @@ class GalleryTest(ShellHarnessTest):
                     if QML_WARNING.search(line) and not any(ok in line for ok in EXPECTED_ERRORS)]
         self.assertEqual(warnings, [])
 
-    def test_every_shared_component_is_a_specimen_or_a_helper(self):
-        expected = WIDGETS | BAR_PIECES | SURFACE_PIECES
-        shown = set(self.specimens) | self.helpers
-        self.assertEqual(sorted(expected - shown), [], 'neither a specimen nor a helper')
-        self.assertEqual(sorted(shown - expected), [], 'a specimen or helper with no such shared component')
-        self.assertEqual(sorted(set(self.specimens) & self.helpers), [], 'both a specimen and a helper')
+    # So what tests/test_gallery_lint.py reads in the files is what the gallery shows
+    def test_the_gallery_shows_every_specimen_its_files_name(self):
+        self.assertEqual(sorted(self.specimens), sorted(specimens()))
 
     def test_each_specimen_builds_its_component(self):
         missing = sorted(name for name, types in self.specimens.items() if name not in types)
         self.assertEqual(missing, [], 'a specimen that never builds the component it names')
-
-
-    def test_each_specimen_has_its_section_in_the_docs(self):
-        self.assertEqual(sorted(set(self.specimens) - sections()), [], 'a specimen with no section in docs/design/components')
-
 
     # `qs ipc call gallery jump <name>` takes each page's title and each specimen's name, in any case, and each once
     def test_jump_takes_every_page_and_specimen_by_its_name(self):
