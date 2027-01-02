@@ -380,10 +380,26 @@ AUTHORS = '''
         [() => ReadLibrary.authorAsk === null, () => {
             harness.say("fresh", [harness.how(), harness.find("libraryState") === null, harness.section.live.items[0].subtitle]);
             ReadLibrary.askAuthors();
+        }],
+        [() => ReadLibrary.authorsTold > 0, () => {
             ReadLibrary.setOrder("title");
             harness.say("another order", [ReadLibrary.authorAsk === null, ReadLibrary.authorsLoad.refreshing, ReadLibrary.authorsLoad.has]);
         }],
-        [() => harness.waited > 45, () => {}],
+        [() => harness.waited > 45, () => {
+            ReadLibrary.authorsLoad.clear(); // As a first time
+            ReadLibrary.setOrder("author");
+        }],
+        [() => ReadLibrary.missing === null && harness.section.view.listing.startsWith("author") && harness.find("libraryState") !== null, () => {
+            harness.say("one missing", [harness.how(), harness.section.live.items[99].title, harness.said(harness.find("libraryState")), harness.find("libraryResults").popupStateNote]);
+            harness.find("tryAgain").clicked();
+        }],
+        [() => ReadLibrary.authorsTold > 0, () => {
+            const busy = harness.find("tryAgain").busy;
+            ReadLibrary.setOrder("title");
+            harness.say("stopped asking for it", [busy, ReadLibrary.authorsLoad.refreshing, ReadLibrary.authorsLoad.errorKind]);
+            ReadLibrary.setOrder("author");
+        }],
+        [() => ReadLibrary.authorAsk === null, () => harness.say("it came", [harness.how(), harness.section.live.items[99].subtitle, ReadLibrary.authorsLoad.error])],
     ]
 '''
 
@@ -479,7 +495,8 @@ class ReadAuthorsTest(ListingHarness):
     SHELL = SHELL.replace('STEPS', AUTHORS)
     RUNS = """
     run = sum('"authors"' in line for line in open(LOG))
-    kept, came, state = [(0, 64, 'unreachable'), (64, 64, 'ok'), (120, 120, 'unreachable'), (120, 120, 'ok'), (120, 120, 'ok')][run - 1]
+    kept, came, state = [(0, 64, 'unreachable'), (64, 64, 'ok'), (120, 120, 'unreachable'), (120, 120, 'ok'), (120, 120, 'ok'),
+                         (0, 99, 'incomplete'), (99, 100, 'ok'), (99, 100, 'ok')][run - 1]
     names = lambda first, last, name: {str(n): {'names': f'{name} {n:03}', 'sort': f'{name} {n:03}'} for n in range(first, last + 1)}
     if kept:
         say(kept=names(1, kept, 'Kept'), at=1798000000000)
@@ -507,8 +524,12 @@ class ReadAuthorsTest(ListingHarness):
         self.assertEqual(seen['old'][1], ["Can't reach Kavita", 'no answer', 'Try again'])
         self.assertEqual(seen['fresh'], [[True, 100, '100 titles'], True, 'Ames 001'])
         self.assertEqual(seen['another order'], [True, False, True])
+        self.assertEqual(seen['one missing'], [[True, 100, '100 titles'], 'Cinder 99', ["Kavita's answer is incomplete", "no answer", 'Try again'], ''],
+                         'the order shows, with that one last, and nothing says it is old')
+        self.assertEqual(seen['stopped asking for it'], [True, False, 'incomplete'])
+        self.assertEqual(seen['it came'], [[True, 100, '100 titles'], 'Ames 100', ''])
         ends = [json.loads(line)[0] for line in self.asked_log.read_text().splitlines() if 'ended' in line]
-        self.assertEqual(ends, ['ended 1', 'ended 3', 'ended 4'], 'the run that closing stopped, and the one another order did, went no further')
+        self.assertEqual(ends, ['ended 1', 'ended 3', 'ended 4', 'ended 6', 'ended 8'], 'the run that closing stopped, and those another order did, went no further')
 
 
 class ListingKeysTest(ListingHarness):

@@ -172,7 +172,7 @@ PopupSection {
             retriesOld: true
             count: 1 // Nothing in it is said below, with the way out
             reason: root.source.error
-            visible: root.view.status === "error" ? root.live.status === "error" : root.view.status === "ready" && root.saysOld && state.old && !state.failed
+            visible: root.view.status === "error" ? root.live.status === "error" : root.view.status === "ready" && root.saysOld && state.flawed && !state.failed
         }
         PopupRow {
             objectName: "libraryEmpty"

@@ -110,7 +110,8 @@ genre-series: {"seriesIds"}, the series of a genre (one of read's).
 authors: who wrote each series.  Kavita says it a series at a time, so what it said is kept (authors.json) and only a series that is
 new, changed, or asked about long ago is asked again, so a run stopped halfway is carried on by the next.  Before its answer it prints
 {"kept": authors, "at"}, all it kept and when it last wrote it (ms), and then a line of {"authors": authors} for each batch that comes, "authors" being
-{"<series id>": {"names" (to show), "sort" (what the first sorts by)}}.  A run that got no answer about some series asks for the rest and ends as a failure.
+{"<series id>": {"names" (to show), "sort" (what the first sorts by)}}.  A run that got no answer about some series asks for the rest,
+and with Kavita still answering it ends as "incomplete": all that can be had now.
 photos: {"memories": [memory], "recent": [photo], "albums": [album]}, what the Photos tab shows from Immich (its
 memories, a search and its albums).  A memory is today's On this day, one a year, newest first: {"id", "year", "title"
 ("3 years ago"), "subtitle" (its count, to show), "count", "cover" (its first photo's), "url", "assets" (its photos,
@@ -577,20 +578,20 @@ def authors(base):
     series = kavita.all_series()
     held = {id: one for id, one in held.items() if id in {str(item['id']) for item in series}}
     waiting = [item for item in series if due(item)]
-    missed = False
+    missed = 0
     with ThreadPoolExecutor(AUTHORS_WORKERS) as pool:
         for start in range(0, len(waiting), AUTHORS_AT_ONCE):
             batch = waiting[start:start + AUTHORS_AT_ONCE]
             answers = list(pool.map(lambda item: spared(lambda: asked(item), None), batch))
             came = {str(item['id']): one for item, one in zip(batch, answers) if one}
-            if not came:  # Not one series' trouble: Kavita went
-                raise Failure('unreachable', 'Kavita stopped answering')
-            missed = missed or len(came) < len(batch)
+            missed += len(batch) - len(came)
             held.update(came)
             tell(came)
             store(path, json.dumps({'base': kavita.base, 'series': held}).encode())
+            if len(came) < len(batch):  # Those series' trouble, or Kavita went: then this fails too, and ends the run
+                kavita.get('/api/Library/libraries')
     if missed:
-        raise Failure('unreachable', "some series' authors didn't come")
+        raise Failure('incomplete' if held else 'unreachable', "some series' authors didn't come")
     return {}
 
 

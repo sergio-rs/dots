@@ -95,6 +95,7 @@ class Kavita:
         self.genreless = False  # Whether its genres fail
         self.authored = []  # The series whose metadata was asked for
         self.authorless, self.asking, self.most_asking = set(), 0, 0  # Those it fails for; how many it is asked for at once, and the most
+        self.goes_after = None  # How many series' metadata it answers for before it fails at everything
         self.asked_at = None  # When the first cover was asked for (time.monotonic)
 
     def __call__(self, method, path, headers, body):
@@ -104,6 +105,9 @@ class Kavita:
             return (200, {'token': TOKEN}) if query.get('apiKey') == KEY and not self.refuse else (401, {})
         if headers.get('Authorization') != f'Bearer {TOKEN}':
             return 401, {}
+        if self.goes_after is not None and len(self.authored) >= self.goes_after:
+            self.authored.append(query.get('seriesId'))
+            return 502, {}
         answers = {
             '/api/Library/libraries': [{'id': 2, 'name': 'Libros'}, {'id': 1, 'name': 'Manga'}],
             '/api/Series/on-deck': self.series[:2],
@@ -586,13 +590,22 @@ class LibraryFetcherTest(unittest.TestCase):
         kavita.authorless = {'150'}
         server = self.server(kavita)
         lines = self.authors(server)
-        self.assertEqual((lines[-1]['state'], lines[-1]['error']), ('unreachable', "some series' authors didn't come"))
+        self.assertEqual((lines[-1]['state'], lines[-1]['error']), ('incomplete', "some series' authors didn't come"))
         self.assertEqual(len({id for line in lines for id in line.get('authors', {})}), 99, 'the rest came')
         self.assertNotIn('kept', lines[0], 'nothing was')
         self.assertLessEqual(kavita.most_asking, 2)
+        self.assertEqual([line.get('state') for line in self.authors(server)], [None, None, 'incomplete'], 'though it is the only one asked about')
         kavita.authorless, kavita.authored = set(), []
         lines = self.authors(server)
         self.assertEqual((len(lines[0]['kept']), lines[-1]['state'], kavita.authored), (99, 'ok', ['150']), 'only what was missing')
+
+    def test_kavita_going_down_halfway_ends_the_reading_of_the_authors(self):
+        kavita = Kavita(series=[dict(SERIES[0], id=id) for id in range(100, 200)])
+        kavita.goes_after = 50  # In the middle of a batch
+        server = self.server(kavita)
+        lines = self.authors(server)
+        self.assertEqual((lines[-1]['state'], len({id for line in lines for id in line.get('authors', {})})), ('unreachable', 50))
+        self.assertLessEqual(len(kavita.authored), 65, 'the rest are not asked for, only whether Kavita is there')
 
     def test_what_was_kept_of_the_authors(self):
         kavita = Kavita()

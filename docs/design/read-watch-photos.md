@@ -218,7 +218,7 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   since its search needs all of it, and Kavita is asked apart for a genre's series and for the authors. A first
   reading of the authors takes minutes for some thousands of series. It asks two at a time, only while the Author order is on and the
   sidebar is open, and what came is kept, so the next time goes on from there. The heading counts them, and the covers show once all
-  are known, as half of them would jump about. Authors kept from before show at once, and a reading that misses some says so, with Try again. Both draw with `CoverGrid`, a few dozen cells that move to the rows scrolled to.**
+  are known, as half of them would jump about. Authors kept from before show at once, and a reading that got no answer about some series while Kavita still answers puts those last, with a row over the covers that says so and has Try again. Both draw with `CoverGrid`, a few dozen cells that move to the rows scrolled to.**
   Why: a page of titles took under half a second, and all of them at once would hold the tab. *checked: tests/test_library_listing_qml.py (each
   page once, the cells made), tests/test_endless_scroll_qml.py (the cells that move, the order the pictures come in)*
 - **A row of Watch's This week opens its series' or film's page when Jellyfin has it, and only then has a chevron.**

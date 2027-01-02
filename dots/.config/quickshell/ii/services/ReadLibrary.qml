@@ -19,7 +19,7 @@ Singleton {
     property var genre: null // { id, title }, null for any
 
     readonly property LoadState genreLoad: LoadState {} // { genre (the id of the one they are of), ids (a Set) }
-    readonly property LoadState authorsLoad: LoadState {} // { "<series id>": { names, sort } }, once every series' are known
+    readonly property LoadState authorsLoad: LoadState {} // { "<series id>": { names, sort } }, once every series was asked about
     property int authorsTold: 0 // How many of the library's series have theirs, as a first time goes on
     // The first that isn't there yet of what this listing needs, null once all of it is
     readonly property LoadState missing: root.genre !== null && root.genreLoad.value?.genre !== root.genre.id ? root.genreLoad
@@ -88,7 +88,9 @@ Singleton {
         root.authorAsk = null;
         root.authorsAskedAt = 0;
         ask.running = false;
-        if (root.authorsLoad.has)
+        if (root.authorsLoad.has && root.authorsLoad.reason.length > 0) // Still so
+            root.authorsLoad.fail(root.authorsLoad.errorKind, root.authorsLoad.reason);
+        else if (root.authorsLoad.has)
             root.authorsLoad.succeed(root.authorsLoad.value, root.authorsLoad.updatedAt);
         else
             root.authorsLoad.clear();
@@ -164,8 +166,10 @@ Singleton {
                         return;
                     if (answer.state !== undefined)
                         root.authorAsk = null; // Its last word: another can be asked before it has gone
+                    if (answer.state === "ok" || answer.state === "incomplete") // Those it has nothing of are last
+                        root.authorsLoad.succeed(ask.told);
                     if (answer.state === "ok")
-                        return root.authorsLoad.succeed(ask.told);
+                        return;
                     if (answer.state !== undefined)
                         return root.authorsLoad.fail(answer.state, answer.error);
                     Object.assign(ask.told, answer.kept ?? answer.authors);

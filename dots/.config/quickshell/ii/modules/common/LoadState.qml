@@ -9,6 +9,7 @@ import QtQuick
 //   begin()             a fetch started. It clears nothing: the error stays until an answer comes.
 //   succeed(value, at)  the answer. An empty one is ready too: empty is the view's to read off `value`.
 //   fail(kind, text)    the fetch failed. What is held stays, and is stale from here.
+//                       `incomplete` comes after succeed(): what is held is new, but some of it didn't come.
 //   ended()             the fetch's process is gone: with neither call above since begin(), that is an error.
 //   restore(value, at)  an answer kept on disk, held as stale until a fetch answers. Never over a fetched one.
 //   change(value)       the shell's own change to what is held (an edit): from when it is, and any error, stay.
@@ -20,7 +21,7 @@ QtObject {
     readonly property string errorKind: held.errorKind // "", or why, one of kinds
     readonly property string error: Translation.said(held.error) // To show, in the language shown now
     readonly property string reason: held.error // As the script said it, in English: what to compare
-    readonly property bool stale: root.has && (held.error.length > 0 || held.restored)
+    readonly property bool stale: root.has && (held.restored || held.error.length > 0 && held.errorKind !== "incomplete")
     readonly property real updatedAt: held.at // When what is held was fetched (ms), 0 with nothing held
     readonly property bool refreshing: held.running && root.has
     readonly property bool retrying: held.running && !root.has && held.error.length > 0 // A fetch runs over a failure with nothing held
@@ -28,7 +29,7 @@ QtObject {
     readonly property bool has: held.at > 0 // An answer is held, whatever it holds
 
     // The last two a document's pages have (DocumentReader): no poppler to draw them, and a file with none to show
-    readonly property list<string> kinds: ["not_configured", "rejected", "unreachable", "not_installed", "unsupported"]
+    readonly property list<string> kinds: ["not_configured", "rejected", "unreachable", "not_installed", "unsupported", "incomplete"]
 
     function begin() {
         held.running = true;
