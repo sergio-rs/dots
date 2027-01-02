@@ -193,18 +193,20 @@ MouseArea {
                     }
                 }
 
-                Rectangle {
-                    visible: root.busy
+                Loader { // Made only for a busy cover, as PopupRow's: a grid would pay for one in each
                     anchors.centerIn: parent
-                    implicitWidth: busyMark.implicitWidth + Tokens.space.inset.small
-                    implicitHeight: implicitWidth
-                    radius: height / 2
-                    color: ColorUtils.transparentize(Tokens.color.surfaceContainerHighest, 0.25)
-                    LoadingIndicator {
-                        id: busyMark
-                        objectName: "coverBusy"
-                        anchors.centerIn: parent
-                        color: Tokens.color.onSurface
+                    active: root.busy
+                    sourceComponent: Rectangle {
+                        implicitWidth: busyMark.implicitWidth + Tokens.space.inset.small
+                        implicitHeight: implicitWidth
+                        radius: height / 2
+                        color: ColorUtils.transparentize(Tokens.color.surfaceContainerHighest, 0.25)
+                        LoadingIndicator {
+                            id: busyMark
+                            objectName: "coverBusy"
+                            anchors.centerIn: parent
+                            color: Tokens.color.onSurface
+                        }
                     }
                 }
 

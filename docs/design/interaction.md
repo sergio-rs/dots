@@ -57,8 +57,9 @@ isn't in the shared pieces yet.
   list: the arrows go to the cover or row drawn beside it (`KeyNav.toward`: the cover under a cover, a shelf's
   first cover under a row), Enter does what its click does, Home and End go to its shelf's first and last. Tab leaves a section's rows and covers for the next control or the
   next section. The keys count a page's rows still waiting for their turn, and build the one they land on. A list keeps
-  the row they are on however far the wheel takes it, and the next key goes on from there; a row that goes leaves them on
-  the next one.**
+  the row they are on however far the wheel takes it, and the next key goes on from there; a row that goes, by itself or
+  with its section, leaves them on the next one, a button that goes once pressed on its row, and the last row or cover
+  on the search field.**
   Why: Tab through forty rows to reach the footer is why nobody uses the keyboard in a list; one stop and the
   arrows is what every desktop list does. A whole tab as one stop hid its other sections from Tab,
   "Continue reading" and "Read later" among them. *checked: tests/test_row_keys_qml.py (`PopupRow`, on `KeyNav`),

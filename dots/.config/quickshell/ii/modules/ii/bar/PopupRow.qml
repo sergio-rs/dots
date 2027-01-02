@@ -88,13 +88,19 @@ Item {
     readonly property bool holdsFocus: root.keyStop && KeyNav.within(root.Window.activeFocusItem, root)
     property Item heldTop: null
     property int heldAt: -1
+    property Item heldButton: null // The one of its buttons the focus is on or was last
+    readonly property Item focused: root.holdsFocus ? root.Window.activeFocusItem : null
+    onFocusedChanged: if (root.focused) root.heldButton = root.focused === plate ? null : root.focused
+    // A button that hides keeps the focus, where one that goes off drops it
+    readonly property bool buttonHid: root.visible && root.focused !== null && !root.focused.visible
+    onButtonHidChanged: if (root.buttonHid && KeyNav.shown) Qt.callLater(KeyNav.recover, root.heldTop, root.heldAt, root, root.heldButton)
     onHoldsFocusChanged: {
         if (root.holdsFocus) {
             root.heldTop = KeyNav.top(root);
             root.heldAt = KeyNav.rows(root).indexOf(root);
             Qt.callLater(KeyNav.arrived, root.Window.activeFocusItem); // Later: Qt says why the focus came only after it has
         } else if (KeyNav.shown && root.heldTop) {
-            Qt.callLater(KeyNav.recover, root.heldTop, root.heldAt, root); // Once the list has settled
+            Qt.callLater(KeyNav.recover, root.heldTop, root.heldAt, root, root.heldButton); // Once the list has settled
         }
     }
     // A Repeater's row goes with the focus still on it, as a hidden one keeps it; a list view's loses it first

@@ -158,7 +158,8 @@ SERIES_ITEM = jellyfin_item('crown', 'The Crown', 'Series', played=True, Product
 
 
 class Jellyfin:
-    def __init__(self, writable=False, series=(SERIES_ITEM,), films=(FILM,)):
+    def __init__(self, writable=False, series=(SERIES_ITEM,), films=(FILM,), resume=(EPISODE, FILM)):
+        self.resume = list(resume)
         self.writes = []
         self.writable = writable
         self.added = {'Series': list(series), 'Movie': list(films)}  # Newest first, as Jellyfin sorts them
@@ -186,7 +187,7 @@ class Jellyfin:
         if query.get('userId') not in (None, 'user'):
             return 400, {}
         if url.path == '/UserItems/Resume':
-            return 200, {'Items': [EPISODE, FILM]}
+            return 200, {'Items': self.resume}
         if url.path == '/Shows/NextUp':
             return 200, {'Items': [EPISODE] if query.get('seriesId') in (None, 'crown') else []}
         if url.path == '/Items' and 'searchTerm' in query:
@@ -487,6 +488,18 @@ class LibraryFetcherTest(unittest.TestCase):
         second = self.run_script('latest', jellyfin.url, '12', '12')
         self.assertEqual([item['title'] for item in second['items']][:2], ['Show 12', 'Film 12'], 'each list from where it left off')
         self.assertEqual((len(second['items']), second['next']), (16, [20, 20]), 'the end of both')
+
+    def test_the_minutes_left_are_never_under_one_nor_told_without_a_length(self):
+        def film(id, position, **extra):
+            return jellyfin_item(id.replace(' ', '-'), id, 'Movie', position, **extra)
+        unmeasured = film('unmeasured', 600)
+        del unmeasured['RunTimeTicks']
+        fake = Jellyfin(resume=[film('last seconds', 2980), film('not begun', 0), unmeasured, film('no length', 600, RunTimeTicks=None),
+                                film('past its end', 3600), film('at its end', 3000)])
+        jellyfin = self.server(fake)
+        answer = self.run_script('watch', jellyfin.url, '', '', '')
+        self.assertEqual({item['title']: item['left'] for item in answer['resume']},
+                         {'last seconds': 1, 'not begun': 0, 'unmeasured': 0, 'no length': 0, 'past its end': 0, 'at its end': 0})
 
     def test_watch(self):
         fake = Jellyfin()

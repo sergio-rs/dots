@@ -1449,8 +1449,8 @@ def minutes(ticks):
 
 
 def left(entry):
-    at = (entry.get('UserData') or {}).get('PlaybackPositionTicks') or 0
-    return minutes((entry.get('RunTimeTicks') or 0) - at) if at > 0 else 0
+    at, length = (entry.get('UserData') or {}).get('PlaybackPositionTicks') or 0, entry.get('RunTimeTicks') or 0
+    return max(1, minutes(length - at)) if 0 < at < length else 0
 
 
 def item(base, id, season=None):

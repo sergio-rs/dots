@@ -384,6 +384,52 @@ STATES_HARNESS = HARNESS.split('    Timer {')[0] + """    function say(name) {
 """
 
 
+# Watch from the keyboard, as what has the focus goes
+FOCUS_HARNESS = HARNESS.split('    Timer {')[0] + """    function where() {
+        for (let node = content.Window.activeFocusItem; node; node = node.parent)
+            if (node.objectName.length > 0)
+                return node.objectName;
+        return "";
+    }
+    readonly property var watch: harnessRoot.find(content, "watchTab")
+    property int step: 0
+    readonly property var steps: [
+        () => {
+            Fixture.active = true;
+            LeftSidebar.open("watch");
+            ForkConfig.options.bar.jellyfin.seerrUrl = "https://seerr.example";
+            Library.requests = {state: "ok", items: [1, 2].map(id => ({id, title: "Film " + id, year: "2026", kind: "movie", status: "pending"}))};
+        },
+        () => { KeyNav.focus(harnessRoot.find(harnessRoot.watch, "waitingAll").plate); harnessRoot.log("on the waiting", harnessRoot.where()); },
+        () => Library.requests = {state: "ok", items: []},
+        () => {
+            harnessRoot.log("all answered elsewhere", harnessRoot.where());
+            Library.requests = {state: "ok", items: [{id: 3, title: "Film 3", year: "2026", kind: "movie", status: "pending"}]};
+        },
+        () => { KeyNav.focus(harnessRoot.find(harnessRoot.watch, "approve")); keys.keyClick(Qt.Key_Space); },
+        () => {
+            harnessRoot.log("answered from the keyboard", [Library.requests.items[0].status, harnessRoot.where()]);
+            Library.requests = {state: "ok", items: []};
+            WatchRequests.items = [];
+            ForkConfig.options.bar.jellyfin.seerrUrl = "";
+            Library.nextUp = [];
+            Library.latest = [];
+            Library.calendar = {state: "ok", items: []};
+            Library.resume = [{itemId: "a", title: "Severance", subtitle: "S1E2", cover: "", progress: 0.4, kind: "Episode", url: ""}];
+        },
+        () => { KeyNav.focus(harnessRoot.coverOf(harnessRoot.watch, "resumeShelf")); harnessRoot.log("stops", KeyNav.under(harnessRoot.watch, KeyNav.isStop).length); },
+        () => Library.resume = [],
+        () => { harnessRoot.log("the last cover gone", harnessRoot.where()); console.log("TEST load ok: true"); Qt.quit(); },
+    ]
+    StepTimer {
+        interval: 300
+        running: Config.ready && harnessRoot.step < harnessRoot.steps.length
+        onFired: harnessRoot.steps[harnessRoot.step++]()
+    }
+}
+"""
+
+
 class SidebarReadWatchTest(ShellHarnessTest):
     CONFIG = {'bar': {'jellyfin': {'enable': True}}}  # Watch's tab shows with Jellyfin; no address, nothing fetched
     SHELL = HARNESS
@@ -544,6 +590,27 @@ class SidebarReadWatchStatesTest(ShellHarnessTest):
             self.assertIn(f"Can't reach {app}", texts)
             self.assertIn('no answer from the server', texts)
             self.assertTrue([text for text in texts if text.startswith("Couldn't refresh · from ")], texts)
+
+
+class WatchFocusTest(ShellHarnessTest):
+    """Watch from the keyboard, as the row, the buttons or the cover with the focus go."""
+    CONFIG = SidebarReadWatchTest.CONFIG
+    SHELL = FOCUS_HARNESS
+    KEPT_SERVICES = SidebarReadWatchTest.KEPT_SERVICES
+
+    def run_once(self):
+        self.values = {key: json.loads(value) for key, value in self.run_harness().items() if key != 'load ok'}
+
+    def test_the_waiting_row_gone_with_its_section_leaves_the_focus_on_the_next_row(self):
+        self.assertEqual(self.values['on the waiting'], 'waitingAll')
+        self.assertEqual(self.values['all answered elsewhere'], 'requestsRow')
+
+    def test_a_request_answered_from_the_keyboard_keeps_the_focus_on_its_row(self):
+        self.assertEqual(self.values['answered from the keyboard'], ['requested', 'waitingRequest'])
+
+    def test_the_last_cover_gone_leaves_the_focus_on_the_search(self):
+        self.assertEqual(self.values['stops'], 1, 'the cover is all there is to land on')
+        self.assertEqual(self.values['the last cover gone'], 'watchSearch')
 
 
 if __name__ == '__main__':
