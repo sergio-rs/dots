@@ -421,6 +421,7 @@ Item {
     onFilteredSeriesChanged: root.showGrid()
     onFirstRowChanged: root.showGrid()
     onPoolRowsChanged: root.showGrid()
+    onColumnsChanged: Qt.callLater(root.showGrid) // The cells are made again for the new count, with no series: once they are
     Component.onCompleted: {
         root.showGrid();
         if (root.shown) {
