@@ -79,7 +79,7 @@ MenuMotion {
     function close() {
         const back = root.returnFocus;
         root.returnFocus = null;
-        if (root.activeFocus) {
+        if (KeyNav.within(root.Window.activeFocusItem, root)) { // On an entry, mostly
             if (back)
                 back.forceActiveFocus();
             else
@@ -113,7 +113,9 @@ MenuMotion {
             return;
         const at = items.findIndex(item => item.focus);
         const from = at >= 0 ? at : step > 0 ? -1 : items.length;
-        items[(from + step + items.length) % items.length].forceActiveFocus();
+        const next = items[(from + step + items.length) % items.length];
+        next.forceActiveFocus();
+        KeyNav.reveal(next);
     }
     // A press anywhere but on the menu, in its window or out of it.
     function pressedElsewhere() {
@@ -153,6 +155,8 @@ MenuMotion {
     // what's past the parent's edge is cut off.
     readonly property real widthLimit: root.parentWidth > 0 ? Math.max(0, root.parentWidth - Appearance.sizes.elevationMargin * 2) : Infinity
     readonly property real parentHeight: root.parent?.height ?? 0
+    // Nor taller: past that its entries scroll under its name.
+    readonly property real heightLimit: root.parentHeight > 0 ? Math.max(0, root.parentHeight - Appearance.sizes.elevationMargin * 2) : Infinity
     // A menu opened at the pointer has its card's corner on it; one beside an item stands a shadow's margin off it.
     readonly property real pointerShift: root.anchorRect.width > 0 ? 0 : Appearance.sizes.elevationMargin
     readonly property real anchorRight: root.anchorRect.x + root.anchorRect.width - root.pointerShift
@@ -208,6 +212,7 @@ MenuMotion {
         MouseArea { // A press on the menu but on no entry (its padding, its name) stops here, not on what's under it
             anchors.fill: parent
             acceptedButtons: Qt.AllButtons
+            onWheel: {} // Nor does the wheel scroll what's under it
         }
 
         ColumnLayout {
@@ -242,23 +247,45 @@ MenuMotion {
                         spacing: 0
 
                         MenuTitle {
+                            id: menuTitle
                             visible: group.index === 0 && root.title.length > 0 && root.trail.length === 0
                             widthLimit: root.widthLimit - Appearance.sizes.sectionItemSpacing * 2
                             text: root.title
                         }
-                        Repeater {
-                            id: entryRepeater
-                            model: group.modelData
-                            delegate: MenuEntry {
-                                id: entry
-                                required property var modelData
-                                readonly property var item: entry.modelData.entry
-                                objectName: "menuEntry" + entry.modelData.index
-                                symbol: entry.item.icon ?? ""
-                                label: entry.item.text ?? ""
-                                note: entry.item.note ?? ""
-                                opensSubmenu: entry.item.submenu !== undefined
-                                onClicked: root.choose(entry.item)
+                        StyledFlickable {
+                            id: entryFlickable
+                            objectName: "menuEntries"
+                            readonly property real room: root.heightLimit - Appearance.sizes.sectionItemSpacing * 2
+                                - (menuTitle.visible ? menuTitle.implicitHeight + menuTitle.Layout.topMargin + menuTitle.Layout.bottomMargin : 0)
+                            readonly property bool scrolls: entries.implicitHeight > entryFlickable.room
+                            Layout.fillWidth: true
+                            implicitWidth: entries.implicitWidth
+                            implicitHeight: Math.max(0, Math.min(entries.implicitHeight, entryFlickable.room))
+                            contentHeight: entries.implicitHeight
+                            interactive: entryFlickable.scrolls
+                            edgeFade: entryFlickable.scrolls
+                            clip: entryFlickable.scrolls // Else an entry scrolled out still takes the pointer, over the name or the padding
+
+                            ColumnLayout {
+                                id: entries
+                                width: entryFlickable.width
+                                spacing: 0
+                                Repeater {
+                                    id: entryRepeater
+                                    model: group.modelData
+                                    delegate: MenuEntry {
+                                        id: entry
+                                        required property var modelData
+                                        readonly property var item: entry.modelData.entry
+                                        objectName: "menuEntry" + entry.modelData.index
+                                        symbol: entry.item.icon ?? ""
+                                        label: entry.item.text ?? ""
+                                        note: entry.item.note ?? ""
+                                        opensSubmenu: entry.item.submenu !== undefined
+                                        focusRingInside: entryFlickable.scrolls
+                                        onClicked: root.choose(entry.item)
+                                    }
+                                }
                             }
                         }
                     }
