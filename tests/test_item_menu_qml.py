@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The item menu (ItemMenu), in isolated, offscreen Quickshell (tests/shell_harness.py): in a card narrower than its
 content, a long name or entry shortens, so the menu stays inside what it is drawn in; and, with real clicks
-(QtTest), it grows from what opened it and closes as a desktop menu does.
+(QtTest), it grows from what opened it and closes as a desktop menu does; and one with more entries than fit scrolls.
 Run with: python3 tests/run.py item_menu
 """
 import json
@@ -183,6 +183,17 @@ ShellRoot {
             menu.close();
             test.wait(400);
 
+            const back = []; // Opened with the keyboard on the ⋮, then closed each way
+            for (const key of [Qt.Key_Escape, Qt.Key_Return]) {
+                more.forceActiveFocus();
+                menu.openAt(more, "Song", harness.entries);
+                back.push(more.activeFocus);
+                test.keyClick(key);
+                back.push(menu.shown, more.activeFocus);
+                test.wait(300);
+            }
+            harness.log("focus back", back);
+
             KeyNav.shown = true;
             menu.openAt(second, "Song", harness.entries);
             harness.log("from the keyboard", [menu.shown, menu.opacity, menu.transform[0].xScale]);
@@ -239,6 +250,9 @@ class ItemMenuClicksTest(ShellHarnessTest):
     def test_a_second_click_on_its_opener_closes_it(self):
         self.assertEqual(self.values['its opener toggles it'], [True, False, True], 'a second click closes it, a third opens it')
 
+    def test_closed_it_gives_the_focus_back(self):
+        self.assertEqual(self.values['focus back'], [False, False, True] * 2, 'by Escape, then by choosing an entry')
+
     def test_moved_or_opened_from_the_keyboard_it_shows_at_once(self):
         self.assertEqual(self.values['from a song to a cover'], [True, 1, 1],
                          "a cover's menu opens on the right click's release, after its press closed the song's: it still shows at once")
@@ -250,6 +264,122 @@ class ItemMenuClicksTest(ShellHarnessTest):
         self.assertGreater(after, midway, 'it fades back in from where it was rather than from nothing')
         self.assertEqual(scale, 1, 'and does not shrink to grow again')
         self.assertEqual(self.values['gone'], [False, 0.95], 'once gone, its next open grows from 95% again')
+
+
+LONG = '''//@ pragma UseQApplication
+import qs
+import qs.modules.common
+import qs.modules.ii.bar
+import QtQuick
+import QtTest
+import Quickshell
+
+ShellRoot {
+    id: harness
+    property int chosen: -1
+    property int under: 0
+    function entries(count) {
+        return Array.from({length: count}, (_, n) => ({text: "Genre " + n, note: String(n), action: () => harness.chosen = n}));
+    }
+    function log(key, value) {
+        console.log("TEST " + key + ": " + JSON.stringify(value));
+    }
+    function wheel(steps) {
+        for (let n = 0; n < steps; n++) {
+            test.mouseWheel(card, 130, 200, 0, -120);
+            test.wait(10);
+        }
+        test.wait(400);
+    }
+    function look() {
+        const list = test.findChild(menu, "menuEntries"), last = test.findChild(menu, "menuEntry39");
+        const at = last?.mapToItem(list, 0, 0).y ?? -1;
+        return {top: menu.y, bottom: menu.y + menu.height, scrolls: list.scrolls, from: list.contentY, lastShown: !!last && at >= 0 && at + last.height <= list.height + 1};
+    }
+    FloatingWindow {
+        implicitWidth: 400
+        implicitHeight: 400
+        Item {
+            id: card
+            width: 260
+            height: 300
+            MouseArea { anchors.fill: parent; onWheel: harness.under++ } // The list the menu lies over
+            Item { id: row; y: 40; width: card.width; height: 44 }
+            ItemMenu { id: menu }
+        }
+    }
+    TestCase { id: test; when: false }
+    Timer {
+        interval: 100
+        running: ForkConfig.ready
+        onTriggered: {
+            menu.openAt(row, "Genre", harness.entries(40));
+            test.wait(400);
+            harness.log("long", harness.look());
+            const name = menu.mapToItem(card, menu.width / 2, Appearance.sizes.elevationMargin + 16);
+            harness.wheel(8);
+            test.mouseClick(card, name.x, name.y); // Entries are scrolled under the name
+            test.mouseClick(card, name.x, menu.y + menu.height - Appearance.sizes.elevationMargin - 2); // and past the end
+            harness.log("beside the entries", [menu.shown, harness.chosen, test.findChild(menu, "menuEntries").contentY > 100]);
+            harness.wheel(120);
+            harness.log("wheeled", harness.look());
+            const list = test.findChild(menu, "menuEntries");
+            test.tryVerify(() => list.atYEnd && !list.moving); // A press on one still moving only stops it
+            test.mouseClick(test.findChild(menu, "menuEntry39"));
+            harness.log("chosen", harness.chosen);
+            test.wait(400);
+
+            menu.openAt(row, "Genre", harness.entries(40));
+            test.wait(400);
+            harness.log("again", harness.look());
+            test.keyClick(Qt.Key_Up); // Round to the last one
+            harness.log("by keys", harness.look());
+            test.keyClick(Qt.Key_Down);
+            harness.log("round", harness.look());
+            menu.close();
+            test.wait(400);
+
+            menu.openAt(row, "Genre", harness.entries(3));
+            test.wait(400);
+            harness.under = 0;
+            const inside = menu.mapToItem(card, menu.width / 2, menu.height / 2);
+            test.mouseWheel(card, inside.x, inside.y, 0, -120);
+            harness.log("short", {look: harness.look(), under: harness.under});
+            console.log("TEST load ok: true");
+            Qt.quit();
+        }
+    }
+}
+'''
+
+
+class LongItemMenuTest(ShellHarnessTest):
+    SHELL = LONG
+
+    def run_once(self):
+        self.values = {key: json.loads(value) for key, value in self.run_harness().items() if key != 'load ok'}
+
+    def test_a_long_menu_stays_inside_what_it_is_drawn_in(self):
+        seen = self.values['long']
+        self.assertGreaterEqual(seen['top'], 0)
+        self.assertLessEqual(seen['bottom'], 300)
+        self.assertEqual([seen['scrolls'], seen['from'], seen['lastShown']], [True, 0, False])
+
+    def test_the_wheel_reaches_its_last_entry(self):
+        self.assertTrue(self.values['wheeled']['lastShown'], self.values)
+        self.assertEqual(self.values['chosen'], 39)
+
+    def test_an_entry_scrolled_out_takes_no_click(self):
+        self.assertEqual(self.values['beside the entries'], [True, -1, True])
+
+    def test_opened_again_it_starts_at_the_top_and_the_arrows_scroll_to_what_they_reach(self):
+        self.assertEqual(self.values['again']['from'], 0)
+        self.assertTrue(self.values['by keys']['lastShown'], self.values)
+        self.assertEqual(self.values['round']['from'], 0)
+
+    def test_a_short_one_does_not_scroll_nor_does_what_is_under_it(self):
+        self.assertFalse(self.values['short']['look']['scrolls'])
+        self.assertEqual(self.values['short']['under'], 0)
 
 
 if __name__ == '__main__':
