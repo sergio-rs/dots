@@ -522,6 +522,42 @@ Singleton {
         return {blocks, refs};
     }
 
+    // The same blocks with each command on its own a "code" one, to draw in a box and copy: a line that is one piece of code
+    // and nothing else, and one a line ends in after a colon ("Run on the server: `make`").
+    function withCommands(content) {
+        const alone = text => { // What it is a command of, when it is one piece of code and nothing else
+            const runs = text.startsWith("`") ? root.runs(text, content.refs, "") : [];
+            return runs.length === 1 && runs[0].code ? runs[0].text : null;
+        };
+        const split = block => {
+            const parts = [];
+            const say = (kind, text) => {
+                const last = parts[parts.length - 1];
+                if (kind === "text" && last?.kind === "text")
+                    last.text += "\n" + text;
+                else
+                    parts.push(Object.assign({}, block, {kind, text, near: parts.length > 0 || block.near,
+                        lead: block.lead.map(one => one.quote ? Object.assign({}, one, {first: one.first && parts.length === 0})
+                            : parts.length > 0 ? Object.assign({}, one, {marker: "", checked: null}) : one)}));
+            };
+            for (const line of block.text.split("\n")) {
+                const ending = /^([^`]*:[*_]*) *(`.*)$/.exec(line.trim());
+                const code = alone(ending ? ending[2] : line.trim());
+                if (ending && code !== null)
+                    say("text", ending[1]);
+                if (code !== null)
+                    say("code", code);
+                else
+                    say("text", line);
+            }
+            // An item that is a command alone is the box, with no bullet beside it
+            if (parts[0].kind === "code" && block.lead[block.lead.length - 1]?.marker === "•" && block.lead[block.lead.length - 1].checked === null)
+                parts[0].lead = parts[0].lead.slice(0, -1);
+            return parts;
+        };
+        return {refs: content.refs, blocks: [].concat(...content.blocks.map(block => block.kind === "text" && block.level === 0 && block.text.includes("`") ? split(block) : [block]))};
+    }
+
     // A row as wide as its table, which learns from it how much room each column wants
     function rowOf(table, line) {
         const found = root.cellsOf(line), columns = table.aligns.length;

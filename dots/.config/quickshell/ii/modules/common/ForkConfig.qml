@@ -25,6 +25,8 @@ Singleton {
     // What to run for an app of the homeserver's that isn't set up: its address first, then its key (modules/*.toml's names)
     function setUp(app) {
         const [address, name, key] = ({
+            "Uptime Kuma": [adapter.bar.homeserver.statusUrl, "server.status-", "url"],
+            "Beszel": [adapter.bar.homeserver.beszelUrl, "server.beszel-", "password"],
             "Kavita": [adapter.library.kavitaUrl, "read.", "token"],
             "Jellyfin": [adapter.bar.jellyfin.url, "watch.", "token"],
             "Seerr": [adapter.bar.jellyfin.seerrUrl, "watch.seerr-", "token"],
@@ -192,6 +194,7 @@ Singleton {
                 // topics go in fork.json.
                 property JsonObject homeserver: JsonObject {
                     property bool enable: false
+                    property bool sidebarTab: true // Its tab in the left sidebar; off, the card has what only the tab has
                     property string statusUrl: "" // Uptime Kuma, like https://uptime.<tailnet>
                     property string statusSlug: "site" // Its public status page
                     property string homepageUrl: "" // Opened on click

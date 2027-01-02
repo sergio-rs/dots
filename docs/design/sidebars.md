@@ -4,16 +4,37 @@ The left sidebar's tabs, the right sidebar, notifications and how the sidebars s
 
 - **The left sidebar's tabs are the Pixel's profile tabs (Settings' All apps, the app drawer's Personal and Work): a
   row across the panel's content width of pills as wide as each other, 36 high (`dialogButtonHeight`) and 8 apart
-  (`sidebarTabGap`), each its name alone at 14 px, no icon. Each sits on a `surfaceContainerLowest` plate, a level under
+  (`sidebarTabGap`), each its name alone at 14 px, no icon. With
+  every tab on, the narrowed sidebar (460) has no room for the longest name, and then all of them are their icons, each
+  name in a tooltip and still what a screen reader says: names or icons, never some of each. Each sits on a `surfaceContainerLowest` plate, a level under
   the panel as the Pixel's sit a level under their page; the chosen one's indicator is `secondaryContainer` with its
   name in `onSecondaryContainer`, the others' names `onSurface`, and it slides as the toolbar tabs' does. A tab picked
   with the pointer brings its page in on the shared axis (the Motion rule); from the keys (Left, Right, Ctrl+Page
-  Down) or a shortcut (Super+Y, M, H) the page is there at once.**
+  Down) or a shortcut (Super+Y, M, H, J) the page is there at once.**
   Why: the desktop does as the Pixel does. The tabs were a centred pill of icons with only the chosen
   one named, a recipe of end-4's; the Pixel names every tab, measured on its All apps page (two 181 × 36 dp pills, 8 dp
   apart, 14 sp labels; the chosen `secondaryContainer`, the other `surface` under a `surfaceContainer` page, both exact
   matches). *checked: tests/test_home_sidebar_qml.py (a click slides the page in over the last, the keys show it at
-  once even mid-slide); the look by eye*
+  once even mid-slide), tests/test_sidebar_server_qml.py (eight tabs narrowed are icons, and names again once wide);
+  the look by eye*
+- **The Server tab is the Homeserver card with room, and the card is its quick look. Top to bottom: how the server is in
+  one line, in the pill's words, or Everything is up once all that is set up has been read, with its services to open at its right (under it, narrowed); what
+  needs a look; each message that needs you, whole; the machine; the checks; the last deploy and the last backup. A
+  message's Markdown is drawn and a command in it (a code block, a line that is only code, or code after a colon) has a
+  box of its own with Copy, which gives it exactly as it was written. The text is anyone's who can write to the topic, so
+  nothing in it is fetched, run or opened by itself: a picture is its name, HTML is dropped, a link opens on a click and
+  only to http, https or mail. CPU, memory and temperature are a card each: the figure now large, the day's highest beside
+  it and the day's graph under it; the disk's bar is amber only past its limit (90%), as everywhere. The checks go by name
+  with a strip each, what's down first, then what failed in the time shown, read across two columns while the tab is wide
+  and one narrowed; twelve of them (six narrowed), then See all, a page of the tab. Three messages show, then "2 more" opens the rest in
+  place. An issue or a check opens under its row, one at a time; Escape folds it and then leaves the page. Each part that
+  is offline, loading or not set up says so in its own section, and what was held stays, dated.**
+  Why: the user asked for all of it bigger, and the card had grown past a glance. The words, rows and figures are one
+  file for both (`bar/homeserver/ServerReport.qml`), so the two can't say different things. It sits after Home, as the
+  server's pill does on the bar. Turned off (Settings, Bar, Homeserver), the card has again what only the tab has: the
+  graphs, the page of every check and of every message, the last backup and the services to open.
+  *checked: tests/test_sidebar_server_qml.py (each section, what the Markdown draws and never asks for, Copy, Done and
+  Back up now asking once, the card's rows opening it, each state, the tab off); the look by eye*
 - **The GitHub tab is the GitHub card with room: its lists whole, in the card's own sections and rows, and a pull
   request opens as a page of the tab, never in the browser, which is the icon at a row's end and at the page's. The page
   is read from the top: the title whole (four lines at most), whose it is and which branch goes where, where it stands in one line,

@@ -1,7 +1,7 @@
 title = "Server status"
 icon = "🏠"
 tagline = "Your homeserver at a glance, and a ping when something's wrong"
-summary = "The bar's Homeserver pill: what's up, the machine's load, the last backup, and its alerts as notifications. Uses Uptime Kuma, ntfy, Beszel and Backrest."
+summary = "The bar's Homeserver pill and the left sidebar's Server tab (Super+J): what's up, the machine's load, the last backup, what needs you, and its alerts as notifications. Uses Uptime Kuma, ntfy, Beszel and Backrest."
 uses = "Uptime Kuma, with a public status page whose name `init` asks for; ntfy, Beszel and Backrest optional"
 group = "Your own server"
 on = "fork:bar.homeserver.enable"

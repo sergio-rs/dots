@@ -92,6 +92,7 @@ UNKEYED = {
     ('modules/ii/sidebarRight/todo/TaskDetail.qml', 'root.steps'): LATER + " (a task's steps, read again with the board)",
     ('modules/ii/sidebarRight/todo/TaskDetail.qml', 'root.item?.images ?? []'): LATER + " (a task's pictures, read again with the board)",
     ('modules/ii/sidebarRight/todo/VikunjaBoard.qml', 'dialog.images'): 'the pictures picked for a new task, which only the person changes',
+    ('modules/ii/sidebarLeft/server/ServerTab.qml', 'root.checkColumns'): COUNT,
 }
 
 STATE = r'Tokens\.state\.(?:hover|focus|press)\b|Tokens\.stateLayer(?:Over)?\([^()]*,\s*0?\.\d+\s*\)'

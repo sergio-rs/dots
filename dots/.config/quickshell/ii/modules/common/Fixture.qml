@@ -69,6 +69,27 @@ Singleton {
         return {monitors, from, to: at, strip: Array.from({length: monitors.length > 0 ? 50 : 0}, (_, slot) =>
             ["d", "p", "m", "u"].find(letter => monitors.some(check => check.strip[slot] === letter)) ?? "-").join("")};
     }
+    // The messages that need you, as homeserver.py's alerts gives them, newest first
+    function notices(mode, at) {
+        const notice = (n, hours, title, message, more) => Object.assign({id: "notice-" + n, sequence: "notice-" + n, topic: "todo", time: at - hours * 3600,
+            priority: 4, title, message, click: "", markdown: false, actions: []}, more);
+        if (mode === "worst")
+            return Array.from({length: Homeserver.maxNeedsYou}, (_, i) => notice(i, i + 1,
+                "Die Überprüfung der verschlüsselten Sicherungen im externen Rechenzentrum wartet auf eine Bestätigung " + (i + 1),
+                "**The weekly off-site copy of the photo library** could not reach the storage box after three attempts:\n\n"
+                + "- the first one timed out after 48 s\n- the other two found the repository *locked by another host*\n\n"
+                + "Unlock it, then start the copy again:\n\n```\nrestic --repo sftp:backup@storage.example.com:/volumes/photos/encrypted unlock --remove-all\n```\n\n"
+                + "What it had sent is kept, as [the guide](https://docs.example.com/backups) says.",
+                {markdown: true, actions: [{action: "http", label: "Mark the off-site copy as handled for this week", url: "https://notify.example.com/todo"},
+                    {action: "view", label: "Open the storage box's own status page", url: "https://storage.example.com"}]}));
+        return mode !== "demo" ? [] : [
+            notice(1, 2, "Deployed, one step left for you", "**Run on the server:**\n- `make media-init`\n\nIt makes the new library's folders, once.", {markdown: true}),
+            notice(2, 21, "Backup disk changed", "The new disk is in use since yesterday. Take the old one out whenever it suits you."),
+            notice(3, 21.5, "Documents to sort", "Two scans wait for a name in the paper tray.",
+                {actions: [{action: "view", label: "Open the tray", url: "https://docs.example.com/tray"}]}),
+            notice(4, 22, "Certificate renewed", "The home page has a new one until March. Nothing to do but close this."),
+            notice(5, 23, "New version of the photo library", "Version 2 changes how albums are shared:\n\n1. Read [what changes](https://photos.example.com/changes)\n2. Update when nobody is using it", {markdown: true})];
+    }
     // A machine's last day as homeserver.py's beszel gives it, round these figures, with an hour Beszel missed
     function machineDay(figures, at) {
         const day = (value, swing) => Array.from({length: 72}, (_, i) => i >= 20 && i < 23 ? null
@@ -810,6 +831,8 @@ Singleton {
         Homeserver.backup = empty ? null : {plan: worst ? "personal-documents-and-photo-library-offsite-copy" : "appdata",
             at: measuredAt - (worst ? 3 * 86400000 : 2 * 3600000), ok: !worst,
             error: worst ? "Fatal: unable to open the repository at the off-site storage: the lock is held by another host" : ""};
+        Homeserver.siteAnswer = empty ? null : {deploy: {name: "server", ok: !worst, at: measuredAt - 2 * 3600000}, ci: worst ? "busy" : "idle", agents: worst ? 128 : 2};
+        Homeserver.needsYouItems = root.notices(mode, measuredAt / 1000);
 
         // ---- Read and Watch (the Reading and Watching cards, the left sidebar's tabs) ----
         // The books and manga asked for

@@ -36,7 +36,7 @@ BAR = [{"type": "ReadingBar", "text": "", "namespace": "quickshell:bar", "rect":
        {"type": "UpdatesBar", "text": "", "namespace": "quickshell:bar", "rect": [1700, 0, 40, 30]},
        {"type": "StatusPill", "text": "", "namespace": "quickshell:bar", "rect": [1800, 3, 90, 24]}]
 TABS = [{"type": "ToolbarTabButton", "text": name, "namespace": "quickshell:sidebarLeft", "rect": [12 + 115 * i, 12, 109, 27]}
-        for i, name in enumerate(["Read", "Watch", "Music", "Photos", "Docs", "Home", "GitHub"])]
+        for i, name in enumerate(["Read", "Watch", "Music", "Photos", "Docs", "Home", "Server", "GitHub"])]
 # The Music tab's segments, Playlists and DJ sets
 SEGMENTS = [{"type": "section-playlists", "text": "", "namespace": "quickshell:sidebarLeft", "rect": [12, 100, 180, 40]},
             {"type": "section-albums", "text": "", "namespace": "quickshell:sidebarLeft", "rect": [196, 100, 180, 40]},
@@ -91,7 +91,7 @@ class HitsTest(unittest.TestCase):
         to = {hit["id"]: hit.get("to") for hit in hits}
         self.assertEqual(to, {"read": "read", "watch": "watch", "music": "desktop", "photos": "photos", "documents": "documents",
                               "home": "home", "github": "github", "tab-documents": "documents",
-                              "tab-github": "github", "tab-read": "read", "tab-watch": "watch", "tab-photos": "photos", "tab-home": "home",
+                              "tab-github": "github", "tab-read": "read", "tab-watch": "watch", "tab-photos": "photos", "tab-home": "home", "tab-server": "server",
                               "section-albums": "albums", "section-sets": "sets", "beside": "desktop"})
         keys = [hit["key"]["code"] for hit in hits if "key" in hit]
         self.assertEqual(len(keys), len(set(keys)), "the site refuses a state with a key twice")

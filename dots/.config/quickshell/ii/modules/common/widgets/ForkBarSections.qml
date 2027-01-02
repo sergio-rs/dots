@@ -292,6 +292,31 @@ ContentSection {
     }
 
     ContentSubpage {
+        title: Translation.tr("Homeserver")
+        keywords: Translation.tr("server, Uptime Kuma, Beszel, ntfy, backup")
+        summary: Translation.tr("Where the server's state shows")
+        ConfigSwitch {
+            objectName: "homeserverTab"
+            buttonIcon: "dns"
+            text: Translation.tr("Show the Server tab in the left sidebar")
+            checked: ForkConfig.options.bar.homeserver.sidebarTab
+            enabled: ForkConfig.options.bar.homeserver.enable
+            onCheckedChanged: {
+                ForkConfig.options.bar.homeserver.sidebarTab = checked;
+            }
+        }
+        StyledText {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            font.pixelSize: Appearance.font.pixelSize.smaller
+            color: Tokens.color.subtext
+            text: ForkConfig.options.bar.homeserver.enable
+                ? Translation.tr("Without it, the bar's Homeserver card has it all: the graphs, every check and the services to open.")
+                : Translation.tr("The server isn't set up. Turn it on with: bin/dots enable server")
+        }
+    }
+
+    ContentSubpage {
         title: Translation.tr("GitHub")
         keywords: Translation.tr("code review")
         summary: Translation.tr("Your pull requests, and those waiting on your review")

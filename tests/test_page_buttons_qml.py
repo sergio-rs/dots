@@ -377,18 +377,18 @@ CARDS = HEAD.replace('import qs.modules.ii.sidebarLeft\n', 'import qs.modules.ii
         },
         () => { harness.log = [harness.title()]; harness.forward(); },
         () => { harness.log.push(harness.title()); harness.say("event", harness.log); harness.back(); },
-        () => homeserver.openKey = homeserver.openable[0],
-        () => { harness.log = [homeserver.openKey]; harness.back(); harness.log.push(homeserver.openKey); harness.forward(); },
+        () => homeserver.fold.openKey = homeserver.fold.openable[0],
+        () => { harness.log = [homeserver.fold.openKey]; harness.back(); harness.log.push(homeserver.fold.openKey); harness.forward(); },
         () => {
-            harness.say("a row", harness.log.concat(homeserver.openKey));
+            harness.say("a row", harness.log.concat(homeserver.fold.openKey));
             homeserver.backRequested(); // What Escape and the arrow ask for, by the window stood in for
-            harness.log = [homeserver.openKey];
+            harness.log = [homeserver.fold.openKey];
             harness.forward();
-            harness.say("a row escaped", harness.log.concat(homeserver.openKey));
+            harness.say("a row escaped", harness.log.concat(homeserver.fold.openKey));
             harness.row(homeserver)?.tapped();
-            harness.log = [homeserver.openKey];
+            harness.log = [homeserver.fold.openKey];
             harness.forward();
-            harness.say("a row folded", harness.log.concat(homeserver.openKey));
+            harness.say("a row folded", harness.log.concat(homeserver.fold.openKey));
         }
     ]
 }

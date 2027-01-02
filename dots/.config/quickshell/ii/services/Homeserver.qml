@@ -19,6 +19,7 @@ Singleton {
     readonly property var settings: ForkConfig.options.bar.homeserver
     // Only once fork.json is read, so the first fetch has its URLs.
     readonly property bool enabled: ForkConfig.ready && root.settings.enable
+    readonly property bool statusEnabled: root.enabled && root.settings.statusUrl.length > 0
     // Beszel, once there's a login for it in fork.json (its password in the keyring).
     readonly property bool machineEnabled: root.enabled && root.settings.beszelUrl.length > 0 && root.settings.beszel.identity.length > 0
 
@@ -110,18 +111,13 @@ Singleton {
     }
 
     function refreshBackup() {
-        if (!root.backupEnabled || Fixture.active || backupFetcher.running)
-            return;
-        backupFetcher.command = root.script(["backrest", root.settings.backrestUrl]);
-        backupFetcher.running = true;
+        if (root.backupEnabled && !Fixture.active)
+            backupFetcher.ask(["backrest", root.settings.backrestUrl]);
     }
 
     function refreshStatus() {
-        if (!root.enabled || Fixture.active || root.settings.statusUrl.length === 0 || statusFetcher.running)
-            return;
-        root.statusLoad.begin();
-        statusFetcher.command = root.script(["status", root.settings.statusUrl, root.settings.statusSlug]);
-        statusFetcher.running = true;
+        if (root.statusEnabled && !Fixture.active && statusFetcher.ask(["status", root.settings.statusUrl, root.settings.statusSlug]))
+            root.statusLoad.begin();
     }
 
     // The Beszel script fetches on its own; a line on its stdin asks for the stats now.
@@ -148,6 +144,8 @@ Singleton {
     }
 
     function receiveMachine(line) {
+        if (machineStream.dropped)
+            return;
         let answer;
         try {
             answer = JSON.parse(line);
@@ -295,11 +293,31 @@ Singleton {
             "--", message.title || message.topic, message.message]);
     }
 
-    onEnabledChanged: {
-        root.refreshStatus();
-        root.refreshSite();
+    onEnabledChanged: root.refreshSite()
+    // A source that is no longer set up, or is off with the module, is forgotten with what it last said, and an answer on
+    // its way isn't taken. Set up again, it starts as never asked
+    onStatusEnabledChanged: {
+        if (root.statusEnabled)
+            return root.refreshStatus();
+        statusFetcher.drop();
+        root.statusLoad.clear();
     }
-    onBackupEnabledChanged: root.refreshBackup()
+    onMachineEnabledChanged: {
+        if (root.machineEnabled) // The stream starts by itself
+            return;
+        machineStream.dropped = true;
+        root.machineLoad.clear();
+        root.historyLoad.clear();
+    }
+    onBackupEnabledChanged: {
+        if (root.backupEnabled)
+            return root.refreshBackup();
+        backupFetcher.drop();
+        root.backupState = "";
+        root.backupError = "";
+        root.backup = null;
+        root.backupStarted = null;
+    }
     Component.onCompleted: {
         root.refreshStatus();
         root.refreshBackup();
@@ -383,59 +401,91 @@ Singleton {
         }
     }
 
-    Process {
-        id: backupFetcher
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let answer;
-                try {
-                    answer = JSON.parse(text);
-                } catch (e) {
-                    return;
-                }
-                root.backupState = answer.state;
-                root.backupError = answer.error ?? "";
-                if (answer.state === "ok")
-                    root.backup = answer.last;
+    // One question at a time to homeserver.py, and its answer: null for none, or for what isn't one
+    component Fetcher: Process {
+        id: fetcher
+        property bool waiting: false // For the answer
+        property bool dropped: false // Its source went off meanwhile: the answer isn't taken
+        signal answered(var answer)
+        signal freed // A dropped one is over: its source may be on again, and not asked yet
+
+        function ask(args) {
+            if (fetcher.waiting || fetcher.running)
+                return false;
+            fetcher.command = root.script(args);
+            fetcher.waiting = true;
+            fetcher.running = true;
+            return true;
+        }
+        function drop() {
+            fetcher.dropped = fetcher.waiting;
+        }
+        function take(text) {
+            if (!fetcher.waiting)
+                return;
+            fetcher.waiting = false;
+            if (fetcher.dropped) {
+                fetcher.dropped = false;
+                return Qt.callLater(fetcher.freed);
             }
+            let answer = null;
+            try {
+                answer = JSON.parse(text);
+            } catch (e) {}
+            fetcher.answered(answer?.state ? answer : null);
+        }
+        onRunningChanged: fetcher.running ? silence.stop() : silence.restart()
+        stdout: StdioCollector {
+            onStreamFinished: fetcher.take(text)
+        }
+        readonly property Timer silence: Timer { // One that couldn't start never ends its output
+            id: silence
+            interval: 1000
+            onTriggered: fetcher.take("")
         }
     }
 
-    Process {
+    Fetcher {
+        id: backupFetcher
+        onFreed: root.refreshBackup()
+        onAnswered: answer => {
+            root.backupState = answer?.state ?? "unreachable";
+            root.backupError = answer ? answer.error ?? "" : "homeserver.py gave no answer";
+            if (answer?.state === "ok")
+                root.backup = answer.last;
+        }
+    }
+
+    Fetcher {
         id: statusFetcher
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let answer;
-                try {
-                    answer = JSON.parse(text);
-                } catch (e) {
-                    return root.statusLoad.ended();
-                }
-                if (answer.state === "ok")
-                    root.statusLoad.succeed(answer);
-                else
-                    root.statusLoad.fail(answer.state, answer.error);
-            }
+        onFreed: root.refreshStatus()
+        onAnswered: answer => {
+            if (answer?.state === "ok")
+                root.statusLoad.succeed(answer);
+            else
+                root.statusLoad.fail(answer?.state ?? "unreachable", answer ? answer.error : "homeserver.py gave no answer");
         }
     }
 
     // Long-lived, so Beszel's session token stays in the script; it exits when its stdin closes.
     Process {
         id: machineStream
+        property bool dropped: false // Beszel went off: what the stream still says, until it starts again, isn't taken
         running: root.machineEnabled && !Fixture.active
         command: root.script(["beszel", root.settings.beszelUrl, root.settings.beszel.identity, root.settings.beszel.system,
             String(Math.max(10, root.settings.beszel.fetchInterval))])
         stdinEnabled: true
         onStarted: {
+            if (!root.machineEnabled) // Turned off as it started
+                return;
+            machineStream.dropped = false;
             root.machineLoad.begin();
             if (root.watchers > 0)
                 root.refreshHistory();
         }
         onExited: {
             for (const load of [root.machineLoad, root.historyLoad]) {
-                if (!root.machineEnabled)
-                    load.clear();
-                else if (!Fixture.active && load.status !== "idle")
+                if (root.machineEnabled && !Fixture.active && load.status !== "idle")
                     load.fail("unreachable", "homeserver.py stopped");
             }
         }

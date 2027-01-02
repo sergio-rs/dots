@@ -118,7 +118,7 @@ three lines in a row made for one, and ran past it.
 Markdown that someone else wrote (a pull request, a notification, a task's notes) at a sidebar's sizes. `Markdown`
 (functions/Markdown.qml) reads it into a flat list of blocks, GitHub's flavour with each line break kept, and the HTML mixed into it (Vikunja's descriptions are only
 that); the view draws each as text of the shell's own. **Parts:** `text`, `lines` (12: how many show until more is asked for), `pixelSize`, `weight`, `color`, `compact` (below), `numberLinks` (where a "#12" leads, the number put after it;
-letters without it), `linkActivated(link)` (it opens nothing itself), `endsInButton`. **Tokens:** `onSurface`, links and ticked boxes `primary`,
+letters without it), `linkActivated(link)` (it opens nothing itself), `endsInButton`, `copies` (a text that may hold commands to run, as the homeserver's messages: a line that is only code, and code after a colon that ends its line, are boxes as a fence is, `Markdown.withCommands`, and each box has Copy, which gives all of it as it was written and says Copied for two seconds). **Tokens:** `onSurface`, links and ticked boxes `primary`,
 code on `surfaceContainerHighest` with `Tokens.shape.small`, a quote's line `outline`, a table's `outlineVariant`; headings are 17, 16 and then the text's size, DemiBold.
 **States:** short, folded (it fades out over "Show more"), unfolded a step at a time ("Show less" at the end); a table with room for each column's longest word is a grid, and else each row is
 a list, its first cell and the others under their columns' names. **Motion:** none: more is there at once. **Use it** for a text whose writer meant Markdown; **not**

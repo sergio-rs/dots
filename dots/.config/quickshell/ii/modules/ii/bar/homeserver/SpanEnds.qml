@@ -10,7 +10,7 @@ RowLayout {
     property string end
     Layout.fillWidth: true
     component End: StyledText {
-        font.pixelSize: Appearance.font.pixelSize.smaller
+        font.pixelSize: Appearance.font.pixelSize.smallie
         color: Tokens.color.subtext
     }
     End {

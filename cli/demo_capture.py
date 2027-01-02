@@ -48,7 +48,7 @@ KEYS = [("KeyB", "read", EN_ES("Open the left sidebar", "Abrir la barra lateral 
         ("Period", "emoji", EN_ES("Pick an emoji", "Elegir un emoji"))]
 # Over the whole screen, left with Escape or their key again: the key, and the card a click on stays in
 TOGGLED = {"emoji": ("Period", "SearchWidget")}
-LEFT = ("read", "watch", "music", "photos", "documents", "home", "github")  # The left sidebar's tabs, each a state
+LEFT = ("read", "watch", "music", "photos", "documents", "home", "server", "github")  # The left sidebar's tabs, each a state
 # Pages within a tab: the state, its tab, the segment that opens it from the tab's other pages, and the one of the
 # tab's first page
 PAGES = {"albums": ("music", "section-albums", "section-playlists"), "sets": ("music", "section-sets", "section-playlists")}
@@ -76,6 +76,7 @@ STATES = {
     "documents": (["sidebarTab open documents"], EN_ES("Documents", "Documentos"), "quickshell:sidebarLeft"),
     "home": (["sidebarTab open home"], EN_ES("The flat's lights and sensors", "Luces y sensores del piso"),
              "quickshell:sidebarLeft"),
+    "server": (["sidebarTab open server"], EN_ES("Home server, whole", "Servidor de casa, entero"), "quickshell:sidebarLeft"),
     "github": (["sidebarTab open github"], EN_ES("Pull requests", "Pull requests"), "quickshell:sidebarLeft"),
     "right": (["sidebarRight open"], EN_ES("Quick settings and calendar", "Ajustes rápidos y calendario"),
               "quickshell:sidebarRight"),
@@ -92,7 +93,7 @@ STATES = {
                                                                    "Bloquear, suspender o apagar"), "quickshell:session"),
 }
 TAB_TEXT = {"read": "Read", "watch": "Watch", "music": "Music", "photos": "Photos", "documents": "Docs", "home": "Home",
-            "github": "GitHub"}
+            "server": "Server", "github": "GitHub"}
 CLIPS = [("desktop", "music")]
 # What lights on hover, each with its radius: every hoverable thing in the shell draws its state with one of them. A
 # control's is its `shape`; the rest of a panel's are its rows (a cover, a list row, a button that opens nothing here)

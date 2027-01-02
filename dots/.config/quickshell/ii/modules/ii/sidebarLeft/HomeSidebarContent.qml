@@ -9,6 +9,7 @@ import qs.modules.ii.sidebarLeft.music
 import qs.modules.ii.sidebarLeft.photos
 import qs.modules.ii.sidebarLeft.documents
 import qs.modules.ii.sidebarLeft.home
+import qs.modules.ii.sidebarLeft.server
 import qs.modules.ii.sidebarLeft.github
 import qs.modules.common.functions
 import QtQuick
@@ -16,7 +17,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 
-// The left sidebar's content: end-4's tab bar over his pages, with Read, Watch, Music, Photos, Docs, Home and GitHub in place of
+// The left sidebar's content: end-4's tab bar over his pages, with Read, Watch, Music, Photos, Docs, Home, Server and GitHub in place of
 // his Intelligence, Translator and Anime. LeftSidebar says which tab shows. Each tab's page is made
 // in the background as the shell starts, a little each frame, so the sidebar opens on a page that's already there; a
 // tab opened before its page is done finishes it at once.
@@ -33,6 +34,7 @@ Item {
         {"key": "photos", "icon": "photo_library", "name": Translation.tr("Photos")},
         {"key": "documents", "icon": "description", "name": Translation.tr("Docs")},
         {"key": "home", "icon": "home", "name": Translation.tr("Home")},
+        {"key": "server", "icon": "dns", "name": Translation.tr("Server")},
         {"key": "github", "icon": "code", "name": "GitHub"}
     ].filter(tab => LeftSidebar.tabs.includes(tab.key))
     readonly property int tabIndex: Math.max(0, root.tabButtonList.findIndex(tab => tab.key === LeftSidebar.tab))
@@ -77,6 +79,15 @@ Item {
             spacing: Appearance.sizes.sidebarTabGap
             plateColor: Tokens.color.surfaceContainerLowest // A level under the panel, as the Pixel's sit a level under their page
             readonly property real tabWidth: (root.width - 2 * root.sidebarPadding - (root.tabButtonList.length - 1) * tabBar.spacing) / Math.max(1, root.tabButtonList.length)
+            // Their names while the longest has room in its pill, and all their icons once it doesn't (every tab on and the
+            // sidebar narrowed), so the bar is never half of each
+            readonly property bool named: Math.max(0, ...root.tabButtonList.map(tab => nameMetrics.advanceWidth(tab.name)))
+                + 2 * Appearance.sizes.sectionItemSpacing <= tabBar.tabWidth
+            FontMetrics {
+                id: nameMetrics
+                font.family: Appearance.font.family.main
+                font.pixelSize: Appearance.font.pixelSize.summary
+            }
             tabButtonList: root.tabButtonList
             currentIndex: root.tabIndex
             instant: !root.pointerSwitch
@@ -113,15 +124,30 @@ Item {
                     root.setTab(to);
                     KeyNav.focus(tabButton.parent.children[to]);
                 }
-                contentItem: StyledText {
-                    horizontalAlignment: Text.AlignHCenter
-                    text: tabButton.text
-                    font.pixelSize: Appearance.font.pixelSize.summary
-                    color: tabButton.current ? Tokens.color.onSecondaryContainer : Tokens.color.onSurface
-                    Behavior on color {
-                        enabled: root.pointerSwitch
-                        animation: Tokens.motion.standard.fastEffects.colorAnimation.createObject(this)
+                contentItem: Item {
+                    StyledText {
+                        anchors.centerIn: parent
+                        visible: tabBar.named
+                        text: tabButton.text
+                        font.pixelSize: Appearance.font.pixelSize.summary
+                        color: tabButton.current ? Tokens.color.onSecondaryContainer : Tokens.color.onSurface
+                        Behavior on color {
+                            enabled: root.pointerSwitch
+                            animation: Tokens.motion.standard.fastEffects.colorAnimation.createObject(this)
+                        }
                     }
+                    MaterialSymbol {
+                        anchors.centerIn: parent
+                        visible: !tabBar.named
+                        text: tabButton.materialSymbol
+                        fill: tabButton.current ? 1 : 0
+                        iconSize: Appearance.font.pixelSize.huge
+                        color: tabButton.current ? Tokens.color.onSecondaryContainer : Tokens.color.onSurface
+                    }
+                }
+                StyledToolTip {
+                    extraVisibleCondition: !tabBar.named
+                    text: tabButton.text
                 }
             }
         }
@@ -211,13 +237,23 @@ Item {
                     sourceComponent: HomeTab {}
                 }
                 Loader {
+                    objectName: "page-server"
+                    onActiveChanged: SidebarTiming.building("server", this)
+                    onLoaded: SidebarTiming.built("server", this)
+                    Component.onCompleted: SidebarTiming.building("server", this)
+                    height: pages.height
+                    active: LeftSidebar.tabs.includes("server") || item !== null
+                    asynchronous: pages.current !== 6
+                    sourceComponent: ServerTab {}
+                }
+                Loader {
                     objectName: "page-github"
                     onActiveChanged: SidebarTiming.building("github", this)
                     onLoaded: SidebarTiming.built("github", this)
                     Component.onCompleted: SidebarTiming.building("github", this)
                     height: pages.height
                     active: LeftSidebar.tabs.includes("github") || item !== null
-                    asynchronous: pages.current !== 6
+                    asynchronous: pages.current !== 7
                     sourceComponent: GithubTab {}
                 }
             }
