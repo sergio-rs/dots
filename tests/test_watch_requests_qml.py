@@ -220,9 +220,9 @@ else:  # Watch's own read: out of reach here, so what the tab shows stays
 
 WALK = HEAD + '''
     function findAll(item, name) {
-        if (!item)
+        if (!item || item.visible === false) // Nothing in a hidden item shows either
             return [];
-        const found = item.objectName === name && item.visible ? [item] : [];
+        const found = item.objectName === name ? [item] : [];
         for (const child of item.children ?? [])
             found.push(...harness.findAll(child, name));
         return found;

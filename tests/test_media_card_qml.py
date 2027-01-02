@@ -187,42 +187,44 @@ ShellRoot {
             harnessRoot.log("search failed", searchWords(watching));
 
             Library.searched.succeed([]);
+            popup.active = watching.active = false; // See all closes them, and they open again
+            popup.active = watching.active = true;
             popup.words = "arrival";
             watching.words = "arrival";
-            harnessRoot.log("seerr not set up", harnessRoot.find(watching.contentItem, "askSeerr").visible);
+            const asking = harnessRoot.find(watching.contentItem, "asking");
+            const shown = name => harnessRoot.find(asking, name).visible;
+            harnessRoot.log("seerr not set up", [asking.visible, harnessRoot.visibleText(watching.contentItem)]);
             ForkConfig.options.bar.jellyfin.seerrUrl = "https://seerr.example";
             harnessRoot.log("nothing found", harnessRoot.visibleText(watching.contentItem));
-            harnessRoot.log("reading asks", harnessRoot.find(popup.contentItem, "askSeerr").visible);
-            harnessRoot.find(watching.contentItem, "askSeerr").tapped();
-            harnessRoot.log("asked seerr", [Library.seerrWords, harnessRoot.find(watching.contentItem, "askSeerr").visible]);
+            harnessRoot.log("reading asks", [harnessRoot.find(popup.contentItem, "asking").visible, harnessRoot.visibleText(popup.contentItem).includes("Seerr")]);
+            harnessRoot.log("not asked yet", Library.seerrWords);
+            watching.enter();
             Library.seerrState = "ok";
+            harnessRoot.log("asked seerr", [Library.seerrWords, shown("looking")]);
             Library.seerrFound = [{tmdbId: 329865, kind: "movie", title: "Arrival", year: "2016", status: ""}];
             harnessRoot.log("one match", harnessRoot.visibleText(watching.contentItem));
-            harnessRoot.find(watching.contentItem, "request").clicked();
-            const asked = harnessRoot.find(watching.contentItem, "asked");
-            harnessRoot.log("requested", [Library.seerrFound[0].status, asked.visible ? asked.text : "", harnessRoot.find(watching.contentItem, "request").enabled]);
+            harnessRoot.find(asking, "ask").clicked();
+            const asked = harnessRoot.find(asking, "known");
+            harnessRoot.log("requested", [Library.seerrFound[0].status, asked.visible ? asked.text : "", harnessRoot.find(asking, "ask").enabled]);
             Library.seerrFound = [{tmdbId: 329865, kind: "movie", title: "Arrival", year: "2016", status: "failed"}];
-            harnessRoot.log("failed", [harnessRoot.visibleText(watching.contentItem).includes("Failed"), harnessRoot.find(watching.contentItem, "request").enabled]);
+            harnessRoot.log("failed", [harnessRoot.visibleText(watching.contentItem).includes("Failed"), harnessRoot.find(asking, "ask").enabled]);
             Library.seerrFound = [{tmdbId: 1, kind: "movie", title: "Arrival", year: "2016", status: ""},
                                   {tmdbId: 2, kind: "tv", title: "Arrival Day", year: "2022", status: "requested"},
                                   {tmdbId: 3, kind: "movie", title: "The Arrival", year: "1996", status: "available"}];
             harnessRoot.log("several", harnessRoot.visibleText(watching.contentItem));
             harnessRoot.log("several segments", harnessRoot.segments(watching.contentItem));
-            const askable = item => (item.objectName === "request" && item.enabled ? 1 : 0) + Array.from(item.children).reduce((sum, child) => sum + askable(child), 0);
+            const askable = item => (item.objectName === "ask" && item.enabled ? 1 : 0) + Array.from(item.children).reduce((sum, child) => sum + askable(child), 0);
             harnessRoot.log("several askable", askable(watching.contentItem));
             Library.seerrFound = [];
             harnessRoot.log("seerr has nothing", harnessRoot.visibleText(watching.contentItem));
             Library.seerrState = "unreachable";
             harnessRoot.log("seerr out of reach", [harnessRoot.visibleText(watching.contentItem).includes("Can't reach Seerr"),
-                                                   harnessRoot.find(watching.contentItem, "askSeerr").visible]);
-            Library.search("arrival");
+                                                   harnessRoot.visibleText(watching.contentItem).includes("Try again")]);
+            watching.words = "arrival";
             harnessRoot.log("same search keeps it", Library.seerrWords);
-            Library.search("arrivals");
-            harnessRoot.log("other search forgets it", Library.seerrWords);
-            Library.searchSeerr("arrival");
-            Library.searched.succeed([]);
             watching.words = "arrivals";
-            harnessRoot.log("new words ask again", harnessRoot.find(watching.contentItem, "askSeerr").visible);
+            harnessRoot.log("other search forgets it", Library.seerrWords);
+            harnessRoot.log("new words ask again", shown("looking"));
             ForkConfig.options.bar.jellyfin.seerrUrl = "";
             popup.words = "";
             watching.words = "";
@@ -635,10 +637,10 @@ class MediaCardTest(ShellHarnessTest):
         self.assertEqual(values['tab links'], [[True, 'read'], [True, 'watch']], 'each card\'s See all opens its own tab')
 
         books, videos = values['book search'], values['video search']
-        self.assertIn('Books', books)
+        self.assertIn('In your library', books)
         self.assertIn('Bleach', books)
         self.assertNotIn('Night Train', books)
-        self.assertIn('Shows and films', videos)
+        self.assertIn('In your library', videos)
         self.assertIn('Night Train', videos)
         self.assertNotIn('Bleach', videos)
         for search in (books, videos):
@@ -662,27 +664,28 @@ class MediaCardTest(ShellHarnessTest):
 
     def test_a_search_with_nothing_found_asks_seerr(self):
         values = self.values
-        self.assertFalse(values['seerr not set up'], 'no Seerr URL, no row')
-        self.assertIn('Ask for “arrival” in Seerr', values['nothing found'])
-        self.assertLess(values['nothing found'].index('Nothing matches'), values['nothing found'].index('Ask for “arrival” in Seerr'))
-        self.assertFalse(values['reading asks'], "Seerr is the Watching card's")
-        self.assertEqual(values['asked seerr'], ['arrival', False], 'the row searches Seerr and gives way to what it finds')
-        for text in ('Arrival', '2016 · Film', 'Request'):
+        asks, texts = values['seerr not set up']
+        self.assertEqual((asks, 'Nothing matches' in texts, 'Ask for it' in texts), (False, True, False), 'no Seerr URL, no second section')
+        self.assertEqual([text for text in values['nothing found'] if text in ('In your library', 'Nothing matches', 'Ask for it', 'Seerr', 'Searching…', 'See all in the sidebar')],
+                         ['Ask for it', 'Seerr', 'Searching…'], 'the library has nothing: what can be asked for takes its place, and says once that it looks')
+        self.assertEqual(values['reading asks'], [False, False], "Seerr is the Watching card's")
+        self.assertEqual(values['not asked yet'], '', 'not at the letter')
+        self.assertEqual(values['asked seerr'], ['arrival', False], 'Enter asks at once, and the row gives way to what it finds')
+        for text in ('Arrival', 'Film · 2016', 'Request'):
             self.assertIn(text, values['one match'])
-        self.assertEqual(values['requested'], ['requested', 'Requested', False], 'one click asks, and the row says so in place')
+        self.assertEqual(values['requested'], ['requested', 'Already asked for', False], 'one click asks, and the row says so in place')
         self.assertEqual(values['failed'], [True, True], 'a request that failed says so, with its button back')
         several = values['several']
-        for text in ('Arrival', 'Arrival Day', '2022 · Series', 'The Arrival', 'Requested', 'Available'):
+        for text in ('Arrival', 'Arrival Day', 'Series · 2022', 'The Arrival', 'Already asked for', 'In the library'):
             self.assertIn(text, several)
         self.assertEqual(values['several askable'], 1, 'only what is not asked for yet has the button')
-        self.assertEqual(values['several segments'], [['Nothing matches', 20, 4], ['Arrival', 4, 4], ['Arrival Day', 4, 4], ['The Arrival', 4, 4],
-                          ['See all in the sidebar', 4, 20]],
-                         "Seerr's rows are rows of the search's group: one group, round only at its two ends")
-        self.assertIn('Seerr has nothing called “arrival”', values['seerr has nothing'])
-        self.assertEqual(values['seerr out of reach'], [True, True], 'a failed search says why, with its row back to try again')
+        self.assertEqual(values['several segments'], [['Arrival', 20, 4], ['Arrival Day', 4, 4], ['The Arrival', 4, 20]],
+                         "Seerr's rows are one group, round only at its two ends")
+        self.assertEqual([text for text in values['seerr has nothing'] if text.startswith('Nothing')], ['Nothing called “arrival”'], 'said once for both')
+        self.assertEqual(values['seerr out of reach'], [True, True], 'a failed search says why, with Try again')
         self.assertEqual(values['same search keeps it'], 'arrival')
         self.assertEqual(values['other search forgets it'], '', 'what Seerr found goes with its words, and once the card closes')
-        self.assertTrue(values['new words ask again'], 'other words get the row back')
+        self.assertTrue(values['new words ask again'], 'other words are looked for in their turn')
 
 
 

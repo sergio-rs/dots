@@ -78,6 +78,9 @@ METADATA = {'82': {'summary': '<p>Ichigo &amp; the Soul Reapers.</p>\n<p>Hollows
             '84': {}}
 
 
+WRITERS = {5: 'Tite Kubó', 6: 'K. N. Lee-Moor', 7: 'Nobody Else'}
+
+
 class Kavita:
     def __init__(self, refuse=False, series=SERIES, collections=COLLECTIONS):
         self.refuse = refuse
@@ -88,6 +91,7 @@ class Kavita:
         self.sent = []  # The collection covers sent whole, not answered with a 304
         self.covers = threading.Event()  # Cleared, every cover waits until it's set
         self.covers.set()
+        self.people_asked, self.peopleless = 0, False  # Times its writers were asked for, and whether that fails
         self.asked_at = None  # When the first cover was asked for (time.monotonic)
 
     def __call__(self, method, path, headers, body):
@@ -110,6 +114,12 @@ class Kavita:
             self.searched = query
             return 200, {'series': [{'seriesId': 82, 'name': 'Bleach (Full Color)', 'libraryId': 1, 'libraryName': 'Manga', 'format': 1},
                                     {'seriesId': 77, 'name': '1984', 'libraryId': 2, 'libraryName': 'Libros', 'format': 3}]}
+        if url.path == '/api/Metadata/people-by-role':
+            self.people_asked += 1
+            return (200, [{'id': id, 'name': name} for id, name in WRITERS.items()]) if query['role'] == '3' and not self.peopleless else (500, {})
+        if url.path == '/api/Series/all-v2' and (statements := json.loads(body or b'{}').get('statements')):
+            by = {'5': [SERIES[0]], '6': [SERIES[2]]}
+            return 200, [{**item, 'libraryName': 'Manga'} for statement in statements if (statement['comparison'], statement['field']) == (0, 17) for item in by.get(statement['value'], [])]
         if url.path == '/api/Collection':
             return 200, self.collections
         if url.path == '/api/Series/series-by-collection':
@@ -154,7 +164,7 @@ SEASONS = {'mh-s0': [jellyfin_item('sp1', 'Especial', 'Episode', 0, 1800, IndexN
            'mh-s1': [jellyfin_item('ep1', 'Episodio 1', 'Episode', 0, 3600, played=True, IndexNumber=1, ParentIndexNumber=1)],
            'mh-s2': [jellyfin_item('ep6', 'Episodio 6', 'Episode', 0, 3000, played=True, IndexNumber=6, ParentIndexNumber=2), EPISODE]}
 FILM = jellyfin_item('film', 'Night Train', 'Movie', 2900, ProductionYear=1977, DateCreated='2026-12-07T10:00:00Z')
-SERIES_ITEM = jellyfin_item('crown', 'The Crown', 'Series', played=True, ProductionYear=2016, DateLastMediaAdded='2026-12-08T10:00:00Z')
+SERIES_ITEM = jellyfin_item('crown', 'The Crown', 'Series', played=True, ProductionYear=2016, ProviderIds={'Tmdb': '65494'}, DateLastMediaAdded='2026-12-08T10:00:00Z')
 
 
 class Jellyfin:
@@ -452,6 +462,7 @@ class LibraryFetcherTest(unittest.TestCase):
         self.assertEqual(kavita.searched['queryString'], 'night & day', 'the words reach it whole')
         self.assertEqual(fake.searched['IncludeItemTypes'], 'Movie,Series')
         self.assertTrue(all(not item.get('cover') for item in answer['items']), 'no covers in the launcher')
+        self.assertEqual([item.get('tmdbId') for item in answer['items']], [None, None, '', '65494'], "by which Seerr's match of it is told")
         self.assertEqual(answer['videoTotal'], 2, "how many Jellyfin has, for Watch's search to page through")
         self.assertEqual([item.get('played') for item in answer['items']], [None, None, False, True],
                          'a film or series watched to the end says so, for its menu to offer Mark as unwatched')
@@ -464,6 +475,29 @@ class LibraryFetcherTest(unittest.TestCase):
         answer = self.run_script('search', kavita_server.url, '', 'night')
         self.assertEqual((answer['state'], answer['words'], answer['items']), ('not_configured', 'night', []), 'the words even when it fails')
         self.assertEqual(self.run_script('search', '', '', 'night')['state'], 'not_configured')
+
+    def test_search_with_authors(self):
+        kavita = Kavita()
+        server = self.server(kavita)
+
+        def found(words, *authors):
+            answer = self.run_script('search', server.url, '', words, *authors)
+            self.assertEqual(answer['state'], 'ok', answer)
+            return [(item['title'], item['subtitle'], item.get('byAuthor', False), item.get('authors')) for item in answer['items']]
+
+        titled = [('Bleach (Full Color)', 'Manga', False, []), ('1984', 'Libros', False, ['George Orwell'])]
+        by_moor = ('20th Century Boys', 'K. N. Lee-Moor · Manga', True, ['K. N. Lee-Moor'])
+        self.assertEqual(found('moor', 'authors'), titled + [by_moor], 'after those whose names have the words')
+        for words in ('k n lee', 'lee moor', 'MOOR'):
+            self.assertEqual(found(words, 'authors')[2:], [by_moor], f'{words}: as somebody types it')
+        self.assertEqual(found('kubo', 'authors'), titled, 'found without its accent, and not said twice: its series is there by name')
+        self.assertEqual(found('moon', 'authors'), titled)
+        asked = kavita.people_asked
+        self.assertEqual(found('mo', 'authors'), titled)
+        self.assertEqual(found('moor'), [(title, subtitle, False, None) for title, subtitle, _, _ in titled], "the launcher's search is as it was")
+        self.assertEqual(kavita.people_asked, asked, 'two letters, or a search that wants no authors, ask for none')
+        kavita.peopleless = True
+        self.assertEqual(found('moor', 'authors'), titled, 'without its writers the names still answer')
 
     def test_videos(self):
         fake = Jellyfin()
@@ -655,7 +689,7 @@ class LibraryFetcherTest(unittest.TestCase):
     def test_seerr_search(self):
         def results(*items):
             return [dict({'mediaType': 'movie', 'mediaInfo': None}, **item) for item in items]
-        answers = {'arrival': results({'id': 1, 'title': 'Arrival', 'releaseDate': '2016-11-11', 'mediaInfo': {'status': 3}},
+        answers = {'arrival': results({'id': 1, 'title': 'Arrival', 'releaseDate': '2016-11-11', 'mediaInfo': {'status': 3, 'jellyfinMediaId': 'here'}},
                                       {'id': 2, 'mediaType': 'person', 'name': 'Arrival Person'},
                                       {'id': 3, 'mediaType': 'tv', 'name': 'Arrival Day', 'firstAirDate': '2022-01-01'}),
                    'the office': results({'id': 4, 'mediaType': 'tv', 'name': 'The Office', 'firstAirDate': '2005-03-24'},
@@ -683,14 +717,15 @@ class LibraryFetcherTest(unittest.TestCase):
         server = self.server(fake)
         answer = self.run_script('seerr-search', server.url, 'Arrival')
         self.assertEqual(answer['state'], 'ok')
-        self.assertEqual(answer['items'], [{'tmdbId': 1, 'kind': 'movie', 'title': 'Arrival', 'year': '2016', 'status': 'requested'}],
-                         'the one title that is the words, alone')
-        self.assertEqual([item['tmdbId'] for item in self.run_script('seerr-search', server.url, 'the office')['items']], [4, 5, 6],
-                         'two of that title: the first three, no person')
+        self.assertEqual(answer['items'], [{'tmdbId': 1, 'kind': 'movie', 'title': 'Arrival', 'year': '2016', 'status': 'requested', 'itemId': 'here'},
+                                           {'tmdbId': 3, 'kind': 'tv', 'title': 'Arrival Day', 'year': '2022', 'status': '', 'itemId': ''}],
+                         'the title that is the words first, as the library may have it already, then the others, and no person')
+        self.assertEqual([item['tmdbId'] for item in self.run_script('seerr-search', server.url, 'the office')['items']], [4, 5, 6, 7],
+                         'two of that title first')
         self.assertIn('query=the%20office', asked[-1], 'spaces as %20, as Seerr wants')
         self.assertTrue(asked[-1].endswith('&language=es-ES'), 'Spanish first')
         self.assertEqual(self.run_script('seerr-search', server.url, 'juegos del hambre 2012')['items'],
-                         [{'tmdbId': 70160, 'kind': 'movie', 'title': 'Los Juegos del Hambre', 'year': '2012', 'status': ''}],
+                         [{'tmdbId': 70160, 'kind': 'movie', 'title': 'Los Juegos del Hambre', 'year': '2012', 'status': '', 'itemId': ''}],
                          'a year at the end picks the title of that year')
         self.assertEqual([item['tmdbId'] for item in self.run_script('seerr-search', server.url, 'blade runner 2049')['items']], [335984],
                          'a year that is part of the title stays in it')

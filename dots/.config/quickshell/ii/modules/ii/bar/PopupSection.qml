@@ -36,7 +36,7 @@ ColumnLayout {
     spacing: 0 // The heading's gap is the body's top margin, so the filler at the end adds none
 
     // The group's first or last row shown, looked for from that end, so a row added past it costs one look. A piece
-    // that holds rows of its own (SeerrAsk, PopupRowLoader) gives them in popupOwnSegments.
+    // that holds rows of its own (PopupStateRows, PopupRowLoader) gives them in popupOwnSegments.
     function segmentEnd(last) {
         if (!body.visible)
             return null;

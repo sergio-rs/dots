@@ -12,8 +12,8 @@ import QtQuick.Layouts
 import Quickshell
 
 // What the Reading, Watching, Photos and Documents cards share: the header, a search (none in Photos), the
-// card's own sections under it, then the search's way on to the sidebar. A right click on an item, or a tap on a
-// result, opens a short menu beside it (ItemMenu, MediaMenus): what can be done in place, then the sidebar.
+// card's own sections under it, then the search's way on: to the sidebar, and to what can be asked for (`asking`). A right click on an item, or a tap on a
+// photo or document found, opens a short menu beside it (ItemMenu, MediaMenus): what can be done in place, then the sidebar.
 PopupFrame {
     id: root
     style: PopupFrame.Card
@@ -24,7 +24,15 @@ PopupFrame {
     property string subtitle
     property string placeholder
     property bool searchable: true
-    property bool asksSeerr: false // A search with nothing found offers to ask Seerr for it (SeerrAsk)
+    property Component asking: null // What can be asked for, under a search's results: an AskSection
+    readonly property AskSection ask: askLoader.item
+    readonly property bool asks: root.ask?.on ?? false
+    readonly property bool askShows: root.ask?.shows ?? false
+    // What the search says under its results (said here, as a hidden section's rows all read as hidden): that it looks, and
+    // with nothing found that it's so, unless what can be asked for says either
+    readonly property bool saysSearching: root.searchPending && !root.askShows
+    readonly property bool saysNothing: !root.searchPending && root.foundCount === 0 && !(root.searchAnswered && root.askShows)
+    readonly property bool offersSidebar: root.foundCount > 0 || !root.asks
     // The search's service, Library's (Kavita, Jellyfin, Immich) unless the card's is another (Documents')
     property var search: words => Library.search(words)
     property bool searchPending: Library.searchPending
@@ -49,6 +57,13 @@ PopupFrame {
     }
     function openSidebar() {
         root.leave(() => LeftSidebar.open(root.tab));
+    }
+    // Enter in the search asks for its words at once, where they can be asked for; elsewhere it's the way to the sidebar
+    function enter() {
+        if (root.asks)
+            root.ask.now();
+        else
+            root.seeAll();
     }
     // The search's words to the sidebar's search. The tab shown as they arrive takes them, so it opens first.
     property bool handedOn: false // See all gave the search to the tab, so the card's words going as it closes leave it be
@@ -134,7 +149,7 @@ PopupFrame {
                         root.pinned = true;
                         root.menuPinned = false;
                     } // Typing keeps the card, as a pinned one has the keyboard
-                    onAccepted: if (root.searching) root.seeAll()
+                    onAccepted: if (root.searching) root.enter()
                 }
                 Connections {
                     target: root
@@ -152,32 +167,38 @@ PopupFrame {
                 }
 
                 PopupSection { // The search's way on, under its results
-                    visible: root.searching
+                    visible: root.searching && (root.saysSearching || root.saysNothing || root.offersSidebar)
+                    label: root.asking !== null && root.foundCount === 0 ? Translation.tr("In your library") : ""
                     Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
                     PopupRow {
-                        visible: root.searchPending
+                        visible: root.saysSearching
                         busy: true
                         label: Translation.tr("Searching…")
                         muted: true
                     }
                     PopupRow {
                         objectName: "nothingFound"
-                        visible: !root.searchPending && root.foundCount === 0
+                        visible: root.saysNothing
                         icon: root.searchAnswered ? "search_off" : "cloud_off"
                         label: root.searchAnswered ? Translation.tr("Nothing matches") : Translation.tr("Search needs the server")
                         muted: true
                     }
-                    SeerrAsk {
-                        words: root.words
-                        jellyfinFoundNothing: root.asksSeerr && !root.searchPending && root.foundCount === 0 && root.searchAnswered
-                    }
                     PopupRow {
                         objectName: "seeAllInSidebar"
+                        visible: root.offersSidebar
                         icon: root.icon
                         label: Translation.tr("See all in the sidebar")
                         tappable: true
                         onTapped: root.seeAll()
                     }
+                }
+
+                Loader {
+                    id: askLoader
+                    active: root.asking !== null
+                    visible: root.askShows
+                    Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
+                    sourceComponent: root.asking
                 }
             }
         }

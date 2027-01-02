@@ -450,7 +450,7 @@ ShellRoot {
 LATE_SEARCH = '''#!/usr/bin/env python3
 import json, sys, time
 found = {'dune': ['Dune', 'Dune Messiah'], 'dunes': ['Dunes'], 'messiah': ['Dune Messiah']}
-words = sys.argv[-1]
+words = sys.argv[4]
 time.sleep(1)
 if sys.argv[1] != 'search' or words == 'down':
     print(json.dumps({'state': 'unreachable', 'error': 'no'}))

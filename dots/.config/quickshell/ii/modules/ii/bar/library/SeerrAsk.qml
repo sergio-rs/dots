@@ -1,99 +1,66 @@
 pragma ComponentBehavior: Bound
 
-import qs
 import qs.modules.common
-import qs.modules.common.widgets
-import qs.modules.ii.bar
 import qs.services
 import QtQuick
-import QtQuick.Layouts
-import Quickshell
 
-// What a Watching search offers when Jellyfin has nothing for its words (the Watching card's and the Watch tab's):
-// "Ask for “words” in Seerr", which searches Seerr in place for its one match or first three (library.py
-// seerr-search), each with Request on its row. Once asked the row says Requested, or Failed with its button back.
-// Its rows sit in the search's section as its own would (the section's insets passed on).
-ColumnLayout {
+// What Seerr has for the words (Library.searchSeerr), each film or series with Request on its row, or what is known of it
+// already: asked for, on its way, or in the library, where a tap opens it. One Jellyfin's own results show over it (`above`)
+// isn't said again. One that couldn't be asked for says Failed, with its button back.
+AskSection {
     id: root
-    required property string words
-    property bool jellyfinFoundNothing: false
-    readonly property bool asked: Library.seerrWords === root.words
-    readonly property bool failed: root.asked && !Library.seerrLoading && Library.seerrState.length > 0 && Library.seerrState !== "ok"
-    readonly property var popupRowInset: root.parent?.popupRowInset
-    readonly property real popupRowOutdent: root.parent?.popupRowOutdent ?? 0
-    readonly property bool popupRowsHaveMarks: true
-    readonly property bool popupRowsPosterSlot: !!root.parent?.popupRowsPosterSlot
-    readonly property bool popupRowsSegmented: !!root.parent?.popupRowsSegmented
-    readonly property Item popupFirstSegment: root.parent?.popupFirstSegment ?? null
-    readonly property Item popupLastSegment: root.parent?.popupLastSegment ?? null
-    readonly property var popupOwnSegments: children.filter(item => item.visible && item.popupSegment === true)
-    readonly property bool hasMark: root.visible
-    readonly property bool tappable: askRow.visible // A tappable row in the section insets all of its rows' text alike
-    visible: root.jellyfinFoundNothing && root.words.length > 0 && ForkConfig.options.bar.jellyfin.seerrUrl.length > 0
-    Layout.fillWidth: true
-    spacing: root.parent?.spacing ?? 0
+    property var above: [] // Jellyfin's films and series shown over it
+    signal opened(var item) // One in the library, { itemId, title }
+    note: "Seerr"
+    askedWords: Library.seerrWords
+    looking: Library.seerrState.length === 0
+    failed: Library.seerrState.length > 0 && Library.seerrState !== "ok"
+    look: words => Library.searchSeerr(words)
+    matches: root.asked ? Library.seerrFound.filter(match => !root.above.some(item => root.same(item, match))).map(match => Object.assign({key: `${match.kind}/${match.tmdbId}`}, match)) : []
 
-    PopupRow {
-        id: askRow
-        objectName: "askSeerr"
-        visible: !root.asked || root.failed // Back under a failed search, to try again
-        icon: "movie_filter"
-        label: Translation.tr("Ask for “%1” in Seerr").arg(root.words)
-        tappable: true
-        onTapped: Library.searchSeerr(root.words)
+    function same(item, match) {
+        if (item.kind !== (match.kind === "tv" ? "series" : "film"))
+            return false;
+        return item.tmdbId ? item.tmdbId === String(match.tmdbId)
+            : (match.itemId ?? "").length > 0 && item.itemId === match.itemId || ReadRequests.plain(item.title) === ReadRequests.plain(match.title) && item.subtitle === match.year;
     }
-    PopupRow {
-        visible: root.asked && Library.seerrLoading
-        icon: "search"
-        label: Translation.tr("Searching Seerr…")
-        muted: true
+    function coming(match) { // As the Requests page has it
+        return WatchRequests.groups.coming.some(item => item.kind === match.kind && item.tmdbId === match.tmdbId && !item.fourK);
     }
-    PopupRow {
-        objectName: "seerrNothing"
-        visible: root.asked && !Library.seerrLoading && Library.seerrState.length > 0 && (Library.seerrState !== "ok" || Library.seerrFound.length === 0)
-        icon: Library.seerrState === "ok" ? "search_off" : "cloud_off"
-        label: ({ok: Translation.tr("Seerr has nothing called “%1”").arg(root.words), not_configured: Translation.tr("%1 isn't set up").arg("Seerr"),
-                 rejected: Translation.tr("Seerr refused its key")})[Library.seerrState] ?? Translation.tr("Can't reach Seerr")
-        subtitle: Library.seerrState === "not_configured" ? ForkConfig.setUp("Seerr") : ""
-        muted: true
+
+    component Found: AskMatch {
+        id: match
+        readonly property bool refused: match.modelData.status === "failed"
+        icon: match.modelData.kind === "tv" ? "tv" : "movie"
+        dotColor: match.refused ? Tokens.color.error : "transparent"
+        label: match.modelData.title
+        subtitle: match.refused ? Translation.tr("Failed") : RequestWords.joined([RequestWords.kind(match.modelData), match.modelData.year])
+        askable: match.modelData.status === "" || match.refused
+        act: Translation.tr("Request")
+        known: ({available: Translation.tr("In the library"), partial: Translation.tr("Partly in")})[match.modelData.status]
+            ?? (root.coming(match.modelData) ? Translation.tr("On the way") : Translation.tr("Already asked for"))
+        tappable: !match.askable && (match.modelData.itemId ?? "").length > 0
+        onTapped: root.opened({itemId: match.modelData.itemId, title: match.modelData.title})
+        onAsked: Library.ask(match.modelData.tmdbId, match.modelData.kind)
     }
-    Repeater {
-        model: ScriptModel {
-            values: root.asked ? Library.seerrFound : []
-            objectProp: "tmdbId"
+    matchRow: Component {
+        Found {}
+    }
+    pageRow: Component {
+        Found {
+            required property int index
+            width: ListView.view.width
+            segmented: true
+            sidePadding: Appearance.sizes.groupRowSidePadding
+            first: index === 0
+            last: index === ListView.view.count - 1
         }
-        delegate: PopupRow {
-            id: match
-            required property var modelData
-            readonly property bool failed: modelData.status === "failed"
-            readonly property bool askable: modelData.status === "" || match.failed
-            objectName: "seerrMatch"
-            icon: modelData.kind === "tv" ? "tv" : "movie"
-            dotColor: match.failed ? Tokens.color.error : "transparent"
-            label: modelData.title
-            value: match.failed ? Translation.tr("Failed")
-                : [modelData.year, modelData.kind === "tv" ? Translation.tr("Series") : Translation.tr("Film")].filter(part => (part ?? "").length > 0).join(" · ")
-            trailing: Item { // The button keeps its room once asked, the answer in it, so nothing moves
-                implicitWidth: requestButton.implicitWidth
-                implicitHeight: requestButton.implicitHeight
-                PopupButton {
-                    id: requestButton
-                    objectName: "request"
-                    opacity: match.askable ? 1 : 0
-                    enabled: match.askable
-                    label: Translation.tr("Request")
-                    onClicked: Library.ask(match.modelData.tmdbId, match.modelData.kind)
-                }
-                StyledText {
-                    objectName: "asked"
-                    visible: !match.askable
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: ({available: Translation.tr("Available"), partial: Translation.tr("Partly in")})[match.modelData.status] ?? Translation.tr("Requested")
-                    font.pixelSize: Appearance.font.pixelSize.small
-                    color: match.metaColor
-                }
-            }
-        }
+    }
+
+    SourceProblem {
+        visible: root.found && root.failed
+        app: "Seerr"
+        kind: Library.seerrState
+        retry: () => root.ask()
     }
 }

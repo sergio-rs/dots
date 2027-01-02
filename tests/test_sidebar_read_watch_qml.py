@@ -269,11 +269,11 @@ ShellRoot {
             Library.searched.begin(); // Other words typed: their answer is on its way
             harnessRoot.log("search on its way", harnessRoot.visibleText(watch).filter(text => ["Arrival", "Searching…", "Search needs the server"].includes(text) || text.startsWith("Nothing called")));
             Library.searched.succeed([]); // What Jellyfin answered for the words, as the search's wait ends: nothing
-            harnessRoot.find(watch, "askSeerr").tapped();
+            harnessRoot.find(watch, "watchSearch").accepted();
             Library.seerrState = "ok";
             Library.seerrFound = [{tmdbId: 7, kind: "tv", title: "Arrival", year: "2016", status: ""}];
-            harnessRoot.find(watch, "request").clicked();
-            harnessRoot.log("seerr", [Library.seerrWords, harnessRoot.visibleText(watch).filter(text => ["Arrival", "2016 · Series", "Requested"].includes(text))]);
+            harnessRoot.find(harnessRoot.find(watch, "asking"), "ask").clicked();
+            harnessRoot.log("seerr", [Library.seerrWords, harnessRoot.visibleText(watch).filter(text => ["Arrival", "Series · 2016", "Already asked for"].includes(text))]);
             harnessRoot.find(watch, "watchSearch").text = "";
         },
         () => {
@@ -470,7 +470,7 @@ class SidebarReadWatchTest(ShellHarnessTest):
 
     def test_read_search_lists_the_matching_series_alone(self):
         search = self.values['search']
-        self.assertIn('Books and manga', search)
+        self.assertIn('In your library', search)
         self.assertIn('Berserk', search)
         self.assertNotIn('Continue reading', search)
         self.assertNotIn('Bleach', search)
@@ -561,7 +561,7 @@ class SidebarReadWatchTest(ShellHarnessTest):
         self.assertEqual(self.values['search on its way'], ['Arrival', 'Searching…'], 'the film found stays, and nothing says "Nothing called" meanwhile')
 
     def test_a_search_with_nothing_found_asks_seerr(self):
-        self.assertEqual(self.values['seerr'], ['arrival', ['Arrival', '2016 · Series', 'Requested']])
+        self.assertEqual(self.values['seerr'], ['arrival', ['Arrival', 'Series · 2016', 'Already asked for']])
 
 
 class SidebarReadWatchStatesTest(ShellHarnessTest):

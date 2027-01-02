@@ -15,13 +15,13 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 
-// The left sidebar's Read tab, Kavita's whole list where the media card has a glance: a search over the series,
+// The left sidebar's Read tab, Kavita's whole list where the media card has a glance: a search over the series and what can be asked for (ReadAsk),
 // what was asked for and needs the user (ReadWaitingRow), Continue reading as a shelf of covers, whose click carries on, the way in to what was asked for
 // (ReadRequestsPage), Read later, the collections, then every series as covers, by library or
 // collection. A click on any other cover or a row opens the series' page in the tab (SidebarItemPage over the Reading card's own
 // ReadingBookPage), under a back heading that returns to the list where it was, as Escape does; a right click on a
 // cover, or a row's ⋮, opens its menu beside it (ItemMenu, MediaMenus). The card's "See all" leaves its words in
-// the search, which matches the series' titles here. The collections past the first few are on a page of their own,
+// the search, which matches the series' titles here, and their authors as Kavita answers (Library.search). The collections past the first few are on a page of their own,
 // which their "See all" opens in the tab's place on the shared axis, as Settings' "See all apps" does (the right
 // sidebar's setting pages: SharedAxisPages, SidebarDetailPage); its back arrow or Escape comes back.
 Item {
@@ -58,7 +58,29 @@ Item {
     property int warmedTo: 0 // and the page above stays decoded, so the rows scrolled back up to come with their pictures as those scrolled down to
     property int built: 0 // The cells built so far, in order
     readonly property var laterSeries: Library.later.map(id => Library.seriesById.get(id)).filter(item => item !== undefined)
-    readonly property var foundSeries: root.searching ? Library.series.filter(item => item.title.toLowerCase().includes(root.words.toLowerCase())) : []
+    // Those whose titles have the words, at once, then those whose author does, as Kavita answers
+    readonly property var foundSeries: {
+        if (!root.searching)
+            return [];
+        const typed = root.words.toLowerCase();
+        const named = [], written = [];
+        const authors = new Map(Library.found.filter(item => item.byAuthor).map(item => [item.seriesId, item.subtitle]));
+        for (const item of Library.series) {
+            if (item.title.toLowerCase().includes(typed))
+                named.push(item);
+            else if (authors.has(item.seriesId))
+                written.push(Object.assign({}, item, {subtitle: authors.get(item.seriesId)}));
+        }
+        return named.concat(written);
+    }
+    // What the search says under its results (said here, as a hidden section's rows all read as hidden): that it looks, and
+    // with nothing found that it's so, unless what can be asked for says either
+    readonly property bool saysSearching: Library.searchPending && !ask.shows
+    readonly property bool saysNothing: !Library.searchPending && root.foundSeries.length === 0 && !(Library.searched.status === "ready" && ask.shows)
+    // With more to ask for under them, the results past the first few unfold, as a Requests page's groups do
+    readonly property int foundFirst: 6
+    property bool foundUnfolded: false
+    readonly property bool foundFolded: ask.on && !root.foundUnfolded && root.foundSeries.length > root.foundFirst
     readonly property var filteredSeries: {
         const filter = root.shownFilter;
         if (filter === null)
@@ -370,6 +392,8 @@ Item {
         ReadRequests.refreshStale();
         root.takeQuery();
         root.takeWanted();
+        if (root.searchWanted) // The Reading card may have searched since
+            Library.search(root.words);
         if (root.bookOpen && Library.bookPage.state === "loading") // Opened again before the sidebar was gone
             Library.refreshBook();
     }
@@ -379,7 +403,11 @@ Item {
         root.closePages(); // It opens on the tab's own page, or the volume being read
         root.leaveReader();
     }
-    onSearchWantedChanged: searchChange.cut()
+    onSearchWantedChanged: {
+        if (!root.searchWanted)
+            ask.hold();
+        searchChange.cut();
+    }
     onFilterChanged: gridChange.change()
     Shortcut {
         sequences: ["Escape"]
@@ -411,8 +439,10 @@ Item {
         target: views
         onSwap: {
             root.searching = root.searchWanted;
-            if (!root.searching)
-                root.words = "";
+            if (root.searching)
+                return;
+            root.words = "";
+            Library.search("");
         }
     }
     FadeThrough {
@@ -461,7 +491,7 @@ Item {
     // Kavita's whole list is here (library.py reads every page), so the next page is only drawn, never waited for.
     EndlessScroll {
         flickable: flick
-        hasMore: root.searching && root.foundSeries.length > root.foundShown
+        hasMore: root.searching && !root.foundFolded && root.foundSeries.length > root.foundShown
         onMore: root.foundShown += root.page
     }
 
@@ -521,12 +551,16 @@ Item {
                     MediaSearchField {
                         id: searchField
                         objectName: "readSearch"
-                        placeholderText: Translation.tr("Search books and manga")
+                        placeholderText: ReadRequests.on ? Translation.tr("Search or ask for a book") : Translation.tr("Search books and manga")
+                        onAccepted: ask.now()
                         onTextChanged: {
                             if (text.trim().length === 0)
                                 return;
                             root.foundShown = root.page; // Before the words, or their rows are built for every page shown so far
+                            if (text.trim() !== root.words)
+                                root.foundUnfolded = false;
                             root.words = text.trim();
+                            Library.search(root.words);
                         }
                     }
 
@@ -537,12 +571,12 @@ Item {
                         spacing: Appearance.sizes.panelBlockSpacing
 
                         PopupSection {
-                            visible: root.searching
-                            label: Translation.tr("Books and manga")
-                            note: String(root.foundSeries.length)
+                            visible: root.searching && (root.foundSeries.length > 0 || root.saysSearching || root.saysNothing)
+                            label: Translation.tr("In your library")
+                            note: root.foundSeries.length > 0 ? String(root.foundSeries.length) : ""
                             Repeater {
                                 model: KeyedRows {
-                                    rows: root.foundSeries.slice(0, root.foundShown)
+                                    rows: root.foundSeries.slice(0, root.foundFolded ? root.foundFirst : root.foundShown)
                                     objectProp: "seriesId"
                                 }
                                 delegate: PopupRowLoader {
@@ -557,12 +591,41 @@ Item {
                                 }
                             }
                             PopupRow {
-                                objectName: "nothingFound"
-                                visible: root.foundSeries.length === 0
-                                icon: "search_off"
-                                label: Translation.tr("Nothing called “%1”").arg(root.words)
+                                objectName: "seeAllFound"
+                                visible: root.foundFolded
+                                label: Translation.tr("See all %1").arg(root.foundSeries.length)
+                                tappable: true
+                                chevron: "expand_more"
+                                onTapped: root.foundUnfolded = true
+                            }
+                            PopupRow {
+                                visible: root.saysSearching
+                                busy: true
+                                label: Translation.tr("Searching…")
                                 muted: true
                             }
+                            PopupRow {
+                                id: nothingRow
+                                readonly property bool answered: Library.searched.status === "ready"
+                                objectName: "nothingFound"
+                                visible: root.saysNothing
+                                icon: nothingRow.answered ? "search_off" : "cloud_off"
+                                label: nothingRow.answered ? Translation.tr("Nothing called “%1”").arg(root.words) : Translation.tr("Search needs the server")
+                                muted: true
+                            }
+                        }
+
+                        ReadAsk {
+                            id: ask
+                            objectName: "asking"
+                            words: root.words
+                            on: root.shown && root.searching && !root.requestsOpen && ReadRequests.on
+                            libraryPending: Library.searchPending
+                            libraryFirst: Library.searched.status === "loading" && root.foundSeries.length === 0
+                            libraryMore: !root.foundFolded && root.foundSeries.length > root.foundShown
+                            libraryHas: root.foundSeries.length > 0
+                            above: root.foundSeries
+                            onOpened: item => root.openBook(item)
                         }
 
                         ReadWaitingRow {
@@ -862,6 +925,7 @@ Item {
         tappable: true
         showChevron: false
         onTapped: root.openBook(bookRow.modelData)
+        onMenuRequested: root.bookMenu(bookRow, bookRow.modelData, false)
         trailing: PopupButton {
             objectName: "more"
             variant: "icon"

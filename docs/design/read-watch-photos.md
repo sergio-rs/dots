@@ -25,6 +25,25 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   Why: a row for each pushed what you were in the middle of down the card, and a row that left as it was answered
   would put another request's buttons under the pointer (2 Jan 2027). *checked: tests/test_media_card_qml.py,
   tests/test_watch_requests_qml.py and tests/test_read_requests_qml.py (none, one, several, the one answered)*
+- **One search, in the Reading and Watching cards and the Read and Watch tabs: In your library first, as the words are
+  typed, then, in a section under it, Ask for it (`AskSection`: `ReadAsk` with Open Library and AniList, `SeerrAsk` with Seerr).
+  Read's finds by title and then by author, whatever the accents. The catalogues are asked when the typing has stopped
+  for 900 ms, or at once on Enter, never at a letter nor for one or two letters, and also when the library has something.
+  Other words drop their answer, and one that comes late lands nowhere; an emptied field, a closed card or another tab stops
+  them. Ask for it only comes once the library's rows are there and only grows down, so nothing over it moves: one quiet row
+  says that it looks, and the matches take its place. Each has Request (Follow for a manga) or what is known of it
+  (Already asked for, On the way, Followed, Partly in, In the library), and one the library's rows show isn't listed again.
+  With nothing in either place that is said once. A catalogue that is down says so in its own row and leaves the other's,
+  and where nothing can be asked for there is no second section. The cards show three matches and See all; in the tabs a
+  long library unfolds from its first six, so what can be asked for stays near. The Requests pages' own fields are the
+  same sections, and there Enter takes one or two letters too.**
+  Why: a search ended at what the library lacked, with a second press to look for it, and only when it had nothing. The owner
+  asked for what matters first and then the search, as smooth as anybody expects one to be, and agreed to Read's words going
+  to Open Library and AniList once the typing stops (2 Jan 2027). They go nowhere else and no log has them. 900 ms is
+  longer than the gap between two letters and short enough to read as an answer. *checked: tests/test_one_search_qml.py
+  (how many times a word asks, Enter, a late answer, each match, asking and its failure, a catalogue down, none set up,
+  what stops it), tests/test_library_fetcher.py (by author, what Seerr answers), tests/test_media_card_qml.py (one group of
+  rows); that nothing moves by eye*
 - **In the Watching card a film or series opens its page in the card, under the back heading: from the menu
   of its cover in Continue watching, a New row or a search result. The page has its poster, what's next (a series' next episode), its
   year, genres and length, how far in, then Play, Mark as watched and Remove from Continue watching, then its plot in
@@ -37,7 +56,7 @@ Covers, an item's page, the readers, a document's pages, playback and the photo 
   page's read of a film, an episode and a series)*
 - **The films and series asked for are a page of the Watch tab, behind one row that says how many are on the way, not here
   yet and waiting for a yes, under Continue watching; what waits has a row of its own over that (above). The page has a field to ask for
-  another (Seerr's search, asked on Enter), then Waiting for you, On the way (approved, downloading, or a series that comes
+  another (the search's own Ask for it, above), then Waiting for you, On the way (approved, downloading, or a series that comes
   in as it airs), Not here yet (what failed first, and what Sonarr and Radarr miss that nobody asked for), Arrived and
   Declined, each with its count, in one list that builds only the rows in view (`GroupedList`). A tap on one opens its page
   (`WatchingRequestPage`, the Watching card's too): how much of it is in, Play once something can be, what happened to it

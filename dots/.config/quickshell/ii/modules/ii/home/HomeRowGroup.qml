@@ -4,7 +4,7 @@ import QtQuick.Layouts
 
 // One entity drawn as several segments of its section's group, connectedGap apart (a vacuum's state and its buttons,
 // the day's amount and its meals): it hands its section's insets and group ends on to them, and gives the section
-// the ones that show (popupOwnSegments), as SeerrAsk does.
+// the ones that show (popupOwnSegments), as PopupStateRows does.
 ColumnLayout {
     id: root
     Layout.fillWidth: true

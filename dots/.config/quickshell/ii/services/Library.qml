@@ -113,10 +113,11 @@ Singleton {
         if (root.keptBooks.size > root.keptBooksLimit)
             root.keptBooks.delete(root.keptBooks.keys().next().value);
     }
-    // What Seerr has for words Jellyfin found nothing for (searchSeerr): { tmdbId, kind ("movie", "tv"), title, year,
-    // status ("" not asked for yet, "requested", "available", "partial"; "failed" when an ask didn't go through) }.
+    // What Seerr has for the words it was last asked (searchSeerr, when SeerrAsk says): { tmdbId, kind ("movie", "tv"), title,
+    // year, itemId (Jellyfin's, or ""), status ("" not asked for yet, "requested", "available", "partial"; "failed" when an
+    // ask didn't go through) }.
     property string seerrWords: ""
-    property string seerrState: ""
+    property string seerrState: "" // "" until it has answered
     property bool seerrLoading: false // Its process sets it (onRunningChanged)
     property var seerrFound: []
     signal requestSent() // An answer to a request, or a new one, has reached Seerr or failed to: what lists them asks again
@@ -168,8 +169,6 @@ Singleton {
         if (words === root.searchWords && (root.searchPending || root.searched.status === "ready")) // Asked again, as it is (a space typed and trimmed): what came, or is coming, stays
             return;
         root.searchWords = words;
-        if (words !== root.seerrWords) // What Seerr found was for other words: other words, or the same typed again, ask anew
-            root.searchSeerr("");
         searcher.running = false;
         videoSearcher.running = false;
         searchWait.stop();
@@ -179,7 +178,8 @@ Singleton {
             root.videoOffset = 0;
             root.videosFailed = false;
         } else if (Fixture.active) { // Nothing is asked under the fixture
-            root.searchFailed("unreachable");
+            root.searched.succeed(Fixture.found(words));
+            root.videoTotal = root.videoOffset = 0;
         } else {
             if (root.searched.status === "error") // The failure was other words': these are pending, as a first search
                 root.searched.clear();
@@ -617,7 +617,7 @@ Singleton {
         interval: Tokens.motion.move.duration
         onTriggered: {
             searcher.words = root.searchWords;
-            searcher.command = ["python3", Quickshell.shellPath("scripts/homeserver/library.py"), "search", ForkConfig.options.library.kavitaUrl, root.jellyfinUrl, root.searchWords];
+            searcher.command = ["python3", Quickshell.shellPath("scripts/homeserver/library.py"), "search", ForkConfig.options.library.kavitaUrl, root.jellyfinUrl, root.searchWords, "authors"];
             searcher.running = true;
         }
     }
@@ -710,7 +710,14 @@ Singleton {
 
     Process {
         id: seerrSearcher
+        property string words
+        onStarted: seerrSearcher.words = root.seerrWords
         onRunningChanged: root.seerrLoading = running
+        // It failed without a word; stopped for other words, it was killed instead, a crash exit (as itemFetcher)
+        onExited: (code, status) => {
+            if (status === 0 && seerrSearcher.words === root.seerrWords && root.seerrWords.length > 0 && root.seerrState.length === 0)
+                root.seerrState = "unreachable";
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 let answer;

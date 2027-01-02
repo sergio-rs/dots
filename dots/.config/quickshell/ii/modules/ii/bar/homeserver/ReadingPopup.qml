@@ -10,7 +10,7 @@ import qs.services
 import QtQuick
 import QtQuick.Layouts
 
-// The Reading pill's card, the left sidebar's Read at a glance: a search over the books, what was asked for and needs the
+// The Reading pill's card, the left sidebar's Read at a glance: a search over the books and what can be asked for (ReadAsk), what was asked for and needs the
 // user (ReadWaitingRow), what to pick up again (a row of covers with how far in, scrolling sideways as the tab's: a click
 // carries on), what arrived this week, one row for the series followed and what is on its way, and what you saved for
 // later. A click on any other cover or a search result opens its page in the card (ReadingBookPage); a right click on a
@@ -22,7 +22,7 @@ MediaCard {
     tab: "read"
     icon: MediaKinds.readIcon
     title: Translation.tr("Reading")
-    placeholder: Translation.tr("Search books")
+    placeholder: ReadRequests.on ? Translation.tr("Search or ask for a book") : Translation.tr("Search books")
     // Set up, or answering anyway (the fixture fills the services without URLs)
     readonly property bool kavitaOn: ForkConfig.options.library.kavitaUrl.length > 0 || Library.read.status !== "idle"
     searchable: root.kavitaOn
@@ -30,6 +30,22 @@ MediaCard {
     foundCount: root.foundBooks.length
     showsSections: root.searching ? root.foundBooks.length > 0 : root.kavitaOn || ReadRequests.on
     readonly property var laterSeries: Library.later.map(id => Library.seriesById.get(id)).filter(item => item !== undefined)
+
+    asking: Component {
+        ReadAsk {
+            objectName: "asking"
+            words: root.words
+            on: root.active && !root.handedOn && ReadRequests.on
+            handedOn: root.handedOn
+            libraryPending: root.searchPending
+            libraryFirst: Library.searched.status === "loading"
+            libraryHas: root.foundCount > 0
+            above: root.foundBooks
+            most: root.shown
+            pages: root.pages
+            onOpened: series => root.openBook(series.seriesId, series.title)
+        }
+    }
 
     function bookEntries(item, onDeck) {
         return MediaMenus.book(item, onDeck, root.leave, true, onDeck ? () => root.keep(() => root.openBook(item.seriesId, item.title)) : null);
@@ -109,6 +125,7 @@ MediaCard {
         icon: MediaKinds.readIcon
         progress: bookRow.known?.progress ?? 0
         onTapped: root.openBook(modelData.seriesId, modelData.title)
+        onMenuRequested: root.openMenu(bookRow, modelData.title, root.bookEntries(modelData, false))
     }
     component BookPageRow: BookRow {
         required property int index
@@ -208,7 +225,8 @@ MediaCard {
         PopupSection {
             id: booksSection
             visible: root.searching && root.foundBooks.length > 0
-            label: Translation.tr("Books")
+            label: Translation.tr("In your library")
+            note: String(root.foundBooks.length)
             Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
             readonly property alias seeAll: moreBooks
             readonly property string pageTitle: booksSection.label

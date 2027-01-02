@@ -633,7 +633,7 @@ ASKING = TAB + '''
         [() => ReadRequests.load.has && harness.here("requestsRow"), () => harness.here("requestsRow").tapped()],
         [() => harness.here("askField"), () => {
             harness.here("askField").text = "kites & more";
-            harness.say("before enter", [harness.here("askCatalogues").label, ReadRequests.words]);
+            harness.say("before enter", [harness.here("looking").label, ReadRequests.words]);
             harness.here("askField").accepted();
         }],
         [() => ReadRequests.searched.has, () => {}],
@@ -687,12 +687,12 @@ class ReadRequestsAskingTest(ReadRequestsShell):
         self.assertEqual(self.late(), [], self.values)
 
     def test_the_catalogues_are_asked_on_enter(self):
-        self.assertEqual(self.values['before enter'], ['Look for “kites & more” to ask for it', ''])
+        self.assertEqual(self.values['before enter'], ['Searching…', ''])
         self.assertEqual([path.split('q=')[1].split('&')[0] for _, path, _, _ in self.asked if path.startswith('/books')], ['kites+%26+more', 'again'], 'once for each')
 
     def test_what_is_known_of_each(self):
         self.assertEqual(self.values['known'], [['Low Water', '', 'Followed'], ['Shelved', '', 'In the library'], ['Fresh', '', 'Follow'], ['Ongoing', '', 'Follow'],
-                                                ['Queued', 'Ada Moor', 'Already asked for'], ['Queued', 'Tom Vale', 'Request'], ['Lost', 'Ada Moor', 'Not found'], ['Dracula', 'Bram Stoker', 'Request'], ['<b>Plain</b>', 'Lena Holt', 'Request']])
+                                                ['Queued', 'Ada Moor', 'On the way'], ['Queued', 'Tom Vale', 'Request'], ['Lost', 'Ada Moor', 'Not found'], ['Dracula', 'Bram Stoker', 'Request'], ['<b>Plain</b>', 'Lena Holt', 'Request']])
         self.assertIn('the library has one of this name', self.values['same name'])
 
     def test_a_book_is_asked_for_and_a_manga_followed_once_each(self):
