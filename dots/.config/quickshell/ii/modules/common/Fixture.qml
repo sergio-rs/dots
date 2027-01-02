@@ -466,6 +466,11 @@ Singleton {
             Music.source = {kind: "songs", name: root.playlists[0]?.name ?? ""};
             Music.queue = root.library.music.queue.map(([a, t], i) => ({filename: `demo/stream/song-${a}-${t}`, current: i === 0, id: i + 1}));
         }
+        // What was played last, for the player's row while nothing plays: the fourth song of a playlist
+        const lately = root.playlists.find(p => p.id === "late") ?? root.playlists[0];
+        const place = Math.min(4, lately?.songs.length ?? 0);
+        Music.last = empty || place === 0 ? null : {kind: "songs", name: worst ? longTitle : lately.name, list: {kind: "playlist", id: lately.id},
+            title: "", artist: "", cover: root.song(lately.songs[place - 1])?.cover ?? "", place: place, count: lately.songs.length, songs: lately.songs.slice(place - 1)};
         Music.refresh();
 
         Github.account.succeed({login: worst ? owner : "user", avatarUrl: "", profileUrl: profile,

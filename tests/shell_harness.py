@@ -86,6 +86,7 @@ Item {
     property bool entrance: true
     property var takeoverPopup: null
     property bool animateChanges: false
+    property bool changesAtOnce: false
     property real maxContentHeight: 0
     property var barScreen: null
     property bool canGoBack: false

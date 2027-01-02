@@ -498,6 +498,11 @@ ShellRoot {
                     objectName: "hides"; label: "Hides"; tappable: true
                     trailing: PopupButton { id: hides; objectName: "hidesButton"; label: "Yes"; visible: harness.shows }
                 }
+                PopupRow { id: last; objectName: "last"; label: "Last"; tappable: true }
+            }
+            PopupSection { // As the Music tab's player, under its lists
+                readonly property bool keyPinned: true
+                PopupRow { objectName: "pinned"; label: "Pinned"; tappable: true }
             }
         }
     }
@@ -518,7 +523,8 @@ ShellRoot {
         () => { KeyNav.focus(hides); search.focusField(); harness.shows = false; },
         () => { harness.seen.left = harness.where(); KeyNav.focus(sliding); harness.stays = false; coming.forceActiveFocus(); }, // As SharedAxisPages does
         () => { harness.gone = true; harness.stays = true; },
-        () => harness.seen.coming = harness.where()
+        () => { harness.seen.coming = harness.where(); KeyNav.focus(last.plate); last.visible = false; },
+        () => harness.seen.last = harness.where()
     ]
     property int step: 0
     StepTimer {
@@ -547,6 +553,9 @@ class GoingFocusTest(ShellHarnessTest):
 
     def test_a_row_hidden_with_its_section_hands_the_focus_on(self):
         self.assertEqual(self.seen['section'], 'paged')
+
+    def test_the_last_rows_focus_goes_to_the_one_before_it_not_to_a_row_pinned_under_the_list(self):
+        self.assertEqual(self.seen['last'], 'hides')
 
     def test_a_row_hidden_with_its_page_does_not(self):
         self.assertEqual(self.seen['page'], '', 'the page that comes takes the focus itself')

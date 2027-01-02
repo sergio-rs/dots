@@ -98,6 +98,7 @@ Singleton {
             property JsonObject music: JsonObject {
                 property string downloadFolder: "" // Where the Music tab downloads playlists; "" is the user's Downloads
                 property var playlistsSeen: ({}) // Each playlist as they last saw it (Music.playlistsSeen)
+                property var last: ({}) // What the shell's own player played last (Music.last); {} is nothing yet
             }
 
             property JsonObject idle: JsonObject {

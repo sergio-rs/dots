@@ -143,13 +143,21 @@ Singleton {
         for (let node = found; node; node = node.parent) node.ensurePolished();
         return found;
     }
+    // Whether `item` is in a row pinned beside the lists (keyPinned: the Music tab's player), which is neither an end of
+    // theirs nor what takes a gone row's place.
+    function pinned(item) {
+        for (let node = item; node; node = node.parent) {
+            if (node.keyPinned === true) return true;
+        }
+        return false;
+    }
     // The first row of the surface `item` is in, or its last. A list view builds only the rows near what it
     // shows, so one that holds that end is taken to it first.
     function endRow(item, last) {
-        const surface = top(item); // Kept, as the row `item` goes with the scroll
+        const surface = top(item), apart = pinned(item); // Kept, as the row `item` goes with the scroll
         if (last) unshown(surface, true);
         const end = () => {
-            const found = rows(surface);
+            const found = rows(surface).filter(row => pinned(row) === apart);
             return found[last ? found.length - 1 : 0];
         };
         let view = end();
@@ -444,7 +452,7 @@ Singleton {
             if (!went && !(list && has && within(has, list))) return;
             const place = list?.currentIndex > 0 ? list.currentIndex : Math.min(list?.held ?? 0, (list?.count ?? 0) - 1);
             const next = (list ? along(list, place, 1, stops => stops[0]) ?? along(list, place, -1, stops => stops[stops.length - 1]) : null) ?? built(() => {
-                const left = rows(top);
+                const left = rows(top).filter(row => !pinned(row));
                 return left[Math.min(at, left.length - 1)];
             }) ?? firstField(top);
             if (next) focusStill(next.plate ?? next);

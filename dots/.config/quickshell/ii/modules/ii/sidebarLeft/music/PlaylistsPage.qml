@@ -461,7 +461,7 @@ ColumnLayout {
                         const j = Math.floor(Math.random() * (i + 1));
                         [songs[i], songs[j]] = [songs[j], songs[i]];
                     }
-                    Music.playSongs(songs, 0, root.playlist.name);
+                    Music.playSongs(songs, 0, root.playlist.name, {kind: "playlist", id: root.playlist.id});
                 }
             }
             PopupButton { // The big Play, M3's medium filled icon button
@@ -473,7 +473,7 @@ ColumnLayout {
                 symbol: "play_arrow"
                 symbolFilled: true
                 tip: Translation.tr("Play")
-                onClicked: Music.playSongs(root.shown, 0, root.playlist.name)
+                onClicked: Music.playSongs(root.shown, 0, root.playlist.name, {kind: "playlist", id: root.playlist.id})
             }
             RoundButton {
                 id: orderButton
@@ -567,7 +567,7 @@ ColumnLayout {
                 scope: "playlist " + (root.playlist?.id ?? "")
                 rows: root.shown
                 place: slot.index
-                onPlayed: Music.playSongs(root.shown, slot.index, root.playlist?.name)
+                onPlayed: Music.playSongs(root.shown, slot.index, root.playlist.name, {kind: "playlist", id: root.playlist.id})
                 onMenuRequested: root.songMenuRequested(slot.modelData, row)
             }
         }

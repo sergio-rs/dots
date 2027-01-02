@@ -64,7 +64,7 @@ ColumnLayout {
             symbol: "play_arrow"
             symbolFilled: true
             label: Translation.tr("Play")
-            onClicked: Music.playSongs(root.songs, 0, root.album.name)
+            onClicked: Music.playSongs(root.songs, 0, root.album.name, {kind: "album", id: root.album.id})
         }
         PopupButton {
             objectName: "shuffleAlbum"
@@ -73,7 +73,7 @@ ColumnLayout {
             symbol: "shuffle"
             tint: Tokens.color.onSurfaceVariant
             tip: Translation.tr("Shuffle")
-            onClicked: Music.playSongs(Music.shuffled(root.songs), 0, root.album.name)
+            onClicked: Music.playSongs(Music.shuffled(root.songs), 0, root.album.name, {kind: "album", id: root.album.id})
         }
         PopupButton {
             objectName: "likeAlbum"
@@ -131,7 +131,7 @@ ColumnLayout {
                     scope: "album " + (root.album?.id ?? "")
                     rows: root.songs
                     place: entry.modelData.place
-                    onPlayed: Music.playSongs(root.songs, entry.modelData.place, root.album.name)
+                    onPlayed: Music.playSongs(root.songs, entry.modelData.place, root.album.name, {kind: "album", id: root.album.id})
                     onMenuRequested: root.songMenuRequested(entry.modelData.song, row)
                 }
             }
