@@ -26,10 +26,11 @@ from shell_harness import SOURCE
 SCRIPT = SOURCE / 'scripts/music/navidrome.py'
 PASSWORD = 'navidrome-test-login'
 AUDIO = bytes(range(256)) * 64
+CUT = 'Techno (Raw'  # How Navidrome gives "Techno (Raw / Deep / Hypnotic)", split at each slash
 
 
 def entry(number):  # Track 2 is untagged: no genre, year, suffix, track or disc
-    tags = {} if number == 2 else {'genre': 'Techno', 'year': 2024, 'suffix': 'FLAC', 'track': number, 'discNumber': 1 + number % 2}
+    tags = {} if number == 2 else {'genre': CUT if number == 3 else 'Techno', 'year': 2024, 'suffix': 'FLAC', 'track': number, 'discNumber': 1 + number % 2}
     return {'id': f's{number}', 'title': f'Track {number}', 'artist': 'Orla' if number % 2 else 'Tessel',
             'artistId': 'ar1' if number % 2 else 'ar2', 'album': '[Unknown Album]', 'albumId': 'al1', 'duration': 300 + number,
             'bpm': 140 if number < 3 else 0, 'coverArt': f'mf-s{number}', 'created': f'2026-12-01T10:00:{number % 60:02d}Z', **tags}
@@ -204,6 +205,7 @@ class NavidromeHelperTest(unittest.TestCase):
                                                'created': '2026-12-01T10:00:01Z', 'genre': 'Techno', 'year': 2024, 'format': 'flac', 'track': 1, 'disc': 2})
         untagged = library['songs'][1]
         self.assertEqual((untagged['id'], untagged['genre'], untagged['year'], untagged['format'], untagged['track'], untagged['disc']), ('s2', '', 0, '', 0, 0))
+        self.assertEqual(library['songs'][2]['genre'], 'Techno (Raw)', 'a genre cut short in its brackets has them closed')
         self.assertEqual(library['albums'], [{'id': 'al1', 'name': '[Unknown Album]', 'artist': 'Various', 'songCount': 501, 'cover': 'al-al1',
                                               'created': '2026-12-01T09:00:00Z', 'year': 2024, 'genre': 'Techno'}])
         self.assertEqual(library['artists'], [{'id': 'ar1', 'name': 'Orla', 'songCount': 251}, {'id': 'ar2', 'name': 'Tessel', 'songCount': 250}])

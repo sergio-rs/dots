@@ -80,7 +80,8 @@ The player, the music card and the Music tab. The rules every surface shares are
 - **Songs and an open playlist narrow by one row of filter chips (`SongFilterChips`, its filter one plain value of
   `SongFilter`), at the top of Songs or under a playlist's actions: Liked; Lossless and Lossy,
   which exclude each other, each with how many it would show; then BPM and Genre, menu chips of 5 BPM bands (Under
-  130, 130–134 up to 150 and up, and No BPM tag) and of the genres the list holds, most songs first. Every count is
+  130, 130–134 up to 150 and up, and No BPM tag) and of the genres the list holds, most songs first, one written several ways (Hardgroove,
+  HARDGROOVE) being one. Every count is
   what a tap leads to, the other chips as they are. In a playlist the chips narrow what is typed, then the order
   applies. Songs keeps its chips until the shell restarts; a playlist's go when another opens. A list the chips empty
   says so in one muted row with Clear filters, never a blank list. An artist is no list of its own but one more kind

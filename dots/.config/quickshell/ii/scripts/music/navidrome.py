@@ -101,10 +101,15 @@ class Navidrome:
         return answer
 
 
+def genre(item):  # Beatport's "Techno (Raw / Deep / Hypnotic)", which Navidrome splits at each slash, comes as "Techno (Raw"
+    name = item.get('genre', '')
+    return name + ')' if name.count('(') > name.count(')') else name
+
+
 def song(item):
     return {'id': item.get('id', ''), 'title': item.get('title', ''), 'artist': item.get('artist', ''), 'artistId': item.get('artistId', ''),
             'album': item.get('album', ''), 'albumId': item.get('albumId', ''), 'duration': item.get('duration') or 0,
-            'bpm': item.get('bpm') or 0, 'cover': item.get('coverArt', ''), 'created': item.get('created', ''), 'genre': item.get('genre', ''),
+            'bpm': item.get('bpm') or 0, 'cover': item.get('coverArt', ''), 'created': item.get('created', ''), 'genre': genre(item),
             'year': item.get('year') or 0, 'format': (item.get('suffix') or '').lower(), 'track': item.get('track') or 0,
             'disc': item.get('discNumber') or 0}
 
@@ -112,7 +117,7 @@ def song(item):
 def album(item):  # getStarred2's albums may come as songs do, named by "title"
     return {'id': item.get('id', ''), 'name': item.get('name') or item.get('title', ''), 'artist': item.get('artist', ''),
             'songCount': item.get('songCount') or 0, 'cover': item.get('coverArt', ''), 'created': item.get('created', ''), 'year': item.get('year') or 0,
-            'genre': item.get('genre', '')}
+            'genre': genre(item)}
 
 
 def pages(fetch):
