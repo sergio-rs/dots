@@ -24,6 +24,7 @@ ITEMS = [
     {'id': 'zzslow', 'title': 'Slow', 'menu': [*ENTRIES[:3], {'label': 'Quit', 'icon': 'application-exit'}], 'slow': 0.18},
     {'id': 'zzlisted', 'title': 'Listed', 'menu': ENTRIES, 'slow': 0.18},
     {'id': 'zzsilent', 'title': 'Silent', 'menu': [{'label': 'Late'}], 'slow': 1},
+    {'id': 'zzlong', 'title': 'Long', 'menu': [{'label': f'Server {n}'} for n in range(80)]},
 ]
 
 HARNESS = '''//@ pragma UseQApplication
@@ -46,7 +47,7 @@ ShellRoot {
         implicitWidth: 900
         implicitHeight: 60
         BarKeys { id: keys }
-        SysTray { id: tray; onBar: true; x: 820; pinnedItems: SystemTray.items.values.filter(i => i.id !== "zzlisted"); unpinnedItems: SystemTray.items.values.filter(i => i.id === "zzlisted"); showSeparator: false }
+        SysTray { id: tray; onBar: true; x: 820; pinnedItems: SystemTray.items.values.filter(i => !["zzlisted", "zzlong"].includes(i.id)); unpinnedItems: SystemTray.items.values.filter(i => ["zzlisted", "zzlong"].includes(i.id)); showSeparator: false }
     }
     function all(item, test, out) {
         for (const child of item?.children ?? []) {
@@ -131,8 +132,17 @@ ShellRoot {
         () => { tray.trayOverflowOpen = true; harness.rightClick("zzlisted"); return 50; },
         () => { tray.trayOverflowOpen = false; return 650; },
         () => { harness.seen.calledOff = harness.look(); },
-        // From the bar's keys: past the listed one, which the stand-in draws here, and the list's button
-        () => { GlobalStates.toggleBarKeys(); harness.type(Qt.Key_Right, Qt.Key_Right, Qt.Key_Down); return 20; },
+        // More entries than the screen has room for
+        () => { tray.trayOverflowOpen = true; harness.rightClick("zzlong"); return 650; },
+        () => { const list = input.findChild(harness.motion, "menuEntries");
+                harness.seen.long = {height: tray.activeMenu.height, screen: bar.screen.height, scrolls: list.scrolls, from: list.contentY};
+                for (let n = 0; n < 200; n++) { input.mouseWheel(list, 40, 40, 0, -120); input.wait(8); }
+                return 600; },
+        () => { const list = input.findChild(harness.motion, "menuEntries"), last = harness.all(harness.motion, c => c.label === "Unpin" || c.label === "Pin", [])[0];
+                const at = last.mapToItem(list, 0, 0).y; harness.seen.longEnd = at >= 0 && at + last.height <= list.height + 1;
+                harness.press(); return 650; },
+        // From the bar's keys: past the listed ones, which the stand-in draws here, and the list's button
+        () => { GlobalStates.toggleBarKeys(); harness.type(Qt.Key_Right, Qt.Key_Right, Qt.Key_Right, Qt.Key_Down); return 20; },
         () => { if (!harness.motion) return 5; harness.give(); harness.seen.byKeys = [harness.look().opacity, ...harness.hands()];
                 harness.type(Qt.Key_Down); harness.seen.down = harness.hands();
                 harness.type(Qt.Key_Up, Qt.Key_Up); harness.seen.round = harness.hands();
@@ -142,9 +152,9 @@ ShellRoot {
                 harness.type(Qt.Key_Escape); harness.seen.escaped = harness.hands(); return 100; },
         () => { harness.seen.menuGone = harness.look(); harness.type(Qt.Key_Down); return 20; },
         () => { if (!harness.motion) return 5; harness.type(Qt.Key_Return); return 100; },
-        () => { harness.seen.chosen = harness.hands(); GlobalStates.toggleBarKeys(); harness.type(Qt.Key_Right, Qt.Key_Right, Qt.Key_Return);
+        () => { harness.seen.chosen = harness.hands(); GlobalStates.toggleBarKeys(); harness.type(Qt.Key_Right, Qt.Key_Right, Qt.Key_Right, Qt.Key_Return);
                 harness.seen.activated = harness.hands(); return 100; },
-        () => { GlobalStates.toggleBarKeys(); harness.type(Qt.Key_Right, Qt.Key_Right, Qt.Key_Down); return 20; },
+        () => { GlobalStates.toggleBarKeys(); harness.type(Qt.Key_Right, Qt.Key_Right, Qt.Key_Right, Qt.Key_Down); return 20; },
         () => { if (!harness.motion) return 5; GlobalStates.toggleBarKeys(); return 100; },
         () => { harness.seen.shortcut = [harness.hands()[0], harness.look().window]; return 650; },
         // Left before it came, each way
@@ -162,7 +172,7 @@ ShellRoot {
     property int step: 0
     StepTimer {
         interval: 50
-        running: Config.ready && ForkConfig.ready && SystemTray.items.values.length >= 4
+        running: Config.ready && ForkConfig.ready && SystemTray.items.values.length >= 5
         onFired: {
             if (harness.step >= harness.steps.length) {
                 console.log("TEST seen: " + JSON.stringify(harness.seen));
@@ -292,6 +302,11 @@ class TrayMenuTest(ShellHarnessTest):
     def test_left_before_it_came_it_never_opens(self):
         self.assertEqual(self.seen['silentOne'], 'Silent')
         self.assertEqual([self.seen['leftWaiting'], self.seen['escapedWaiting'], self.seen['movedOnWaiting']], [[None, ''], [None, ''], [None, 'bar']])
+
+    def test_one_longer_than_the_screen_scrolls_to_its_end(self):
+        seen = self.seen['long']
+        self.assertLess(seen['height'], seen['screen'])
+        self.assertEqual([seen['scrolls'], seen['from'], self.seen['longEnd']], [True, 0, True])
 
     def test_a_second_click_before_it_came_calls_it_off(self):
         self.assertIsNone(self.seen['clickedTwice'])

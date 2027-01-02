@@ -52,7 +52,8 @@ Segmented groups, and a row's text. The rules every surface shares are in [DESIG
   section, are a group). The card under the groups is `Tokens.shape.extraLarge` (28), the Pixel's surfaces' corner (the shade's
   notification cards, a dialog), as the groups on it are its Settings' cards. The item menu (`ItemMenu`) is the Pixel's
   own: one solid `Tokens.color.surfaceContainerLow` container with no border, no dividers and no gaps, its corners
-  `Tokens.shape.large`, whatever separators its entries have (a separator only orders the list for whoever builds it); what opens it closes it too (a second click on a row's `⋮`); it is never wider than what it is drawn in, its name and entries shortening instead;
+  `Tokens.shape.large`, whatever separators its entries have (a separator only orders the list for whoever builds it); what opens it closes it too (a second click on a row's `⋮`); it is never wider than what it is drawn in, its name and entries shortening instead,
+  nor taller: past that its entries scroll under its name, by the wheel or the arrows (the tray menu's, past the screen);
   inside, `sectionItemSpacing` (4) in, entries with
   no fill of their own (`Tokens.shape.medium`) answer with the same state layer, their text 15 px and their height a row's.**
   Why: it is the most recognisable trait of Pixel's Settings on Android 17, measured on a Pixel 10a

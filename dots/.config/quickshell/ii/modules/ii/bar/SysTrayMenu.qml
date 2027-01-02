@@ -28,12 +28,15 @@ PopupWindow {
     color: "transparent"
     property real padding: Appearance.sizes.elevationMargin
 
+    // Never taller than the screen leaves it beside the bar: past that its entries scroll
+    readonly property real heightLimit: (root.anchor.window?.screen?.height ?? Infinity) - Appearance.sizes.barHeight - popupBackground.padding * 2 - root.padding * 2
+
     implicitHeight: {
         let result = 0;
         for (let child of stackView.children) {
             result = Math.max(child.implicitHeight, result);
         }
-        return result + popupBackground.padding * 2 + root.padding * 2;
+        return Math.min(result, root.heightLimit) + popupBackground.padding * 2 + root.padding * 2;
     }
     implicitWidth: {
         let result = Appearance.sizes.trayMenuMinWidth;
@@ -158,30 +161,50 @@ PopupWindow {
                 radius: Tokens.shape.large
                 clip: true
 
-                implicitHeight: stackView.implicitHeight + popupBackground.padding * 2
+                implicitHeight: Math.min(stackView.implicitHeight, root.heightLimit) + popupBackground.padding * 2
 
                 Behavior on implicitHeight { // For a submenu taking the menu's place; coming in, it's there at its height
                     enabled: menu.opacity === 1
                     animation: Tokens.motion.resize.numberAnimation.createObject(this)
                 }
 
-                StackView {
-                    id: stackView
+                StyledFlickable {
+                    id: entryFlickable
+                    objectName: "menuEntries"
                     anchors {
                         fill: parent
                         margins: popupBackground.padding
                     }
-                    pushEnter: NoAnim {}
-                    pushExit: NoAnim {}
-                    popEnter: NoAnim {}
-                    popExit: NoAnim {}
+                    readonly property bool scrolls: stackView.implicitHeight > root.heightLimit
+                    contentHeight: stackView.implicitHeight
+                    interactive: entryFlickable.scrolls
+                    edgeFade: entryFlickable.scrolls
+                    function scrollToTop() { // At once: another menu's entries have taken the place
+                        entryFlickable.smoothScroll = false;
+                        entryFlickable.contentY = 0;
+                        entryFlickable.smoothScroll = true;
+                    }
 
-                    implicitWidth: currentItem.implicitWidth
-                    implicitHeight: currentItem.implicitHeight
+                    StackView {
+                        id: stackView
+                        width: entryFlickable.width
+                        height: Math.max(stackView.implicitHeight, entryFlickable.height)
+                        pushEnter: NoAnim {}
+                        pushExit: NoAnim {}
+                        popEnter: NoAnim {}
+                        popExit: NoAnim {}
 
-                    onCurrentItemChanged: if (menu.shown) root.focusFirst()
-                    initialItem: SubMenu {
-                        handle: root.trayItemMenuHandle
+                        implicitWidth: currentItem.implicitWidth
+                        implicitHeight: currentItem.implicitHeight
+
+                        onCurrentItemChanged: {
+                            entryFlickable.scrollToTop();
+                            if (menu.shown)
+                                root.focusFirst();
+                        }
+                        initialItem: SubMenu {
+                            handle: root.trayItemMenuHandle
+                        }
                     }
                 }
             }
