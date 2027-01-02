@@ -23,7 +23,6 @@ RequestsFrame {
     }
     readonly property var answers: ReadRequests.answers
     placeholder: Translation.tr("Ask for a book or a manga")
-    onAsked: words => ReadRequests.search(words)
     onGone: root.unfolded = {}
 
     // Each row { key, row (what draws it), ... }: a request, or a line of its own
@@ -61,15 +60,22 @@ RequestsFrame {
     over: Component {
         ColumnLayout {
             id: over
-            readonly property bool asks: root.words.length > 0
             readonly property bool bare: ReadRequests.load.status !== "error" && root.groups.every(group => group.rows.length === 0) // Loading, or with none
-            visible: over.asks || ReadRequests.doubtful || over.bare
+            visible: asking.shows || ReadRequests.doubtful || over.bare
             spacing: Appearance.sizes.panelBlockSpacing
             ReadAsk {
+                id: asking
                 objectName: "asking"
-                visible: over.asks
                 words: root.words
+                on: root.showing
+                brief: true
                 onOpened: series => root.openedBook(series)
+                Connections {
+                    target: root
+                    function onAsked() {
+                        asking.now();
+                    }
+                }
             }
             PopupSection {
                 visible: ReadRequests.doubtful

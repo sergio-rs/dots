@@ -55,7 +55,7 @@ Item {
     // has none. Every row of a list with posters has the slot, so their labels keep one column: a section's
     // posterColumn gives it to all of its rows.
     property bool posterSlot: !!root.parent?.popupRowsPosterSlot
-    property string poster: ""
+    property string poster: "" // A file's path, or an address
     // How far into it (0 to 1), none at 0: a bar along the poster's foot in a poster row, so the row keeps its two
     // lines' height, or else under its text
     property real progress: 0
@@ -288,7 +288,7 @@ Item {
                     Behavior on opacity {
                         animation: Tokens.motion.standard.fastEffects.numberAnimation.createObject(this)
                     }
-                    source: root.posterSlot ? root.poster : ""
+                    source: !root.posterSlot || root.poster.length === 0 ? "" : root.poster.includes("://") ? root.poster : "file://" + root.poster
                     asynchronous: true
                     fillMode: Image.PreserveAspectCrop
                     sourceSize.height: Appearance.sizes.rowPosterHeight * 2

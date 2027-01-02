@@ -139,7 +139,6 @@ modules/ii/bar/homeserver/WatchingBar.qml	import qs
 modules/ii/bar/homeserver/WatchingItemPage.qml	import qs
 modules/ii/bar/homeserver/WatchingPopup.qml	import qs
 modules/ii/bar/library/MediaSearchField.qml	import qs.modules.ii.bar
-modules/ii/bar/library/SeerrAsk.qml	import qs
 modules/ii/bar/music/MusicBar.qml	import qs
 modules/ii/bar/tasks/TasksPopup.qml	import qs.modules.common
 modules/ii/filePicker/FilePicker.qml	import qs

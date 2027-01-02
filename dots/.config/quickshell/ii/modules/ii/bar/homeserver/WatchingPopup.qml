@@ -10,7 +10,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 
-// The Watching pill's card, the left sidebar's Watch at a glance: a search over shows and films, Seerr's requests
+// The Watching pill's card, the left sidebar's Watch at a glance: a search over shows and films and what Seerr can be asked for (SeerrAsk), Seerr's requests
 // that wait for a yes (WatchWaitingRow), a row of covers to pick up again, with how far in, scrolling sideways as the
 // tab's, who is watching now (what, how far in), what came in, then what was asked for and isn't here and the downloads.
 // A click on a cover carries on with it; one on a new item or a search result opens its page in the card
@@ -23,11 +23,25 @@ MediaCard {
     icon: MediaKinds.watchIcon
     title: Translation.tr("Watching")
     subtitle: Jellyfin.newCount > 0 ? Translation.tr("%1 new").arg(Jellyfin.newCount) : ""
-    placeholder: Translation.tr("Search shows and films")
+    readonly property bool seerrOn: ForkConfig.options.bar.jellyfin.seerrUrl.length > 0
+    placeholder: root.seerrOn ? Translation.tr("Search or ask for a film or series") : Translation.tr("Search shows and films")
     // Set up, or answering anyway (the fixture fills the services without URLs)
     readonly property bool jellyfinOn: ForkConfig.options.bar.jellyfin.enable || Jellyfin.load.status !== "idle"
     searchable: root.jellyfinOn
-    asksSeerr: true
+    asking: Component {
+        SeerrAsk {
+            objectName: "asking"
+            words: root.words
+            on: root.active && !root.handedOn && root.seerrOn
+            handedOn: root.handedOn
+            libraryPending: Library.answeredWords !== root.words
+            libraryHas: root.foundCount > 0
+            above: root.foundVideos
+            most: root.shown
+            pages: root.pages
+            onOpened: item => root.openItem(item.itemId, item.title)
+        }
+    }
     // What a download that waits for you can be answered with, by its state: a failed one tried again with another
     // copy, or removed; one stuck (an import the arr can't place, a stalled torrent) only removed, as the copy is
     // rarely what's wrong. "importing" isn't here: the arrs report a stuck import as a warning, so it's one on its way.
@@ -73,6 +87,7 @@ MediaCard {
         }).filter(problem => problem.text.length > 0)
     readonly property var foundVideos: Library.found.filter(item => item.kind === "film" || item.kind === "series")
     foundCount: root.foundVideos.length
+    sidebarCount: Library.videoTotal
     showsSections: !root.searching || root.foundVideos.length > 0
 
     function videoEntries(item, continuing) {
@@ -132,7 +147,7 @@ MediaCard {
     onActiveChanged: {
         Downloads.watchers += root.active ? 1 : -1;
         if (root.active) {
-            if (ForkConfig.options.bar.jellyfin.seerrUrl.length > 0)
+            if (root.seerrOn)
                 Library.refreshStaleWatch();
             WatchRequests.refreshStale();
         } else {
@@ -173,8 +188,10 @@ MediaCard {
         id: videoResult
         objectName: "videoResult"
         card: root
+        poster: modelData.cover ?? ""
         icon: MediaKinds.watchIcon
         onTapped: root.openItem(modelData.itemId, modelData.title)
+        onMenuRequested: root.openMenu(videoResult, modelData.title, root.videoEntries(modelData, false))
     }
     readonly property QtObject viewersList: QtObject { // Who watches now is part of a mixed section, so its page's own source
         readonly property Item seeAll: moreViewers
@@ -365,7 +382,9 @@ MediaCard {
         PopupSection {
             id: videosSection
             visible: root.searching && root.foundVideos.length > 0
-            label: Translation.tr("Shows and films")
+            label: Translation.tr("In your library")
+            posterColumn: true
+            note: String(Math.max(root.foundCount, root.sidebarCount))
             Layout.preferredWidth: Appearance.sizes.mediaCardColumnWidth
             readonly property alias seeAll: moreVideos
             readonly property string pageTitle: videosSection.label
@@ -389,10 +408,14 @@ MediaCard {
             }
             PopupSeeAll {
                 id: moreVideos
-                visible: root.foundVideos.length > root.shown
+                visible: root.foundVideos.length > root.shown && !root.sidebarHasMore
                 pages: root.pages
                 source: videosSection
                 count: root.foundVideos.length
+            }
+            SidebarRow {
+                card: root
+                visible: root.sidebarHasMore
             }
         }
     ]

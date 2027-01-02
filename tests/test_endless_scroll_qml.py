@@ -268,6 +268,7 @@ ShellRoot {
             const watch = harnessRoot.find(content, "watchTab");
             const s = harnessRoot.seen;
             Library.searchWords = "dune";
+            Library.searched.succeed([]); // Not what the fixture found
             s.videosBefore = harnessRoot.all(watch, "videoRow", []).length;
             Library.searched.succeed([{title: "Dune", subtitle: "2021", kind: "film", itemId: "dune", url: "https://jellyfin.example/dune"}]);
             s.firstPageAtOnce = harnessRoot.all(watch, "videoRow", []).length;

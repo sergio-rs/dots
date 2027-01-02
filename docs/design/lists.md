@@ -45,7 +45,7 @@ Segmented groups, and a row's text. The rules every surface shares are in [DESIG
   wires its own, and end-4's `ScrollEdgeFade`, a colour laid over the edge, is gone. *checked:
   tests/test_component_lint.py (no scroller without its fade; a text editor's `ScrollView` the allowed exception, as a
   fade would hide the line being typed), tests/test_popup_chip_row_qml.py (only the side with more fades)* A row's own extras go inside its container:
-  how far into it as `progress`, a bar under its text. A piece that holds rows of its own inside a group (`SeerrAsk`, a
+  how far into it as `progress`, a bar under its text. A piece that holds rows of its own inside a group (`PopupStateRows`, a
   row's Loader: `PopupRowLoader`) hands them on (`popupOwnSegments`), so the group still rounds only its two ends. What
   is not a list of rows stays as it is: the weather's and the server's figures, the calendar, covers,
   chips, the player, the capture card's choices, the vault's list beside its item and its forms (its Sends, rows of a

@@ -3,7 +3,7 @@
 
     library.py read <Kavita URL>
     library.py watch <Jellyfin URL> <Sonarr URL> <Radarr URL> <Seerr URL>
-    library.py search <Kavita URL> <Jellyfin URL> <words>
+    library.py search <Kavita URL> <Jellyfin URL> <words> [full]
     library.py videos <Jellyfin URL> <words> <start>
     library.py latest <Jellyfin URL> <series start> <film start>
     library.py sets <sets folder>
@@ -60,15 +60,22 @@ words, Kavita's first; kind is "manga", "book", "film" or "series",
 subtitle its library (Kavita) or year (Jellyfin), url what the shell opens for it.  A source that
 fails leaves the other's items, its reason in "error"; the state is the failure only when both fail.
 "videoTotal" is how many films and series Jellyfin has for the words, of which the first few are in "items".
-videos: {"words", "items", "total"}, the next page of Jellyfin's films and series for the words, from the
+A film or series has its "tmdbId" too ("" when Jellyfin knows none), as a match of Seerr's does.
+With "full" (the cards' and tabs' search, not the launcher's) a film or series has its "cover", its poster's address in
+Jellyfin, which needs no key, so a row fetches it after it shows; the series whose writer has the words come after those whose names do,
+"byAuthor" and their writer before the library in "subtitle", whatever the accents of either; and each book says its
+"authors", so what a catalogue finds of the same name can be told from it.
+videos: {"words", "items", "total"}, the next page of Jellyfin's films and series for the words, with their covers, from the
 start'th (counted from 0), as search lists them: Watch's search takes it as its end comes near.
 latest: {"items", "next", "total"}, a page of what Jellyfin added, newest first: the series by their newest
 episode and the films by when each came, from the given start in each, as Watch's Recently added takes it as its end
 comes near; "next" is [series, films], where each list's next page starts, and "total" how many each has.
-seerr-search: {"words", "items": [{"tmdbId", "kind" ("movie" or "tv"), "title", "year", "status"}]}, what Seerr
-finds for the words when Jellyfin has nothing, searched in Spanish (Spain), then in English if that finds nothing; a year
+seerr-search: {"words", "items": [{"tmdbId", "kind" ("movie" or "tv"), "title", "year", "status", "itemId", "cover"}]}, what Seerr
+finds for the words, searched in Spanish (Spain), then in English if that finds nothing; a year
 at the end of words that find nothing ("juegos del hambre 2012") is searched without, and picks the matches of that year.
-It answers the one film or series whose title is the words, or the only one of that year, else its first three; status is "available", "partial", "requested" or "" (not asked for yet), as watch's requests say.
+Those whose title is the words come first; status is "available", "partial", "requested" or "" (not asked for yet), as
+watch's requests say, "itemId" Jellyfin's id of it, or "", and "cover" its poster's address in Seerr, which fetches it as for
+its own pages, so the matches are asked for nowhere else, or "".
 item: {"item", "seasons", "season", "episodes"}, what the Watching card's page shows of a film, series or episode, read
 only.  "item" is {"itemId" (what Play, Mark as watched and Remove from Continue watching act on: the film, or the
 series' episode to watch next), "kind" ("film" or "series"), "title" (the film's or series' name), "next" (the episode to
@@ -189,6 +196,7 @@ import socket
 import subprocess
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -228,7 +236,12 @@ EVERY_TAG = 100000  # Paperless's largest page: its tags can't be filtered by in
 ROW = 12  # Items in each of Watch's rows
 REQUESTS = 10  # Seerr's latest requests
 SEARCHED = 8  # Results from each source in a search
-SEERR_SHOWN = 3  # Seerr's matches offered when no one title is the words
+AUTHOR_LEAST = 3  # Letters an author is looked for by: fewer are in too many names
+AUTHORS = 20  # Writers whose series a search asks for, a request each
+WRITER_ROLE = 3  # Kavita's PersonRole.Writer
+BY_WRITER = {'comparison': 0, 'field': 17}  # Kavita's FilterComparison.Equal and FilterField.Writers
+SEERR_FOUND = 10  # Seerr's matches in a search
+TMDB_POSTER = 'https://image.tmdb.org/t/p/w300_and_h450_face'  # The size Seerr's own pages show, which it has at hand
 SEERR_LANGUAGES = ('es-ES', 'en')  # Seerr's search, a language after another: its titles come back in the first that finds any
 TRAILING_YEAR = re.compile(r'^(.*\S)\s+((?:19|20)\d\d)$')
 VIDEO_PAGE = 24  # Films and series in each further page of Watch's search
@@ -523,8 +536,15 @@ class Jellyfin:
         id, tag = (item['Id'], own) if own and item.get('Type') != 'Episode' else (item.get('SeriesId'), item.get('SeriesPrimaryImageTag'))
         if not id or not tag:
             return ''
-        return cached('jellyfin', f'{id}-{tag}.jpg', f'{self.base}/Items/{id}/Images/Primary?fillHeight=450&quality=90&tag={tag}',
-                      self.headers)
+        return cached('jellyfin', f'{id}-{tag}.jpg', self.picture(id, tag), self.headers)
+
+    def picture(self, id, tag):
+        return f'{self.base}/Items/{id}/Images/Primary?fillHeight=450&quality=90&tag={tag}'
+
+    def poster_url(self, item):
+        """Where a film's or series' poster is, "" with none."""
+        tag = (item.get('ImageTags') or {}).get('Primary')
+        return self.picture(item['Id'], tag) if tag else ''
 
     def entry(self, item):
         kind, season, number = item.get('Type', ''), item.get('ParentIndexNumber'), item.get('IndexNumber')
@@ -746,19 +766,77 @@ def save_playlist(base, name):
         playlist = {'id': created.get('id', ''), 'name': name}
     return {'playlist': playlist, 'added': len(songs), 'missing': missing}
 
-def search(kavita_url, jellyfin_url, words):
+def spoken(name):
+    """A name as somebody types it: no accents, capitals or marks."""
+    bare = ''.join(c for c in unicodedata.normalize('NFKD', name) if not unicodedata.combining(c)).casefold()
+    return ' '.join(re.findall(r'[^\W_]+', bare))
+
+
+def found_series(kavita, words):
+    """Kavita's series whose names have the words."""
+    found = kavita.get(f'/api/Search/search?queryString={urllib.parse.quote(words)}&includeChapterAndFiles=false')
+    return [{'title': item.get('name', ''), 'subtitle': item.get('libraryName', ''), 'seriesId': item['seriesId'],
+             'libraryId': item['libraryId'], 'kind': kavita.kind(item),
+             'url': f'{kavita.base}/library/{item["libraryId"]}/series/{item["seriesId"]}'}
+            for item in found.get('series', [])[:SEARCHED]]
+
+
+def series_by(kavita, words):
+    """Kavita's series whose writer's name has the words: a request for every writer, then one for each that does. Kavita's
+    own search of people tells an accent from none, so the names are compared here."""
+    typed = spoken(words)
+    if len(typed) < AUTHOR_LEAST:
+        return []
+    writers = [(spoken(writer.get('name') or ''), writer) for writer in kavita.get(f'/api/Metadata/people-by-role?role={WRITER_ROLE}')]
+    writers = [(f' {typed}' not in f' {name}', name, writer) for name, writer in writers if typed in name]
+    writers = [writer for _, _, writer in sorted(writers, key=lambda one: one[:2])[:AUTHORS]]  # Those with a name that starts so first
+
+    def written(writer):
+        body = {'statements': [{**BY_WRITER, 'value': str(writer['id'])}], 'combination': 1, 'limitTo': 0, 'sortOptions': {'sortField': 1, 'isAscending': True}}
+        return kavita.get(f'/api/Series/all-v2?PageNumber=1&PageSize={PAGE}', body)
+    with ThreadPoolExecutor(WORKERS) as pool:
+        lists = list(pool.map(written, writers))
+    found = {}
+    for writer, listed in zip(writers, lists):
+        for item in listed:
+            entry = found.setdefault(item['id'], {'title': item.get('name', ''), 'seriesId': item['id'], 'libraryId': item['libraryId'], 'kind': kavita.kind(item),
+                                                  'url': f'{kavita.base}/library/{item["libraryId"]}/series/{item["id"]}', 'authors': [], 'byAuthor': True,
+                                                  'library': item.get('libraryName') or ''})
+            entry['authors'].append(writer['name'])
+    for entry in found.values():
+        entry['subtitle'] = ' · '.join(part for part in (', '.join(entry['authors']), entry.pop('library')) if part)
+    return list(found.values())
+
+
+def writers_of(kavita, item):
+    if item['kind'] != 'book':  # A manga is told by its name alone
+        return []
+    return [writer.get('name') or '' for writer in (kavita.get(f'/api/Series/metadata?seriesId={item["seriesId"]}') or {}).get('writers') or []]
+
+
+def titles_and_authors(kavita, words):
+    def spared(ask, none):  # What the writers add is extra: the titles answer without it
+        try:
+            return ask()
+        except Failure:
+            return none
+
+    titled, written = kavita.together(lambda: found_series(kavita, words), lambda: spared(lambda: series_by(kavita, words), []))
+    with ThreadPoolExecutor(WORKERS) as pool:
+        for item, authors in zip(titled, pool.map(lambda item: spared(lambda: writers_of(kavita, item), []), titled)):
+            item['authors'] = authors
+    named = {item['seriesId'] for item in titled}
+    return titled + [item for item in written if item['seriesId'] not in named]
+
+
+def search(kavita_url, jellyfin_url, words, full=None):
     def kavita():
-        kavita = Kavita(kavita_url)
-        found = kavita.get(f'/api/Search/search?queryString={urllib.parse.quote(words)}&includeChapterAndFiles=false')
-        return [{'title': item.get('name', ''), 'subtitle': item.get('libraryName', ''), 'seriesId': item['seriesId'],
-                 'libraryId': item['libraryId'], 'kind': kavita.kind(item),
-                 'url': f'{kavita.base}/library/{item["libraryId"]}/series/{item["seriesId"]}'}
-                for item in found.get('series', [])[:SEARCHED]]
+        return (titles_and_authors if full else found_series)(Kavita(kavita_url), words)
 
     totals = {'videos': 0}
 
     def jellyfin():
-        items, totals['videos'] = found_videos(Jellyfin(jellyfin_url), words, 0, SEARCHED)
+        items, totals['videos'] = found_videos(Jellyfin(jellyfin_url), words, 0, SEARCHED, bool(full))
         return items
 
     sources = [source for url, source in ((kavita_url, kavita), (jellyfin_url, jellyfin)) if url]
@@ -777,18 +855,20 @@ def search(kavita_url, jellyfin_url, words):
     return {'words': words, 'items': items, 'videoTotal': totals['videos'], 'error': error}
 
 
-def found_videos(jellyfin, words, start, limit):
+def found_videos(jellyfin, words, start, limit, covers):
     """Jellyfin's films and series whose names have the words, from the start'th, and how many it has in all."""
     found = jellyfin.get(f'/Items?userId={jellyfin.user}&searchTerm={urllib.parse.quote(words)}&IncludeItemTypes=Movie,Series'
-                         f'&Recursive=true&StartIndex={start}&Limit={limit}&Fields=ProductionYear')
+                         f'&Recursive=true&StartIndex={start}&Limit={limit}&Fields=ProductionYear,ProviderIds')
     items = [{'title': item.get('Name', ''), 'subtitle': str(item.get('ProductionYear') or ''), 'itemId': item['Id'],
               'kind': 'film' if item.get('Type') == 'Movie' else 'series', 'played': bool((item.get('UserData') or {}).get('Played')),
+              'tmdbId': str((item.get('ProviderIds') or {}).get('Tmdb') or ''),
+              **({'cover': jellyfin.poster_url(item)} if covers else {}),
               'url': f'{jellyfin.base}/web/#/details?id={item["Id"]}&serverId={item.get("ServerId", "")}'} for item in found['Items']]
     return items, found.get('TotalRecordCount', start + len(items))
 
 
 def videos(base, words, start):
-    items, total = found_videos(Jellyfin(base), words, int(start), VIDEO_PAGE)
+    items, total = found_videos(Jellyfin(base), words, int(start), VIDEO_PAGE, True)
     return {'words': words, 'items': items, 'total': total}
 
 
@@ -1585,6 +1665,13 @@ def plain(text):
     return ''.join(character for character in text.casefold() if character.isalnum())
 
 
+def seerr_poster(base, path):
+    """Where Seerr's pages have a poster, which its own image route serves with no key; "" with none."""
+    if not path:
+        return ''
+    return f'{base.rstrip("/")}/_next/image?url={urllib.parse.quote(TMDB_POSTER + path, safe="")}&w=256&q=75'
+
+
 def seerr_search(base, words):
     try:
         if not base:
@@ -1597,7 +1684,9 @@ def seerr_search(base, words):
                                 headers).get('results', [])
                 items = [{'tmdbId': item['id'], 'kind': item['mediaType'], 'title': item.get('title') or item.get('name') or '',
                           'year': (item.get('releaseDate') or item.get('firstAirDate') or '')[:4],
-                          'status': SEERR_STATUS.get((item.get('mediaInfo') or {}).get('status'), '')}
+                          'status': SEERR_STATUS.get((item.get('mediaInfo') or {}).get('status'), ''),
+                          'itemId': (item.get('mediaInfo') or {}).get('jellyfinMediaId') or '',
+                          'cover': seerr_poster(base, item.get('posterPath'))}
                          for item in found if item.get('mediaType') in ('movie', 'tv')]
                 if items:
                     return items
@@ -1611,8 +1700,8 @@ def seerr_search(base, words):
             items = [item for item in items if item['year'] == year] or items
     except Failure as failure:  # With its words, so the shell drops it once they changed
         return {'words': words, 'items': [], 'state': failure.state, 'error': failure.error}
-    named = [item for item in items if plain(item['title']) == plain(title)]
-    return {'words': words, 'items': named if len(named) == 1 else items[:SEERR_SHOWN]}
+    items.sort(key=lambda item: plain(item['title']) != plain(title))  # Stable: in Seerr's order otherwise
+    return {'words': words, 'items': items[:SEERR_FOUND]}
 
 
 def ask(base, kind, id):
@@ -1627,7 +1716,7 @@ def ask(base, kind, id):
 
 
 def main(args):
-    commands = {'read': (read, (2,)), 'watch': (watch, (5,)), 'search': (search, (4,)), 'videos': (videos, (4,)), 'latest': (latest, (4,)), 'sets': (sets, (2,)),
+    commands = {'read': (read, (2,)), 'watch': (watch, (5,)), 'search': (search, (4, 5)), 'videos': (videos, (4,)), 'latest': (latest, (4,)), 'sets': (sets, (2,)),
                 'save-playlist': (save_playlist, (3,)), 'shelves': (shelves, (2,)), 'book': (book, (4, 5)), 'video': (video, (4,)), 'item': (item, (3, 4)), 'series': (series_page, (3,)),
                 'request': (answer_request, (4,)), 'seerr-search': (seerr_search, (3,)), 'ask': (ask, (4,)), 'photos': (photos, (2,)),
                 'album': (album, (5,)), 'photo-preview': (photo_preview, (3,)), 'photo-play': (photo_play, (3,)),
@@ -1637,7 +1726,7 @@ def main(args):
                 'document-search': (document_search, (3,)), 'document-reviewed': (document_reviewed, (3,)), 'document-add': (document_add, (3,)),
                 'document-choices': (document_choices, (2,)), 'document-edit': (document_edit, (3,))}
     if not args or args[0] not in commands or len(args) not in commands[args[0]][1] \
-            or (args[0] == 'videos' and not args[3].isdigit()) or (args[0] == 'latest' and not (args[2] + args[3]).isdigit()):
+            or (args[0] == 'search' and args[4:] not in ([], ['full'])) or (args[0] == 'videos' and not args[3].isdigit()) or (args[0] == 'latest' and not (args[2] + args[3]).isdigit()):
         sys.exit(__doc__)
     try:
         answer = {'error': '', 'state': 'ok', **commands[args[0]][0](*args[1:])}

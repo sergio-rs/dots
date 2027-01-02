@@ -261,6 +261,14 @@ Singleton {
             number: i + 1, name: i === 102 ? "The signal that crossed the Pacific during the winter eclipse" : "Episode " + (i + 1), minutes: 58,
             left: i === 102 ? 20 : 0, progress: i === 102 ? 0.66 : 0, played: i < 102, url: shown.url}))};
     }
+    // What a search finds (Library.search): a book by its title or its author, which is its subtitle in the demo, and a film or series
+    function found(words) {
+        const has = text => text.toLowerCase().includes(words.toLowerCase());
+        const shelf = by => Library.series.filter(item => by ? !has(item.title) && has(item.subtitle) : has(item.title))
+            .map(item => Object.assign({}, item, {authors: [item.subtitle], byAuthor: by}));
+        const videos = new Map(Library.resume.concat(Library.nextUp, Library.latest).filter(item => has(item.title)).map(item => [item.title, item]));
+        return shelf(false).concat(shelf(true), [...videos.values()].map(item => Object.assign({}, item, {kind: item.kind === "Movie" || item.kind === "Episode" ? "film" : "series", tmdbId: ""})));
+    }
     function bookPage(seriesId) {
         const shown = Library.series.find(item => item.seriesId === seriesId);
         if (!shown)

@@ -10,7 +10,7 @@ PopupRow {
     readonly property string cover: Library.seriesById.get(root.modelData.seriesId)?.cover ?? ""
     objectName: "arrived"
     posterSlot: true
-    poster: root.cover.length === 0 || root.cover.includes("://") ? root.cover : "file://" + root.cover // The demo's have it
+    poster: root.cover
     icon: root.modelData.kind === "manga" ? "auto_stories" : "book"
     label: root.modelData.title
     subtitle: ReadRequestWords.newest(root.modelData)

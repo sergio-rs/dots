@@ -75,6 +75,9 @@ Singleton {
     function found(words) {
         const name = words.charAt(0).toUpperCase() + words.slice(1);
         const match = (key, kind, name, author, fields) => Object.assign({key, kind, name, names: [name], author, last: null, foreign: false, cover: ""}, fields);
+        const wells = ["The Invisible Man", "The Island of Doctor Moreau"].map((title, at) => match("w" + at, "book", title, "H. G. Wells", {}));
+        if ("h. g. wells".includes(words.toLowerCase())) // An author the demo's shelf has too
+            return wells;
         return [match("m1", "manga", name, "Mika Hollow", {last: 12}), match("b1", "book", "The " + words, "Ada Moor", {}), match("b2", "book", "Iron Wings", "Sam Reed", {}),
             match("b3", "book", "Dracula", "Bram Stoker", {})];
     }

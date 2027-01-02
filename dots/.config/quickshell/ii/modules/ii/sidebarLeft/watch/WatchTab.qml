@@ -13,7 +13,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 
-// The left sidebar's Watch tab, Jellyfin's whole list where the media card has a glance: a search over Jellyfin,
+// The left sidebar's Watch tab, Jellyfin's whole list where the media card has a glance: a search over Jellyfin and what Seerr can be asked for (SeerrAsk),
 // Seerr's requests that wait for a yes (WatchWaitingRow), Continue watching, the way in to all the requests (RequestsPage),
 // Next up, this week's Sonarr and Radarr calendar and what came in lately. A click on a cover of Continue watching or Next
 // up carries on with it; one on any other film or series opens its page in the tab (SidebarItemPage over the Watching card's own WatchingItemPage), and one on a request
@@ -31,7 +31,17 @@ Item {
     property bool searching: false
     property string words: ""
     readonly property real posterRowHeight: Appearance.sizes.listRowTwoLineHeight // A poster row's, two lines (PopupRow), held by one being built
+    readonly property bool seerrOn: ForkConfig.options.bar.jellyfin.seerrUrl.length > 0
     readonly property var foundVideos: root.searching ? Library.found.filter(item => item.kind === "film" || item.kind === "series") : []
+    // What the search says under its results (said here, as a hidden section's rows all read as hidden): that it looks, and
+    // with nothing found that it's so, unless what can be asked for says either
+    readonly property bool saysSearching: Library.videosLoading || Library.searchPending && !ask.shows
+    readonly property bool saysNothing: !Library.searchPending && root.foundVideos.length === 0 && !(Library.searched.status === "ready" && ask.shows)
+    // With more to ask for under them, the results past the first few unfold, as a Requests page's groups do
+    readonly property int foundFirst: 6
+    property bool foundUnfolded: false
+    readonly property bool foundFolded: ask.on && !root.foundUnfolded && root.videosFound > root.foundFirst
+    readonly property int videosFound: Math.max(root.foundVideos.length, Library.videoTotal) // All Jellyfin has, as they page in
     readonly property var calendar: Library.calendar.state === "ok" ? Library.calendar.items : []
 
     function leave(go) {
@@ -206,6 +216,14 @@ Item {
         root.closeAll(); // The words' results are on the tab's own page
     }
 
+    // The card searches through Library too: once it lets go, what shows here is asked again
+    function searchAgain() {
+        if (!root.shown || !root.searchWanted || Library.searchWords.length > 0)
+            return;
+        Library.search(root.words);
+        ask.now();
+    }
+
     onShownChanged: {
         if (!root.shown) {
             if (root.itemOpen && Library.itemAsked?.itemId === root.askedItem)
@@ -216,11 +234,17 @@ Item {
         WatchRequests.refreshStale();
         root.takeQuery();
         root.takeWanted();
+        if (root.searchWanted) // The Watching card may have searched since
+            Library.search(root.words);
         if (root.itemOpen && Library.itemPage.state === "loading") // Opened again before the sidebar was gone
             Library.refreshItem();
     }
     onUpChanged: if (!root.up) root.closeAll() // It opens on the tab's own page
-    onSearchWantedChanged: searchChange.cut()
+    onSearchWantedChanged: {
+        if (!root.searchWanted)
+            ask.hold();
+        searchChange.cut();
+    }
     FadeThrough {
         id: searchChange
         target: views
@@ -242,6 +266,10 @@ Item {
         target: Library
         function onQueryChanged() {
             root.takeQuery();
+        }
+        function onSearchWordsChanged() {
+            if (Library.searchWords.length === 0)
+                Qt.callLater(root.searchAgain);
         }
     }
 
@@ -266,7 +294,7 @@ Item {
     EndlessScroll {
         flickable: flick
         // Only the tab's own search, while it shows: the media card searches through Library too.
-        hasMore: root.shown && root.searching && !Library.searchPending && Library.searchWords === root.words && Library.moreVideosToCome
+        hasMore: root.shown && root.searching && !root.foundFolded && !Library.searchPending && Library.searchWords === root.words && Library.moreVideosToCome
         loading: Library.searchPending || Library.videosLoading
         failed: Library.videosFailed
         onMore: Library.moreVideos()
@@ -304,10 +332,13 @@ Item {
                     MediaSearchField {
                         id: searchField
                         objectName: "watchSearch"
-                        placeholderText: Translation.tr("Search films and series")
+                        placeholderText: root.seerrOn ? Translation.tr("Search or ask for a film or series") : Translation.tr("Search films and series")
+                        onAccepted: ask.now()
                         onTextChanged: {
                             if (text.trim().length === 0)
                                 return;
+                            if (text.trim() !== root.words)
+                                root.foundUnfolded = false;
                             root.words = text.trim();
                             Library.search(root.words);
                         }
@@ -319,13 +350,13 @@ Item {
                         spacing: Appearance.sizes.panelBlockSpacing
 
                         PopupSection {
-                            visible: root.searching
+                            visible: root.searching && (root.foundVideos.length > 0 || root.saysSearching || root.saysNothing)
                             posterColumn: true
-                            label: Translation.tr("Shows and films")
-                            note: root.foundVideos.length > 0 ? String(Math.max(root.foundVideos.length, Library.videoTotal)) : "" // All Jellyfin has, as they page in
+                            label: Translation.tr("In your library")
+                            note: root.foundVideos.length > 0 ? String(root.videosFound) : ""
                             Repeater {
                                 model: KeyedRows {
-                                    rows: root.foundVideos
+                                    rows: root.foundFolded ? root.foundVideos.slice(0, root.foundFirst) : root.foundVideos
                                     objectProp: "url"
                                 }
                                 // What the search found is built at once; a later page (once one has come, videoOffset) over the
@@ -341,23 +372,39 @@ Item {
                                     }
                                 }
                             }
+                            PopupRow {
+                                objectName: "seeAllFound"
+                                visible: root.foundFolded
+                                label: Translation.tr("See all %1").arg(root.videosFound)
+                                tappable: true
+                                chevron: "expand_more"
+                                onTapped: root.foundUnfolded = true
+                            }
                             PopupRow { // The list's last row while a page is on its way
-                                visible: Library.searchPending || Library.videosLoading
+                                visible: root.saysSearching
                                 busy: true
                                 label: Translation.tr("Searching…")
                                 muted: true
                             }
                             PopupRow {
                                 objectName: "nothingFound"
-                                visible: !Library.searchPending && root.foundVideos.length === 0
+                                visible: root.saysNothing
                                 icon: Library.searched.status === "ready" ? "search_off" : "cloud_off"
                                 label: Library.searched.status === "ready" ? Translation.tr("Nothing called “%1”").arg(root.words) : Translation.tr("Search needs the server")
                                 muted: true
                             }
-                            SeerrAsk {
-                                words: root.words
-                                jellyfinFoundNothing: !Library.searchPending && root.foundVideos.length === 0 && Library.searched.status === "ready"
-                            }
+                        }
+
+                        SeerrAsk {
+                            id: ask
+                            objectName: "asking"
+                            words: root.words
+                            on: root.shown && root.searching && !root.requestsOpen && root.seerrOn
+                            libraryPending: Library.answeredWords !== root.words
+                            libraryMore: !root.foundFolded && Library.moreVideosToCome && !Library.videosFailed
+                            libraryHas: root.foundVideos.length > 0
+                            above: root.foundVideos
+                            onOpened: item => root.openItem(item)
                         }
 
                         WatchWaitingRow {
@@ -489,6 +536,7 @@ Item {
             ahead: root.shown && WatchRequests.on
             onBack: requestsStep.leave(KeyNav.shown)
             onOpened: item => root.openRequest(item.key, item.title, item.kind)
+            onOpenedItem: item => root.openItem(item)
         }
         SidebarItemPage {
             id: requestPage
@@ -512,12 +560,15 @@ Item {
         id: videoRow
         required property var modelData
         objectName: "videoRow"
+        posterSlot: true
+        poster: videoRow.modelData.cover ?? ""
         icon: MediaKinds.watchIcon
         label: videoRow.modelData.title
         subtitle: videoRow.modelData.subtitle ?? ""
         tappable: true
         showChevron: false
         onTapped: root.openItem(videoRow.modelData)
+        onMenuRequested: root.videoMenu(videoRow, videoRow.modelData, false)
         trailing: PopupButton {
             objectName: "more"
             variant: "icon"

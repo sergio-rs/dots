@@ -16,14 +16,11 @@ import Quickshell
 RequestsFrame {
     id: root
     signal opened(var item)
+    signal openedItem(var item) // A film or series in the library
     readonly property var problems: [["seerr", "Seerr"], ["sonarr", "Sonarr"], ["radarr", "Radarr"]]
         .map(([key, app]) => ({app, state: WatchRequests.sources[key]?.state ?? "ok", error: WatchRequests.sources[key]?.error ?? ""})).filter(source => source.state !== "ok")
     asks: ForkConfig.options.bar.jellyfin.seerrUrl.length > 0
     placeholder: Translation.tr("Ask for a film or series")
-    onAsked: words => {
-        if (Library.seerrWords !== words)
-            Library.searchSeerr(words);
-    }
     groups: [["waiting", Translation.tr("Waiting for you")], ["coming", Translation.tr("On the way")], ["missing", Translation.tr("Not here yet")],
         ["arrived", Translation.tr("Arrived")], ["declined", Translation.tr("Declined")]]
         .map(([key, label]) => ({key, label, note: String(WatchRequests.groups[key].length), rows: WatchRequests.groups[key]}))
@@ -34,17 +31,22 @@ RequestsFrame {
     over: Component {
         ColumnLayout {
             id: over
-            readonly property bool asks: root.asks && root.words.length > 0
             readonly property bool broken: root.problems.length > 0
             readonly property bool bare: !over.broken && WatchRequests.items.length === 0 // Loading, failed or with none
-            visible: over.asks || over.broken || over.bare
+            visible: asking.shows || over.broken || over.bare
             spacing: Appearance.sizes.panelBlockSpacing
-            PopupSection {
+            SeerrAsk {
+                id: asking
                 objectName: "asking"
-                visible: over.asks
-                SeerrAsk {
-                    words: root.words
-                    jellyfinFoundNothing: true // Asked for by name, whatever Jellyfin has
+                words: root.words
+                on: root.showing && root.asks
+                brief: true
+                onOpened: item => root.openedItem(item)
+                Connections {
+                    target: root
+                    function onAsked() {
+                        asking.now();
+                    }
                 }
             }
             PopupSection { // Each server that can't answer, its own part of the page empty
