@@ -212,7 +212,7 @@ Its pills, their groups and the island. The cards they open are in [cards.md](ca
   trailing half) stays checked as long as its menu is open, as a floating card has nothing else that says which pill
   it came from. *checked: tests/test_pill_state_qml.py, tests/test_popup_states_qml.py*
 - **A pill says something only while there is something to say: the Homeserver pill its worst problem in words
-  ("2 down", "Backup failed", "Disk 93%", "Offline", or "Kuma offline" while Beszel still answers) only while something is wrong, Home an amber dot only while
+  ("2 down", "Backup failed", "Disk 93%", "Offline", "Kuma offline" while Beszel still answers, or last, in amber, "Beszel offline" or "Can't read Backrest" for a source that is set up and didn't answer or refused its login) only while something is wrong, Home an amber dot only while
   something needs attention (an attention row applies, or the CO₂ is past its warning), what it is in the bar's island
   and the card. GitHub is a pill only while pull requests are open: the code icon and how many (your own open ones and
   those waiting on your review, each once, its card's rows), its icon always there with a status dot on it: red, and the

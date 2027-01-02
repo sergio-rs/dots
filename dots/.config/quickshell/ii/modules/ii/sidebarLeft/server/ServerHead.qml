@@ -10,8 +10,8 @@ import QtQuick.Layouts
 import Quickshell
 
 // The Server tab's first line: how the server is, in the pill's own words (ServerReport.worst), or what needs a look, or
-// that all is up, over how many checks are, for how long the machine has run and how old the reading is; and the services
-// to open at its right, under it where the tab is narrow
+// that all is up once everything set up has been read, over how many checks are, for how long the machine has run and how
+// old the reading is; and the services to open at its right, under it where the tab is narrow
 GridLayout {
     id: root
     required property bool wide
@@ -24,9 +24,12 @@ GridLayout {
             return { icon: "dns", text: Translation.tr("Loading…"), level: 0 };
         if (issue)
             return { icon: "priority_high", text: Translation.tr("%1 needs a look").arg(issue.label), level: issue.level };
+        if (Homeserver.machineLoad.status === "loading" || Homeserver.backupEnabled && Homeserver.backupState === "") // Its first answer
+            return { icon: "dns", text: Translation.tr("Loading…"), level: 0 };
         if (!Homeserver.statusKnown || Homeserver.monitors.length === 0) // Nothing says it's up
             return { icon: "dns", text: Homeserver.machine?.name || Translation.tr("Homeserver"), level: 0 };
-        return { icon: "check", text: Translation.tr("Everything is up"), level: 0 };
+        return { icon: "check", level: 0, text: Homeserver.monitors.every(check => check.state === "up") ? Translation.tr("Everything is up")
+            : Translation.tr("Nothing is down") }; // One in maintenance, or not checked yet
     }
     columns: root.wide ? 2 : 1
     columnSpacing: Appearance.sizes.popupMargin

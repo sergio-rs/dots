@@ -43,8 +43,17 @@ Singleton {
             return { kind: "behind", text: Translation.tr("%1 behind").arg(count(Homeserver.deployBehind)), level: 1 };
         if (Homeserver.diskFull)
             return { kind: "disk", text: Translation.tr("Disk %1").arg(root.percent(Homeserver.machine?.diskPercent ?? 0)), level: 1 };
+        if (root.unread.length > 0)
+            return { kind: "unread", level: 1, text: (root.unread.every(source => source.away) ? Translation.tr("%1 offline") : Translation.tr("Can't read %1"))
+                .arg(root.unread.map(source => source.name).join(", ")) };
         return { kind: "none", text: "", level: 0 };
     }
+    // What is set up beside Uptime Kuma and couldn't be read: out of reach (away), or refusing its login
+    readonly property bool backupUnread: ["rejected", "unreachable"].includes(Homeserver.backupState)
+    readonly property var unread: [
+        { name: "Beszel", failed: ["rejected", "unreachable"].includes(Homeserver.machineLoad.errorKind), away: Homeserver.machineLoad.errorKind === "unreachable" },
+        { name: "Backrest", failed: Homeserver.backupEnabled && root.backupUnread, away: Homeserver.backupState === "unreachable" }
+    ].filter(source => source.failed)
     readonly property string checksUp: !Homeserver.statusKnown || Homeserver.monitors.length === 0 ? ""
         : Translation.tr("%1 of %2 checks up").arg(Homeserver.monitors.filter(check => check.state === "up").length).arg(Homeserver.monitors.length)
     readonly property string readAgo: root.checksUp.length === 0 ? "" : Translation.tr("%1 ago").arg(root.ago(Homeserver.statusLoad.updatedAt))
@@ -161,7 +170,7 @@ Singleton {
         if (kuma?.level === 2)
             return kuma;
         const backup = Homeserver.backup;
-        const unread = Homeserver.backupState === "rejected" || Homeserver.backupState === "unreachable";
+        const unread = root.backupUnread;
         if (backup !== null && !(backup.ok && unread)) // One that failed stays said while Backrest is out
             return backup.ok ? { icon: row.icon, label: row.label, level: 0, value: root.line([backup.plan, root.ago(backup.at)]) }
                 : { icon: row.icon, label: row.label, level: 2, backupPlan: backup.plan, facts: [backup.plan, backup.error], link: root.backrestLink,
@@ -341,7 +350,7 @@ Singleton {
     // The last backup as a row of the tab: { label, subtitle, failed, plan ("" with none to run again) }, null with nothing to say
     readonly property var backupLine: {
         const backup = Homeserver.backup;
-        const unread = Homeserver.backupState === "rejected" || Homeserver.backupState === "unreachable";
+        const unread = root.backupUnread;
         const why = unread ? Translation.said(Homeserver.backupError) : "";
         if (!Homeserver.backupEnabled || backup === null && Homeserver.backupState !== "ok" && !unread)
             return null;

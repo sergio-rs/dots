@@ -238,6 +238,7 @@ ShellRoot {
             }));
             harness.say("unclosed", harness.blocks("text\\n\\n```py\\nprint(1)\\n\\n# no heading\\n"));
             harness.say("plain", Markdown.plain(harness.given.lists));
+            harness.say("spans", Markdown.withCommands(Markdown.read(harness.given.spans)).blocks.map(block => [block.kind, block.text, block.lead.map(one => one.marker)]));
             harness.say("commands", Markdown.withCommands(Markdown.read(harness.given.commands)).blocks.map(block => [block.kind, block.text, block.lead.map(one => one.quote ? ">" : one.marker)]));
             harness.say("evident", harness.given.notes.map(text => Markdown.evident(text)));
             harness.say("drawn html", harness.texts(html).map(text => text[1]).join(""));
@@ -295,6 +296,13 @@ COMMANDS = """**Run on the server:** `make media-init`
 a | b
 ```
 # `heading`"""
+# Several pieces of code on a line, or one among words: none of it is a command to copy
+SPANS = """- `make a` or `make b`
+- Run: `make a` and `make b`
+- `make a` b `make c`
+- Run: `make a` first
+- ``make `a` `` or `make b`
+- Run: `make a`"""
 WIDE = '| Backup | Last restore | Kept for |\n|---|---|---|\n| Documents | yesterday | [thirty](https://a.example) days |\n| Photos | never | a year |'
 NOTE = '**Backup finished** on `desk`\n\n- 214 GB & more\n- [x] Photos <3'
 HTML_NOTE = 'Copied <b>12</b> files\nto <a href="https://a.example">the *old* disk</a> & back'
@@ -320,7 +328,7 @@ class MarkdownViewTest(ShellHarnessTest):
         self.addCleanup(server.shutdown)
         self.pictures = f'http://127.0.0.1:{server.server_address[1]}'
         given = {'blocks': BLOCKS, 'lists': LISTS, 'links': LINKS, 'html': HTML.replace('PICTURES', self.pictures), 'vikunja': VIKUNJA, 'long': LONG,
-                 'wide': WIDE, 'note': NOTE, 'htmlNote': HTML_NOTE, 'commands': COMMANDS, 'notes': AS_BEFORE + MARKDOWN, 'said': list(SAID), 'picture': str(self.scratch / 'note.ppm'), 'numbers': 'https://github.com/me/mine/issues/'}
+                 'wide': WIDE, 'note': NOTE, 'htmlNote': HTML_NOTE, 'commands': COMMANDS, 'spans': SPANS, 'notes': AS_BEFORE + MARKDOWN, 'said': list(SAID), 'picture': str(self.scratch / 'note.ppm'), 'numbers': 'https://github.com/me/mine/issues/'}
         (self.config / 'shell.qml').write_text(HARNESS.replace('GIVEN', json.dumps(given)))
         self.values = {name: json.loads(value) for name, value in self.run_harness().items()}
         self.fetched = fetched
@@ -355,6 +363,10 @@ class MarkdownViewTest(ShellHarnessTest):
             ['text', 'and `this` stays in its line', ['•']], ['text', 'Then:', ['1.']], ['code', 'echo `date`', ['']],
             ['code', 'first', ['2.']], ['code', 'second', ['']], ['code', 'quoted', ['>']], ['code', 'a | b', []],
             ['text', '`heading`', []]])
+
+    def test_a_line_with_several_pieces_of_code_stays_as_it_was_written(self):
+        lines = [line[2:] for line in SPANS.split('\n')]
+        self.assertEqual(self.values['spans'], [['text', line, ['•']] for line in lines[:-1]] + [['text', 'Run:', ['•']], ['code', 'make a', ['']]])
 
     def test_links_have_short_names_and_only_the_webs_are_links(self):
         runs = [run for run in self.values['links'][0][3] if len(run) > 1 or run[0].strip()]

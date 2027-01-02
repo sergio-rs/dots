@@ -525,7 +525,10 @@ Singleton {
     // The same blocks with each command on its own a "code" one, to draw in a box and copy: a line that is one piece of code
     // and nothing else, and one a line ends in after a colon ("Run on the server: `make`").
     function withCommands(content) {
-        const alone = /^(`+)(?!`)(.*?[^`])\1$/;
+        const alone = text => { // What it is a command of, when it is one piece of code and nothing else
+            const runs = text.startsWith("`") ? root.runs(text, content.refs, "") : [];
+            return runs.length === 1 && runs[0].code ? runs[0].text : null;
+        };
         const split = block => {
             const parts = [];
             const say = (kind, text) => {
@@ -539,11 +542,11 @@ Singleton {
             };
             for (const line of block.text.split("\n")) {
                 const ending = /^([^`]*:[*_]*) *(`.*)$/.exec(line.trim());
-                const code = alone.exec(ending ? ending[2] : line.trim());
-                if (ending && code)
+                const code = alone(ending ? ending[2] : line.trim());
+                if (ending && code !== null)
                     say("text", ending[1]);
-                if (code)
-                    say("code", root.runs(code[0], content.refs, "").map(run => run.text).join(""));
+                if (code !== null)
+                    say("code", code);
                 else
                     say("text", line);
             }

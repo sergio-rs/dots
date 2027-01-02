@@ -18,7 +18,7 @@ The left sidebar's tabs, the right sidebar, notifications and how the sidebars s
   once even mid-slide), tests/test_sidebar_server_qml.py (eight tabs narrowed are icons, and names again once wide);
   the look by eye*
 - **The Server tab is the Homeserver card with room, and the card is its quick look. Top to bottom: how the server is in
-  one line, in the pill's words, or Everything is up, with its services to open at its right (under it, narrowed); what
+  one line, in the pill's words, or Everything is up once all that is set up has been read, with its services to open at its right (under it, narrowed); what
   needs a look; each message that needs you, whole; the machine; the checks; the last deploy and the last backup. A
   message's Markdown is drawn and a command in it (a code block, a line that is only code, or code after a colon) has a
   box of its own with Copy, which gives it exactly as it was written. The text is anyone's who can write to the topic, so

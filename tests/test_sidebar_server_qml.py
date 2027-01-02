@@ -278,6 +278,11 @@ class SidebarServerTest(ServerTabCase):
 
 
 STATES = HEAD + '''
+    function said() { // By the tab's first line and by the pill
+        return [harness.find(content, "serverStanding").text, ServerReport.worst.text];
+    }
+    readonly property string whole: "**The disk is filling up** and the nightly copy will stop once it is full, so the old films have to go first."
+        + "\\n\\nRun on the server: `make prune-media`\\n\\nThen look at the disk again."
     property var steps: [
         [() => harness.tab !== null && Homeserver.backupState === "ok", () => {
             LeftSidebar.open("server");
@@ -303,10 +308,39 @@ STATES = HEAD + '''
                 load.fail("unreachable", "no answer from the server");
             harness.say("offline with what it had", [harness.find(content, "serverStanding").text, harness.texts(harness.find(content, "serverMachine")).filter(text => ["33%", "no answer from the server", "Now"].includes(text)),
                 harness.texts(harness.find(content, "serverChecks")).filter(text => text.startsWith("Couldn't refresh · from ") || text === "Immich").length]);
+            const areas = ForkConfig.options.bar.homeserver.areas;
+            harness.read(harness.checks.filter(check => check.state === "up"));
+            Homeserver.machineLoad.fail("unreachable", "no answer from metrics.invalid");
+            harness.say("Beszel out", harness.said());
+            Homeserver.machineLoad.fail("rejected", "Beszel refused the login");
+            harness.say("Beszel refusing", harness.said());
+            Homeserver.machineLoad.fail("not_configured", "no beszel token in the keyring");
+            harness.say("Beszel not set up", harness.said());
+            Homeserver.machineLoad.clear();
+            Homeserver.machineLoad.begin();
+            harness.say("Beszel asked", harness.said());
+            Homeserver.machineLoad.succeed(Object.assign({}, harness.machine, { diskPercent: 50 }));
+            harness.say("all read", harness.said());
+            Homeserver.backupState = "unreachable";
+            harness.say("Backrest out", harness.said());
+            ForkConfig.options.bar.homeserver.areas = [{ key: "infra", label: "Server", rows: [{ icon: "apps", label: "Apps", checks: [], rest: true }] }];
+            harness.say("Backrest out with no row", harness.said());
+            Homeserver.machineLoad.fail("unreachable", "no answer from metrics.invalid");
+            harness.say("both out", harness.said());
+            Homeserver.backupState = "rejected";
+            harness.say("one out and one refusing", harness.said());
+            Homeserver.backupState = "not_configured";
+            Homeserver.machineLoad.succeed(Object.assign({}, harness.machine, { diskPercent: 50 }));
+            harness.say("Backrest not set up", harness.said());
+            Homeserver.backupState = "ok";
+            harness.read([harness.check("Jellyfin"), harness.check("Kavita", { state: "maintenance" })]);
+            harness.say("in maintenance", harness.said());
+            ForkConfig.options.bar.homeserver.areas = areas;
             harness.read([]);
             harness.say("no checks", harness.texts(harness.find(content, "serverChecks")));
             harness.read(harness.checks);
-            Homeserver.needsYouItems = Array.from({ length: 20 }, (_, at) => harness.notice(at + 1, { time: harness.now / 1000 - at * 60 }));
+            Homeserver.needsYouItems = Array.from({ length: 20 }, (_, at) => harness.notice(at + 1, Object.assign({ time: harness.now / 1000 - at * 60 },
+                at === 0 ? { title: "", markdown: true, message: harness.whole } : at === 1 ? { title: "", message: "Milk\\nand bread" } : {})));
             ForkConfig.options.bar.homeserver.sidebarTab = false;
             harness.say("off", [LeftSidebar.tabs, ["load", "backup", "seeAllInSidebar", "moreInTab"].map(name => harness.find(card.contentItem, name).visible)]);
             harness.find(card.contentItem, "checksRow").tapped();
@@ -316,6 +350,17 @@ STATES = HEAD + '''
         [() => !card.canGoBack, () => {
             harness.find(harness.find(card.contentItem, "needsYou"), "seeAll").tapped();
             harness.say("off, the messages", harness.find(card.contentItem, "pageList").model.values.length);
+            card.backRequested();
+        }],
+        [() => !card.canGoBack, () => {
+            const [long, short] = harness.all(harness.find(card.contentItem, "needsYou"), item => item.popupSegment === true);
+            harness.say("no title, folded", [long.label, short.label]);
+            long.tapped();
+            const copy = harness.button(long, "markdownCopy");
+            copy?.clicked();
+            harness.say("no title, open", [long.label, harness.texts(long), copy ? Quickshell.clipboardText : null]);
+            short.tappable ? short.tapped() : null;
+            harness.say("no title, short", harness.texts(short));
         }]
     ]
 ''' + STEPS
@@ -337,6 +382,28 @@ class SidebarServerStatesTest(ServerTabCase):
         self.assertIn('no answer from the server', machine)
         self.assertIn("Couldn't read the status page.", checks)
         self.assertEqual(self.values['no checks'], ['Checks', 'The status page lists no checks'])
+
+    def test_the_first_line_and_the_pill_say_what_could_not_be_read(self):
+        for when, words in {'Beszel out': 'Beszel offline', 'Beszel refusing': "Can't read Beszel", 'Backrest out': 'Backrest offline',
+                            'Backrest out with no row': 'Backrest offline', 'both out': 'Beszel, Backrest offline',
+                            'one out and one refusing': "Can't read Beszel, Backrest"}.items():
+            self.assertEqual(self.values[when], [words, words], when)
+
+    def test_everything_is_up_only_once_all_that_is_set_up_says_so(self):
+        for when in ('all read', 'Beszel not set up', 'Backrest not set up'):
+            self.assertEqual(self.values[when], ['Everything is up', ''], when)
+        self.assertEqual(self.values['Beszel asked'], ['Loading…', ''])
+        self.assertEqual(self.values['in maintenance'], ['Nothing is down', ''])
+
+    def test_a_message_with_no_title_opens_whole_in_the_card(self):
+        self.assertTrue(self.values['no title, folded'][0].startswith('The disk is filling up and the nightly copy'))
+        label, texts, copied = self.values['no title, open']
+        self.assertEqual((label, copied), ('todo', 'make prune-media'))
+        for text in ('The disk is filling up', 'make prune-media', 'Then look at the disk again.'):
+            self.assertTrue([shown for shown in texts if text in shown], texts)
+        self.assertFalse([shown for shown in texts if '**' in shown or '`' in shown], texts)
+        self.assertEqual(self.values['no title, folded'][1], 'Milk and bread')
+        self.assertIn('Milk\nand bread', self.values['no title, short'], 'its lines, however short')
 
     def test_offline_keeps_what_it_had_and_dates_it(self):
         self.assertEqual(self.values['offline with what it had'], ['Offline', ['no answer from the server', '33%'], 2])
@@ -390,6 +457,10 @@ KEYS = NARROW.replace('import QtQuick\n', 'import QtQuick\nimport QtTest\n', 1) 
     function type(key) {
         harness.test.keyClick(key, Qt.NoModifier, -1);
     }
+    function focused() { // What has the focus, and whether it can be seen
+        const item = harness.tab.Window.activeFocusItem;
+        return [item?.Accessible.name ?? "", item?.visible ?? false];
+    }
     function opened() {
         return harness.texts(harness.row("Apps")).includes("timeout");
     }
@@ -410,7 +481,21 @@ KEYS = NARROW.replace('import QtQuick\n', 'import QtQuick\nimport QtTest\n', 1) 
             harness.type(Qt.Key_Return);
         }],
         [() => harness.tab.listing, () => harness.type(Qt.Key_Escape)],
-        [() => !harness.tab.listing, () => harness.say("back", GlobalStates.sidebarLeftOpen)]
+        [() => !harness.tab.listing, () => {
+            harness.say("back", GlobalStates.sidebarLeftOpen);
+            harness.say("back on", harness.focused());
+            harness.read(harness.checks.slice(0, 3)); // Fewer than the section shows, so no See all
+            GlobalStates.sidebarLeftOpen = false;
+            ServerReport.openTab("checks"); // The card's checks row
+        }],
+        [() => harness.tab.listing, () => harness.type(Qt.Key_Escape)],
+        [() => !harness.tab.listing, () => {
+            harness.say("back with no See all", harness.focused());
+            harness.read([]);
+            ServerReport.openTab("checks");
+        }],
+        [() => harness.tab.listing, () => harness.type(Qt.Key_Escape)],
+        [() => !harness.tab.listing, () => harness.say("back with no check", harness.focused())]
     ]
 ''' + STEPS
 
@@ -421,6 +506,11 @@ class SidebarServerKeysTest(ServerTabCase):
 
     def test_enter_opens_a_row_and_escape_goes_back_a_step_at_a_time(self):
         self.assertEqual([self.values['folded'], self.values['back']], [True, True], 'the sidebar stays open')
+
+    def test_back_from_every_check_the_focus_is_on_something_that_shows(self):
+        self.assertEqual(self.values['back on'], ['See all 16', True])
+        self.assertEqual(self.values['back with no See all'], ['Kavita, Was down 4 min, 56 min ago', True])
+        self.assertEqual(self.values['back with no check'], ['Immich', True], 'the first thing the tab has')
 
     def test_narrowed_the_checks_are_one_column_of_six(self):
         self.assertEqual(self.values['one column'], [6])

@@ -74,7 +74,7 @@ Item {
         if (KeyNav.shown || !root.up) // From the keys, or the sidebar opens on it
             pages.show(root.listing ? 1 : 0, true);
         if (KeyNav.shown && root.up)
-            KeyNav.focus(root.listing ? heading.button : seeAll.plate);
+            KeyNav.focus(root.listing ? heading.button : seeAll.visible ? seeAll.plate : KeyNav.focusables(checks)[0] ?? KeyNav.focusables(column)[0]);
     }
     PageStep {
         id: listStep

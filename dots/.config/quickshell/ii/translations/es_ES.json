@@ -2648,6 +2648,8 @@
   "1, 5 and 15 min": "1, 5 y 15 min",
   "%1 needs a look": "Hay que revisar %1",
   "Everything is up": "Todo funciona",
+  "Nothing is down": "No hay nada caído",
+  "Can't read %1": "No se puede leer %1",
   "on for %1": "encendido hace %1",
   "Server, in the left sidebar": "Servidor, en la barra lateral izquierda"
 }
