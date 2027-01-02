@@ -264,6 +264,7 @@ MenuMotion {
                             contentHeight: entries.implicitHeight
                             interactive: entryFlickable.scrolls
                             edgeFade: entryFlickable.scrolls
+                            clip: entryFlickable.scrolls // Else an entry scrolled out still takes the pointer, over the name or the padding
 
                             ColumnLayout {
                                 id: entries
@@ -281,6 +282,7 @@ MenuMotion {
                                         label: entry.item.text ?? ""
                                         note: entry.item.note ?? ""
                                         opensSubmenu: entry.item.submenu !== undefined
+                                        focusRingInside: entryFlickable.scrolls
                                         onClicked: root.choose(entry.item)
                                     }
                                 }

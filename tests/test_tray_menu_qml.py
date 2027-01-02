@@ -136,6 +136,10 @@ ShellRoot {
         () => { tray.trayOverflowOpen = true; harness.rightClick("zzlong"); return 650; },
         () => { const list = input.findChild(harness.motion, "menuEntries");
                 harness.seen.long = {height: tray.activeMenu.height, screen: bar.screen.height, scrolls: list.scrolls, from: list.contentY};
+                for (let n = 0; n < 8; n++) { input.mouseWheel(list, 40, 40, 0, -120); input.wait(8); }
+                input.wait(300);
+                input.mouseClick(list, 60, -2); // The padding, under which an entry is scrolled out
+                harness.seen.longPadding = tray.activeMenu?.up ?? false;
                 for (let n = 0; n < 200; n++) { input.mouseWheel(list, 40, 40, 0, -120); input.wait(8); }
                 return 600; },
         () => { const list = input.findChild(harness.motion, "menuEntries"), last = harness.all(harness.motion, c => c.label === "Unpin" || c.label === "Pin", [])[0];
@@ -307,6 +311,7 @@ class TrayMenuTest(ShellHarnessTest):
         seen = self.seen['long']
         self.assertLess(seen['height'], seen['screen'])
         self.assertEqual([seen['scrolls'], seen['from'], self.seen['longEnd']], [True, 0, True])
+        self.assertTrue(self.seen['longPadding'], 'a click on its padding reaches no entry scrolled out')
 
     def test_a_second_click_before_it_came_calls_it_off(self):
         self.assertIsNone(self.seen['clickedTwice'])

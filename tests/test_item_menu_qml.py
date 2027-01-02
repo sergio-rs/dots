@@ -302,8 +302,15 @@ ShellRoot {
             menu.openAt(row, "Genre", harness.entries(40));
             test.wait(400);
             harness.log("long", harness.look());
+            const name = menu.mapToItem(card, menu.width / 2, Appearance.sizes.elevationMargin + 16);
+            harness.wheel(8);
+            test.mouseClick(card, name.x, name.y); // Entries are scrolled under the name
+            test.mouseClick(card, name.x, menu.y + menu.height - Appearance.sizes.elevationMargin - 2); // and past the end
+            harness.log("beside the entries", [menu.shown, harness.chosen, test.findChild(menu, "menuEntries").contentY > 100]);
             harness.wheel(120);
             harness.log("wheeled", harness.look());
+            const list = test.findChild(menu, "menuEntries");
+            test.tryVerify(() => list.atYEnd && !list.moving); // A press on one still moving only stops it
             test.mouseClick(test.findChild(menu, "menuEntry39"));
             harness.log("chosen", harness.chosen);
             test.wait(400);
@@ -347,6 +354,9 @@ class LongItemMenuTest(ShellHarnessTest):
     def test_the_wheel_reaches_its_last_entry(self):
         self.assertTrue(self.values['wheeled']['lastShown'], self.values)
         self.assertEqual(self.values['chosen'], 39)
+
+    def test_an_entry_scrolled_out_takes_no_click(self):
+        self.assertEqual(self.values['beside the entries'], [True, -1, True])
 
     def test_opened_again_it_starts_at_the_top_and_the_arrows_scroll_to_what_they_reach(self):
         self.assertEqual(self.values['again']['from'], 0)

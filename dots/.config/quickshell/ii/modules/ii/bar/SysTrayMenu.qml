@@ -179,6 +179,7 @@ PopupWindow {
                     contentHeight: stackView.implicitHeight
                     interactive: entryFlickable.scrolls
                     edgeFade: entryFlickable.scrolls
+                    clip: entryFlickable.scrolls // Else an entry scrolled out still takes the pointer, over the name or the padding
                     function scrollToTop() { // At once: another menu's entries have taken the place
                         entryFlickable.smoothScroll = false;
                         entryFlickable.contentY = 0;
@@ -242,6 +243,7 @@ PopupWindow {
         }
         MenuEntry {
             visible: submenu.isSubMenu
+            focusRingInside: entryFlickable.scrolls
             symbol: "arrow_back"
             label: submenu.handle.text ?? ""
             altAction: event => event.accepted = false // A right click goes back too, from the window's MouseArea
@@ -264,6 +266,7 @@ PopupWindow {
                 }
                 MenuEntry {
                     visible: !entry.modelData.isSeparator
+                    focusRingInside: entryFlickable.scrolls
                     enabled: entry.modelData.enabled // An entry the app greys out takes no click
                     iconSlot: submenu.icons
                     opacity: entry.modelData.enabled ? 1 : Tokens.state.disabledContent
@@ -296,6 +299,7 @@ PopupWindow {
             id: pin
             visible: root.trayItemId.length > 0 && stackView.depth === 1
             iconSlot: submenu.icons
+            focusRingInside: entryFlickable.scrolls
             symbol: "push_pin"
             label: TrayService.isPinned(root.trayItemId) ? Translation.tr("Unpin") : Translation.tr("Pin")
             altAction: event => event.accepted = false
